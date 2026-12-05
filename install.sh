@@ -495,17 +495,26 @@ link_active_shell() {
     say "linked: $link -> Mac"
 }
 
-link_ui_module() {
+link_qml_modules() {
     local link=$DATA_ROOT/lerp/qml/UI target=$CONFIG_ROOT/quickshell/Lerp/ui
     if [ "$DRY_RUN" = 1 ]; then
         say "would link $link -> $target"
-        return 0
-    fi
-    if ! lerp_link_ui "$target" "$DATA_ROOT/lerp/qml" 1; then
+    elif lerp_link_ui "$target" "$DATA_ROOT/lerp/qml" 1; then
+        say "linked: $link -> $target"
+    else
         info "UI source not installed (mac absent): skipping $link"
-        return 0
     fi
-    say "linked: $link -> $target"
+
+    local kit_link=$DATA_ROOT/lerp/qml/LerpSurfaceKit kit_target=$CONFIG_ROOT/quickshell/LerpSurfaceKit
+    if [ "$DRY_RUN" = 1 ]; then
+        say "would link $kit_link -> $kit_target"
+    elif [ -f "$kit_target/qmldir" ]; then
+        run mkdir -p -- "$DATA_ROOT/lerp/qml"
+        run ln -sfn -- "$kit_target" "$kit_link"
+        say "linked: $kit_link -> $kit_target"
+    else
+        info "LerpSurfaceKit not installed (mac absent): skipping $kit_link"
+    fi
 }
 
 print_summary() {
@@ -553,7 +562,7 @@ main() {
     print_banner
     apply_rows
     link_active_shell
-    link_ui_module
+    link_qml_modules
 
     if [ "$DRY_RUN" = 1 ]; then
         printf '\ndry run complete; no files were changed\n'

@@ -93,6 +93,9 @@ done
 if [ -f "$CFG/quickshell/Lerp/ui/qmldir" ] && { [ ! -e "$DATA/lerp/qml/UI" ] || [ -L "$DATA/lerp/qml/UI" ]; }; then
     ln -sfn "$CFG/quickshell/Lerp/ui" "$DATA/lerp/qml/UI"
 fi
+if [ -f "$CFG/quickshell/LerpSurfaceKit/qmldir" ] && { [ ! -e "$DATA/lerp/qml/LerpSurfaceKit" ] || [ -L "$DATA/lerp/qml/LerpSurfaceKit" ]; }; then
+    ln -sfn "$CFG/quickshell/LerpSurfaceKit" "$DATA/lerp/qml/LerpSurfaceKit"
+fi
 
 # Helper symlinks in ~/.local/bin
 if [ -d "$DESKTOP/bin" ]; then

@@ -189,12 +189,16 @@ pub(super) fn wire_desktop_links(
         record_installed_symlink(installed_files, lerp_link, Path::new("Mac"));
     }
 
-    let ui_dir = qs_dir.join("Lerp/ui");
-    if ui_dir.join("qmldir").is_file() {
-        let ui_link = paths.data_home.join("lerp/qml/UI");
-        if !is_non_symlink_dir(&ui_link) {
-            atomic_symlink(&ui_dir, &ui_link)?;
-            record_installed_symlink(installed_files, ui_link, &ui_dir);
+    for (src, name) in [
+        (qs_dir.join("Lerp/ui"), "UI"),
+        (qs_dir.join("LerpSurfaceKit"), "LerpSurfaceKit"),
+    ] {
+        if src.join("qmldir").is_file() {
+            let link = paths.data_home.join("lerp/qml").join(name);
+            if !is_non_symlink_dir(&link) {
+                atomic_symlink(&src, &link)?;
+                record_installed_symlink(installed_files, link, &src);
+            }
         }
     }
 
