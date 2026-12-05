@@ -587,6 +587,22 @@ source = "applications/org.lerp.Settings.desktop"
 destination = "@data@/applications/org.lerp.Settings.desktop"
 mode = "644"
 
+[[components]]
+id = "mime-defaults"
+name = "Default MIME and terminal associations"
+type = "files"
+group = "launchers"
+backup = true
+description = "Fallback MIME and terminal defaults under XDG_DATA_HOME so user overrides in ~/.config always take precedence."
+[[components.entries]]
+source = "applications/mimeapps.list"
+destination = "@data@/applications/mimeapps.list"
+mode = "644"
+[[components.entries]]
+source = "applications/xdg-terminals.list"
+destination = "@data@/xdg-terminals.list"
+mode = "644"
+
 # Window plugin
 
 [[components]]

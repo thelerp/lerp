@@ -51,6 +51,8 @@ grep -q '^-- >>> Lerp user block >>>' "$XDG_CONFIG_HOME/hypr/hyprland.lua" || fa
 
 need "$XDG_BIN_HOME/user-helper"
 need "$XDG_DATA_HOME/applications/org.lerp.Settings.desktop"
+need "$XDG_DATA_HOME/applications/mimeapps.list"
+need "$XDG_DATA_HOME/xdg-terminals.list"
 need "$XDG_DATA_HOME/applications/user-mine.desktop"
 
 CORE_ROOT="${LERP_CORE_DIR:-$ROOT/../core}"

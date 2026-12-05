@@ -560,6 +560,26 @@
     },
     {
       "backup": true,
+      "description": "Fallback MIME and terminal defaults under XDG_DATA_HOME so user overrides in ~/.config always take precedence.",
+      "entries": [
+        {
+          "destination": "@data@/applications/mimeapps.list",
+          "mode": "644",
+          "source": "applications/mimeapps.list"
+        },
+        {
+          "destination": "@data@/xdg-terminals.list",
+          "mode": "644",
+          "source": "applications/xdg-terminals.list"
+        }
+      ],
+      "group": "launchers",
+      "id": "mime-defaults",
+      "name": "Default MIME and terminal associations",
+      "type": "files"
+    },
+    {
+      "backup": true,
       "description": "C++ source and build.sh from hyprdecor. Installed so build-hyprdecor works outside the checkout.",
       "destination": "@data@/lerp/hyprdecor",
       "group": "plugin",

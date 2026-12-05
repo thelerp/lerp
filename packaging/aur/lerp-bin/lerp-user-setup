@@ -84,6 +84,13 @@ if [ -d "$DESKTOP/share/lerp/greeter" ]; then
     rm -rf "$DATA/lerp/greeter"
     cp -a "$DESKTOP/share/lerp/greeter" "$DATA/lerp/greeter"
 fi
+if [ -f "$DESKTOP/share/applications/mimeapps.list" ]; then
+    mkdir -p "$DATA/applications"
+    cp -a "$DESKTOP/share/applications/mimeapps.list" "$DATA/applications/mimeapps.list"
+fi
+if [ -f "$DESKTOP/share/xdg-terminals.list" ]; then
+    cp -a "$DESKTOP/share/xdg-terminals.list" "$DATA/xdg-terminals.list"
+fi
 
 for mod in SettingsCore LerpFiles LerpPlugins LerpSystem; do
     if [ -d "$RUNTIME/qml/$mod" ] && { [ ! -e "$DATA/lerp/qml/$mod" ] || [ -L "$DATA/lerp/qml/$mod" ]; }; then

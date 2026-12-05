@@ -1,0 +1,5 @@
+# Default terminal priority for Lerp.
+# Installed under $XDG_DATA_HOME/xdg-terminals.list so user choices in
+# ~/.config/xdg-terminals.list always take precedence.
+com.mitchellh.ghostty.desktop
+kitty.desktop

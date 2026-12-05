@@ -35,7 +35,8 @@ cp -a "$LERP_REPO/config/hypr/." "$STAGE/config/hypr/"
 [ -d "$LERP_REPO/config/themes" ] && cp -a "$LERP_REPO/config/themes/." "$STAGE/share/lerp/themes/"
 cp -a "$LERP_REPO/bin/." "$STAGE/bin/"
 cp -a "$LERP_REPO/lib/lerp-common.sh" "$LERP_REPO/lib/lerp_portal" "$STAGE/share/lerp/lib/"
-cp -a "$LERP_REPO/applications/org.lerp.Settings.desktop" "$STAGE/share/applications/"
+cp -a "$LERP_REPO/applications/org.lerp.Settings.desktop" "$LERP_REPO/applications/mimeapps.list" "$STAGE/share/applications/"
+cp -a "$LERP_REPO/applications/xdg-terminals.list" "$STAGE/share/"
 
 # Fontconfig: Inter (sans) + JetBrainsMono Nerd Font (mono) + Apple Color Emoji (emoji fallback)
 cat > "$STAGE/config/fontconfig/conf.d/55-lerp-fonts.conf" <<'EOF'

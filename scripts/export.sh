@@ -319,9 +319,9 @@ if [ -d "$LIVE_APPS" ]; then
         say "would sync Lerp app launchers: $LIVE_APPS -> $ROOT/applications"
     else
         mkdir -p "$ROOT/applications"
-        # lerp-session.desktop lives in wayland-sessions, not applications;
-        # exclude it from --delete so an export cannot remove the repo copy.
+        # Keep repo-owned session and MIME defaults out of --delete.
         rsync -a --delete --exclude='lerp-session.desktop' \
+            --exclude='mimeapps.list' --exclude='xdg-terminals.list' \
             --include='lerp-*.desktop' \
             --include='org.lerp.Settings.desktop' --exclude='*' \
             "$LIVE_APPS/" "$ROOT/applications/"
