@@ -88,6 +88,7 @@ ALT + TAB;global;;lerp:switcher-next
 ALT + SHIFT + TAB;global;;lerp:switcher-prev
 CTRL + ALT + W;global;;lerp:wallpapers
 PRINT;global;;lerp:screenshot-region
+SUPER + ALT + Escape;global;;lerp:force-quit
 ALT_L;global;release non_consuming;lerp:switcher-commit
 EOF
 cat >"$tmp/hardware.tsv" <<'EOF'
@@ -123,7 +124,7 @@ run_mode() { # mode
 check_phases() { # mode
     read -r ll lb ld lq ls <"$rec/phase-load"
     [ "$ll" -eq 0 ] || bad "$1: load launched a service"
-    [ "$lb" -eq 22 ] || bad "$1: load bound $lb chords, want 22"
+    [ "$lb" -eq 23 ] || bad "$1: load bound $lb chords, want 23"
     [ "$ld" -eq 0 ] || bad "$1: load dispatched"
     [ "$lq" -eq 0 ] || bad "$1: load queried registration"
     [ "$ls" -eq 1 ] || bad "$1: hyprland.start not registered"
@@ -151,10 +152,8 @@ check_launches() { # mode
         case $wrapper in *"$frag"*) ;; *) bad "$1: wrapper lacks: $frag" ;; esac
     done
     { printf '%s@%s@%s\n' 1 scale-fix "sh $(shquote "$tmp/bin/lerp-scale-fix")"
-    printf '%s@%s@%s\n' 2 wallpaper-daemon "awww-daemon"
     printf '%s@%s@%s\n' 3 fcitx5 "command -v fcitx5 >/dev/null 2>&1 || exit 0; fcitx5 -d >/dev/null 2>&1"
     printf '%s@%s@%s\n' 4 sleep-lock-hook "sh $(shquote "$tmp/config/quickshell/LerpLock/enable-sleep-lock.sh")"
-    printf '%s@%s@%s\n' 5 lerp-start "sh $(shquote "$tmp/bin/lerp-start")"
 } >"$tmp/launches.tsv"
     while IFS='@' read -r n name cmd; do
         t=$(cat "$rec/launch.$n")
@@ -166,6 +165,8 @@ check_launches() { # mode
         r=${r#" '$want_log' "}
         [ "$r" = "$(shquote "$cmd")" ] || bad "$1: launch $n command text differs"
     done <"$tmp/launches.tsv"
+    [ "$(cat "$rec/launch.2")" = "awww-daemon" ] || bad "$1: launch 2 is not direct awww-daemon"
+    [ "$(cat "$rec/launch.5")" = "sh $(shquote "$tmp/bin/lerp-start")" ] || bad "$1: launch 5 is not direct lerp-start"
     [ "$(ls "$rec"/launch.* | wc -l)" -eq 5 ] || bad "$1: not exactly five launches"
 }
 check_binds() {

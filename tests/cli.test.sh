@@ -23,7 +23,7 @@ if command -v fish >/dev/null 2>&1; then
 fi
 
 # Isolated XDG + stub PATH (never touches real HOME or live session).
-mkdir -p "$TMP/home" "$TMP/config/lerp" "$TMP/config/quickshell" "$TMP/data" "$TMP/bin"
+mkdir -p "$TMP/home" "$TMP/config/lerp" "$TMP/config/quickshell" "$TMP/data" "$TMP/state" "$TMP/bin"
 
 cat >"$TMP/bin/pgrep" <<'SH'
 #!/bin/sh
@@ -57,6 +57,7 @@ chmod +x "$TMP/bin/pgrep" "$TMP/bin/pkill" "$TMP/bin/lerp-config" "$TMP/bin/qs" 
 export HOME="$TMP/home"
 export XDG_CONFIG_HOME="$TMP/config"
 export XDG_DATA_HOME="$TMP/data"
+export XDG_STATE_HOME="$TMP/state"
 export PATH="$TMP/bin:$ROOT/bin:/usr/local/bin:/usr/bin:/bin"
 unset HYPRLAND_INSTANCE_SIGNATURE WAYLAND_DISPLAY || true
 export PKILL_LOG="$TMP/pkill.log"
@@ -342,5 +343,36 @@ if "$CLI" doctor >"$TMP/doc.out" 2>"$TMP/doc.err"; then
     fail 'doctor did not flag broken shell symlink'
 fi
 grep -q 'broken:' "$TMP/doc.out" || fail 'doctor output did not report broken symlink'
+
+# 10. lerp-up delegation for update/doctor when ledger.json + lerp-up exist.
+cat >"$TMP/bin/lerp-up" <<'SH'
+#!/bin/sh
+printf '%s\n' "$*" >>"${LERP_UP_LOG:?}"
+SH
+cat >"$TMP/bin/lerp-update" <<'SH'
+#!/bin/sh
+printf '%s\n' "$*" >>"${LERP_UPDATE_LOG:?}"
+SH
+chmod +x "$TMP/bin/lerp-up" "$TMP/bin/lerp-update"
+export LERP_UP_LOG="$TMP/lerp-up.log"
+export LERP_UPDATE_LOG="$TMP/lerp-update.log"
+
+# Without ledger.json, update uses lerp-update and doctor uses built-in check.
+rm -f "$LERP_UP_LOG" "$LERP_UPDATE_LOG"
+"$CLI" update --check
+grep -qx -- '--check' "$LERP_UPDATE_LOG" || fail 'update without ledger did not call lerp-update'
+[ ! -e "$LERP_UP_LOG" ] || fail 'update without ledger unexpectedly called lerp-up'
+"$CLI" doctor >"$TMP/doc2.out" 2>&1 || true
+[ ! -e "$LERP_UP_LOG" ] || fail 'doctor without ledger unexpectedly called lerp-up'
+
+# With ledger.json + lerp-up, both delegate with args preserved.
+mkdir -p "$XDG_STATE_HOME/lerp"
+printf '{"version":"0.1.0"}\n' >"$XDG_STATE_HOME/lerp/ledger.json"
+rm -f "$LERP_UP_LOG" "$LERP_UPDATE_LOG"
+"$CLI" update --dry-run --yes
+"$CLI" doctor --prefix /opt/lerp
+grep -qx -- 'update --dry-run --yes' "$LERP_UP_LOG" || fail 'update with ledger did not delegate to lerp-up'
+grep -qx -- 'doctor --prefix /opt/lerp' "$LERP_UP_LOG" || fail 'doctor with ledger did not delegate to lerp-up'
+[ ! -e "$LERP_UPDATE_LOG" ] || fail 'update with ledger unexpectedly called lerp-update'
 
 echo "cli-test: ok"

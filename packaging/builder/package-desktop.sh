@@ -24,8 +24,8 @@ if [ -d "$ROOT/greeter/qml/LerpGreeterBackend" ]; then
     done
 fi
 
-# Mac shell (Mac, LerpSettings, LerpLock, LerpGreeter)
-for shell in Mac LerpSettings LerpLock LerpGreeter; do
+# Mac shell (Mac, LerpSettings, LerpLock, LerpGreeter, LerpSurfaceKit)
+for shell in Mac LerpSettings LerpLock LerpGreeter LerpSurfaceKit; do
     [ -d "$ROOT/mac/config/quickshell/$shell" ] && cp -a "$ROOT/mac/config/quickshell/$shell" "$STAGE/config/quickshell/"
 done
 
@@ -34,7 +34,7 @@ cp -a "$LERP_REPO/config/hypr/." "$STAGE/config/hypr/"
 [ -d "$LERP_REPO/config/hypr-lerp" ] && cp -a "$LERP_REPO/config/hypr-lerp" "$STAGE/config/hypr-lerp"
 [ -d "$LERP_REPO/config/themes" ] && cp -a "$LERP_REPO/config/themes/." "$STAGE/share/lerp/themes/"
 cp -a "$LERP_REPO/bin/." "$STAGE/bin/"
-cp -a "$LERP_REPO/lib/lerp-common.sh" "$STAGE/share/lerp/lib/"
+cp -a "$LERP_REPO/lib/lerp-common.sh" "$LERP_REPO/lib/lerp_portal" "$STAGE/share/lerp/lib/"
 cp -a "$LERP_REPO/applications/org.lerp.Settings.desktop" "$STAGE/share/applications/"
 
 # Fontconfig: Inter (sans) + JetBrainsMono Nerd Font (mono) + Apple Color Emoji (emoji fallback)

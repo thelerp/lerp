@@ -18,13 +18,16 @@ import threading
 root = pathlib.Path(sys.argv[1])
 picker = root / "bin" / "lerp-share-picker"
 portal = root / "bin" / "lerp-portal-globalshortcuts"
+portal_pkg = root / "lib" / "lerp_portal"
 setup = root / "bin" / "lerp-portal-setup"
 
 # 1. Verify Python syntax and AppChooser interface registration.
-for script in (picker, portal):
+portal_files = [portal, *sorted(portal_pkg.glob("*.py"))]
+assert len(portal_files) > 1, "lib/lerp_portal package files missing"
+for script in (picker, *portal_files):
     ast.parse(script.read_text(encoding="utf-8"), str(script))
 
-portal_src = portal.read_text(encoding="utf-8")
+portal_src = "\n".join(p.read_text(encoding="utf-8") for p in portal_files)
 assert "org.freedesktop.impl.portal.AppChooser" in portal_src
 assert "appchooser_prompt" in portal_src
 assert "appchooser_result" in portal_src

@@ -136,6 +136,59 @@ lerp_awww_wait() {
     return 1
 }
 
+# Locate the Lerp repository checkout root.
+# Usage: lerp_find_root [script_path] [state_dir]
+lerp_find_root() {
+    _script=${1:-}
+    if [ -n "${2:-}" ]; then
+        _state_dir=$2
+    elif [ -n "${XDG_STATE_HOME:-}" ]; then
+        _state_dir=$XDG_STATE_HOME/lerp
+    elif [ -n "${HOME:-}" ]; then
+        _state_dir=$HOME/.local/state/lerp
+    else
+        _state_dir=""
+    fi
+    if [ -n "${LERP_RICE_ROOT:-}" ]; then
+        [ -f "$LERP_RICE_ROOT/manifest.toml" ] && [ -f "$LERP_RICE_ROOT/install.sh" ] || return 1
+        printf '%s' "$LERP_RICE_ROOT"
+        return 0
+    fi
+    if [ -n "$_state_dir" ] && [ -f "$_state_dir/rice-root" ]; then
+        _cand=$(sed -n '1p' "$_state_dir/rice-root" 2>/dev/null || true)
+        if [ -n "$_cand" ] && [ -f "$_cand/manifest.toml" ] && [ -f "$_cand/install.sh" ]; then
+            printf '%s' "$_cand"
+            return 0
+        fi
+    fi
+    if [ -n "$_script" ]; then
+        case "$_script" in
+            */*) ;;
+            *) _script=$(command -v "$_script" 2>/dev/null || printf '%s' "$_script") ;;
+        esac
+        if command -v readlink >/dev/null 2>&1; then
+            _resolved=$(readlink -f -- "$_script" 2>/dev/null || true)
+            [ -n "$_resolved" ] && _script=$_resolved
+        fi
+        _dir=$(CDPATH='' cd -- "$(dirname -- "$_script")" 2>/dev/null && pwd || true)
+        if [ -n "$_dir" ]; then
+            _cand=$(dirname -- "$_dir")
+            if [ -f "$_cand/manifest.toml" ] && [ -f "$_cand/install.sh" ]; then
+                printf '%s' "$_cand"
+                return 0
+            fi
+        fi
+    fi
+    if command -v git >/dev/null 2>&1; then
+        _cand=$(git rev-parse --show-toplevel 2>/dev/null || true)
+        if [ -n "$_cand" ] && [ -f "$_cand/manifest.toml" ] && [ -f "$_cand/install.sh" ]; then
+            printf '%s' "$_cand"
+            return 0
+        fi
+    fi
+    return 1
+}
+
 # Resolve the sibling hyprlerp compositor checkout directory.
 # Usage: lerp_find_hyprlerp <compositor_dir>
 lerp_find_hyprlerp() {

@@ -129,26 +129,27 @@ init_paths() {
     PLUGIN_DIR=$DATA_HOME/hyprdecor
 }
 
-try_root() {
-    [ -n "$1" ] && [ -f "$1/manifest.toml" ] && [ -f "$1/install.sh" ] || return 1
-    ROOT=$1
-}
-
 discover_root() {
-    try_root "${LERP_RICE_ROOT:-}" && return 0
-    if [ -f "$STATE_DIR/rice-root" ] && try_root "$(sed -n '1p' "$STATE_DIR/rice-root")"; then
-        return 0
+    _self=$0
+    if command -v readlink >/dev/null 2>&1; then
+        _resolved=$(readlink -f -- "$_self" 2>/dev/null || true)
+        [ -n "$_resolved" ] && _self=$_resolved
     fi
-    p=$(readlink -f -- "$0" 2>/dev/null || true)
-    [ -n "$p" ] || p=$0
-    dir=$(CDPATH= cd -- "$(dirname -- "$p")" 2>/dev/null && pwd || true)
-    if [ -n "$dir" ] && try_root "$(dirname -- "$dir")"; then
-        return 0
-    fi
-    if command -v git >/dev/null 2>&1 && try_root "$(git rev-parse --show-toplevel 2>/dev/null || true)"; then
-        return 0
-    fi
-    die "cannot find the Lerp checkout; set LERP_RICE_ROOT or run from the clone"
+    _self_dir=$(CDPATH='' cd -- "$(dirname -- "$_self")" 2>/dev/null && pwd || true)
+    for _c in \
+        "${_self_dir:+$(CDPATH='' cd -- "$_self_dir/.." 2>/dev/null && pwd)/lib/lerp-common.sh}" \
+        "${LERP_RICE_ROOT:+$LERP_RICE_ROOT/lib/lerp-common.sh}" \
+        "$DATA_HOME/lerp/lib/lerp-common.sh" \
+        "/opt/lerp/current/share/lerp/lib/lerp-common.sh"; do
+        if [ -n "$_c" ] && [ -r "$_c" ]; then
+            # shellcheck source=/dev/null
+            . "$_c"
+            break
+        fi
+    done
+    command -v lerp_find_root >/dev/null 2>&1 || die "cannot find lib/lerp-common.sh"
+    ROOT=$(lerp_find_root "$0" "$STATE_DIR" || true)
+    [ -n "$ROOT" ] || die "cannot find the Lerp checkout; set LERP_RICE_ROOT or run from the clone"
 }
 
 check_git() {

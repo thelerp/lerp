@@ -87,7 +87,10 @@ case "$SELF" in
     *) SELF=$(command -v "$SELF" 2>/dev/null || printf '%s' "$0") ;;
 esac
 SELF_DIR=$(CDPATH='' cd -- "$(dirname -- "$SELF")" && pwd)
-ROOT=${LERP_RICE_ROOT:-$(CDPATH='' cd -- "$SELF_DIR/.." && pwd)}
+# shellcheck source=../lib/lerp-common.sh
+. "$SELF_DIR/../lib/lerp-common.sh"
+ROOT=$(lerp_find_root "$SELF" || true)
+[ -n "$ROOT" ] || die "cannot locate Lerp checkout; set LERP_RICE_ROOT"
 
 command -v git >/dev/null 2>&1 || die "git is required"
 git -C "$ROOT" rev-parse --git-dir >/dev/null 2>&1 || die "not a git checkout: $ROOT"

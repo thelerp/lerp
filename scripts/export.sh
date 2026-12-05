@@ -24,6 +24,7 @@ if [ ! -d "$LIVE_PLUGIN" ] && [ -d "$HOME_DIR/hyprdecor" ]; then
 fi
 LIVE_SHELL="$LIVE_CONFIG/quickshell/Lerp"
 LIVE_LOCK="$LIVE_CONFIG/quickshell/LerpLock"
+LIVE_SURFACE_KIT="$LIVE_CONFIG/quickshell/LerpSurfaceKit"
 LIVE_HYPR="$LIVE_CONFIG/hypr"
 LIVE_HYPR_LERP="$LIVE_CONFIG/hypr-lerp"
 LIVE_SETTINGS="$LIVE_CONFIG/lerp/config.json"
@@ -172,6 +173,12 @@ if [ -d "$SHELL_REPO" ]; then
             --exclude='*.log' --exclude='*.bak' --exclude='*.tmp'
     else
         warn "LerpLock: live tree missing: $LIVE_LOCK"
+    fi
+
+    if [ -d "$LIVE_SURFACE_KIT" ]; then
+        sync_tree "LerpSurfaceKit" "$LIVE_SURFACE_KIT" "$SHELL_REPO/config/quickshell/LerpSurfaceKit" \
+            --exclude=.git --exclude=__pycache__ --exclude='*.pyc' \
+            --exclude='*.log' --exclude='*.bak' --exclude='*.tmp'
     fi
 else
     warn "shell/lock: mac checkout not found at $SHELL_REPO (set LERP_MAC_DIR); skipping"

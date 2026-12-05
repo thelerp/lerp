@@ -41,7 +41,7 @@ mkdir -p "$CFG" "$CFG/lerp/hypr" "$CFG/quickshell" "$CFG/fontconfig/conf.d" \
          "$DATA/dbus-1/services" "$STATE" "$BIN_DIR"
 
 # Copy shell QML configs and Hyprland Lua configs (isolated under ~/.config/lerp/hypr)
-for shell in Mac LerpSettings LerpLock LerpGreeter; do
+for shell in Mac LerpSettings LerpLock LerpGreeter LerpSurfaceKit; do
     if [ -d "$DESKTOP/config/quickshell/$shell" ]; then
         rm -rf "$CFG/quickshell/$shell"
         cp -a "$DESKTOP/config/quickshell/$shell" "$CFG/quickshell/$shell"
@@ -132,7 +132,14 @@ EOF
         cat > "$CFG/xdg-desktop-portal/hyprland-portals.conf" <<'EOF'
 [preferred]
 default=hyprland;gtk
-org.freedesktop.impl.portal.FileChooser=gtk
+org.freedesktop.impl.portal.ScreenCast=hyprland
+org.freedesktop.impl.portal.Screenshot=hyprland
+org.freedesktop.impl.portal.GlobalShortcuts=lerp
+org.freedesktop.impl.portal.RemoteDesktop=lerp
+org.freedesktop.impl.portal.Wallpaper=lerp
+org.freedesktop.impl.portal.Background=lerp
+org.freedesktop.impl.portal.AppChooser=lerp
+org.freedesktop.impl.portal.Secret=gnome-keyring
 EOF
     fi
 fi

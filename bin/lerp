@@ -21,10 +21,12 @@ REPO_ROOT=$(CDPATH='' cd -- "$BIN_DIR/.." 2>/dev/null && pwd || true)
 SHELL_NAME=${LERP_NAME:-Lerp}
 CONFIG_HOME=${XDG_CONFIG_HOME:-${HOME:?HOME is not set}/.config}
 DATA_HOME=${XDG_DATA_HOME:-$HOME/.local/share}
+STATE_HOME=${XDG_STATE_HOME:-$HOME/.local/state}
 
 for _c in \
+    "${REPO_ROOT:+$REPO_ROOT/lib/lerp-common.sh}" \
     "$DATA_HOME/lerp/lib/lerp-common.sh" \
-    "${REPO_ROOT:+$REPO_ROOT/lib/lerp-common.sh}"; do
+    "/opt/lerp/current/share/lerp/lib/lerp-common.sh"; do
     if [ -n "$_c" ] && [ -r "$_c" ]; then
         # shellcheck source=/dev/null
         . "$_c"
@@ -56,6 +58,24 @@ delegate() {
     shift
     path=$(find_helper "$helper") || die "'$helper' not found on PATH or in $BIN_DIR" 127
     exec "$path" "$@"
+}
+
+find_lerp_up() {
+    if found=$(find_helper lerp-up 2>/dev/null); then
+        printf '%s' "$found"
+        return 0
+    fi
+    for _cand in /usr/local/bin/lerp-up /usr/bin/lerp-up /opt/lerp/current/bin/lerp-up; do
+        if [ -x "$_cand" ]; then
+            printf '%s' "$_cand"
+            return 0
+        fi
+    done
+    return 1
+}
+
+has_lerp_up_ledger() {
+    [ -f "$STATE_HOME/lerp/ledger.json" ]
 }
 
 need_shell() {
@@ -929,6 +949,9 @@ run_doctor_tool() {
 }
 
 cmd_doctor() {
+    if has_lerp_up_ledger && up_bin=$(find_lerp_up); then
+        exec "$up_bin" doctor "$@"
+    fi
     case "${1:-}" in
         -h|--help|help)
             printf 'Usage: lerp doctor\n\nRun a read-only health check for the Lerp session.\n'
@@ -1022,6 +1045,14 @@ cmd_doctor() {
 }
 
 
+cmd_update() {
+    if has_lerp_up_ledger && up_bin=$(find_lerp_up); then
+        exec "$up_bin" update "$@"
+    fi
+    delegate lerp-update "$@"
+}
+
+
 if [ $# -eq 0 ]; then
     usage
     exit 0
@@ -1070,7 +1101,10 @@ case "$cmd" in
     doctor)
         cmd_doctor "$@"
         ;;
-    monitor|window|workspace|keybinds|appearance|a11y|share|rice|update|restore)
+    update)
+        cmd_update "$@"
+        ;;
+    monitor|window|workspace|keybinds|appearance|a11y|share|rice|restore)
         delegate "lerp-$cmd" "$@"
         ;;
     *)

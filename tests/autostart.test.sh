@@ -85,8 +85,14 @@ dofile(arg[1])
 assert(handlers["hyprland.start"], "lerp.lua did not register hyprland.start")
 handlers["hyprland.start"]()
 assert(#captured == 5, "expected five independent autostart commands, got " .. #captured)
+local direct = { [2] = "^awww%-daemon$", [5] = "^sh '" }
 for index, command in ipairs(captured) do
-    assert(command:match("^sh %-c "), "autostart command is not wrapped: " .. command)
+    local pat = direct[index]
+    if pat then
+        assert(command:match(pat), "direct launch " .. index .. " mismatch: " .. command)
+    else
+        assert(command:match("^sh %-c "), "autostart command is not wrapped: " .. command)
+    end
     local file = assert(io.open(string.format("%s/cmd.%d", arg[2], index), "w"))
     file:write(command)
     file:close()

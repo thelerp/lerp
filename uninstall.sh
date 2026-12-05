@@ -188,6 +188,7 @@ main() {
 
     if ((!KEEP_HELPERS)); then
         remove_manifest_files helpers "$BIN_DIR"
+        remove_path "$DATA_HOME/lerp/lib/lerp_portal"
     fi
     remove_manifest_files completions "$DATA_HOME"
     remove_manifest_files launchers "$DATA_HOME/applications"
