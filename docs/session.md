@@ -75,11 +75,11 @@ sibling [`greeter`](https://github.com/thelerp/greeter) repository (`../greeter`
 Preview inside your current desktop without touching `/etc/greetd`:
 
 ```sh
-QML_IMPORT_PATH=../greeter/qml LERP_GREETER_DEBUG=1 LERP_GREETER_PREVIEW=1 \
+QML_IMPORT_PATH=../greeter/qml:../mac/config/quickshell LERP_GREETER_DEBUG=1 LERP_GREETER_PREVIEW=1 \
   qs -p ../mac/config/quickshell/LerpGreeter
 ```
 
-Install system-wide (opt-in root step; backs up `/etc/greetd/config.toml`, auto-selects `../mac/config/quickshell/LerpGreeter` or accepts `--theme DIR`):
+Install system-wide (opt-in root step; backs up `/etc/greetd/config.toml` and `/etc/pam.d/greetd`, wires `pam_gnome_keyring.so` for automatic login keyring unlock, and auto-selects `../mac/config/quickshell/LerpGreeter` or accepts `--theme DIR`):
 
 ```sh
 cd ../greeter
