@@ -18,6 +18,44 @@
 #include <QStringList>
 #include <QTextStream>
 
+namespace {
+
+struct CommandEntry {
+    const char *name;
+    int (*handler)(const QStringList &);
+};
+
+constexpr CommandEntry kCommands[] = {
+    {"bench", benchMain},
+    {"manifest", manifestMain},
+    {"lua-check", luaCheckMain},
+    {"timer-check", timerCheckMain},
+    {"naming-check", namingCheckMain},
+    {"license-check", licenseCheckMain},
+    {"motion-literal-check", motionCheckMain},
+    {"export-scan", exportScanMain},
+    {"sanitize-config", sanitizeConfigMain},
+    {"sanitize-env", sanitizeEnvMain},
+    {"strip-user-block", stripUserBlockMain},
+    {"merge-user-block", mergeUserBlockMain},
+    {"remove-hypridle-hook", removeHypridleHookMain},
+    {"enable-sleep-lock", enableSleepLockMain},
+    {"rice", riceMain},
+    {"tone", toneMain},
+    {"keybinds", keybindsMain},
+    {"theme", themeMain},
+    {"sounds", soundsMain},
+    {"ui-visual", uiVisualMain},
+    {"image-compare", imageCompareMain},
+    {"image-crop", imageCropMain},
+    {"plugin", pluginMain},
+    {"plugin-lint", pluginLintMain},
+    {"catalog", catalogMain},
+    {"socket-hold", socketHoldMain},
+};
+
+} // namespace
+
 int main(int argc, char **argv)
 {
     QCoreApplication app(argc, argv);
@@ -29,64 +67,26 @@ int main(int argc, char **argv)
     int code = 2;
     if (arguments.isEmpty() || arguments.first() == QLatin1String("--help")
         || arguments.first() == QLatin1String("-h")) {
-        err() << "usage: lerp-dev <command> [args]\n"
-                 "commands: bench, manifest, lua-check, timer-check, naming-check, license-check, "
-                 "motion-literal-check, export-scan, sanitize-config, sanitize-env, strip-user-block, merge-user-block, remove-hypridle-hook, enable-sleep-lock, rice, tone, keybinds, theme, sounds, ui-visual, plugin, plugin-lint, catalog\n";
+        err() << "usage: lerp-dev <command> [args]\ncommands: ";
+        bool first = true;
+        for (const auto &entry : kCommands) {
+            if (!first)
+                err() << ", ";
+            err() << entry.name;
+            first = false;
+        }
+        err() << '\n';
     } else {
         const QString command = arguments.takeFirst();
-        if (command == QLatin1String("bench"))
-            code = benchMain(arguments);
-        else if (command == QLatin1String("manifest"))
-            code = manifestMain(arguments);
-        else if (command == QLatin1String("lua-check"))
-            code = luaCheckMain(arguments);
-        else if (command == QLatin1String("timer-check"))
-            code = timerCheckMain(arguments);
-        else if (command == QLatin1String("naming-check"))
-            code = namingCheckMain(arguments);
-        else if (command == QLatin1String("license-check"))
-            code = licenseCheckMain(arguments);
-        else if (command == QLatin1String("motion-literal-check"))
-            code = motionCheckMain(arguments);
-        else if (command == QLatin1String("export-scan"))
-            code = exportScanMain(arguments);
-        else if (command == QLatin1String("sanitize-config"))
-            code = sanitizeConfigMain(arguments);
-        else if (command == QLatin1String("sanitize-env"))
-            code = sanitizeEnvMain(arguments);
-        else if (command == QLatin1String("strip-user-block"))
-            code = stripUserBlockMain(arguments);
-        else if (command == QLatin1String("merge-user-block"))
-            code = mergeUserBlockMain(arguments);
-        else if (command == QLatin1String("remove-hypridle-hook"))
-            code = removeHypridleHookMain(arguments);
-        else if (command == QLatin1String("enable-sleep-lock"))
-            code = enableSleepLockMain(arguments);
-        else if (command == QLatin1String("rice"))
-            code = riceMain(arguments);
-        else if (command == QLatin1String("tone"))
-            code = toneMain(arguments);
-        else if (command == QLatin1String("keybinds"))
-            code = keybindsMain(arguments);
-        else if (command == QLatin1String("theme"))
-            code = themeMain(arguments);
-        else if (command == QLatin1String("sounds"))
-            code = soundsMain(arguments);
-        else if (command == QLatin1String("ui-visual"))
-            code = uiVisualMain(arguments);
-        else if (command == QLatin1String("image-compare"))
-            code = imageCompareMain(arguments);
-        else if (command == QLatin1String("image-crop"))
-            code = imageCropMain(arguments);
-        else if (command == QLatin1String("plugin"))
-            code = pluginMain(arguments);
-        else if (command == QLatin1String("plugin-lint"))
-            code = pluginLintMain(arguments);
-        else if (command == QLatin1String("catalog"))
-            code = catalogMain(arguments);
-        else if (command == QLatin1String("socket-hold"))
-            code = socketHoldMain(arguments);
-        else
+        bool matched = false;
+        for (const auto &entry : kCommands) {
+            if (command == QLatin1String(entry.name)) {
+                code = entry.handler(arguments);
+                matched = true;
+                break;
+            }
+        }
+        if (!matched)
             err() << "lerp-dev: unknown command: " << command << "\n";
     }
     err().flush();

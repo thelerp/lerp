@@ -28,6 +28,7 @@ namespace {
 
 constexpr int kIndexSchema = 1;
 constexpr int kCacheSchema = 1;
+constexpr qint64 kMaxCatalogBytes = 8 * 1024 * 1024;
 
 struct CatalogError {
     QString message;
@@ -37,6 +38,20 @@ struct CatalogError {
 QString cacheFile() { return cacheHome() + QStringLiteral("/lerp/catalog.json"); }
 QString userPluginDir() { return configHome() + QStringLiteral("/lerp/plugins"); }
 QString shellDir() { return findShellDir(Manifest::rootFromExecutable()); }
+
+QByteArray readBoundedFile(QFile &file, const QString &source)
+{
+    if (file.size() > kMaxCatalogBytes)
+        throw CatalogError{QStringLiteral("catalog file %1 exceeds %2 bytes")
+                               .arg(source)
+                               .arg(kMaxCatalogBytes)};
+    const QByteArray bytes = file.read(kMaxCatalogBytes + 1);
+    if (bytes.size() > kMaxCatalogBytes)
+        throw CatalogError{QStringLiteral("catalog file %1 exceeds %2 bytes")
+                               .arg(source)
+                               .arg(kMaxCatalogBytes)};
+    return bytes;
+}
 
 QByteArray readSource(const QString &source)
 {
@@ -49,9 +64,39 @@ QByteArray readSource(const QString &source)
         request.setTransferTimeout(10000);
         QNetworkReply *reply = manager.get(request);
         QEventLoop loop;
+        QByteArray body;
+        bool tooLarge = false;
+        QObject::connect(reply, &QNetworkReply::metaDataChanged, &loop, [&]() {
+            const QVariant len = reply->header(QNetworkRequest::ContentLengthHeader);
+            if (len.isValid() && len.toLongLong() > kMaxCatalogBytes) {
+                tooLarge = true;
+                reply->abort();
+            }
+        });
+        QObject::connect(reply, &QNetworkReply::readyRead, &loop, [&]() {
+            if (tooLarge)
+                return;
+            const qint64 remaining = kMaxCatalogBytes - body.size() + 1;
+            body.append(reply->read(remaining));
+            if (body.size() > kMaxCatalogBytes) {
+                tooLarge = true;
+                reply->abort();
+            }
+        });
         QObject::connect(reply, &QNetworkReply::finished, &loop, &QEventLoop::quit);
         loop.exec();
-        const QByteArray body = reply->readAll();
+        if (!tooLarge) {
+            const qint64 remaining = kMaxCatalogBytes - body.size() + 1;
+            body.append(reply->read(remaining));
+            if (body.size() > kMaxCatalogBytes)
+                tooLarge = true;
+        }
+        if (tooLarge) {
+            reply->deleteLater();
+            throw CatalogError{QStringLiteral("catalog response from %1 exceeds %2 bytes")
+                                   .arg(source)
+                                   .arg(kMaxCatalogBytes)};
+        }
         if (reply->error() != QNetworkReply::NoError) {
             const QString message = reply->errorString();
             reply->deleteLater();
@@ -66,14 +111,14 @@ QByteArray readSource(const QString &source)
         QFile file(url.toLocalFile());
         if (!file.open(QIODevice::ReadOnly))
             throw CatalogError{QStringLiteral("cannot read %1: %2").arg(url.toLocalFile(), file.errorString())};
-        return file.readAll();
+        return readBoundedFile(file, url.toLocalFile());
     }
     if (!scheme.isEmpty())
         throw CatalogError{QStringLiteral("unsupported catalog URL scheme: ") + scheme};
     QFile file(QDir::cleanPath(QFileInfo(source).absoluteFilePath()));
     if (!file.open(QIODevice::ReadOnly))
         throw CatalogError{QStringLiteral("cannot read %1: %2").arg(source, file.errorString())};
-    return file.readAll();
+    return readBoundedFile(file, source);
 }
 
 bool nonemptyString(const QJsonValue &value)

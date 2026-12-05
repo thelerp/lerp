@@ -10,12 +10,18 @@ find_package(Qt6 6.4 REQUIRED COMPONENTS Core Gui Network)
 option(LERPDEV_BUILD_TESTS "Build the lerp-dev QtTest suite" ON)
 
 add_library(lerp_dev_core STATIC
-    checks.cpp
     bench.cpp
     bench.h
     catalog.cpp
     catalog.h
+    check_export.cpp
+    check_license.cpp
+    check_lua.cpp
+    check_motion.cpp
+    check_naming.cpp
+    check_timer.cpp
     checks.h
+    checks_internal.h
     io.cpp
     imageops.cpp
     imageops.h
@@ -27,16 +33,27 @@ add_library(lerp_dev_core STATIC
     manifest.cpp
     sanitize.cpp
     sanitize.h
-    plugin.cpp
     plugin.h
+    plugin_cli.cpp
+    plugin_internal.h
+    plugin_lint.cpp
+    plugin_manifest.cpp
+    plugin_ops.cpp
+    plugin_state.cpp
     rice.cpp
     rice.h
     sounds.cpp
     sounds.h
     socket.cpp
     socket.h
-    theme.cpp
     theme.h
+    theme_apply.cpp
+    theme_cli.cpp
+    theme_color.cpp
+    theme_internal.h
+    theme_loader.cpp
+    theme_render.cpp
+    theme_wallpaper.cpp
     tone.cpp
     tone.h
     uivisual.cpp
