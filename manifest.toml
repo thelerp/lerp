@@ -161,6 +161,17 @@ destination = "@config@/quickshell/LerpLock"
 backup = true
 description = "Separate Quickshell process for the session lock; prebuilt shaders included."
 
+[[components]]
+id = "surface-kit"
+name = "LerpSurfaceKit (shared lock/greeter primitives)"
+type = "tree"
+group = "shell"
+repo = "mac"
+source = "config/quickshell/LerpSurfaceKit"
+destination = "@config@/quickshell/LerpSurfaceKit"
+backup = true
+description = "Shared zero-settings visual primitives, shaders and fonts imported by LerpLock and LerpGreeter."
+
 # Hyprland
 
 [[components]]
@@ -521,6 +532,16 @@ source = "build/tools/lerp-dev"
 destination = "@bin@/lerp-dev"
 mode = "755"
 optional = true
+
+[[components]]
+id = "portal-lib"
+name = "Lerp portal Python package"
+type = "tree"
+group = "helpers"
+source = "lib/lerp_portal"
+destination = "@data@/lerp/lib/lerp_portal"
+backup = true
+description = "Python package backing lerp-portal-globalshortcuts (GlobalShortcuts, RemoteDesktop, Wallpaper, Background, AppChooser, ScreenSaver)."
 
 [[components]]
 id = "completions"

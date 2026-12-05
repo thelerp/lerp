@@ -54,6 +54,17 @@
     },
     {
       "backup": true,
+      "description": "Shared zero-settings visual primitives, shaders and fonts imported by LerpLock and LerpGreeter.",
+      "destination": "@config@/quickshell/LerpSurfaceKit",
+      "group": "shell",
+      "id": "surface-kit",
+      "name": "LerpSurfaceKit (shared lock/greeter primitives)",
+      "repo": "mac",
+      "source": "config/quickshell/LerpSurfaceKit",
+      "type": "tree"
+    },
+    {
+      "backup": true,
       "description": "hyprland.lua (entry point, plugin load, preserved user block), lerp.lua (autostart, shell keys, hardware keys), lerp-paths.lua (XDG roots) and the user-owned conf.d/99-local.lua.",
       "entries": [
         {
@@ -481,6 +492,16 @@
       "id": "helpers",
       "name": "Lerp helper scripts",
       "type": "files"
+    },
+    {
+      "backup": true,
+      "description": "Python package backing lerp-portal-globalshortcuts (GlobalShortcuts, RemoteDesktop, Wallpaper, Background, AppChooser, ScreenSaver).",
+      "destination": "@data@/lerp/lib/lerp_portal",
+      "group": "helpers",
+      "id": "portal-lib",
+      "name": "Lerp portal Python package",
+      "source": "lib/lerp_portal",
+      "type": "tree"
     },
     {
       "backup": true,
