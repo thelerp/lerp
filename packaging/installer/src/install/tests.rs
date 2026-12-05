@@ -1,0 +1,705 @@
+use super::host_pkgs::compute_missing_packages;
+use super::layers::seed_default_wallpapers;
+use super::lifecycle::{
+    run_rollback_with_context, run_uninstall_with_context, run_update_with_context,
+};
+use super::{run_install_with_context, InstallOptions, InstallPaths, UpdateOptions};
+use crate::distro::{
+    ImmutableStatus, InitSystem, OsRelease, PrivilegeElevator, ProbeReport, SelinuxMode,
+};
+use crate::ledger::{ConfigMode, InstallLedger};
+use crate::packages::{PackagesCatalog, Profile, Tier};
+use std::fs::{self, File};
+use std::path::{Path, PathBuf};
+
+struct TempDir(PathBuf);
+
+impl TempDir {
+    fn new(name: &str) -> Self {
+        let path = std::env::temp_dir().join(format!("{name}-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&path);
+        fs::create_dir_all(&path).unwrap();
+        Self(path)
+    }
+
+    fn path(&self) -> &Path {
+        &self.0
+    }
+}
+
+impl Drop for TempDir {
+    fn drop(&mut self) {
+        let _ = fs::remove_dir_all(&self.0);
+    }
+}
+
+fn make_tar_file(dest_tar: &Path, entries: &[(&str, &str, u32)]) {
+    if let Some(p) = dest_tar.parent() {
+        fs::create_dir_all(p).unwrap();
+    }
+    let f = File::create(dest_tar).unwrap();
+    let mut builder = tar::Builder::new(f);
+    for (path, content, mode) in entries {
+        let mut header = tar::Header::new_gnu();
+        let bytes = content.as_bytes();
+        header.set_size(bytes.len() as u64);
+        header.set_mode(*mode);
+        header.set_cksum();
+        builder.append_data(&mut header, path, bytes).unwrap();
+    }
+    builder.finish().unwrap();
+}
+
+fn fake_probe(root: &Path) -> ProbeReport {
+    ProbeReport {
+        os_release: OsRelease {
+            id: "arch".to_string(),
+            id_like: vec![],
+            pretty_name: "Arch Linux".to_string(),
+            version_id: None,
+            variant_id: None,
+        },
+        distro_key: Some("arch".to_string()),
+        distro_family: Some("arch".to_string()),
+        package_manager: Some("pacman".to_string()),
+        immutable: ImmutableStatus {
+            is_immutable: false,
+            usr_read_only: false,
+            ostree_booted: false,
+            reasons: vec![],
+        },
+        init_system: InitSystem::Systemd,
+        selinux: SelinuxMode::Disabled,
+        privilege_elevator: PrivilegeElevator::Root,
+        glibc_version: Some("2.40".to_string()),
+        host_glibcxx_max: Some("GLIBCXX_3.4.33".to_string()),
+        display_manager: None,
+        conflicting_notification_daemons: vec![],
+        existing_hypr_config: Some(root.join("config/hypr")),
+        gpu_vendors: vec![],
+        capabilities: vec![crate::distro::CapabilityProbe {
+            id: "xwayland".to_string(),
+            tier: Tier::Required,
+            description: "XWayland".to_string(),
+            satisfied: true,
+            missing_cmds: vec![],
+            missing_libs: vec![],
+            missing_portals: vec![],
+            missing_python_modules: vec![],
+            distro_packages: vec!["xorg-xwayland".to_string()],
+        }],
+    }
+}
+
+#[test]
+fn install_dry_run_and_lifecycle_update_rollback_uninstall() {
+    let tmp = TempDir::new("lerp-up-life-test");
+    let root = tmp.path();
+
+    let prefix = root.join("opt/lerp");
+    let paths = InstallPaths::for_test(root, prefix.clone());
+    let catalog = PackagesCatalog::load_embedded().unwrap();
+    let probe = fake_probe(root);
+
+    fs::create_dir_all(paths.config_home.join("hypr")).unwrap();
+    fs::write(
+        paths.config_home.join("hypr/hyprland.lua"),
+        "# my existing hypr config\n",
+    )
+    .unwrap();
+
+    let rt_tar_v1 = root.join("artifacts/runtime-v1.tar");
+    make_tar_file(
+        &rt_tar_v1,
+        &[
+            ("bin/Hyprland", "#!/bin/sh\necho Hyprland v1\n", 0o755),
+            (
+                "bin/lerp-init-abi-shims",
+                "#!/bin/sh\nmkdir -p \"$(dirname \"$0\")/../abi-shims\"\ntouch \"$(dirname \"$0\")/../abi-shims/.initialized\"\n",
+                0o755,
+            ),
+        ],
+    );
+    let dt_tar_v1 = root.join("artifacts/desktop-v1.tar");
+    make_tar_file(
+        &dt_tar_v1,
+        &[
+            ("config/hypr/hyprland.lua", "-- lerp desktop v1\n", 0o644),
+            ("config/lerp/settings.json", "{\"v\":1}\n", 0o644),
+        ],
+    );
+
+    let dry_opts = InstallOptions {
+        local_runtime: Some(rt_tar_v1.clone()),
+        local_desktop: Some(dt_tar_v1),
+        local_assets: None,
+        local_apple_emoji: None,
+        manifest: None,
+        version: "0.1.0".to_string(),
+        prefix: Some(prefix.clone()),
+        user_only: false,
+        profile: Profile::Core,
+        config_mode: ConfigMode::Isolated,
+        skip_packages: true,
+        skip_session: false,
+        codecs: false,
+        greeter: false,
+        dry_run: true,
+        allow_insecure_http: false,
+        yes: true,
+    };
+    run_install_with_context(&dry_opts, &paths, &catalog, &probe).unwrap();
+    assert!(!prefix.exists());
+    assert!(!paths.ledger_path.exists());
+
+    let mut real_opts = dry_opts.clone();
+    real_opts.dry_run = false;
+    run_install_with_context(&real_opts, &paths, &catalog, &probe).unwrap();
+
+    assert!(prefix.join("current/bin/Hyprland").is_file());
+    assert!(prefix.join("current/abi-shims/.initialized").is_file());
+    assert_eq!(
+        fs::read_to_string(paths.config_home.join("hypr/hyprland.lua")).unwrap(),
+        "# my existing hypr config\n"
+    );
+    assert_eq!(
+        fs::read_to_string(paths.config_home.join("lerp/hypr/hyprland.lua")).unwrap(),
+        "-- lerp desktop v1\n"
+    );
+    assert!(paths.etc_pam_dir.join("lerp-lock").is_file());
+    assert!(paths.sys_bin_dir.join("hyprlerp-session").is_file());
+    assert!(paths.sys_sessions_dir.join("hyprlerp.desktop").is_file());
+
+    let dt_tar_v2 = root.join("artifacts/desktop-v2.tar");
+    make_tar_file(
+        &dt_tar_v2,
+        &[
+            ("config/hypr/hyprland.lua", "-- lerp desktop v2\n", 0o644),
+            ("config/lerp/settings.json", "{\"v\":2}\n", 0o644),
+        ],
+    );
+    let upd_opts = UpdateOptions {
+        local_runtime: Some(rt_tar_v1),
+        local_desktop: Some(dt_tar_v2),
+        local_assets: None,
+        local_apple_emoji: None,
+        manifest: None,
+        version: Some("0.2.0".to_string()),
+        dry_run: false,
+        allow_insecure_http: false,
+        yes: true,
+    };
+    run_update_with_context(&upd_opts, &paths, &PrivilegeElevator::Root).unwrap();
+
+    let ledger_v2 = InstallLedger::load(&paths.ledger_path).unwrap();
+    assert_eq!(ledger_v2.version, "0.2.0");
+    assert_eq!(ledger_v2.previous_version.as_deref(), Some("0.1.0"));
+    assert_eq!(
+        fs::read_to_string(paths.config_home.join("lerp/hypr/hyprland.lua")).unwrap(),
+        "-- lerp desktop v2\n"
+    );
+    assert!(
+        fs::symlink_metadata(prefix.join("releases/0.2.0/runtime"))
+            .unwrap()
+            .file_type()
+            .is_symlink()
+    );
+
+    run_rollback_with_context(&paths, false, true).unwrap();
+    let ledger_rb = InstallLedger::load(&paths.ledger_path).unwrap();
+    assert_eq!(ledger_rb.version, "0.1.0");
+    assert_eq!(
+        fs::read_link(prefix.join("current")).unwrap(),
+        PathBuf::from("releases/0.1.0/runtime")
+    );
+    assert_eq!(
+        fs::read_to_string(paths.config_home.join("lerp/hypr/hyprland.lua")).unwrap(),
+        "-- lerp desktop v1\n"
+    );
+
+    run_uninstall_with_context(&paths, true, false, true, &PrivilegeElevator::Root).unwrap();
+    assert!(!prefix.join("current").exists());
+    assert!(!prefix.join("releases").exists());
+    assert!(!paths.etc_pam_dir.join("lerp-lock").exists());
+    assert!(!paths.sys_bin_dir.join("hyprlerp-session").exists());
+    assert!(!paths.sys_sessions_dir.join("hyprlerp.desktop").exists());
+    assert!(!paths.ledger_path.exists());
+    assert!(!paths.config_home.join("lerp").exists());
+    assert_eq!(
+        fs::read_to_string(paths.config_home.join("hypr/hyprland.lua")).unwrap(),
+        "# my existing hypr config\n"
+    );
+}
+
+#[test]
+fn merge_mode_creates_backup_and_new_fallback() {
+    let tmp = TempDir::new("lerp-up-merge-test");
+    let root = tmp.path();
+
+    let prefix = root.join("opt/lerp");
+    let paths = InstallPaths::for_test(root, prefix.clone());
+    let catalog = PackagesCatalog::load_embedded().unwrap();
+    let probe = fake_probe(root);
+
+    let hypr_dir = paths.config_home.join("hypr");
+    fs::create_dir_all(&hypr_dir).unwrap();
+    fs::write(
+        hypr_dir.join("hyprland.lua"),
+        "-- old lerp\n# >>> Lerp user block\nmy_custom_var = 42\n# <<< Lerp user block\n",
+    )
+    .unwrap();
+    fs::write(hypr_dir.join("custom.conf"), "# hand-crafted config\n").unwrap();
+
+    let dt_tar = root.join("desktop-merge.tar");
+    make_tar_file(
+        &dt_tar,
+        &[
+            (
+                "config/hypr/hyprland.lua",
+                "-- new lerp v2\n# >>> Lerp user block\n# default\n# <<< Lerp user block\n",
+                0o644,
+            ),
+            ("config/hypr/custom.conf", "# upstream lerp custom\n", 0o644),
+        ],
+    );
+
+    let opts = InstallOptions {
+        local_runtime: None,
+        local_desktop: Some(dt_tar),
+        local_assets: None,
+        local_apple_emoji: None,
+        manifest: None,
+        version: "0.1.0".to_string(),
+        prefix: Some(prefix),
+        user_only: true,
+        profile: Profile::Core,
+        config_mode: ConfigMode::Merge,
+        skip_packages: true,
+        skip_session: true,
+        codecs: false,
+        greeter: false,
+        dry_run: false,
+        allow_insecure_http: false,
+        yes: true,
+    };
+    run_install_with_context(&opts, &paths, &catalog, &probe).unwrap();
+
+    let merged = fs::read_to_string(hypr_dir.join("hyprland.lua")).unwrap();
+    assert!(merged.contains("-- new lerp v2"));
+    assert!(merged.contains("my_custom_var = 42"));
+    assert!(!merged.contains("# default"));
+
+    assert_eq!(
+        fs::read_to_string(hypr_dir.join("custom.conf")).unwrap(),
+        "# hand-crafted config\n"
+    );
+    assert_eq!(
+        fs::read_to_string(hypr_dir.join("custom.conf.new")).unwrap(),
+        "# upstream lerp custom\n"
+    );
+
+    run_uninstall_with_context(&paths, false, false, true, &PrivilegeElevator::Root).unwrap();
+    assert_eq!(
+        fs::read_to_string(hypr_dir.join("hyprland.lua")).unwrap(),
+        "-- old lerp\n# >>> Lerp user block\nmy_custom_var = 42\n# <<< Lerp user block\n"
+    );
+}
+
+#[test]
+fn local_assets_apple_emoji_user_wiring_and_portal_cleanup() {
+    let tmp = TempDir::new("lerp-up-assets-portal-test");
+    let root = tmp.path();
+
+    let prefix = root.join("opt/lerp");
+    let paths = InstallPaths::for_test(root, prefix.clone());
+    let catalog = PackagesCatalog::load_embedded().unwrap();
+    let probe = fake_probe(root);
+
+    // Pre-existing user icon directory should NOT be overwritten by assets symlink
+    let user_adwaita = paths.data_home.join("icons/Adwaita");
+    fs::create_dir_all(&user_adwaita).unwrap();
+    fs::write(user_adwaita.join("user-marker"), "keep-me\n").unwrap();
+
+    // Pre-existing user hyprland-portals.conf should NOT be overwritten
+    let portals_conf = paths.config_home.join("xdg-desktop-portal/hyprland-portals.conf");
+    fs::create_dir_all(portals_conf.parent().unwrap()).unwrap();
+    fs::write(&portals_conf, "[preferred]\ndefault=custom\n").unwrap();
+
+    let rt_tar = root.join("artifacts/runtime.tar");
+    make_tar_file(
+        &rt_tar,
+        &[
+            ("bin/Hyprland", "#!/bin/sh\nexit 0\n", 0o755),
+            ("share/libinput/99-lerp.quirks", "[Quirk]\n", 0o644),
+            ("qml/SettingsCore/qmldir", "module SettingsCore\n", 0o644),
+            ("qml/LerpFiles/qmldir", "module LerpFiles\n", 0o644),
+            (
+                "share/xdg-desktop-portal/portals/hyprland.portal",
+                "[portal]\nDBusName=org.freedesktop.impl.portal.desktop.hyprland\n",
+                0o644,
+            ),
+        ],
+    );
+
+    let dt_tar = root.join("artifacts/desktop.tar");
+    make_tar_file(
+        &dt_tar,
+        &[
+            ("config/hypr/hyprland.lua", "-- isolated\n", 0o644),
+            ("config/quickshell/Mac/ui/qmldir", "module UI\n", 0o644),
+            ("bin/lerp-start", "#!/bin/sh\necho start\n", 0o755),
+            ("bin/hyprdecor-apply", "#!/bin/sh\necho decor\n", 0o755),
+        ],
+    );
+
+    let assets_tar = root.join("artifacts/assets.tar");
+    make_tar_file(
+        &assets_tar,
+        &[
+            ("share/fonts/inter/Inter.ttc", "font-bytes", 0o644),
+            ("share/fonts/jetbrains-mono/JB.ttf", "mono-bytes", 0o644),
+            ("share/icons/MacOS-Like-Dark/index.theme", "[Icon Theme]\n", 0o644),
+            ("share/icons/Adwaita/index.theme", "[Icon Theme]\n", 0o644),
+        ],
+    );
+
+    let emoji_src = root.join("downloads/AppleColorEmoji.ttf");
+    fs::create_dir_all(emoji_src.parent().unwrap()).unwrap();
+    fs::write(&emoji_src, b"fake-emoji-ttf").unwrap();
+
+    let opts = InstallOptions {
+        local_runtime: Some(rt_tar),
+        local_desktop: Some(dt_tar),
+        local_assets: Some(assets_tar),
+        local_apple_emoji: Some(emoji_src),
+        manifest: None,
+        version: "1.0.0".to_string(),
+        prefix: Some(prefix.clone()),
+        user_only: true,
+        profile: Profile::Core,
+        config_mode: ConfigMode::Isolated,
+        skip_packages: true,
+        skip_session: true,
+        codecs: false,
+        greeter: false,
+        dry_run: false,
+        allow_insecure_http: false,
+        yes: true,
+    };
+    run_install_with_context(&opts, &paths, &catalog, &probe).unwrap();
+
+    // Runtime symlinks
+    assert_eq!(
+        fs::read_link(prefix.join("share")).unwrap(),
+        PathBuf::from("current/share")
+    );
+    assert!(prefix.join("share/libinput/99-lerp.quirks").is_file());
+    assert_eq!(
+        fs::read_link(paths.data_home.join("lerp/qml/SettingsCore")).unwrap(),
+        prefix.join("current/qml/SettingsCore")
+    );
+    assert_eq!(
+        fs::read_link(paths.data_home.join("lerp/qml/LerpFiles")).unwrap(),
+        prefix.join("current/qml/LerpFiles")
+    );
+    assert!(fs::symlink_metadata(paths.data_home.join("lerp/qml/LerpSystem")).is_err());
+
+    // Desktop bin + quickshell/Lerp + UI symlinks
+    assert_eq!(
+        fs::read_link(paths.local_bin_dir.join("lerp-start")).unwrap(),
+        prefix.join("releases/1.0.0/desktop/bin/lerp-start")
+    );
+    assert_eq!(
+        fs::read_link(paths.local_bin_dir.join("hyprdecor-apply")).unwrap(),
+        prefix.join("releases/1.0.0/desktop/bin/hyprdecor-apply")
+    );
+    assert_eq!(
+        fs::read_link(paths.config_home.join("quickshell/Lerp")).unwrap(),
+        PathBuf::from("Mac")
+    );
+    assert_eq!(
+        fs::read_link(paths.data_home.join("lerp/qml/UI")).unwrap(),
+        paths.config_home.join("quickshell/Lerp/ui")
+    );
+
+    // Assets symlinks + preserved non-symlink Adwaita dir + AppleColorEmoji
+    assert_eq!(
+        fs::read_link(paths.data_home.join("fonts/lerp-inter")).unwrap(),
+        prefix.join("releases/1.0.0/assets/share/fonts/inter")
+    );
+    assert_eq!(
+        fs::read_link(paths.data_home.join("fonts/lerp-jetbrains-mono")).unwrap(),
+        prefix.join("releases/1.0.0/assets/share/fonts/jetbrains-mono")
+    );
+    assert_eq!(
+        fs::read_link(paths.data_home.join("icons/MacOS-Like-Dark")).unwrap(),
+        prefix.join("releases/1.0.0/assets/share/icons/MacOS-Like-Dark")
+    );
+    assert!(!fs::symlink_metadata(&user_adwaita)
+        .unwrap()
+        .file_type()
+        .is_symlink());
+    assert_eq!(
+        fs::read_to_string(user_adwaita.join("user-marker")).unwrap(),
+        "keep-me\n"
+    );
+    assert_eq!(
+        fs::read(paths.data_home.join("fonts/apple-emoji/AppleColorEmoji.ttf")).unwrap(),
+        b"fake-emoji-ttf"
+    );
+
+    // User portal wiring created even in --user-only mode, existing portals.conf untouched
+    let dbus_svc = paths
+        .data_home
+        .join("dbus-1/services/org.freedesktop.impl.portal.desktop.hyprland.service");
+    let systemd_unit = paths
+        .config_home
+        .join("systemd/user/xdg-desktop-portal-hyprland.service");
+    let portal_file = paths
+        .data_home
+        .join("xdg-desktop-portal/portals/hyprland.portal");
+    assert!(dbus_svc.is_file());
+    assert!(systemd_unit.is_file());
+    assert!(portal_file.is_file());
+    let dbus_text = fs::read_to_string(&dbus_svc).unwrap();
+    assert!(dbus_text.contains(&format!(
+        "Exec={}/current/libexec/xdg-desktop-portal-hyprland",
+        prefix.display()
+    )));
+    let unit_text = fs::read_to_string(&systemd_unit).unwrap();
+    assert!(unit_text.contains(&format!(
+        "ExecStart={}/current/libexec/xdg-desktop-portal-hyprland",
+        prefix.display()
+    )));
+    assert_eq!(
+        fs::read_to_string(&portals_conf).unwrap(),
+        "[preferred]\ndefault=custom\n"
+    );
+
+    // Uninstall removes all Lerp-managed files/symlinks, keeps user Adwaita & pre-existing portals.conf
+    run_uninstall_with_context(&paths, true, false, true, &PrivilegeElevator::Root).unwrap();
+    assert!(!prefix.exists());
+    assert!(fs::symlink_metadata(paths.local_bin_dir.join("lerp-start")).is_err());
+    assert!(fs::symlink_metadata(paths.data_home.join("fonts/lerp-inter")).is_err());
+    assert!(fs::symlink_metadata(paths.data_home.join("icons/MacOS-Like-Dark")).is_err());
+    assert!(!paths.data_home.join("fonts/apple-emoji/AppleColorEmoji.ttf").exists());
+    assert!(fs::symlink_metadata(paths.config_home.join("quickshell/Lerp")).is_err());
+    assert!(fs::symlink_metadata(paths.data_home.join("lerp/qml/UI")).is_err());
+    assert!(fs::symlink_metadata(paths.data_home.join("lerp/qml/SettingsCore")).is_err());
+    assert!(!dbus_svc.exists());
+    assert!(!systemd_unit.exists());
+    assert!(!portal_file.exists());
+    assert_eq!(
+        fs::read_to_string(user_adwaita.join("user-marker")).unwrap(),
+        "keep-me\n"
+    );
+    assert_eq!(
+        fs::read_to_string(&portals_conf).unwrap(),
+        "[preferred]\ndefault=custom\n"
+    );
+}
+
+#[test]
+fn user_portal_wiring_creates_and_cleans_default_portals_conf() {
+    let tmp = TempDir::new("lerp-up-portal-default-test");
+    let root = tmp.path();
+    let prefix = root.join("opt/lerp");
+    let paths = InstallPaths::for_test(root, prefix.clone());
+    let catalog = PackagesCatalog::load_embedded().unwrap();
+    let probe = fake_probe(root);
+
+    let opts = InstallOptions {
+        local_runtime: None,
+        local_desktop: None,
+        local_assets: None,
+        local_apple_emoji: None,
+        manifest: None,
+        version: "1.0.0".to_string(),
+        prefix: Some(prefix),
+        user_only: true,
+        profile: Profile::Core,
+        config_mode: ConfigMode::Isolated,
+        skip_packages: true,
+        skip_session: true,
+        codecs: false,
+        greeter: false,
+        dry_run: false,
+        allow_insecure_http: false,
+        yes: true,
+    };
+    run_install_with_context(&opts, &paths, &catalog, &probe).unwrap();
+
+    let portals_conf = paths.config_home.join("xdg-desktop-portal/hyprland-portals.conf");
+    let conf_text = fs::read_to_string(&portals_conf).unwrap();
+    assert!(conf_text.contains("default=hyprland;gtk"));
+    assert!(conf_text.contains("org.freedesktop.impl.portal.ScreenCast=hyprland"));
+    assert!(conf_text.contains("org.freedesktop.impl.portal.Screenshot=hyprland"));
+
+    run_uninstall_with_context(&paths, false, false, true, &PrivilegeElevator::Root).unwrap();
+    assert!(!portals_conf.exists());
+}
+
+#[test]
+fn session_script_nvidia_and_isolated_config_generation() {
+    let iso =
+        crate::session::render_session_script(Path::new("/opt/lerp"), ConfigMode::Isolated)
+            .unwrap();
+    assert!(iso.contains(r#"export PATH="$prefix/bin:$HOME/.local/bin:$PATH""#));
+    assert!(iso.contains(
+        r#"export QML_IMPORT_PATH="${XDG_DATA_HOME:-$HOME/.local/share}/lerp/qml:$prefix/qml${QML_IMPORT_PATH:+:$QML_IMPORT_PATH}""#
+    ));
+    assert!(iso.contains("export XDG_SESSION_TYPE=wayland"));
+    assert!(iso.contains("export XDG_CURRENT_DESKTOP=Hyprland"));
+    assert!(iso.contains("export XDG_SESSION_DESKTOP=Hyprland"));
+    assert!(iso.contains("export QT_QPA_PLATFORM=wayland"));
+    assert!(iso.contains("MacOS-Like-Dark"));
+    assert!(iso.contains("export XCURSOR_THEME=MacOS-Like-Dark"));
+    assert!(iso.contains("export HYPRCURSOR_THEME=MacOS-Like-Dark"));
+    assert!(iso.contains("export QS_ICON_THEME=MacOS-Like-Dark"));
+    assert!(iso.contains("export XCURSOR_SIZE=24"));
+    assert!(iso.contains("export HYPRCURSOR_SIZE=24"));
+    assert!(iso.contains("[ -d /sys/module/nvidia_drm ] || [ -e /dev/nvidia0 ]"));
+    assert!(iso.contains("export GBM_BACKEND=nvidia-drm"));
+    assert!(iso.contains("export __GLX_VENDOR_LIBRARY_NAME=nvidia"));
+    assert!(iso.contains("export LIBVA_DRIVER_NAME=nvidia"));
+    assert!(iso.contains("export NVD_BACKEND=direct"));
+    assert!(iso.contains(
+        r#"export LERP_HYPR_CONFIG_DIR="${XDG_CONFIG_HOME:-$HOME/.config}/lerp/hypr""#
+    ));
+    assert!(iso.contains(r#"-- -c "$LERP_HYPR_CONFIG_DIR/hyprland.lua""#));
+    assert!(iso.contains(r#"exec "$prefix/bin/Hyprland" -c "$LERP_HYPR_CONFIG_DIR/hyprland.lua""#));
+
+    let merge =
+        crate::session::render_session_script(Path::new("/opt/lerp"), ConfigMode::Merge).unwrap();
+    assert!(!merge.contains("LERP_HYPR_CONFIG_DIR"));
+    assert!(merge.contains(r#"exec "$prefix/bin/start-hyprland" --no-nixgl --path "$prefix/bin/Hyprland" "$@""#));
+    assert!(merge.contains(r#"exec "$prefix/bin/Hyprland" "$@""#));
+}
+
+#[test]
+fn gpu_vendor_detection_and_vaapi_package_resolution_across_all_distros() {
+    use crate::packages::GpuVendor;
+
+    let tmp = TempDir::new("lerp-up-pci-gpu-test");
+    let pci = tmp.path();
+    let add_pci = |slot: &str, vendor: &str, class: &str| {
+        let dir = pci.join(slot);
+        fs::create_dir_all(&dir).unwrap();
+        fs::write(dir.join("vendor"), format!("{vendor}\n")).unwrap();
+        fs::write(dir.join("class"), format!("{class}\n")).unwrap();
+    };
+
+    // Non-display Intel PCI devices (host bridge, NIC) must not trigger Intel VA-API.
+    add_pci("0000:00:00.0", "0x8086", "0x060000");
+    add_pci("0000:00:1f.6", "0x8086", "0x020000");
+    assert!(crate::distro::detect_gpu_vendors_in(pci).is_empty());
+
+    add_pci("0000:03:00.0", "0x1002", "0x030000");
+    assert_eq!(crate::distro::detect_gpu_vendors_in(pci), vec![GpuVendor::Amd]);
+
+    add_pci("0000:01:00.0", "0x10de", "0x030200");
+    assert_eq!(
+        crate::distro::detect_gpu_vendors_in(pci),
+        vec![GpuVendor::Amd, GpuVendor::Nvidia]
+    );
+
+    add_pci("0000:00:02.0", "0x8086", "0x038000");
+    assert_eq!(
+        crate::distro::detect_gpu_vendors_in(pci),
+        vec![GpuVendor::Intel, GpuVendor::Amd, GpuVendor::Nvidia]
+    );
+
+    let catalog = PackagesCatalog::load_embedded().unwrap();
+    let expected: &[(&str, GpuVendor, &[&str])] = &[
+        ("arch", GpuVendor::Intel, &["intel-media-driver"]),
+        ("fedora", GpuVendor::Intel, &["libva-intel-media-driver"]),
+        ("ubuntu", GpuVendor::Intel, &["intel-media-va-driver"]),
+        ("debian", GpuVendor::Intel, &["intel-media-va-driver"]),
+        ("opensuse", GpuVendor::Intel, &["intel-media-driver"]),
+        ("arch", GpuVendor::Amd, &[]),
+        ("fedora", GpuVendor::Amd, &["mesa-va-drivers"]),
+        ("ubuntu", GpuVendor::Amd, &["mesa-va-drivers"]),
+        ("debian", GpuVendor::Amd, &["mesa-va-drivers"]),
+        ("opensuse", GpuVendor::Amd, &["Mesa-libva"]),
+        ("arch", GpuVendor::Nvidia, &["libva-nvidia-driver"]),
+        ("fedora", GpuVendor::Nvidia, &["libva-nvidia-driver"]),
+        ("ubuntu", GpuVendor::Nvidia, &["nvidia-vaapi-driver"]),
+        ("debian", GpuVendor::Nvidia, &["nvidia-vaapi-driver"]),
+        ("opensuse", GpuVendor::Nvidia, &["libva-nvidia-driver"]),
+    ];
+    for &(distro, vendor, want) in expected {
+        assert_eq!(
+            catalog.gpu_vaapi_packages(distro, &[vendor]),
+            want,
+            "mismatch for {distro}/{vendor}"
+        );
+    }
+    assert_eq!(
+        catalog.gpu_vaapi_packages("fedora", &[GpuVendor::Intel, GpuVendor::Nvidia]),
+        vec!["libva-intel-media-driver", "libva-nvidia-driver"]
+    );
+
+    let mut fake_fedora = fake_probe(pci);
+    fake_fedora.distro_key = Some("fedora".to_string());
+    fake_fedora.gpu_vendors = vec![GpuVendor::Intel, GpuVendor::Amd];
+    let mut fake_spec = catalog.distro("fedora").unwrap().clone();
+    fake_spec.query_cmd = vec!["nonexistent-query-tool-for-test".to_string()];
+    let missing = compute_missing_packages(
+        &fake_fedora,
+        &catalog,
+        "fedora",
+        &fake_spec,
+        Profile::Core,
+    );
+    assert!(missing.contains(&"libva-intel-media-driver".to_string()));
+    assert!(missing.contains(&"mesa-va-drivers".to_string()));
+
+    let rec = catalog
+        .capabilities
+        .iter()
+        .find(|c| c.id == "screen-recording")
+        .expect("screen-recording capability missing");
+    assert_eq!(rec.tier, Tier::Required);
+    for d in ["arch", "fedora", "ubuntu", "debian", "opensuse"] {
+        let pkgs = rec.packages_for(d);
+        assert!(pkgs.iter().any(|p| p == "wf-recorder"), "{d} missing wf-recorder");
+        assert!(
+            pkgs.iter().any(|p| p == "ffmpeg" || p == "ffmpeg-free"),
+            "{d} missing ffmpeg"
+        );
+    }
+    for cap in &catalog.capabilities {
+        for d in ["arch", "fedora", "ubuntu", "debian", "opensuse"] {
+            assert!(
+                !cap.packages_for(d).iter().any(|p| p.contains("gpu-screen-recorder")),
+                "gpu-screen-recorder must not be auto-installed ({}/{d})",
+                cap.id
+            );
+        }
+    }
+}
+
+#[test]
+fn seed_default_wallpapers_copies_missing_and_preserves_existing() {
+    let tmp = TempDir::new("lerp-test-wallpapers");
+    let dt_dest = tmp.path().join("desktop");
+    let src_dir = dt_dest.join("config/quickshell/Mac/assets/wallpapers");
+    fs::create_dir_all(&src_dir).unwrap();
+    fs::write(src_dir.join("Golden Gate-dark.png"), b"dark-default").unwrap();
+    fs::write(src_dir.join("Golden Gate-light.png"), b"light-default").unwrap();
+
+    let wp_dir = tmp.path().join("Pictures/Wallpapers");
+    fs::create_dir_all(&wp_dir).unwrap();
+    fs::write(wp_dir.join("Golden Gate-dark.png"), b"user-custom").unwrap();
+
+    seed_default_wallpapers(&dt_dest, &wp_dir).unwrap();
+
+    assert_eq!(
+        fs::read(wp_dir.join("Golden Gate-dark.png")).unwrap(),
+        b"user-custom"
+    );
+    assert_eq!(
+        fs::read(wp_dir.join("Golden Gate-light.png")).unwrap(),
+        b"light-default"
+    );
+}

@@ -1,4 +1,4 @@
-use crate::distro::{PrivilegeElevator, ProbeReport};
+use crate::distro::{validated_version_id, PrivilegeElevator, ProbeReport};
 use crate::fs_ops::run_elevated_cmd;
 use crate::packages::GpuVendor;
 use std::process::Command;
@@ -85,7 +85,8 @@ fn enable_opensuse_packman(probe: &ProbeReport) -> Result<(), String> {
         None => {
             let alias = "packman-essentials".to_string();
             let url = if probe.os_release.id == "opensuse-leap" {
-                let ver = probe.os_release.version_id.as_deref().unwrap_or("15.6");
+                let ver = validated_version_id(probe.os_release.version_id.as_deref())?
+                    .unwrap_or("15.6");
                 format!("https://ftp.gwdg.de/pub/linux/misc/packman/suse/openSUSE_Leap_{ver}/Essentials/")
             } else {
                 "https://ftp.gwdg.de/pub/linux/misc/packman/suse/openSUSE_Tumbleweed/Essentials/".to_string()
@@ -131,12 +132,12 @@ fn find_existing_packman_alias() -> Option<String> {
 fn enable_fedora_rpmfusion(probe: &ProbeReport) -> Result<(), String> {
     let elev = &probe.privilege_elevator;
     if !rpm_query_ok(&["-q", "rpmfusion-free-release"]) {
-        let ver = probe
+        let raw_ver = probe
             .os_release
             .version_id
             .clone()
-            .or_else(rpm_fedora_release)
-            .unwrap_or_else(|| "rawhide".to_string());
+            .or_else(rpm_fedora_release);
+        let ver = validated_version_id(raw_ver.as_deref())?.unwrap_or("rawhide");
         let url = format!(
             "https://mirrors.rpmfusion.org/free/fedora/rpmfusion-free-release-{ver}.noarch.rpm"
         );

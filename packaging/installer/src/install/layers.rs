@@ -1,0 +1,384 @@
+use super::lifecycle::flip_current_symlink;
+use super::{InstallPaths, ReleaseInputs};
+use crate::archive::{load_manifest, resolve_artifact, unpack_archive_atomic};
+use crate::config_sync::sync_desktop_configs;
+use crate::distro::find_cmd_in_path;
+use crate::fs_ops::{atomic_symlink, atomic_write_file};
+use crate::ledger::{sha256_file, utc_timestamp_compact, ConfigMode, InstalledFile};
+use crate::session::install_user_portal_wiring;
+use std::fs;
+use std::path::{Path, PathBuf};
+use std::process::Command;
+
+pub(super) fn resolve_release_inputs(
+    manifest_src: Option<&str>,
+    local_runtime: Option<&Path>,
+    local_desktop: Option<&Path>,
+    local_assets: Option<&Path>,
+    download_dir: &Path,
+    dry_run: bool,
+    allow_insecure_http: bool,
+) -> Result<ReleaseInputs, String> {
+    let (manifest, manifest_base) = match manifest_src {
+        Some(m) => {
+            let (parsed, base) = load_manifest(m, allow_insecure_http)?;
+            (Some(parsed), base)
+        }
+        None => (None, None),
+    };
+    let runtime = resolve_artifact(
+        local_runtime,
+        manifest.as_ref().and_then(|m| m.runtime.as_ref()),
+        manifest_base.as_deref(),
+        download_dir,
+        "runtime",
+        dry_run,
+        allow_insecure_http,
+    )?;
+    let desktop = resolve_artifact(
+        local_desktop,
+        manifest.as_ref().and_then(|m| m.desktop.as_ref()),
+        manifest_base.as_deref(),
+        download_dir,
+        "desktop",
+        dry_run,
+        allow_insecure_http,
+    )?;
+    let assets = resolve_artifact(
+        local_assets,
+        manifest.as_ref().and_then(|m| m.assets.as_ref()),
+        manifest_base.as_deref(),
+        download_dir,
+        "assets",
+        dry_run,
+        allow_insecure_http,
+    )?;
+    Ok(ReleaseInputs {
+        manifest,
+        runtime,
+        desktop,
+        assets,
+    })
+}
+
+pub(super) fn record_installed_file(files: &mut Vec<InstalledFile>, file: InstalledFile) {
+    if let Some(existing) = files.iter_mut().find(|f| f.path == file.path) {
+        *existing = file;
+    } else {
+        files.push(file);
+    }
+}
+
+pub(super) fn record_installed_symlink(
+    files: &mut Vec<InstalledFile>,
+    path: PathBuf,
+    target: &Path,
+) {
+    record_installed_file(
+        files,
+        InstalledFile {
+            path,
+            sha256: format!("symlink:{}", target.display()),
+        },
+    );
+}
+
+fn is_non_symlink_dir(path: &Path) -> bool {
+    fs::symlink_metadata(path).is_ok_and(|m| !m.file_type().is_symlink() && m.is_dir())
+}
+
+fn is_non_symlink_existing(path: &Path) -> bool {
+    fs::symlink_metadata(path).is_ok_and(|m| !m.file_type().is_symlink())
+}
+
+fn init_abi_shims(runtime_dir: &Path) -> Result<(), String> {
+    let shim_init = runtime_dir.join("bin/lerp-init-abi-shims");
+    if shim_init.is_file() {
+        let status = Command::new(&shim_init)
+            .status()
+            .map_err(|e| format!("failed to run {}: {e}", shim_init.display()))?;
+        if !status.success() {
+            return Err(format!(
+                "{} exited with status {status}",
+                shim_init.display()
+            ));
+        }
+    }
+    Ok(())
+}
+
+pub(super) fn wire_runtime_links(
+    prefix: &Path,
+    data_home: &Path,
+    installed_files: &mut Vec<InstalledFile>,
+) -> Result<(), String> {
+    let share_link = prefix.join("share");
+    if !is_non_symlink_dir(&share_link) {
+        let share_target = Path::new("current/share");
+        atomic_symlink(share_target, &share_link)?;
+        record_installed_symlink(installed_files, share_link, share_target);
+    }
+
+    let qml_dest_root = data_home.join("lerp/qml");
+    for mod_name in ["SettingsCore", "LerpFiles", "LerpPlugins", "LerpSystem"] {
+        let src = prefix.join("current/qml").join(mod_name);
+        if src.exists() {
+            let dest = qml_dest_root.join(mod_name);
+            if is_non_symlink_dir(&dest) {
+                eprintln!(
+                    "Warning: {} is an existing directory; skipping symlink",
+                    dest.display()
+                );
+                continue;
+            }
+            atomic_symlink(&src, &dest)?;
+            record_installed_symlink(installed_files, dest, &src);
+        }
+    }
+    Ok(())
+}
+
+pub(super) fn deploy_runtime_layer(
+    rt_path: &Path,
+    paths: &InstallPaths,
+    version: &str,
+    installed_files: &mut Vec<InstalledFile>,
+) -> Result<(), String> {
+    let rel_runtime = PathBuf::from("releases").join(version).join("runtime");
+    let rt_dest = paths.prefix.join(&rel_runtime);
+    unpack_archive_atomic(rt_path, &rt_dest, Some(init_abi_shims))?;
+    flip_current_symlink(&paths.prefix, &rel_runtime)?;
+    wire_runtime_links(&paths.prefix, &paths.data_home, installed_files)
+}
+
+pub(super) fn wire_desktop_links(
+    dt_dest: &Path,
+    paths: &InstallPaths,
+    installed_files: &mut Vec<InstalledFile>,
+) -> Result<(), String> {
+    let bin_src = dt_dest.join("bin");
+    if bin_src.is_dir() {
+        fs::create_dir_all(&paths.local_bin_dir)
+            .map_err(|e| format!("failed to create {}: {e}", paths.local_bin_dir.display()))?;
+        let entries = fs::read_dir(&bin_src)
+            .map_err(|e| format!("failed to read {}: {e}", bin_src.display()))?;
+        for entry in entries {
+            let entry = entry.map_err(|e| e.to_string())?;
+            let ty = entry.file_type().map_err(|e| e.to_string())?;
+            if ty.is_file() || ty.is_symlink() {
+                let src = entry.path();
+                let dest = paths.local_bin_dir.join(entry.file_name());
+                if is_non_symlink_dir(&dest) {
+                    eprintln!(
+                        "Warning: {} is a directory; skipping helper symlink",
+                        dest.display()
+                    );
+                    continue;
+                }
+                atomic_symlink(&src, &dest)?;
+                record_installed_symlink(installed_files, dest, &src);
+            }
+        }
+    }
+
+    let qs_dir = paths.config_home.join("quickshell");
+    let mac_dir = qs_dir.join("Mac");
+    let lerp_link = qs_dir.join("Lerp");
+    if mac_dir.exists() && fs::symlink_metadata(&lerp_link).is_err() {
+        atomic_symlink(Path::new("Mac"), &lerp_link)?;
+        record_installed_symlink(installed_files, lerp_link, Path::new("Mac"));
+    }
+
+    let ui_dir = qs_dir.join("Lerp/ui");
+    if ui_dir.join("qmldir").is_file() {
+        let ui_link = paths.data_home.join("lerp/qml/UI");
+        if !is_non_symlink_dir(&ui_link) {
+            atomic_symlink(&ui_dir, &ui_link)?;
+            record_installed_symlink(installed_files, ui_link, &ui_dir);
+        }
+    }
+
+    Ok(())
+}
+
+pub(super) fn seed_default_wallpapers(dt_dest: &Path, wallpapers_dir: &Path) -> Result<(), String> {
+    let src_dir = dt_dest.join("config/quickshell/Mac/assets/wallpapers");
+    if !src_dir.is_dir() {
+        return Ok(());
+    }
+    fs::create_dir_all(wallpapers_dir)
+        .map_err(|e| format!("failed to create {}: {e}", wallpapers_dir.display()))?;
+    let entries = fs::read_dir(&src_dir)
+        .map_err(|e| format!("failed to read {}: {e}", src_dir.display()))?;
+    for entry in entries {
+        let entry = entry.map_err(|e| e.to_string())?;
+        let ty = entry.file_type().map_err(|e| e.to_string())?;
+        if !ty.is_file() {
+            continue;
+        }
+        let dest = wallpapers_dir.join(entry.file_name());
+        if fs::symlink_metadata(&dest).is_ok() {
+            continue;
+        }
+        let tmp = wallpapers_dir.join(format!(
+            ".{}.lerp-tmp.{}",
+            entry.file_name().to_string_lossy(),
+            std::process::id()
+        ));
+        fs::copy(entry.path(), &tmp).map_err(|e| {
+            format!(
+                "failed to copy default wallpaper {} -> {}: {e}",
+                entry.path().display(),
+                dest.display()
+            )
+        })?;
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            let _ = fs::set_permissions(&tmp, fs::Permissions::from_mode(0o644));
+        }
+        fs::rename(&tmp, &dest).map_err(|e| {
+            let _ = fs::remove_file(&tmp);
+            format!(
+                "failed to place default wallpaper {}: {e}",
+                dest.display()
+            )
+        })?;
+    }
+    Ok(())
+}
+
+pub(super) fn deploy_desktop_layer(
+    dt_path: &Path,
+    paths: &InstallPaths,
+    version: &str,
+    config_mode: ConfigMode,
+    installed_files: &mut Vec<InstalledFile>,
+) -> Result<Option<PathBuf>, String> {
+    let dt_dest = paths.prefix.join("releases").join(version).join("desktop");
+    unpack_archive_atomic(dt_path, &dt_dest, None)?;
+
+    let backup_root = paths
+        .state_dir
+        .join("backups")
+        .join(utc_timestamp_compact());
+    let synced_backup = sync_desktop_configs(
+        &dt_dest,
+        &paths.config_home,
+        &paths.data_home,
+        config_mode,
+        &backup_root,
+    )?;
+    wire_desktop_links(&dt_dest, paths, installed_files)?;
+    seed_default_wallpapers(&dt_dest, &paths.wallpapers_dir)?;
+    Ok(synced_backup.then_some(backup_root))
+}
+
+pub(super) fn deploy_assets_layer(
+    assets_path: &Path,
+    paths: &InstallPaths,
+    version: &str,
+    installed_files: &mut Vec<InstalledFile>,
+) -> Result<(), String> {
+    let assets_dest = paths.prefix.join("releases").join(version).join("assets");
+    unpack_archive_atomic(assets_path, &assets_dest, None)?;
+
+    let src_fonts = assets_dest.join("share/fonts");
+    if src_fonts.is_dir() {
+        let dest_fonts = paths.data_home.join("fonts");
+        fs::create_dir_all(&dest_fonts)
+            .map_err(|e| format!("failed to create {}: {e}", dest_fonts.display()))?;
+        let entries = fs::read_dir(&src_fonts)
+            .map_err(|e| format!("failed to read {}: {e}", src_fonts.display()))?;
+        for entry in entries {
+            let entry = entry.map_err(|e| e.to_string())?;
+            let link_name = format!("lerp-{}", entry.file_name().to_string_lossy());
+            let dest = dest_fonts.join(link_name);
+            if is_non_symlink_existing(&dest) {
+                continue;
+            }
+            let src = entry.path();
+            atomic_symlink(&src, &dest)?;
+            record_installed_symlink(installed_files, dest, &src);
+        }
+    }
+
+    let src_icons = assets_dest.join("share/icons");
+    if src_icons.is_dir() {
+        let dest_icons = paths.data_home.join("icons");
+        fs::create_dir_all(&dest_icons)
+            .map_err(|e| format!("failed to create {}: {e}", dest_icons.display()))?;
+        let entries = fs::read_dir(&src_icons)
+            .map_err(|e| format!("failed to read {}: {e}", src_icons.display()))?;
+        for entry in entries {
+            let entry = entry.map_err(|e| e.to_string())?;
+            let dest = dest_icons.join(entry.file_name());
+            if is_non_symlink_existing(&dest) {
+                continue;
+            }
+            let src = entry.path();
+            atomic_symlink(&src, &dest)?;
+            record_installed_symlink(installed_files, dest, &src);
+        }
+    }
+
+    Ok(())
+}
+
+pub(super) fn install_apple_emoji(
+    src: &Path,
+    data_home: &Path,
+    installed_files: &mut Vec<InstalledFile>,
+) -> Result<(), String> {
+    if !src.is_file() {
+        return Err(format!("AppleColorEmoji font not found: {}", src.display()));
+    }
+    let dest = data_home.join("fonts/apple-emoji/AppleColorEmoji.ttf");
+    let bytes = fs::read(src).map_err(|e| format!("failed to read {}: {e}", src.display()))?;
+    atomic_write_file(&dest, &bytes, Some(0o644))?;
+    let sha256 = sha256_file(&dest)?;
+    record_installed_file(installed_files, InstalledFile { path: dest, sha256 });
+    Ok(())
+}
+
+pub(super) fn refresh_fontconfig_cache(run_fc_cache: bool) {
+    if run_fc_cache && find_cmd_in_path("fc-cache").is_some() {
+        let _ = Command::new("fc-cache").arg("-f").status();
+    }
+}
+
+pub(super) fn record_user_portal_files(
+    paths: &InstallPaths,
+    installed_files: &mut Vec<InstalledFile>,
+) -> Result<(), String> {
+    for path in install_user_portal_wiring(&paths.prefix, &paths.config_home, &paths.data_home)? {
+        let sha256 = sha256_file(&path).unwrap_or_else(|_| "portal-file".to_string());
+        record_installed_file(installed_files, InstalledFile { path, sha256 });
+    }
+    Ok(())
+}
+
+pub(super) fn seed_vm_shell_defaults(config_home: &Path) -> Result<bool, String> {
+    let cfg_path = config_home.join("lerp/config.json");
+    if cfg_path.exists() {
+        return Ok(false);
+    }
+    let payload = concat!(
+        "{\n",
+        "  \"schemaVersion\": 4,\n",
+        "  \"glass\": {\n",
+        "    \"enabled\": true,\n",
+        "    \"style\": \"frost\",\n",
+        "    \"blurEnabled\": false,\n",
+        "    \"liquid\": 0.0,\n",
+        "    \"liveWindows\": false\n",
+        "  },\n",
+        "  \"bar\": {\n",
+        "    \"profile\": \"lite\",\n",
+        "    \"reduceMotion\": true\n",
+        "  }\n",
+        "}\n"
+    );
+    atomic_write_file(&cfg_path, payload.as_bytes(), Some(0o644))?;
+    Ok(true)
+}

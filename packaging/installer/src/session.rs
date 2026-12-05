@@ -1,4 +1,4 @@
-use crate::distro::{find_cmd_in_path, PrivilegeElevator};
+use crate::distro::{find_cmd_in_path, is_executable, PrivilegeElevator};
 use crate::fs_ops::{atomic_write_file, install_elevated_file, run_elevated_cmd};
 use crate::ledger::{ConfigMode, InstalledFile};
 use std::fs;
@@ -6,6 +6,36 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 
 pub const GSR_KMS_SERVER_PATH: &str = "/usr/bin/gsr-kms-server";
+
+pub const HYPRLAND_PORTALS_CONF: &str = "\
+[preferred]
+default=hyprland;gtk
+org.freedesktop.impl.portal.ScreenCast=hyprland
+org.freedesktop.impl.portal.Screenshot=hyprland
+org.freedesktop.impl.portal.GlobalShortcuts=lerp
+org.freedesktop.impl.portal.RemoteDesktop=lerp
+org.freedesktop.impl.portal.Wallpaper=lerp
+org.freedesktop.impl.portal.Background=lerp
+org.freedesktop.impl.portal.AppChooser=lerp
+org.freedesktop.impl.portal.Secret=gnome-keyring
+";
+
+fn find_sbin_cmd(cmd: &str) -> Option<PathBuf> {
+    if let Some(found) = find_cmd_in_path(cmd) {
+        return Some(found);
+    }
+    for dir in ["/sbin", "/usr/sbin"] {
+        let candidate = Path::new(dir).join(cmd);
+        if is_executable(&candidate) {
+            return Some(candidate);
+        }
+    }
+    None
+}
+
+fn sh_single_quote(value: &str) -> String {
+    format!("'{}'", value.replace('\'', "'\\''"))
+}
 
 pub fn install_pam_config(
     etc_pam_dir: &Path,
@@ -23,8 +53,16 @@ pub fn install_pam_config(
     )
 }
 
-pub fn render_session_script(prefix: &Path, config_mode: ConfigMode) -> String {
-    let prefix_str = prefix.display();
+pub fn render_session_script(prefix: &Path, config_mode: ConfigMode) -> Result<String, String> {
+    let prefix_str = prefix
+        .to_str()
+        .ok_or_else(|| format!("install prefix is not valid UTF-8: {}", prefix.display()))?;
+    if prefix_str.is_empty()
+        || prefix_str.bytes().any(|b| b < 0x20 || b == 0x7f)
+    {
+        return Err(format!("invalid install prefix for session script: {prefix_str:?}"));
+    }
+    let default_prefix = sh_single_quote(&format!("{prefix_str}/current"));
     let launch_block = if config_mode == ConfigMode::Isolated {
         r#"export LERP_HYPR_CONFIG_DIR="${XDG_CONFIG_HOME:-$HOME/.config}/lerp/hypr"
 if [ -x "$prefix/bin/start-hyprland" ]; then
@@ -45,12 +83,13 @@ fi
 exec "$prefix/bin/Hyprland" "$@""#
     };
 
-    format!(
+    Ok(format!(
         r#"#!/bin/sh
 # Lerp Wayland session launcher (managed by lerp-up)
 set -eu
 
-prefix="${{HYPRLERP_PREFIX:-{prefix_str}/current}}"
+default_prefix={default_prefix}
+prefix="${{HYPRLERP_PREFIX:-$default_prefix}}"
 if [ ! -x "$prefix/bin/Hyprland" ]; then
     echo "hyprlerp-session: missing runtime at $prefix, falling back to /usr/bin/start-hyprland" >&2
     exec /usr/bin/start-hyprland "$@"
@@ -103,7 +142,7 @@ fi
 
 {launch_block}
 "#
-    )
+    ))
 }
 
 pub fn install_session_script(
@@ -112,7 +151,7 @@ pub fn install_session_script(
     config_mode: ConfigMode,
     elevator: &PrivilegeElevator,
 ) -> Result<InstalledFile, String> {
-    let script = render_session_script(prefix, config_mode);
+    let script = render_session_script(prefix, config_mode)?;
     install_elevated_file(
         &sys_bin_dir.join("hyprlerp-session"),
         script.as_bytes(),
@@ -162,10 +201,9 @@ pub fn install_user_portal_wiring(
 
     let portals_conf_path = config_home.join("xdg-desktop-portal/hyprland-portals.conf");
     if fs::symlink_metadata(&portals_conf_path).is_err() {
-        let portals_conf_content = "[preferred]\ndefault=hyprland;gtk\norg.freedesktop.impl.portal.ScreenCast=hyprland\norg.freedesktop.impl.portal.Screenshot=hyprland\n";
         atomic_write_file(
             &portals_conf_path,
-            portals_conf_content.as_bytes(),
+            HYPRLAND_PORTALS_CONF.as_bytes(),
             Some(0o644),
         )?;
         created.push(portals_conf_path);
@@ -192,10 +230,11 @@ pub fn install_wayland_desktop_entry(
 }
 
 pub fn run_restorecon(files: &[InstalledFile], elevator: &PrivilegeElevator) {
-    if find_cmd_in_path("restorecon").is_none() {
+    let Some(restorecon) = find_sbin_cmd("restorecon") else {
         return;
-    }
-    let mut args = vec!["-F"];
+    };
+    let bin = restorecon.to_string_lossy().into_owned();
+    let mut args = vec!["-F", "--"];
     let strs: Vec<String> = files
         .iter()
         .map(|f| f.path.to_string_lossy().into_owned())
@@ -203,22 +242,118 @@ pub fn run_restorecon(files: &[InstalledFile], elevator: &PrivilegeElevator) {
     for s in &strs {
         args.push(s.as_str());
     }
-    if let Err(e) = run_elevated_cmd(elevator, "restorecon", &args) {
+    if let Err(e) = run_elevated_cmd(elevator, &bin, &args) {
         eprintln!("Warning: restorecon failed ({e})");
     }
 }
 
-pub fn getcap_has_cap_sys_admin(output: &str) -> bool {
-    let lower = output.to_ascii_lowercase();
-    for token in lower.split_whitespace() {
-        if !token.contains("cap_sys_admin") {
+fn eval_cap_clauses(expr: &str) -> bool {
+    let bytes = expr.as_bytes();
+    let mut i = 0;
+    let mut effective = false;
+    let mut permitted = false;
+
+    while i < bytes.len() {
+        while i < bytes.len() && (bytes[i].is_ascii_whitespace() || bytes[i] == b',') {
+            i += 1;
+        }
+        if i >= bytes.len() {
+            break;
+        }
+
+        let name_start = i;
+        while i < bytes.len()
+            && !matches!(bytes[i], b'=' | b'+' | b'-')
+            && !bytes[i].is_ascii_whitespace()
+        {
+            i += 1;
+        }
+        let names_part = &expr[name_start..i];
+        if i >= bytes.len() || bytes[i].is_ascii_whitespace() {
             continue;
         }
-        // Matches forms like `cap_sys_admin=ep`, `cap_sys_admin+ep`, or `cap_sys_admin,cap_net_admin=ep`.
-        if let Some((_, flags)) = token.split_once('=').or_else(|| token.split_once('+')) {
-            if flags.contains('e') && flags.contains('p') {
-                return true;
+
+        let mut applies_to_sys_admin = false;
+        let mut names_empty = true;
+        for name in names_part.split(',') {
+            let n = name.trim();
+            if n.is_empty() {
+                continue;
             }
+            names_empty = false;
+            if n == "cap_sys_admin" || n == "all" {
+                applies_to_sys_admin = true;
+            }
+        }
+
+        while i < bytes.len() && matches!(bytes[i], b'=' | b'+' | b'-') {
+            let op = bytes[i];
+            i += 1;
+            let flags_start = i;
+            while i < bytes.len() && bytes[i].is_ascii_alphabetic() {
+                i += 1;
+            }
+            let flags = &expr[flags_start..i];
+            if names_empty && op == b'=' && flags.is_empty() {
+                // Legacy `getcap` prints `<path> = cap_foo+ep`; skip the standalone separator.
+                continue;
+            }
+            if applies_to_sys_admin || names_empty {
+                let has_e = flags.contains('e');
+                let has_p = flags.contains('p');
+                match op {
+                    b'=' => {
+                        effective = has_e;
+                        permitted = has_p;
+                    }
+                    b'+' => {
+                        if has_e {
+                            effective = true;
+                        }
+                        if has_p {
+                            permitted = true;
+                        }
+                    }
+                    b'-' => {
+                        if has_e {
+                            effective = false;
+                        }
+                        if has_p {
+                            permitted = false;
+                        }
+                    }
+                    _ => {}
+                }
+            }
+        }
+    }
+
+    effective && permitted
+}
+
+pub fn getcap_has_cap_sys_admin(output: &str) -> bool {
+    for raw_line in output.lines() {
+        let line = raw_line.trim().to_ascii_lowercase();
+        if line.is_empty() {
+            continue;
+        }
+        let mut parts = line.split_whitespace();
+        let Some(first) = parts.next() else {
+            continue;
+        };
+        let rest: Vec<&str> = parts.collect();
+        let expr = if first.starts_with('/') {
+            if rest.is_empty() {
+                continue;
+            }
+            rest.join(" ")
+        } else if !rest.is_empty() && !first.contains('=') && !first.contains('+') {
+            rest.join(" ")
+        } else {
+            line
+        };
+        if eval_cap_clauses(&expr) {
+            return true;
         }
     }
     false
@@ -228,7 +363,10 @@ pub fn gsr_needs_cap_sys_admin(gsr_path: &Path) -> bool {
     if !gsr_path.is_file() {
         return false;
     }
-    let Ok(out) = Command::new("getcap").arg(gsr_path).output() else {
+    let Some(getcap) = find_sbin_cmd("getcap") else {
+        return true;
+    };
+    let Ok(out) = Command::new(getcap).arg(gsr_path).output() else {
         return true;
     };
     if !out.status.success() {
@@ -238,18 +376,26 @@ pub fn gsr_needs_cap_sys_admin(gsr_path: &Path) -> bool {
 }
 
 pub fn ensure_gsr_kms_cap(gsr_path: &Path, elevator: &PrivilegeElevator) -> Result<bool, String> {
+    // setcap rejects "--", so require an absolute path.
+    if !gsr_path.is_absolute() {
+        return Err(format!(
+            "refusing non-absolute path for setcap: {}",
+            gsr_path.display()
+        ));
+    }
     if !gsr_needs_cap_sys_admin(gsr_path) {
         return Ok(false);
     }
-    if find_cmd_in_path("setcap").is_none() {
+    let Some(setcap) = find_sbin_cmd("setcap") else {
         eprintln!(
             "Note: {} lacks cap_sys_admin+ep and `setcap` is unavailable; Lerp will use wf-recorder without root prompts.",
             gsr_path.display()
         );
         return Ok(false);
-    }
+    };
+    let setcap_str = setcap.to_string_lossy();
     let path_str = gsr_path.to_string_lossy();
-    run_elevated_cmd(elevator, "setcap", &["cap_sys_admin+ep", &path_str])?;
+    run_elevated_cmd(elevator, &setcap_str, &["cap_sys_admin+ep", &path_str])?;
     println!(
         "Configured {} with cap_sys_admin+ep (no root prompt during screen recording).",
         gsr_path.display()
@@ -259,7 +405,15 @@ pub fn ensure_gsr_kms_cap(gsr_path: &Path, elevator: &PrivilegeElevator) -> Resu
 
 #[cfg(test)]
 mod tests {
-    use super::getcap_has_cap_sys_admin;
+    use super::{
+        getcap_has_cap_sys_admin, install_user_portal_wiring, render_session_script,
+        HYPRLAND_PORTALS_CONF,
+    };
+    use crate::ledger::ConfigMode;
+    use std::fs;
+    use std::os::unix::fs::PermissionsExt;
+    use std::path::Path;
+    use std::process::Command;
 
     #[test]
     fn gsr_getcap_capability_parser() {
@@ -268,8 +422,85 @@ mod tests {
         assert!(getcap_has_cap_sys_admin(
             "/usr/bin/gsr-kms-server cap_net_raw,cap_sys_admin=ep\n"
         ));
+        assert!(getcap_has_cap_sys_admin(
+            "/usr/bin/gsr-kms-server cap_net_raw=p,cap_sys_admin=ep\n"
+        ));
+        assert!(getcap_has_cap_sys_admin(
+            "/usr/bin/gsr-kms-server cap_sys_admin+p+e\n"
+        ));
+        assert!(getcap_has_cap_sys_admin(
+            "/usr/bin/gsr-kms-server all=ep\n"
+        ));
         assert!(!getcap_has_cap_sys_admin(""));
         assert!(!getcap_has_cap_sys_admin("/usr/bin/gsr-kms-server cap_sys_admin=p\n"));
         assert!(!getcap_has_cap_sys_admin("/usr/bin/gsr-kms-server cap_net_admin=ep\n"));
+        assert!(!getcap_has_cap_sys_admin(
+            "/usr/bin/gsr-kms-server cap_sys_admin=p,cap_net_raw=ep\n"
+        ));
+        assert!(!getcap_has_cap_sys_admin(
+            "/usr/bin/gsr-kms-server cap_sys_admin=ep-e\n"
+        ));
+        assert!(!getcap_has_cap_sys_admin(
+            "/usr/bin/gsr-kms-server cap_sys_admin_extra=ep\n"
+        ));
+        assert!(!getcap_has_cap_sys_admin(
+            "/tmp/cap_sys_admin=ep/gsr-kms-server\n"
+        ));
+    }
+
+    #[test]
+    fn render_session_script_escapes_and_validates_prefix() {
+        let tricky = Path::new("/opt/lerp $(id) 'quoted'");
+        let script = render_session_script(tricky, ConfigMode::Isolated).unwrap();
+        assert!(script.contains("default_prefix='/opt/lerp $(id) '\\''quoted'\\''/current'"));
+        assert!(script.contains(r#"prefix="${HYPRLERP_PREFIX:-$default_prefix}""#));
+
+        assert!(render_session_script(Path::new("/opt/lerp\nevil"), ConfigMode::Isolated).is_err());
+        assert!(render_session_script(Path::new(""), ConfigMode::Merge).is_err());
+    }
+
+    #[test]
+    fn hyprland_portals_conf_matches_portal_setup_script() {
+        let tmp = std::env::temp_dir().join(format!(
+            "lerp-portals-parity-{}",
+            std::process::id()
+        ));
+        let _ = fs::remove_dir_all(&tmp);
+        let rs_cfg = tmp.join("rs/config");
+        let rs_data = tmp.join("rs/data");
+        let sh_cfg = tmp.join("sh/config");
+        let sh_data = tmp.join("sh/data");
+        let stub_bin = tmp.join("bin");
+        fs::create_dir_all(&stub_bin).unwrap();
+        let stub_systemctl = stub_bin.join("systemctl");
+        fs::write(&stub_systemctl, "#!/bin/sh\nexit 0\n").unwrap();
+        fs::set_permissions(&stub_systemctl, fs::Permissions::from_mode(0o755)).unwrap();
+
+        install_user_portal_wiring(&tmp.join("prefix"), &rs_cfg, &rs_data).unwrap();
+        let rs_conf =
+            fs::read_to_string(rs_cfg.join("xdg-desktop-portal/hyprland-portals.conf")).unwrap();
+        assert_eq!(rs_conf, HYPRLAND_PORTALS_CONF);
+
+        let setup_script = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../bin/lerp-portal-setup");
+        let path_env = format!(
+            "{}:{}",
+            stub_bin.display(),
+            std::env::var("PATH").unwrap_or_default()
+        );
+        let status = Command::new("sh")
+            .arg(&setup_script)
+            .env("HOME", tmp.join("home"))
+            .env("XDG_CONFIG_HOME", &sh_cfg)
+            .env("XDG_DATA_HOME", &sh_data)
+            .env("PATH", path_env)
+            .status()
+            .unwrap();
+        assert!(status.success(), "lerp-portal-setup failed: {status}");
+
+        let sh_conf =
+            fs::read_to_string(sh_cfg.join("xdg-desktop-portal/hyprland-portals.conf")).unwrap();
+        assert_eq!(rs_conf, sh_conf);
+
+        let _ = fs::remove_dir_all(&tmp);
     }
 }

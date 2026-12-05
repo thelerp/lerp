@@ -653,16 +653,37 @@ pub fn portal_exists(binary: &str, dirs: &[PathBuf]) -> bool {
     dirs.iter().any(|d| is_executable(&d.join(binary)))
 }
 
+pub fn is_valid_version_id(ver: &str) -> bool {
+    !ver.is_empty()
+        && !ver.starts_with('-')
+        && !ver.contains("..")
+        && ver
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '_' | '-'))
+}
+
+pub fn validated_version_id(ver: Option<&str>) -> Result<Option<&str>, String> {
+    match ver {
+        None => Ok(None),
+        Some(v) if is_valid_version_id(v) => Ok(Some(v)),
+        Some(v) => Err(format!("invalid VERSION_ID in os-release: {v:?}")),
+    }
+}
+
 fn python_module_exists(module_name: &str) -> bool {
-    if !module_name
-        .chars()
-        .all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '.')
+    if module_name.is_empty()
+        || module_name.starts_with('.')
+        || module_name.ends_with('.')
+        || module_name.contains("..")
+        || !module_name
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '.')
     {
         return false;
     }
     let code = format!("import {module_name}");
     Command::new("python3")
-        .args(["-c", &code])
+        .args(["-I", "-c", &code])
         .output()
         .is_ok_and(|o| o.status.success())
 }
@@ -920,8 +941,27 @@ ID_LIKE="debian"
             Some("Hypervisor")
         );
         assert_eq!(
+            detect_vm_from("MS-7D75 Micro-Star", "flags\t: fpu vme hypervisor avx2\n"),
+            Some("Hypervisor")
+        );
+        assert_eq!(
             detect_vm_from("MS-7D75 Micro-Star", "flags\t: fpu vme avx2\n"),
             None
         );
+    }
+
+    #[test]
+    fn version_id_validation_blocks_url_injection() {
+        assert!(is_valid_version_id("41"));
+        assert!(is_valid_version_id("24.04"));
+        assert!(is_valid_version_id("15.6"));
+        assert!(is_valid_version_id("rawhide-1_a"));
+        assert_eq!(validated_version_id(None).unwrap(), None);
+        assert_eq!(validated_version_id(Some("42")).unwrap(), Some("42"));
+
+        for bad in ["", "../41", "41/evil", "41?x=1", "41#frag", "-41", "41 42", "41\n42"] {
+            assert!(!is_valid_version_id(bad), "should reject {bad:?}");
+            assert!(validated_version_id(Some(bad)).is_err());
+        }
     }
 }
