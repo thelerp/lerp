@@ -31,6 +31,11 @@ if [ "${LERP_DEV_WATCH:-0}" != 1 ]; then
     export QS_NO_WATCH
 fi
 
+# Let lerp-start own crash supervision, safe-mode degradation, and crash reports
+# even if running against a distro Quickshell built with CRASH_HANDLER=ON.
+QS_DISABLE_CRASH_HANDLER=${QS_DISABLE_CRASH_HANDLER-1}
+export QS_DISABLE_CRASH_HANDLER
+
 uid=$(id -u)
 runtime_dir=${XDG_RUNTIME_DIR:-/run/user/$uid}
 
@@ -223,9 +228,26 @@ restore_wallpaper() {
 # the user (or a remembered auto-env) set at startup are left alone.
 apply_fallbacks() {
     remember=""
+    if [ "$quick" -ge 2 ]; then
+        if [ "${LERP_PLUGINS_SAFE_MODE:-0}" != 1 ]; then
+            export LERP_PLUGINS_SAFE_MODE=1
+            log "enabling plugin safe mode (third-party user plugins paused after repeated crashes)"
+            if command -v notify-send >/dev/null 2>&1; then
+                notify-send -u normal "Lerp Safe Mode" "Third-party plugins were paused after repeated crashes. Run: lerp plugin doctor" >/dev/null 2>&1 || true
+            fi
+        fi
+        if [ "${QS_SHARED_RHI:-0}" = 1 ] && [ "${QS_SHARED_RC:-1}" != 0 ]; then
+            export QS_SHARED_RC=0
+        fi
+    fi
     if [ "$quick" -ge 2 ] && [ -z "$had_rhi" ]; then
         export QSG_RHI_BACKEND=opengl
         remember="QSG_RHI_BACKEND=opengl"
+    fi
+    if [ "$quick" -ge 3 ]; then
+        if [ "${QS_SHARED_RHI:-0}" = 1 ]; then
+            export QS_SHARED_RHI=0
+        fi
     fi
     if [ "$quick" -ge 3 ] && [ -z "$had_loop" ]; then
         export QSG_RENDER_LOOP=basic
@@ -244,6 +266,41 @@ remember_fallbacks() {
     kill -0 "$1" 2>/dev/null || return 0
     printf '%s\n' $2 >"$auto_env"
     log "remembered: $2"
+}
+
+capture_crash_report() {
+    _sig_status=$1
+    _sig_elapsed=$2
+    [ "$_sig_status" -ge 128 ] 2>/dev/null || return 0
+    _sig_num=$((_sig_status - 128))
+    _report="$state_dir/crash-$(date '+%Y%m%d-%H%M%S').txt"
+    {
+        printf 'time: %s\n' "$(date -Iseconds)"
+        printf 'config: %s\n' "$config_name"
+        printf 'exit_code: %s (signal %s)\n' "$_sig_status" "$_sig_num"
+        printf 'uptime_secs: %s\n' "$_sig_elapsed"
+        printf 'quick_crashes: %s\n' "$quick"
+        printf 'env: QS_SHARED_RHI=%s QS_SHARED_RC=%s QSG_RHI_BACKEND=%s QSG_RENDER_LOOP=%s QT_QUICK_BACKEND=%s LERP_PLUGINS_SAFE_MODE=%s\n' \
+            "${QS_SHARED_RHI:-}" "${QS_SHARED_RC:-}" "${QSG_RHI_BACKEND:-}" \
+            "${QSG_RENDER_LOOP:-}" "${QT_QUICK_BACKEND:-}" "${LERP_PLUGINS_SAFE_MODE:-0}"
+        printf '\n=== last 100 lines of %s ===\n' "$log_file"
+        [ -f "$log_file" ] && tail -n 100 "$log_file" 2>/dev/null || true
+        if command -v coredumpctl >/dev/null 2>&1; then
+            printf '\n=== coredumpctl info (latest quickshell) ===\n'
+            if command -v timeout >/dev/null 2>&1; then
+                timeout 3 coredumpctl info --no-pager -n 1 quickshell 2>/dev/null || true
+            else
+                coredumpctl info --no-pager -n 1 quickshell 2>/dev/null || true
+            fi
+        fi
+    } >"$_report" 2>/dev/null || return 0
+    log "saved crash report to $_report"
+    # Keep only the 5 most recent crash reports.
+    _keep=0
+    ls -1t "$state_dir"/crash-*.txt 2>/dev/null | while IFS= read -r _old; do
+        _keep=$((_keep + 1))
+        [ "$_keep" -le 5 ] || rm -f -- "$_old" 2>/dev/null || true
+    done
 }
 
 give_up() {
@@ -289,6 +346,7 @@ supervise() {
         esac
         elapsed=$(($(date +%s) - started_at))
         log "qs exited with code $status after $elapsed s"
+        capture_crash_report "$status" "$elapsed"
         if [ "$elapsed" -lt 30 ]; then
             quick=$((quick + 1))
         else
