@@ -37,6 +37,7 @@ add_library(lerp_dev_core STATIC
     plugin_cli.cpp
     plugin_internal.h
     plugin_lint.cpp
+    plugin_look.cpp
     plugin_manifest.cpp
     plugin_ops.cpp
     plugin_state.cpp

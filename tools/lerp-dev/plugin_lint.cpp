@@ -23,10 +23,11 @@ using namespace plugin_detail;
 namespace {
 
 QJsonObject diagnostic(const QString &path, int line, const QString &code,
-                       const QString &message, const QJsonObject &extra = {})
+                       const QString &message, const QJsonObject &extra = {},
+                       const QString &severity = QStringLiteral("error"))
 {
     QJsonObject item{
-        {QStringLiteral("severity"), QStringLiteral("error")},
+        {QStringLiteral("severity"), severity},
         {QStringLiteral("file"), path},
         {QStringLiteral("line"), line},
         {QStringLiteral("column"), 1},
@@ -132,12 +133,14 @@ QList<QJsonObject> lintPlugin(const QString &directory, bool builtin, QJsonObjec
     if (!error.isEmpty()) {
         diagnostics << diagnostic(manifestPath, 1, QStringLiteral("manifest"),
                                   QStringLiteral("cannot read manifest.json: ") + error);
-        *info = QJsonObject{{QStringLiteral("dir"), directory},
-                            {QStringLiteral("builtin"), builtin},
-                            {QStringLiteral("id"), QJsonValue(QJsonValue::Null)},
-                            {QStringLiteral("version"), QJsonValue(QJsonValue::Null)},
-                            {QStringLiteral("manifestOk"), false},
-                            {QStringLiteral("ipc"), QJsonArray()}};
+        if (info) {
+            *info = QJsonObject{{QStringLiteral("dir"), directory},
+                                {QStringLiteral("builtin"), builtin},
+                                {QStringLiteral("id"), QJsonValue(QJsonValue::Null)},
+                                {QStringLiteral("version"), QJsonValue(QJsonValue::Null)},
+                                {QStringLiteral("manifestOk"), false},
+                                {QStringLiteral("ipc"), QJsonArray()}};
+        }
         return diagnostics;
     }
     const QJsonObject manifest = raw.toObject();
@@ -182,8 +185,30 @@ QList<QJsonObject> lintPlugin(const QString &directory, bool builtin, QJsonObjec
             caps << value.toString();
     static const QRegularExpression refRe(
         QStringLiteral("\\bQuickshell(?:\\.[A-Za-z_][A-Za-z0-9_]*)+"));
+    static const QRegularExpression rawWinRe(
+        QStringLiteral("\\b(Window|ApplicationWindow|PanelWindow|FloatingWindow|PopupWindow)\\s*\\{"));
+    static const QRegularExpression syncXhrRe(
+        QStringLiteral("\\.open\\s*\\([^\\)]*,\\s*false\\s*\\)"));
+    static const QRegularExpression qtQuitRe(
+        QStringLiteral("\\bQt\\.(quit|exit)\\s*\\("));
+    static const QRegularExpression privateImportRe(
+        QStringLiteral("^\\s*import\\s+(LerpSystem|SettingsCore|LerpCore|LerpFiles|LerpPlugins)\\b"));
+    static const QRegularExpression escapeImportRe(
+        QStringLiteral("^\\s*\\.?import\\s+[\"'](\\.\\./|/|file:)"));
+    static const QRegularExpression dynamicCodeRe(
+        QStringLiteral("\\b(Qt\\.createQmlObject|Qt\\.include|eval)\\s*\\(|\\bnew\\s+Function\\s*\\("));
+    static const QRegularExpression heavyImportRe(
+        QStringLiteral("^\\s*import\\s+(QtMultimedia|QtQuick\\.Controls)\\b"));
+    static const QRegularExpression timerStartRe(QStringLiteral("\\bTimer\\s*\\{"));
+    static const QRegularExpression intervalRe(QStringLiteral("\\binterval\\s*:\\s*(\\d+)\\b"));
+    static const QRegularExpression repeatTrueRe(QStringLiteral("\\brepeat\\s*:\\s*true\\b"));
+    static const QRegularExpression canvasRe(QStringLiteral("\\bCanvas\\s*\\{"));
+    static const QRegularExpression loaderRe(QStringLiteral("\\b(Loader|LazyLoader)\\s*\\{"));
+    static const QRegularExpression repeaterRe(QStringLiteral("\\b(Repeater|ListView|GridView)\\s*\\{"));
+    static const QRegularExpression effectRe(
+        QStringLiteral("\\bMultiEffect\\s*\\{|\\blayer\\.enabled\\s*:\\s*true\\b"));
     QStringList paths;
-    QDirIterator it(directory, {QStringLiteral("*.qml"), QStringLiteral("*.js")},
+    QDirIterator it(directory, {QStringLiteral("*.qml"), QStringLiteral("*.js"), QStringLiteral("*.mjs")},
                     QDir::Files | QDir::Hidden, QDirIterator::Subdirectories);
     while (it.hasNext()) {
         const QString path = it.next();
@@ -202,9 +227,20 @@ QList<QJsonObject> lintPlugin(const QString &directory, bool builtin, QJsonObjec
             continue;
         }
         const QString text = QString::fromUtf8(file.readAll());
-        for (const auto &line : codeLines(text)) {
+        const auto lines = codeLines(text);
+        const QString maskedFull = maskQml(text);
+        const bool hasRepeater = repeaterRe.match(maskedFull).hasMatch();
+        const bool hasLoader = loaderRe.match(maskedFull).hasMatch();
+        bool inTimer = false;
+        int timerDepth = 0;
+        int timerStartLine = 0;
+        int timerInterval = -1;
+        bool timerRepeat = false;
+
+        for (const auto &line : lines) {
+            const QString &code = line.second;
             QSet<QString> refs;
-            auto matches = refRe.globalMatch(line.second);
+            auto matches = refRe.globalMatch(code);
             while (matches.hasNext())
                 refs.insert(matches.next().captured(0));
             QStringList sorted = refs.values();
@@ -246,33 +282,164 @@ QList<QJsonObject> lintPlugin(const QString &directory, bool builtin, QJsonObjec
                                 {QStringLiteral("required"), QJsonArray::fromStringList(required.values())},
                                 {QStringLiteral("declared"), QJsonArray::fromStringList(caps)}});
             }
+
+            // GUI-thread and SharedRhiRenderLoop safety rules.
+            if (syncXhrRe.match(code).hasMatch()) {
+                diagnostics << diagnostic(path, line.first, QStringLiteral("sync-xhr"),
+                    QStringLiteral("synchronous XMLHttpRequest blocks the GUI/render thread; "
+                                   "use async open(..., true) instead"));
+            }
+            if (!builtin) {
+                if (const auto m = rawWinRe.match(code); m.hasMatch()) {
+                    diagnostics << diagnostic(path, line.first, QStringLiteral("raw-window"),
+                        QStringLiteral("creates raw %1; plugins must use manifest kinds "
+                                       "(panel, overlay, menu) so surfaces stay managed by "
+                                       "SharedRhiRenderLoop").arg(m.captured(1)),
+                        QJsonObject{{QStringLiteral("type"), m.captured(1)}});
+                }
+                if (const auto m = qtQuitRe.match(code); m.hasMatch()) {
+                    diagnostics << diagnostic(path, line.first, QStringLiteral("shell-internals"),
+                        QStringLiteral("calls Qt.%1(); plugins must not terminate the host shell")
+                            .arg(m.captured(1)));
+                }
+                if (const auto m = privateImportRe.match(code); m.hasMatch()) {
+                    diagnostics << diagnostic(path, line.first, QStringLiteral("shell-internals"),
+                        QStringLiteral("imports private shell module %1; use the injected ctx API")
+                            .arg(m.captured(1)),
+                        QJsonObject{{QStringLiteral("module"), m.captured(1)}});
+                }
+                if (escapeImportRe.match(code).hasMatch()) {
+                    diagnostics << diagnostic(path, line.first, QStringLiteral("shell-internals"),
+                        QStringLiteral("imports path outside plugin directory; keep all relative imports inside the plugin folder"));
+                }
+                if (const auto m = dynamicCodeRe.match(code); m.hasMatch()) {
+                    diagnostics << diagnostic(path, line.first, QStringLiteral("dynamic-code"),
+                        QStringLiteral("uses dynamic code evaluation (%1); plugins must use static QML imports and components")
+                            .arg(m.captured(0).trimmed()));
+                }
+                if (const auto m = heavyImportRe.match(code); m.hasMatch()) {
+                    const QString mod = m.captured(1);
+                    const bool allowed = (mod == QLatin1String("QtMultimedia"))
+                        && (caps.contains(QStringLiteral("audio"))
+                            || caps.contains(QStringLiteral("capture")));
+                    if (!allowed) {
+                        diagnostics << diagnostic(path, line.first, QStringLiteral("heavy-import"),
+                            mod == QLatin1String("QtMultimedia")
+                                ? QStringLiteral("imports QtMultimedia without audio/capture capability; "
+                                                 "this loads PulseAudio/GStreamer into the shell")
+                                : QStringLiteral("imports QtQuick.Controls; use Lerp's UI module (import UI) "
+                                                 "to keep shell memory low and visuals consistent"),
+                            QJsonObject{{QStringLiteral("module"), mod}});
+                    }
+                }
+                if (canvasRe.match(code).hasMatch() && !hasLoader) {
+                    diagnostics << diagnostic(path, line.first, QStringLiteral("heavy-canvas"),
+                        QStringLiteral("Canvas allocates a persistent CPU QImage backing store; "
+                                       "gate behind a Loader when active or prefer Rectangle/Shape/Text"),
+                        {}, QStringLiteral("warning"));
+                }
+                if (hasRepeater && !hasLoader && effectRe.match(code).hasMatch()) {
+                    diagnostics << diagnostic(path, line.first, QStringLiteral("heavy-effect"),
+                        QStringLiteral("MultiEffect or layer.enabled in a file with Repeater/ListView/GridView "
+                                       "allocates offscreen FBOs per delegate; gate behind a Loader when active"),
+                        {}, QStringLiteral("warning"));
+                }
+
+                // Track Timer blocks to flag fast repeating timers (< 250ms).
+                if (!inTimer && timerStartRe.match(code).hasMatch()) {
+                    inTimer = true;
+                    timerDepth = 0;
+                    timerStartLine = line.first;
+                    timerInterval = -1;
+                    timerRepeat = false;
+                }
+                if (inTimer) {
+                    if (const auto im = intervalRe.match(code); im.hasMatch())
+                        timerInterval = im.captured(1).toInt();
+                    if (repeatTrueRe.match(code).hasMatch())
+                        timerRepeat = true;
+                    timerDepth += code.count(QLatin1Char('{')) - code.count(QLatin1Char('}'));
+                    if (timerDepth <= 0) {
+                        if (timerRepeat && timerInterval > 0 && timerInterval < 250) {
+                            diagnostics << diagnostic(path, timerStartLine, QStringLiteral("fast-timer"),
+                                QStringLiteral("repeating Timer with interval %1ms (< 250ms) wakes the "
+                                               "GUI/render thread continuously; use interval >= 250ms, "
+                                               "FrameAnimation while visible, or event-driven Connections")
+                                    .arg(timerInterval),
+                                QJsonObject{{QStringLiteral("interval"), timerInterval}});
+                        }
+                        inTimer = false;
+                    }
+                }
+            }
         }
     }
+    // Flag unknown top-level manifest keys as warnings (catches typos without drift).
+    for (const QString &key : unknownManifestKeys(manifest)) {
+        diagnostics << diagnostic(directory + QStringLiteral("/manifest.json"), 1,
+            QStringLiteral("manifest-unknown-key"),
+            QStringLiteral("unknown manifest key '%1'; check spelling against manifest.schema.json")
+                .arg(key),
+            QJsonObject{{QStringLiteral("key"), key}}, QStringLiteral("warning"));
+    }
+
+    // Validate translations/*.json if present.
+    const QDir trDir(directory + QStringLiteral("/translations"));
+    if (trDir.exists()) {
+        for (const QString &name : trDir.entryList({QStringLiteral("*.json")}, QDir::Files, QDir::Name)) {
+            const QString trPath = trDir.filePath(name);
+            QFile trFile(trPath);
+            if (!trFile.open(QIODevice::ReadOnly))
+                continue;
+            QJsonParseError pe;
+            const QJsonDocument doc = QJsonDocument::fromJson(trFile.readAll(), &pe);
+            if (pe.error != QJsonParseError::NoError || !doc.isObject()) {
+                diagnostics << diagnostic(trPath, 1, QStringLiteral("translations"),
+                    QStringLiteral("invalid translation file (%1)").arg(
+                        pe.error != QJsonParseError::NoError ? pe.errorString()
+                                                             : QStringLiteral("root must be a JSON object")));
+            }
+        }
+    }
+
     const QJsonArray ipcList = ipcTargetDetails(directory, manifest);
-    *info = QJsonObject{
-        {QStringLiteral("dir"), directory},
-        {QStringLiteral("builtin"), builtin},
-        {QStringLiteral("id"), manifest.value(QStringLiteral("id")).isString()
-             ? manifest.value(QStringLiteral("id")) : QJsonValue(QJsonValue::Null)},
-        {QStringLiteral("version"), manifest.value(QStringLiteral("version")).isString()
-             ? manifest.value(QStringLiteral("version")) : QJsonValue(QJsonValue::Null)},
-        {QStringLiteral("manifestOk"), errors.isEmpty()},
-        {QStringLiteral("ipc"), ipcList},
-    };
+    if (info) {
+        *info = QJsonObject{
+            {QStringLiteral("dir"), directory},
+            {QStringLiteral("builtin"), builtin},
+            {QStringLiteral("id"), manifest.value(QStringLiteral("id")).isString()
+                 ? manifest.value(QStringLiteral("id")) : QJsonValue(QJsonValue::Null)},
+            {QStringLiteral("version"), manifest.value(QStringLiteral("version")).isString()
+                 ? manifest.value(QStringLiteral("version")) : QJsonValue(QJsonValue::Null)},
+            {QStringLiteral("manifestOk"), errors.isEmpty()},
+            {QStringLiteral("ipc"), ipcList},
+        };
+    }
     return diagnostics;
 }
 
 } // namespace
+
+namespace plugin_detail {
+
+QList<QJsonObject> lintPluginDir(const QString &directory, bool builtin, QJsonObject *info)
+{
+    return lintPlugin(directory, builtin, info);
+}
+
+} // namespace plugin_detail
 
 int pluginLintMain(const QStringList &arguments)
 {
     QString builtinRoot = shellDir() + QStringLiteral("/plugins/builtin");
     QString userRoot = userDir();
     bool json = false;
+    bool strict = false;
     QStringList dirs;
     for (int i = 0; i < arguments.size(); ++i) {
         const QString &argument = arguments.at(i);
         if (argument == QLatin1String("--json")) json = true;
+        else if (argument == QLatin1String("--strict")) strict = true;
         else if (i + 1 < arguments.size() && argument == QLatin1String("--builtin-dir"))
             builtinRoot = arguments.at(++i);
         else if (i + 1 < arguments.size() && argument == QLatin1String("--user-dir"))
@@ -359,9 +526,12 @@ int pluginLintMain(const QStringList &arguments)
         }
     }
     int errors = 0;
-    for (const QJsonObject &item : diagnostics)
+    for (QJsonObject &item : diagnostics) {
+        if (strict && item.value(QStringLiteral("severity")).toString() == QLatin1String("warning"))
+            item.insert(QStringLiteral("severity"), QStringLiteral("error"));
         if (item.value(QStringLiteral("severity")).toString() == QLatin1String("error"))
             ++errors;
+    }
     QJsonObject result{
         {QStringLiteral("ok"), errors == 0},
         {QStringLiteral("roots"), QJsonObject{

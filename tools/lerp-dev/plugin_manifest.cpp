@@ -202,8 +202,61 @@ QStringList validateManifest(const QJsonValue &value, bool builtin)
                         || option.value(QStringLiteral("min")).toDouble()
                                >= option.value(QStringLiteral("max")).toDouble()))
                     errors << QStringLiteral("settings %1: bad range").arg(key);
+                if (option.contains(QStringLiteral("secret"))
+                    && !option.value(QStringLiteral("secret")).isBool())
+                    errors << QStringLiteral("settings %1: secret must be a boolean").arg(key);
+                if (option.contains(QStringLiteral("visibleWhen"))) {
+                    const QJsonValue vwVal = option.value(QStringLiteral("visibleWhen"));
+                    if (!vwVal.isObject()
+                        || !vwVal.toObject().value(QStringLiteral("key")).isString()
+                        || vwVal.toObject().value(QStringLiteral("key")).toString().isEmpty())
+                        errors << QStringLiteral("settings %1: visibleWhen must be an object with key").arg(key);
+                }
             }
         }
+    }
+    if (m.contains(QStringLiteral("sessionModes"))) {
+        const QJsonValue smVal = m.value(QStringLiteral("sessionModes"));
+        if (!smVal.isArray() || smVal.toArray().isEmpty()) {
+            errors << QStringLiteral("sessionModes must be a non-empty array");
+        } else {
+            static const QSet<QString> allowedModes = {
+                QStringLiteral("user"), QStringLiteral("lock"), QStringLiteral("greeter"),
+            };
+            for (const QJsonValue &mode : smVal.toArray()) {
+                if (!mode.isString() || !allowedModes.contains(mode.toString()))
+                    errors << QStringLiteral("unknown sessionMode: ") + quoteValue(mode);
+            }
+        }
+    }
+    if (m.contains(QStringLiteral("startupCheck"))) {
+        const QJsonValue scVal = m.value(QStringLiteral("startupCheck"));
+        if (scVal.isString()) {
+            if (!safeRelative(scVal.toString()))
+                errors << QStringLiteral("startupCheck must be a safe relative path");
+        } else if (scVal.isObject()) {
+            const QJsonObject sc = scVal.toObject();
+            if (sc.contains(QStringLiteral("binaries"))) {
+                if (!sc.value(QStringLiteral("binaries")).isArray()) {
+                    errors << QStringLiteral("startupCheck.binaries must be an array");
+                } else {
+                    for (const QJsonValue &bin : sc.value(QStringLiteral("binaries")).toArray())
+                        if (!bin.isString() || bin.toString().trimmed().isEmpty())
+                            errors << QStringLiteral("startupCheck.binaries entries must be non-empty strings");
+                }
+            }
+        } else {
+            errors << QStringLiteral("startupCheck must be a relative path or an object");
+        }
+    }
+    if (m.contains(QStringLiteral("minLerpVersion"))) {
+        if (!versionRe.match(str(m.value(QStringLiteral("minLerpVersion")))).hasMatch())
+            errors << QStringLiteral("minLerpVersion must be MAJOR.MINOR.PATCH");
+    }
+    if (m.contains(QStringLiteral("homepage"))) {
+        static const QRegularExpression urlRe(QStringLiteral("^https?://\\S+$"));
+        if (!urlRe.match(str(m.value(QStringLiteral("homepage")))).hasMatch())
+            errors << QStringLiteral("homepage must be an http(s) URL");
     }
     if (m.contains(QStringLiteral("barWidget"))) {
         const QJsonValue bwVal = m.value(QStringLiteral("barWidget"));
@@ -225,16 +278,22 @@ QStringList validateManifest(const QJsonValue &value, bool builtin)
                 QString section = bw.value(QStringLiteral("defaultSection")).toString().trimmed().toLower();
                 section.remove(QRegularExpression(QStringLiteral("[\\s_]+")));
                 const QSet<QString> sections = {
-                    QStringLiteral("left"), QStringLiteral("right"), QStringLiteral("center"),
-                    QStringLiteral("centre"), QStringLiteral("centerbegin"),
-                    QStringLiteral("centrebegin"), QStringLiteral("center-begin"),
-                    QStringLiteral("centre-begin"), QStringLiteral("centerend"),
-                    QStringLiteral("centreend"), QStringLiteral("center-end"),
-                    QStringLiteral("centre-end"),
+                    QStringLiteral("left"), QStringLiteral("right"),
+                    QStringLiteral("rightbegin"), QStringLiteral("right-begin"),
+                    QStringLiteral("tray"),
+                    QStringLiteral("center"), QStringLiteral("centre"),
+                    QStringLiteral("centerbegin"), QStringLiteral("centrebegin"),
+                    QStringLiteral("center-begin"), QStringLiteral("centre-begin"),
+                    QStringLiteral("centerend"), QStringLiteral("centreend"),
+                    QStringLiteral("center-end"), QStringLiteral("centre-end"),
                 };
                 if (!sections.contains(section))
-                    errors << QStringLiteral("barWidget.defaultSection must be one of left, centerBegin, center, centerEnd, right");
+                    errors << QStringLiteral("barWidget.defaultSection must be one of left, centerBegin, center, centerEnd, rightBegin, right");
             }
+            if (bw.contains(QStringLiteral("defaultIndex"))
+                && (!bw.value(QStringLiteral("defaultIndex")).isDouble()
+                    || bw.value(QStringLiteral("defaultIndex")).isBool()))
+                errors << QStringLiteral("barWidget.defaultIndex must be a number");
         }
     }
     if (m.contains(QStringLiteral("desktopWidget"))) {
@@ -314,6 +373,35 @@ QStringList validateManifest(const QJsonValue &value, bool builtin)
         }
     }
     return errors;
+}
+
+QStringList unknownManifestKeys(const QJsonObject &manifest)
+{
+    static const QSet<QString> known = {
+        QStringLiteral("$schema"),       QStringLiteral("schemaVersion"),
+        QStringLiteral("apiVersion"),    QStringLiteral("id"),
+        QStringLiteral("name"),          QStringLiteral("description"),
+        QStringLiteral("version"),       QStringLiteral("author"),
+        QStringLiteral("license"),       QStringLiteral("homepage"),
+        QStringLiteral("minLerpVersion"), QStringLiteral("kinds"),
+        QStringLiteral("entryPoints"),   QStringLiteral("capabilities"),
+        QStringLiteral("settings"),      QStringLiteral("barWidget"),
+        QStringLiteral("desktopWidget"), QStringLiteral("controlTile"),
+        QStringLiteral("searchProvider"), QStringLiteral("panel"),
+        QStringLiteral("overlay"),       QStringLiteral("menu"),
+        QStringLiteral("service"),       QStringLiteral("dockItem"),
+        QStringLiteral("theme"),         QStringLiteral("keepLoaded"),
+        QStringLiteral("required"),      QStringLiteral("defaultEnabled"),
+        QStringLiteral("clonedFrom"),    QStringLiteral("cloneRestoresSource"),
+        QStringLiteral("dependencies"),  QStringLiteral("sessionModes"),
+        QStringLiteral("startupCheck"),  QStringLiteral("provides"),
+    };
+    QStringList unknown;
+    for (auto it = manifest.begin(); it != manifest.end(); ++it)
+        if (!known.contains(it.key()))
+            unknown << it.key();
+    std::sort(unknown.begin(), unknown.end());
+    return unknown;
 }
 
 QJsonObject readManifest(const QString &directory, QJsonValue *raw, QString *error)

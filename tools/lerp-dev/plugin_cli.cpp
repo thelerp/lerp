@@ -9,6 +9,7 @@
 #include <QHash>
 #include <QJsonArray>
 #include <QJsonObject>
+#include <QRegularExpression>
 #include <QSet>
 #include <QStandardPaths>
 
@@ -19,7 +20,7 @@ using namespace plugin_detail;
 int pluginMain(const QStringList &arguments)
 {
     if (arguments.isEmpty()) {
-        err() << "usage: lerp-plugin list|enable|disable|validate|add|update|remove|clone|doctor\n";
+        err() << "usage: lerp plugin list|enable|disable|place|validate|create|look|add|update|remove|clone|lock|restore|reload|status|doctor\n";
         return 2;
     }
     const QString command = arguments.first();
@@ -72,10 +73,130 @@ int pluginMain(const QStringList &arguments)
     }
     if (command == QLatin1String("enable") || command == QLatin1String("disable")) {
         if (rest.isEmpty()) {
-            err() << "usage: lerp-plugin " << command << " <id>\n";
+            err() << "usage: lerp plugin " << command << " <id>\n";
             return 2;
         }
         return setEnabledState(rest.first(), command == QLatin1String("enable")) ? 0 : 1;
+    }
+    if (command == QLatin1String("place") || command == QLatin1String("placements")) {
+        auto normalizeSection = [](const QString &raw) -> QString {
+            QString key = raw.trimmed().toLower();
+            key.remove(QRegularExpression(QStringLiteral("[\\s_]+")));
+            static const QHash<QString, QString> map = {
+                {QStringLiteral("left"), QStringLiteral("left")},
+                {QStringLiteral("right"), QStringLiteral("right")},
+                {QStringLiteral("rightbegin"), QStringLiteral("rightBegin")},
+                {QStringLiteral("right-begin"), QStringLiteral("rightBegin")},
+                {QStringLiteral("tray"), QStringLiteral("rightBegin")},
+                {QStringLiteral("center"), QStringLiteral("center")},
+                {QStringLiteral("centre"), QStringLiteral("center")},
+                {QStringLiteral("centerbegin"), QStringLiteral("centerBegin")},
+                {QStringLiteral("centrebegin"), QStringLiteral("centerBegin")},
+                {QStringLiteral("center-begin"), QStringLiteral("centerBegin")},
+                {QStringLiteral("centre-begin"), QStringLiteral("centerBegin")},
+                {QStringLiteral("centerend"), QStringLiteral("centerEnd")},
+                {QStringLiteral("centreend"), QStringLiteral("centerEnd")},
+                {QStringLiteral("center-end"), QStringLiteral("centerEnd")},
+                {QStringLiteral("centre-end"), QStringLiteral("centerEnd")},
+            };
+            return map.value(key);
+        };
+        const bool json = rest.contains(QStringLiteral("--json"));
+        QStringList positional;
+        for (const QString &arg : rest)
+            if (arg != QLatin1String("--json")) positional << arg;
+        if (positional.isEmpty()) {
+            QString reply;
+            if (ipc({QStringLiteral("placements")}, &reply) && !reply.isEmpty()) {
+                const QJsonDocument doc = QJsonDocument::fromJson(reply.toUtf8());
+                if (doc.isArray()) {
+                    if (json) {
+                        out() << jsonPretty(doc.array()) << '\n';
+                        return 0;
+                    }
+                    for (const QJsonValue &v : doc.array()) {
+                        const QJsonObject row = v.toObject();
+                        out() << row.value(QStringLiteral("id")).toString().leftJustified(28, QLatin1Char(' '))
+                              << "  " << row.value(QStringLiteral("section")).toString().leftJustified(12, QLatin1Char(' '))
+                              << "  index=" << row.value(QStringLiteral("index")).toInt() << '\n';
+                    }
+                    return 0;
+                }
+            }
+            const QJsonArray saved = currentPlugins().value(QStringLiteral("placements")).toArray();
+            if (json) {
+                out() << jsonPretty(saved) << '\n';
+                return 0;
+            }
+            if (saved.isEmpty()) {
+                out() << "(no explicit bar placements saved; shell not answering IPC)\n";
+                return 0;
+            }
+            for (const QJsonValue &v : saved) {
+                const QJsonObject row = v.toObject();
+                out() << row.value(QStringLiteral("id")).toString().leftJustified(28, QLatin1Char(' '))
+                      << "  " << row.value(QStringLiteral("section")).toString().leftJustified(12, QLatin1Char(' '))
+                      << "  index=" << row.value(QStringLiteral("index")).toInt() << '\n';
+            }
+            return 0;
+        }
+        if (positional.size() < 2 || positional.size() > 3) {
+            err() << "usage: lerp plugin place [<id> <left|centerBegin|center|centerEnd|rightBegin|tray|right> [index]] [--json]\n";
+            return 2;
+        }
+        const QString id = positional.at(0);
+        const QString section = normalizeSection(positional.at(1));
+        if (section.isEmpty()) {
+            err() << "lerp plugin place: invalid section '" << positional.at(1)
+                  << "' (expected left, centerBegin, center, centerEnd, rightBegin/tray, right)\n";
+            return 2;
+        }
+        int index = 0;
+        if (positional.size() == 3) {
+            bool ok = false;
+            index = positional.at(2).toInt(&ok);
+            if (!ok) {
+                err() << "lerp plugin place: index must be an integer: " << positional.at(2) << '\n';
+                return 2;
+            }
+        }
+        QString reply;
+        if (ipc({QStringLiteral("place"), id, section, QString::number(index)}, &reply)) {
+            const QJsonDocument doc = QJsonDocument::fromJson(reply.toUtf8());
+            if (doc.isObject() && doc.object().value(QStringLiteral("ok")).toBool()) {
+                out() << "placed " << id << " in " << section << " (index " << index << ")\n";
+                return 0;
+            }
+        }
+        QJsonObject plugins = currentPlugins();
+        const QJsonArray existing = plugins.value(QStringLiteral("placements")).toArray();
+        QJsonArray next;
+        bool replaced = false;
+        const QJsonObject row{
+            {QStringLiteral("id"), id},
+            {QStringLiteral("section"), section},
+            {QStringLiteral("index"), index},
+        };
+        for (const QJsonValue &v : existing) {
+            const QJsonObject obj = v.toObject();
+            if (obj.value(QStringLiteral("id")).toString() == id) {
+                if (!replaced) {
+                    next.append(row);
+                    replaced = true;
+                }
+            } else {
+                next.append(v);
+            }
+        }
+        if (!replaced)
+            next.append(row);
+        plugins.insert(QStringLiteral("placements"), next);
+        if (!writePlugins(plugins)) {
+            err() << "lerp plugin place: failed to write config\n";
+            return 1;
+        }
+        out() << "placed " << id << " in " << section << " (index " << index << ")\n";
+        return 0;
     }
     if (command == QLatin1String("validate")) {
         if (rest.isEmpty()) {
@@ -169,6 +290,90 @@ int pluginMain(const QStringList &arguments)
             else if (!argument.startsWith(QLatin1Char('-'))) id = argument;
         }
         return pluginUpdate(id, rev);
+    }
+    if (command == QLatin1String("create")) {
+        QString id;
+        QString kind;
+        QString name;
+        QString dir;
+        for (int i = 0; i < rest.size(); ++i) {
+            const QString &argument = rest.at(i);
+            if (i + 1 < rest.size() && argument == QLatin1String("--kind")) kind = rest.at(++i);
+            else if (i + 1 < rest.size() && argument == QLatin1String("--name")) name = rest.at(++i);
+            else if (i + 1 < rest.size() && argument == QLatin1String("--dir")) dir = rest.at(++i);
+            else if (!argument.startsWith(QLatin1Char('-')) && id.isEmpty()) id = argument;
+            else {
+                err() << "lerp-plugin create: unknown option: " << argument << '\n';
+                return 2;
+            }
+        }
+        if (id.isEmpty()) {
+            err() << "usage: lerp-plugin create <id> [--kind bar-widget|panel|control-tile|search-provider|command|service|desktop-widget] [--name NAME] [--dir DIR]\n";
+            return 2;
+        }
+        return pluginCreate(id, kind, name, dir);
+    }
+    if (command == QLatin1String("look")) {
+        return pluginLook(rest);
+    }
+    if (command == QLatin1String("lock")) {
+        QString lockPath;
+        for (int i = 0; i < rest.size(); ++i) {
+            if (i + 1 < rest.size() && rest.at(i) == QLatin1String("--file"))
+                lockPath = rest.at(++i);
+            else if (!rest.at(i).startsWith(QLatin1Char('-')) && lockPath.isEmpty())
+                lockPath = rest.at(i);
+        }
+        return pluginLock(lockPath);
+    }
+    if (command == QLatin1String("restore")) {
+        QString lockPath;
+        bool prune = false;
+        bool yes = false;
+        bool allowLocal = false;
+        for (int i = 0; i < rest.size(); ++i) {
+            const QString &argument = rest.at(i);
+            if (argument == QLatin1String("--prune")) prune = true;
+            else if (argument == QLatin1String("--yes")) yes = true;
+            else if (argument == QLatin1String("--allow-local")) allowLocal = true;
+            else if (i + 1 < rest.size() && argument == QLatin1String("--file")) lockPath = rest.at(++i);
+            else if (!argument.startsWith(QLatin1Char('-')) && lockPath.isEmpty()) lockPath = argument;
+        }
+        return pluginRestore(lockPath, prune, yes, allowLocal);
+    }
+    if (command == QLatin1String("reload")) {
+        if (rest.isEmpty()) {
+            if (ipc({QStringLiteral("reload")})) {
+                out() << "reloaded plugins\n";
+                return 0;
+            }
+            err() << "lerp-plugin reload: shell is not answering IPC\n";
+            return 1;
+        }
+        QString reply;
+        if (ipc({QStringLiteral("reloadPlugin"), rest.first()}, &reply) && reply == QLatin1String("true")) {
+            out() << "reloaded " << rest.first() << '\n';
+            return 0;
+        }
+        err() << "lerp-plugin reload: could not reload " << rest.first() << '\n';
+        return 1;
+    }
+    if (command == QLatin1String("status")) {
+        if (rest.isEmpty()) {
+            err() << "usage: lerp-plugin status <id>\n";
+            return 2;
+        }
+        QString reply;
+        if (!ipc({QStringLiteral("status"), rest.first()}, &reply) || reply.isEmpty()) {
+            err() << "lerp-plugin status: shell is not answering IPC\n";
+            return 1;
+        }
+        const QJsonDocument doc = QJsonDocument::fromJson(reply.toUtf8());
+        if (doc.isObject())
+            out() << jsonPretty(doc.object()) << '\n';
+        else
+            out() << reply << '\n';
+        return 0;
     }
     if (command == QLatin1String("doctor")) {
         const QJsonObject plugins = currentPlugins();

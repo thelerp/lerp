@@ -201,4 +201,36 @@ void clonePlacement(const QString &sourceId, const QString &newId)
     writePlugins(plugins);
 }
 
+void recordTrustedClone(const QString &id)
+{
+    if (id.isEmpty())
+        return;
+    QJsonObject plugins = currentPlugins();
+    QStringList list = stringArray(plugins.value(QStringLiteral("trustedClones")));
+    if (!list.contains(id)) {
+        list << id;
+        plugins.insert(QStringLiteral("trustedClones"), uniqueArray(list));
+        writePlugins(plugins);
+    }
+}
+
+void removeTrustedClone(const QString &id)
+{
+    if (id.isEmpty())
+        return;
+    QJsonObject plugins = currentPlugins();
+    QStringList list = stringArray(plugins.value(QStringLiteral("trustedClones")));
+    if (list.removeAll(id) > 0) {
+        plugins.insert(QStringLiteral("trustedClones"), uniqueArray(list));
+        writePlugins(plugins);
+    }
+}
+
+bool isTrustedClone(const QString &id)
+{
+    if (id.isEmpty())
+        return false;
+    return stringArray(currentPlugins().value(QStringLiteral("trustedClones"))).contains(id);
+}
+
 } // namespace plugin_detail

@@ -11,19 +11,74 @@
 #include <QFileInfo>
 #include <QProcess>
 #include <QRegularExpression>
+#include <QSaveFile>
 #include <QTemporaryDir>
 #include <QTextStream>
 #include <QUrl>
 
 namespace plugin_detail {
 
-QStringList gitSafeArgs()
+namespace {
+
+QProcessEnvironment gitEnv()
 {
-    return {
+    QProcessEnvironment env = QProcessEnvironment::systemEnvironment();
+    env.insert(QStringLiteral("GIT_TERMINAL_PROMPT"), QStringLiteral("0"));
+    return env;
+}
+
+QStringList gitSymlinkEntries(const QString &repoDir)
+{
+    QProcess ls;
+    ls.setProcessEnvironment(gitEnv());
+    ls.start(QStringLiteral("git"),
+             gitSafeArgs(true)
+                 + QStringList{QStringLiteral("-C"), repoDir, QStringLiteral("ls-files"),
+                               QStringLiteral("-s")});
+    ls.waitForFinished(10000);
+    if (ls.exitCode() != 0)
+        return {};
+    QStringList symlinks;
+    const QString text = QString::fromUtf8(ls.readAllStandardOutput());
+    for (const QString &line : text.split(QLatin1Char('\n'))) {
+        if (!line.startsWith(QLatin1String("120000 ")))
+            continue;
+        const int tab = line.indexOf(QLatin1Char('\t'));
+        symlinks << (tab >= 0 ? line.mid(tab + 1) : line);
+    }
+    return symlinks;
+}
+
+QStringList lintErrorMessages(const QString &directory)
+{
+    QStringList errs;
+    for (const QJsonObject &diag : lintPluginDir(directory, false)) {
+        if (diag.value(QStringLiteral("severity")).toString() != QLatin1String("error"))
+            continue;
+        errs << QStringLiteral("[%1] %2:%3: %4")
+                    .arg(diag.value(QStringLiteral("code")).toString(),
+                         QDir(directory).relativeFilePath(diag.value(QStringLiteral("file")).toString()))
+                    .arg(diag.value(QStringLiteral("line")).toInt())
+                    .arg(diag.value(QStringLiteral("message")).toString());
+    }
+    return errs;
+}
+
+} // namespace
+
+QStringList gitSafeArgs(bool allowLocal)
+{
+    QStringList args = {
         QStringLiteral("-c"), QStringLiteral("protocol.ext.allow=never"),
         QStringLiteral("-c"), QStringLiteral("core.fsmonitor=false"),
         QStringLiteral("-c"), QStringLiteral("core.hooksPath=/dev/null"),
+        QStringLiteral("-c"), QStringLiteral("core.symlinks=false"),
+        QStringLiteral("-c"), QStringLiteral("submodule.recurse=false"),
+        QStringLiteral("-c"), QStringLiteral("credential.helper="),
     };
+    if (!allowLocal)
+        args << QStringLiteral("-c") << QStringLiteral("protocol.file.allow=never");
+    return args;
 }
 
 bool validGitRev(const QString &rev)
@@ -47,6 +102,10 @@ bool validPluginUrl(const QString &url, bool allowLocal, QString *error)
         }
     }
     const QUrl parsed(url);
+    if (!parsed.userInfo().isEmpty()) {
+        *error = QStringLiteral("refusing plugin URL with embedded credentials");
+        return false;
+    }
     const QString scheme = parsed.scheme().toLower();
     if (scheme == QLatin1String("https")) {
         if (!parsed.isValid() || parsed.host().isEmpty()) {
@@ -187,8 +246,9 @@ int pluginAdd(const QString &url, bool enable, bool assumeYes, const QString &re
     };
     const QString target = staging.filePath(QStringLiteral("clone"));
     QProcess clone;
+    clone.setProcessEnvironment(gitEnv());
     clone.start(QStringLiteral("git"),
-                gitSafeArgs()
+                gitSafeArgs(localAllowed)
                     + QStringList{QStringLiteral("clone"), QStringLiteral("--depth"),
                                   QStringLiteral("1"), QStringLiteral("--"), url, target});
     clone.waitForFinished(-1);
@@ -196,8 +256,9 @@ int pluginAdd(const QString &url, bool enable, bool assumeYes, const QString &re
         return abort(QString::fromUtf8(clone.readAllStandardError()).trimmed());
     if (!rev.isEmpty()) {
         QProcess fetch;
+        fetch.setProcessEnvironment(gitEnv());
         fetch.start(QStringLiteral("git"),
-                    gitSafeArgs()
+                    gitSafeArgs(localAllowed)
                         + QStringList{QStringLiteral("-C"), target, QStringLiteral("fetch"),
                                       QStringLiteral("--depth"), QStringLiteral("1"),
                                       QStringLiteral("origin"), QStringLiteral("--"), rev});
@@ -205,8 +266,9 @@ int pluginAdd(const QString &url, bool enable, bool assumeYes, const QString &re
         if (fetch.exitCode() != 0)
             return abort(QString::fromUtf8(fetch.readAllStandardError()).trimmed());
         QProcess checkout;
+        checkout.setProcessEnvironment(gitEnv());
         checkout.start(QStringLiteral("git"),
-                       gitSafeArgs()
+                       gitSafeArgs(localAllowed)
                            + QStringList{QStringLiteral("-C"), target, QStringLiteral("checkout"),
                                          QStringLiteral("--detach"), QStringLiteral("FETCH_HEAD")});
         checkout.waitForFinished(-1);
@@ -219,13 +281,19 @@ int pluginAdd(const QString &url, bool enable, bool assumeYes, const QString &re
     const QJsonObject manifest = readManifest(target, &raw, &error);
     if (!error.isEmpty())
         return abort(QStringLiteral("not a plugin (manifest.json): ") + error);
+    if (manifest.contains(QStringLiteral("clonedFrom"))
+        || manifest.contains(QStringLiteral("cloneRestoresSource")))
+        return abort(QStringLiteral("refusing remote plugin declaring reserved clone provenance fields (clonedFrom/cloneRestoresSource)"));
     QStringList caps;
     for (const QJsonValue &cap : manifest.value(QStringLiteral("capabilities")).toArray())
         if (cap.isString()) caps << cap.toString();
     out() << "Requested capabilities: "
           << (caps.isEmpty() ? QStringLiteral("none") : caps.join(QStringLiteral(", "))) << '\n';
     out() << "Capabilities are declarations, not a sandbox; review the repository before enabling.\n";
-    const QStringList errors = validateDir(target, false, true, false);
+    QStringList errors = validateDir(target, false, true, false);
+    for (const QString &link : gitSymlinkEntries(target))
+        errors << QStringLiteral("symlink in plugin folder: ") + link;
+    errors += lintErrorMessages(target);
     if (!errors.isEmpty())
         return abort(QStringLiteral("invalid:\n  ") + errors.join(QStringLiteral("\n  ")));
     const QString id = manifest.value(QStringLiteral("id")).toString();
@@ -267,14 +335,18 @@ int pluginRemove(const QString &id)
     QJsonValue raw;
     QString error;
     const QJsonObject manifest = readManifest(directory, &raw, &error);
+    const bool isGitRepo = QFileInfo(directory + QStringLiteral("/.git")).isDir();
+    const bool allowRestore = !isGitRepo || isTrustedClone(id);
     setEnabledState(id, false);
-    if (manifest.value(QStringLiteral("clonedFrom")).isString()
+    removeTrustedClone(id);
+    if (allowRestore
+        && manifest.value(QStringLiteral("clonedFrom")).isString()
         && manifest.value(QStringLiteral("cloneRestoresSource")).toBool()) {
         const QString source = manifest.value(QStringLiteral("clonedFrom")).toString();
         setEnabledState(source, true);
         out() << "restored " << source << '\n';
     }
-    if (QFileInfo(directory + QStringLiteral("/.git")).isDir()) {
+    if (isGitRepo) {
         QDir(directory).removeRecursively();
         out() << "removed " << id << '\n';
     } else {
@@ -340,6 +412,7 @@ int pluginClone(const QString &sourceId)
     if (file.open(QIODevice::WriteOnly))
         file.write((jsonPretty(manifest) + QLatin1Char('\n')).toUtf8());
     out() << "cloned " << sourceId << " -> " << newId << '\n';
+    recordTrustedClone(newId);
     setEnabledState(newId, true);
     clonePlacement(sourceId, newId);
     if (sourceEnabled) {
@@ -380,16 +453,17 @@ int pluginUpdate(const QString &id, const QString &rev)
         }
         const QString before = gitHead(descriptor.dir);
         QProcess update;
+        update.setProcessEnvironment(gitEnv());
         if (!rev.isEmpty()) {
             update.start(QStringLiteral("git"),
-                         gitSafeArgs()
+                         gitSafeArgs(true)
                              + QStringList{QStringLiteral("-C"), descriptor.dir,
                                            QStringLiteral("fetch"), QStringLiteral("origin"),
                                            QStringLiteral("--"), rev});
             update.waitForFinished(-1);
             if (update.exitCode() == 0) {
                 update.start(QStringLiteral("git"),
-                             gitSafeArgs()
+                             gitSafeArgs(true)
                                  + QStringList{QStringLiteral("-C"), descriptor.dir,
                                                QStringLiteral("checkout"), QStringLiteral("--detach"),
                                                QStringLiteral("FETCH_HEAD")});
@@ -397,7 +471,7 @@ int pluginUpdate(const QString &id, const QString &rev)
             }
         } else {
             update.start(QStringLiteral("git"),
-                         gitSafeArgs()
+                         gitSafeArgs(true)
                              + QStringList{QStringLiteral("-C"), descriptor.dir,
                                            QStringLiteral("pull"), QStringLiteral("--ff-only")});
             update.waitForFinished(-1);
@@ -408,12 +482,24 @@ int pluginUpdate(const QString &id, const QString &rev)
             continue;
         }
         stripGitHooks(descriptor.dir);
-        const QStringList errors = validateDir(descriptor.dir, false, false, false);
+        QStringList errors = validateDir(descriptor.dir, false, false, false);
+        for (const QString &link : gitSymlinkEntries(descriptor.dir))
+            errors << QStringLiteral("symlink in plugin folder: ") + link;
+        QJsonValue updatedRaw;
+        QString updatedErr;
+        const QJsonObject updatedManifest = readManifest(descriptor.dir, &updatedRaw, &updatedErr);
+        if (updatedErr.isEmpty()
+            && (updatedManifest.contains(QStringLiteral("clonedFrom"))
+                || updatedManifest.contains(QStringLiteral("cloneRestoresSource")))) {
+            errors << QStringLiteral("remote plugin declares reserved clone provenance fields");
+        }
+        errors += lintErrorMessages(descriptor.dir);
         if (!errors.isEmpty()) {
             if (validGitRev(before)) {
                 QProcess reset;
+                reset.setProcessEnvironment(gitEnv());
                 reset.start(QStringLiteral("git"),
-                            gitSafeArgs()
+                            gitSafeArgs(true)
                                 + QStringList{QStringLiteral("-C"), descriptor.dir,
                                               QStringLiteral("reset"), QStringLiteral("--hard"),
                                               before, QStringLiteral("--")});
@@ -435,6 +521,424 @@ int pluginUpdate(const QString &id, const QString &rev)
     if (!any) {
         out() << "no git-managed plugins\n";
         return 1;
+    }
+    return code;
+}
+
+int pluginCreate(const QString &id, const QString &kindArg, const QString &nameArg,
+                 const QString &destDir)
+{
+    static const QRegularExpression idRe(QStringLiteral("^[a-z0-9]+(\\.[a-z0-9-]+)+$"));
+    if (!idRe.match(id).hasMatch()) {
+        out() << "invalid plugin id (expected org.example.name): " << id << '\n';
+        return 1;
+    }
+    if (id.startsWith(QLatin1String("lerp."))) {
+        out() << "id uses reserved lerp. namespace: " << id << '\n';
+        return 1;
+    }
+    const QString kind = kindArg.isEmpty() ? QStringLiteral("bar-widget") : kindArg;
+    static const QHash<QString, QString> templateFiles = {
+        {QStringLiteral("bar-widget"), QStringLiteral("BarWidget.qml")},
+        {QStringLiteral("panel"), QStringLiteral("Panel.qml")},
+        {QStringLiteral("control-tile"), QStringLiteral("ControlTile.qml")},
+        {QStringLiteral("search-provider"), QStringLiteral("SearchProvider.qml")},
+        {QStringLiteral("command"), QStringLiteral("Commands.qml")},
+        {QStringLiteral("service"), QStringLiteral("Service.qml")},
+        {QStringLiteral("desktop-widget"), QStringLiteral("DesktopWidget.qml")},
+    };
+    if (!templateFiles.contains(kind)) {
+        out() << "unsupported template kind: " << kind
+              << " (choose: bar-widget, panel, control-tile, search-provider, command, service, desktop-widget)\n";
+        return 1;
+    }
+
+    const QString shortName = id.split(QLatin1Char('.')).last();
+    QString displayName = nameArg.trimmed();
+    if (displayName.isEmpty()) {
+        displayName = shortName;
+        if (!displayName.isEmpty())
+            displayName[0] = displayName[0].toUpper();
+    }
+    const QString targetDir = destDir.isEmpty()
+        ? (userDir() + QLatin1Char('/') + id)
+        : QFileInfo(destDir).absoluteFilePath();
+    if (QFileInfo::exists(targetDir)) {
+        out() << "already exists: " << targetDir << '\n';
+        return 1;
+    }
+    if (!QDir().mkpath(targetDir + QStringLiteral("/translations"))) {
+        out() << "cannot create directory: " << targetDir << '\n';
+        return 1;
+    }
+
+    const QString entryKey = entryKeys().value(kind);
+    const QString entryFile = templateFiles.value(kind);
+    QJsonObject manifest{
+        {QStringLiteral("schemaVersion"), 1},
+        {QStringLiteral("apiVersion"), 1},
+        {QStringLiteral("id"), id},
+        {QStringLiteral("name"), displayName},
+        {QStringLiteral("description"), displayName + QStringLiteral(" plugin for Lerp")},
+        {QStringLiteral("version"), QStringLiteral("0.1.0")},
+        {QStringLiteral("kinds"), QJsonArray{kind}},
+        {QStringLiteral("entryPoints"), QJsonObject{{entryKey, entryFile}}},
+        {QStringLiteral("capabilities"), QJsonArray{}},
+        {QStringLiteral("sessionModes"), QJsonArray{QStringLiteral("user")}},
+        {QStringLiteral("settings"), QJsonObject{
+             {QStringLiteral("schema"), QJsonArray{
+                  QJsonObject{
+                      {QStringLiteral("key"), QStringLiteral("label")},
+                      {QStringLiteral("type"), QStringLiteral("string")},
+                      {QStringLiteral("label"), QStringLiteral("Label")},
+                  },
+              }},
+             {QStringLiteral("defaults"), QJsonObject{
+                  {QStringLiteral("label"), displayName},
+              }},
+         }},
+    };
+    if (kind == QLatin1String("bar-widget")) {
+        manifest.insert(QStringLiteral("barWidget"), QJsonObject{
+            {QStringLiteral("displayName"), displayName},
+            {QStringLiteral("defaultSection"), QStringLiteral("right")},
+        });
+    } else if (kind == QLatin1String("panel")) {
+        manifest.insert(QStringLiteral("panel"), QJsonObject{
+            {QStringLiteral("width"), 360},
+            {QStringLiteral("height"), 240},
+        });
+    } else if (kind == QLatin1String("desktop-widget")) {
+        manifest.insert(QStringLiteral("desktopWidget"), QJsonObject{
+            {QStringLiteral("width"), 240},
+            {QStringLiteral("height"), 140},
+            {QStringLiteral("resizable"), true},
+            {QStringLiteral("draggable"), true},
+        });
+    } else if (kind == QLatin1String("control-tile")) {
+        manifest.insert(QStringLiteral("controlTile"), QJsonObject{
+            {QStringLiteral("title"), displayName},
+            {QStringLiteral("size"), QStringLiteral("1x1")},
+        });
+    } else if (kind == QLatin1String("search-provider")) {
+        manifest.insert(QStringLiteral("searchProvider"), QJsonObject{
+            {QStringLiteral("prefix"), shortName + QStringLiteral(":")},
+            {QStringLiteral("minChars"), 1},
+            {QStringLiteral("priority"), 10},
+        });
+    }
+
+    QString qml;
+    if (kind == QLatin1String("bar-widget")) {
+        qml = QStringLiteral(R"QML(import QtQuick
+import UI
+
+Item {
+    id: root
+    property var ctx: null
+
+    implicitWidth: label.implicitWidth + 12
+    implicitHeight: 24
+
+    Text {
+        id: label
+        anchors.centerIn: parent
+        text: (root.ctx && root.ctx.getSetting("label"))
+            || (root.ctx && root.ctx.tr("title"))
+            || "Plugin"
+        color: (root.ctx && root.ctx.theme && !root.ctx.theme.dark) ? "#1c1c1e" : "#ffffff"
+        font.family: (root.ctx && root.ctx.theme && root.ctx.theme.fontFamily) || "Inter"
+        font.pixelSize: 12
+    }
+}
+)QML");
+    } else if (kind == QLatin1String("panel") || kind == QLatin1String("desktop-widget")) {
+        qml = QStringLiteral(R"QML(import QtQuick
+import UI
+
+Rectangle {
+    id: root
+    property var ctx: null
+
+    implicitWidth: 320
+    implicitHeight: 200
+    radius: 14
+    color: (root.ctx && root.ctx.theme && !root.ctx.theme.dark) ? "#F2F2F7" : "#1C1C1E"
+
+    function open(payload) {}
+    function close() {}
+
+    Column {
+        anchors.centerIn: parent
+        spacing: 6
+
+        Text {
+            anchors.horizontalCenter: parent.horizontalCenter
+            text: (root.ctx && root.ctx.getSetting("label")) || "Panel"
+            color: (root.ctx && root.ctx.theme && !root.ctx.theme.dark) ? "#1c1c1e" : "#ffffff"
+            font.family: (root.ctx && root.ctx.theme && root.ctx.theme.fontFamily) || "Inter"
+            font.pixelSize: 15
+            font.weight: Font.DemiBold
+        }
+    }
+}
+)QML");
+    } else if (kind == QLatin1String("control-tile")) {
+        qml = QStringLiteral(R"QML(import QtQuick
+
+QtObject {
+    id: root
+    property var ctx: null
+    property bool active: false
+
+    function tile() {
+        return {
+            title: (root.ctx && root.ctx.getSetting("label")) || "Tile",
+            subtitle: root.active ? "On" : "Off",
+            icon: "sparkles",
+            active: root.active,
+            kind: "toggle"
+        };
+    }
+
+    function toggle() {
+        root.active = !root.active;
+    }
+}
+)QML");
+    } else if (kind == QLatin1String("search-provider")) {
+        qml = QStringLiteral(R"QML(import QtQuick
+
+QtObject {
+    id: root
+    property var ctx: null
+
+    function query(text) {
+        if (!text)
+            return [];
+        return [{
+            id: "echo",
+            title: text,
+            subtitle: (root.ctx && root.ctx.getSetting("label")) || "Search result",
+            score: 100
+        }];
+    }
+
+    function activate(itemId, action) {
+        if (root.ctx)
+            root.ctx.log("activated " + itemId);
+    }
+}
+)QML");
+    } else if (kind == QLatin1String("command")) {
+        qml = QStringLiteral(R"QML(import QtQuick
+
+QtObject {
+    id: root
+    property var ctx: null
+
+    function commands() {
+        return [{
+            id: "hello",
+            title: (root.ctx && root.ctx.getSetting("label")) || "Run command",
+            subtitle: "Example plugin command",
+            run: function () {
+                if (root.ctx)
+                    root.ctx.log("command ran");
+            }
+        }];
+    }
+}
+)QML");
+    } else {
+        qml = QStringLiteral(R"QML(import QtQuick
+
+QtObject {
+    id: root
+    property var ctx: null
+    property bool running: false
+
+    function start(payload) {
+        root.running = true;
+        if (root.ctx)
+            root.ctx.log("service started");
+    }
+
+    function stop() {
+        root.running = false;
+    }
+
+    function status() {
+        return root.running ? "running" : "stopped";
+    }
+}
+)QML");
+    }
+
+    auto writeText = [](const QString &path, const QString &text) {
+        QFile f(path);
+        if (!f.open(QIODevice::WriteOnly))
+            return false;
+        f.write(text.toUtf8());
+        return true;
+    };
+    const QJsonObject enTr{{QStringLiteral("title"), displayName}};
+    if (!writeText(targetDir + QStringLiteral("/manifest.json"), jsonPretty(manifest) + QLatin1Char('\n'))
+        || !writeText(targetDir + QLatin1Char('/') + entryFile, qml)
+        || !writeText(targetDir + QStringLiteral("/translations/en.json"), jsonPretty(enTr) + QLatin1Char('\n'))) {
+        QDir(targetDir).removeRecursively();
+        out() << "failed to write starter files in " << targetDir << '\n';
+        return 1;
+    }
+
+    out() << "created " << id << " (" << kind << ") -> " << targetDir << '\n';
+    out() << "next:\n"
+          << "  lerp plugin validate " << targetDir << '\n'
+          << "  lerp-dev plugin-lint --strict --json " << targetDir << '\n'
+          << "  lerp plugin look " << targetDir << '\n';
+    return 0;
+}
+
+int pluginLock(const QString &lockPathArg)
+{
+    const QString lockPath = lockPathArg.isEmpty()
+        ? (configHome() + QStringLiteral("/lerp/plugins.lock.json"))
+        : QFileInfo(lockPathArg).absoluteFilePath();
+    const QJsonObject pluginsCfg = currentPlugins();
+    const QStringList enabled = stringArray(pluginsCfg.value(QStringLiteral("enabled")));
+    const QStringList disabled = stringArray(pluginsCfg.value(QStringLiteral("disabled")));
+
+    QJsonObject entries;
+    for (const Descriptor &descriptor : scan()) {
+        if (descriptor.builtin || !descriptor.error.isEmpty())
+            continue;
+        if (!QFileInfo(descriptor.dir + QStringLiteral("/.git")).isDir())
+            continue;
+        const QString id = manifestId(descriptor);
+        const QJsonObject pin = installedPin(descriptor.dir);
+        QString url = pin.value(QStringLiteral("url")).toString();
+        if (url.isEmpty()) {
+            QProcess remote;
+            remote.start(QStringLiteral("git"),
+                         gitSafeArgs()
+                             + QStringList{QStringLiteral("-C"), descriptor.dir,
+                                           QStringLiteral("remote"), QStringLiteral("get-url"),
+                                           QStringLiteral("origin")});
+            remote.waitForFinished(5000);
+            if (remote.exitCode() == 0)
+                url = QString::fromUtf8(remote.readAllStandardOutput()).trimmed();
+        }
+        const QString rev = gitHead(descriptor.dir);
+        if (url.isEmpty() || rev.isEmpty())
+            continue;
+        const QUrl parsed(url);
+        if (!parsed.userInfo().isEmpty()) {
+            out() << "refusing to lock URL containing credentials for " << id << '\n';
+            return 1;
+        }
+        entries.insert(id, QJsonObject{
+            {QStringLiteral("url"), url},
+            {QStringLiteral("rev"), rev},
+            {QStringLiteral("enabled"), isEnabled(descriptor, enabled, disabled)},
+        });
+    }
+
+    QDir().mkpath(QFileInfo(lockPath).absolutePath());
+    const QJsonObject doc{
+        {QStringLiteral("lockfileVersion"), 1},
+        {QStringLiteral("plugins"), entries},
+    };
+    QSaveFile save(lockPath);
+    if (!save.open(QIODevice::WriteOnly)
+        || save.write((jsonPretty(doc) + QLatin1Char('\n')).toUtf8()) < 0
+        || !save.commit()) {
+        out() << "cannot write lockfile: " << lockPath << '\n';
+        return 1;
+    }
+    out() << "locked " << entries.size() << " plugin(s) -> " << lockPath << '\n';
+    return 0;
+}
+
+int pluginRestore(const QString &lockPathArg, bool prune, bool assumeYes, bool allowLocal)
+{
+    const QString lockPath = lockPathArg.isEmpty()
+        ? (configHome() + QStringLiteral("/lerp/plugins.lock.json"))
+        : QFileInfo(lockPathArg).absoluteFilePath();
+    QFile file(lockPath);
+    if (!file.open(QIODevice::ReadOnly)) {
+        out() << "cannot read lockfile: " << lockPath << '\n';
+        return 1;
+    }
+    QJsonParseError pe;
+    const QJsonDocument doc = QJsonDocument::fromJson(file.readAll(), &pe);
+    if (pe.error != QJsonParseError::NoError || !doc.isObject()) {
+        out() << "invalid lockfile JSON: " << pe.errorString() << '\n';
+        return 1;
+    }
+    const QJsonObject root = doc.object();
+    if (root.value(QStringLiteral("lockfileVersion")).toInt() != 1
+        || !root.value(QStringLiteral("plugins")).isObject()) {
+        out() << "unsupported lockfileVersion (expected 1)\n";
+        return 1;
+    }
+    const QJsonObject wanted = root.value(QStringLiteral("plugins")).toObject();
+    if (!assumeYes && !wanted.isEmpty()) {
+        out() << "Restoring " << wanted.size() << " plugin(s) from " << lockPath << ".\n";
+        out() << "Plugins are unsandboxed QML that runs inside the shell with your user rights.\n";
+        out() << "Continue? [y/N] ";
+        out().flush();
+        QTextStream input(stdin);
+        const QString answer = input.readLine().trimmed().toLower();
+        if (answer != QLatin1String("y") && answer != QLatin1String("yes")) {
+            out() << "aborted\n";
+            return 1;
+        }
+    }
+
+    QHash<QString, Descriptor> installed;
+    for (const Descriptor &d : scan())
+        if (!d.builtin)
+            installed.insert(manifestId(d), d);
+
+    int code = 0;
+    for (auto it = wanted.begin(); it != wanted.end(); ++it) {
+        const QString id = it.key();
+        const QJsonObject entry = it.value().toObject();
+        const QString url = entry.value(QStringLiteral("url")).toString();
+        const QString rev = entry.value(QStringLiteral("rev")).toString();
+        const bool enable = entry.value(QStringLiteral("enabled")).toBool(true);
+        if (!validGitRev(rev)) {
+            out() << id << ": invalid rev in lockfile\n";
+            code = 1;
+            continue;
+        }
+        const QUrl parsed(url);
+        if (!parsed.userInfo().isEmpty()) {
+            out() << id << ": refusing lockfile URL with embedded credentials\n";
+            code = 1;
+            continue;
+        }
+        if (!installed.contains(id)) {
+            if (pluginAdd(url, enable, true, rev, id, allowLocal) != 0)
+                code = 1;
+        } else {
+            const QString cur = gitHead(installed.value(id).dir);
+            if (cur != rev) {
+                if (pluginUpdate(id, rev) != 0)
+                    code = 1;
+            }
+        }
+    }
+
+    if (prune) {
+        for (auto it = installed.begin(); it != installed.end(); ++it) {
+            if (wanted.contains(it.key()))
+                continue;
+            if (!QFileInfo(it.value().dir + QStringLiteral("/.git")).isDir())
+                continue;
+            if (pluginRemove(it.key()) != 0)
+                code = 1;
+        }
     }
     return code;
 }
