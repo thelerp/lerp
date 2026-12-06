@@ -122,7 +122,8 @@ Core commands:
   settings     Open or toggle the standalone Settings app
   reload       Safely reload Hyprland while keeping the shell healthy
   profile      Switch shell profile (full|lite)
-  plugins      Manage Lerp plugins (list, enable, disable, doctor, ...)
+  plugin       Manage Lerp plugins (add, enable, place, look, doctor, ...)
+  hook         Run desktop event hooks (theme-changed, wallpaper-changed, ...)
   doctor       Run a read-only health report for the Lerp session
 
 Desktop helpers:
@@ -1097,6 +1098,9 @@ case "$cmd" in
         ;;
     plugins|plugin)
         delegate lerp-plugin "$@"
+        ;;
+    hook|hooks)
+        delegate lerp-hook "$@"
         ;;
     doctor)
         cmd_doctor "$@"
