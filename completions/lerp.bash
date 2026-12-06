@@ -13,7 +13,7 @@ _lerp_complete() {
     cur="${COMP_WORDS[COMP_CWORD]}"
     prev="${COMP_WORDS[COMP_CWORD-1]}"
 
-    local top_cmds="config shell theme wallpaper screenshot record settings reload profile plugins doctor monitor window workspace keybinds appearance a11y share repo update restore version help"
+    local top_cmds="config shell theme wallpaper capture screenshot record bar settings reload profile plugin plugins hook doctor monitor window workspace keybinds appearance a11y share repo update restore version help"
 
     if (( COMP_CWORD == 1 )); then
         COMPREPLY=( $(compgen -W "$top_cmds --help --version" -- "$cur") )
@@ -74,8 +74,11 @@ _lerp_complete() {
                 esac
             fi
             ;;
-        screenshot)
-            (( COMP_CWORD == 2 )) && COMPREPLY=( $(compgen -W "region window screen" -- "$cur") )
+        capture|screenshot)
+            (( COMP_CWORD == 2 )) && COMPREPLY=( $(compgen -W "region window screen ocr color qr" -- "$cur") )
+            ;;
+        bar)
+            (( COMP_CWORD == 2 )) && COMPREPLY=( $(compgen -W "order reset-order tray tray-order tray-hide tray-show reset-tray" -- "$cur") )
             ;;
         record)
             (( COMP_CWORD == 2 )) && COMPREPLY=( $(compgen -W "toggle" -- "$cur") )
@@ -88,13 +91,16 @@ _lerp_complete() {
             fi
             ;;
         reload)
-            COMPREPLY=( $(compgen -W "--full --dry-run" -- "$cur") )
+            COMPREPLY=( $(compgen -W "--full --dry-run --no-cover" -- "$cur") )
             ;;
         profile)
             (( COMP_CWORD == 2 )) && COMPREPLY=( $(compgen -W "full lite" -- "$cur") )
             ;;
         plugins|plugin)
-            (( COMP_CWORD == 2 )) && COMPREPLY=( $(compgen -W "list enable disable validate add update remove clone doctor" -- "$cur") )
+            (( COMP_CWORD == 2 )) && COMPREPLY=( $(compgen -W "list enable disable place validate create look add update remove clone lock restore reload status doctor" -- "$cur") )
+            ;;
+        hook|hooks)
+            (( COMP_CWORD == 2 )) && COMPREPLY=( $(compgen -W "theme-changed wallpaper-changed monitor-changed session-lock session-unlock post-update" -- "$cur") )
             ;;
         monitor)
             (( COMP_CWORD == 2 )) && COMPREPLY=( $(compgen -W "list focused internal external-active external-only recover status" -- "$cur") )

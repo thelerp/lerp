@@ -1,6 +1,6 @@
 # Fish completion for lerp
 
-set -l __lerp_commands config shell theme wallpaper screenshot record settings reload profile plugins doctor monitor window workspace keybinds appearance a11y share repo update restore version help
+set -l __lerp_commands config shell theme wallpaper capture screenshot record bar settings reload profile plugin plugins hook doctor monitor window workspace keybinds appearance a11y share repo update restore version help
 
 complete -c lerp -f
 
@@ -9,12 +9,15 @@ complete -c lerp -n "not __fish_seen_subcommand_from $__lerp_commands" -a config
 complete -c lerp -n "not __fish_seen_subcommand_from $__lerp_commands" -a shell -d "Inspect or switch the active Quickshell presentation"
 complete -c lerp -n "not __fish_seen_subcommand_from $__lerp_commands" -a theme -d "Switch colour scheme, appearance mode, or accent colour"
 complete -c lerp -n "not __fish_seen_subcommand_from $__lerp_commands" -a wallpaper -d "Manage still, video and light/dark pair wallpapers"
-complete -c lerp -n "not __fish_seen_subcommand_from $__lerp_commands" -a screenshot -d "Capture a region, window, or full screen"
+complete -c lerp -n "not __fish_seen_subcommand_from $__lerp_commands" -a capture -d "Capture screenshots, OCR text, color, or QR codes"
+complete -c lerp -n "not __fish_seen_subcommand_from $__lerp_commands" -a screenshot -d "Alias for capture"
 complete -c lerp -n "not __fish_seen_subcommand_from $__lerp_commands" -a record -d "Toggle screen recording"
+complete -c lerp -n "not __fish_seen_subcommand_from $__lerp_commands" -a bar -d "Inspect or reorder menu-bar status icons"
 complete -c lerp -n "not __fish_seen_subcommand_from $__lerp_commands" -a settings -d "Open or toggle the standalone Settings app"
 complete -c lerp -n "not __fish_seen_subcommand_from $__lerp_commands" -a reload -d "Safely reload Hyprland while keeping the shell healthy"
 complete -c lerp -n "not __fish_seen_subcommand_from $__lerp_commands" -a profile -d "Switch shell profile (full|lite)"
-complete -c lerp -n "not __fish_seen_subcommand_from $__lerp_commands" -a plugins -d "Manage Lerp plugins"
+complete -c lerp -n "not __fish_seen_subcommand_from $__lerp_commands" -a plugin -d "Manage Lerp plugins"
+complete -c lerp -n "not __fish_seen_subcommand_from $__lerp_commands" -a hook -d "Run desktop event hooks"
 complete -c lerp -n "not __fish_seen_subcommand_from $__lerp_commands" -a doctor -d "Run a read-only session health report"
 complete -c lerp -n "not __fish_seen_subcommand_from $__lerp_commands" -a monitor -d "Inspect and switch Hyprland outputs"
 complete -c lerp -n "not __fish_seen_subcommand_from $__lerp_commands" -a window -d "Live Hyprland window actions"
@@ -51,8 +54,9 @@ complete -c lerp -n "__fish_seen_subcommand_from wallpaper; and not __fish_seen_
 complete -c lerp -n "__fish_seen_subcommand_from wallpaper; and __fish_seen_subcommand_from set pair list" -F
 complete -c lerp -n "__fish_seen_subcommand_from wallpaper; and __fish_seen_subcommand_from appearance" -a "auto light dark dynamic"
 
-# screenshot & record
-complete -c lerp -n "__fish_seen_subcommand_from screenshot" -a "region window screen"
+# capture, bar & record
+complete -c lerp -n "__fish_seen_subcommand_from capture screenshot" -a "region window screen ocr color qr"
+complete -c lerp -n "__fish_seen_subcommand_from bar" -a "order reset-order tray tray-order tray-hide tray-show reset-tray"
 complete -c lerp -n "__fish_seen_subcommand_from record" -a "toggle"
 
 # settings
@@ -63,10 +67,12 @@ complete -c lerp -n "__fish_seen_subcommand_from settings" -a "general appearanc
 # reload & profile
 complete -c lerp -n "__fish_seen_subcommand_from reload" -l full -d "Full Hyprland reload"
 complete -c lerp -n "__fish_seen_subcommand_from reload" -l dry-run -d "Preview without reloading"
+complete -c lerp -n "__fish_seen_subcommand_from reload" -l no-cover -d "Skip restart cover"
 complete -c lerp -n "__fish_seen_subcommand_from profile" -a "full lite"
 
-# plugins & helpers
-complete -c lerp -n "__fish_seen_subcommand_from plugins" -a "list enable disable validate add update remove clone doctor"
+# plugins, hooks & helpers
+complete -c lerp -n "__fish_seen_subcommand_from plugin plugins" -a "list enable disable place validate create look add update remove clone lock restore reload status doctor"
+complete -c lerp -n "__fish_seen_subcommand_from hook hooks" -a "theme-changed wallpaper-changed monitor-changed session-lock session-unlock post-update"
 complete -c lerp -n "__fish_seen_subcommand_from monitor" -a "list focused internal external-active external-only recover status"
 complete -c lerp -n "__fish_seen_subcommand_from window" -a "pop unpop minimize restore-minimized show-minimized tiled-fullscreen transparency close-all state"
 complete -c lerp -n "__fish_seen_subcommand_from workspace" -a "current set cycle list"

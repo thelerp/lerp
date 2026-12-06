@@ -87,7 +87,7 @@ const QSet<QString> &reservedIpc()
         QStringLiteral("live"), QStringLiteral("notifications"), QStringLiteral("photos"),
         QStringLiteral("plugins"), QStringLiteral("preview"), QStringLiteral("reminders"),
         QStringLiteral("screenshot"), QStringLiteral("settings"), QStringLiteral("spotlight"),
-        QStringLiteral("switcher"), QStringLiteral("wallpapers"), QStringLiteral("widgets"),
+        QStringLiteral("switcher"), QStringLiteral("tray"), QStringLiteral("wallpapers"), QStringLiteral("widgets"),
     };
     return value;
 }

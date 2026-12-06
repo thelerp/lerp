@@ -117,8 +117,10 @@ Core commands:
   shell        Inspect or switch the active Quickshell presentation
   theme        Switch colour scheme, dark/light/auto mode, or accent colour
   wallpaper    Manage still, video and light/dark pair wallpapers
-  screenshot   Capture a region, window, or full screen
+  capture      Capture screenshots, screen OCR, pixel colors, or QR codes
+  screenshot   Alias for `lerp capture` (region, window, screen)
   record       Toggle screen recording
+  bar          Inspect or reorder menu-bar status icons
   settings     Open or toggle the standalone Settings app
   reload       Safely reload Hyprland while keeping the shell healthy
   profile      Switch shell profile (full|lite)
@@ -869,22 +871,90 @@ cmd_wallpaper() {
 }
 
 
-cmd_screenshot() {
-    mode=${1:-region}
-    [ $# -le 1 ] || { usage_screenshot >&2; exit 2; }
-    case "$mode" in
-        region|window|screen)
-            qs_ipc screenshot "$mode"
+cmd_bar() {
+    sub=${1:-order}
+    [ $# -gt 0 ] && shift
+    case "$sub" in
+        order)
+            if [ $# -eq 0 ]; then
+                qs_ipc config getJson bar barRightOrder
+            else
+                json="["
+                first=1
+                for item in "$@"; do
+                    case "$item" in
+                        tray|rightBeginPlugins|bluetooth|volume|keyboard|ime|recording|battery|wifi|search|controlCenter|rightPlugins|privacy) ;;
+                        *) die "bar order: unknown slot '$item'" 2 ;;
+                    esac
+                    [ "$first" = 1 ] || json="$json,"
+                    json="$json\"$item\""
+                    first=0
+                done
+                json="$json]"
+                qs_ipc config patch bar "{\"barRightOrder\":$json}" >/dev/null
+            fi
+            ;;
+        reset-order)
+            qs_ipc config patch bar '{"barRightOrder":["tray","rightBeginPlugins","bluetooth","volume","keyboard","ime","recording","battery","wifi","search","controlCenter","rightPlugins","privacy"]}' >/dev/null
+            ;;
+        tray)
+            raw=$(qs_ipc tray list)
+            if command -v jq >/dev/null 2>&1; then
+                printf '%s\n' "$raw" | jq -r '
+                    if type == "string" then fromjson else . end
+                    | if length == 0 then "No tray icons active."
+                      else .[] | "\(.key)\t\(.title)\t\(if .hidden then "hidden" else "shown" end)\(if .present then "" else " (not running)" end)"
+                      end
+                '
+            else
+                printf '%s\n' "$raw"
+            fi
+            ;;
+        tray-order)
+            if [ $# -eq 0 ]; then
+                qs_ipc config getJson bar barTrayOrder
+            else
+                command -v jq >/dev/null 2>&1 || die "bar tray-order requires jq"
+                json=$(printf '%s\n' "$@" | jq -R 'ascii_downcase | gsub("^\\s+|\\s+$"; "")' | jq -cs 'reduce .[] as $x ([]; if ($x | length) > 0 and (index($x) | not) then . + [$x] else . end)')
+                qs_ipc config patch bar "{\"barTrayOrder\":$json}" >/dev/null
+            fi
+            ;;
+        tray-hide|tray-show)
+            [ $# -ge 1 ] || die "bar $sub: missing tray key" 2
+            command -v jq >/dev/null 2>&1 || die "bar $sub requires jq"
+            target=$(printf '%s' "$1" | tr '[:upper:]' '[:lower:]')
+            cur=$(qs_ipc config getJson bar barTrayHidden 2>/dev/null || printf '[]')
+            if [ "$sub" = "tray-hide" ]; then
+                next=$(printf '%s\n' "$cur" | jq -c --arg k "$target" '
+                    (if type == "string" then (try fromjson catch []) else . end)
+                    | if type == "array" then . else [] end
+                    | map(tostring | ascii_downcase)
+                    | if index($k) then . else . + [$k] end
+                ')
+            else
+                next=$(printf '%s\n' "$cur" | jq -c --arg k "$target" '
+                    (if type == "string" then (try fromjson catch []) else . end)
+                    | if type == "array" then . else [] end
+                    | map(tostring | ascii_downcase)
+                    | map(select(. != $k))
+                ')
+            fi
+            qs_ipc config patch bar "{\"barTrayHidden\":$next}" >/dev/null
+            ;;
+        reset-tray)
+            qs_ipc config patch bar '{"barTrayOrder":[],"barTrayHidden":[]}' >/dev/null
             ;;
         -h|--help|help)
-            usage_screenshot
+            printf 'Usage: lerp bar <order [keys...] | reset-order | tray | tray-order [keys...] | tray-hide <key> | tray-show <key> | reset-tray>\n'
             ;;
         *)
-            printf 'lerp screenshot: unknown mode: %s\n' "$mode" >&2
-            usage_screenshot >&2
-            exit 2
+            die "bar: unknown subcommand: $sub" 2
             ;;
     esac
+}
+
+cmd_screenshot() {
+    delegate lerp-capture "$@"
 }
 
 cmd_record() {
@@ -1081,8 +1151,11 @@ case "$cmd" in
     wallpaper)
         cmd_wallpaper "$@"
         ;;
-    screenshot)
-        cmd_screenshot "$@"
+    capture|screenshot)
+        delegate lerp-capture "$@"
+        ;;
+    bar)
+        cmd_bar "$@"
         ;;
     record)
         cmd_record "$@"

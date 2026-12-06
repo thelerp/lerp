@@ -27,12 +27,15 @@ _lerp() {
         'shell:Inspect or switch the active Quickshell presentation'
         'theme:Switch colour scheme, appearance mode, or accent colour'
         'wallpaper:Manage still, video and light/dark pair wallpapers'
-        'screenshot:Capture a region, window, or full screen'
+        'capture:Capture screenshots, OCR text, pixel color, or QR codes'
+        'screenshot:Alias for capture (region, window, screen)'
         'record:Toggle screen recording'
+        'bar:Inspect or reorder menu-bar status icons'
         'settings:Open or toggle the standalone Settings app'
         'reload:Safely reload Hyprland while keeping the shell healthy'
         'profile:Switch shell profile (full|lite)'
-        'plugins:Manage Lerp plugins'
+        'plugin:Manage Lerp plugins'
+        'hook:Run desktop event hooks'
         'doctor:Run a read-only session health report'
         'monitor:Inspect and switch Hyprland outputs'
         'window:Live Hyprland window actions'
@@ -148,9 +151,28 @@ _lerp() {
                 esac
             fi
             ;;
-        screenshot)
-            local -a modes=('region:Select a screen region' 'window:Capture active window' 'screen:Capture full screen')
-            _describe -t modes 'screenshot mode' modes
+        capture|screenshot)
+            local -a modes=(
+                'region:Select a screen region'
+                'window:Capture active window'
+                'screen:Capture full screen'
+                'ocr:Extract text from screen region'
+                'color:Pick a screen pixel color'
+                'qr:Scan a QR code on screen'
+            )
+            _describe -t modes 'capture mode' modes
+            ;;
+        bar)
+            local -a subcmds=(
+                'order:Inspect or set right bar icon order'
+                'reset-order:Restore default bar order'
+                'tray:List active system tray icons'
+                'tray-order:Inspect or set system tray icon order'
+                'tray-hide:Hide a system tray icon by key'
+                'tray-show:Show a hidden system tray icon'
+                'reset-tray:Reset tray icon order and visibility'
+            )
+            (( CURRENT == 2 )) && _describe -t subcommands 'bar subcommand' subcmds
             ;;
         record)
             local -a actions=('toggle:Toggle screen recording')
@@ -163,15 +185,19 @@ _lerp() {
                 '1:pane:(general appearance bar dock wallpaper displays sound network bluetooth keyboard mouse notifications privacy plugins about)'
             ;;
         reload)
-            _arguments '--full[Run full Hyprland reload]' '--dry-run[Preview without reloading]'
+            _arguments '--full[Run full Hyprland reload]' '--dry-run[Preview without reloading]' '--no-cover[Skip zero-flicker restart cover]'
             ;;
         profile)
             local -a profiles=('full:Full shell features' 'lite:Lightweight profile')
             _describe -t profiles 'profile' profiles
             ;;
         plugins|plugin)
-            local -a subcmds=(list enable disable validate add update remove clone doctor)
+            local -a subcmds=(list enable disable place validate create look add update remove clone lock restore reload status doctor)
             (( CURRENT == 2 )) && _describe -t subcommands 'plugin subcommand' subcmds
+            ;;
+        hook|hooks)
+            local -a events=(theme-changed wallpaper-changed monitor-changed session-lock session-unlock post-update)
+            (( CURRENT == 2 )) && _describe -t events 'hook event' events
             ;;
         monitor)
             local -a subcmds=(list focused internal external-active external-only recover status)

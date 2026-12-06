@@ -63,9 +63,11 @@ Lerp is split across seven repos under [github.com/thelerp](https://github.com/t
 ## Quick commands
 
 ```sh
-lerp-reload                # guarded reload (avoid bare `hyprctl reload`)
-lerp-profile lite | full   # switch between Frost and Liquid Glass
-lerp-restore --latest      # restore previous config backup
+lerp reload                # guarded zero-flicker reload (avoid bare `hyprctl reload`)
+lerp profile lite | full   # switch between Frost and Liquid Glass
+lerp capture ocr|color|qr  # screen OCR, color picker, or QR scanner
+lerp plugin list           # manage built-in and user plugins
+lerp restore --latest      # restore previous config backup
 ./uninstall.sh --dry-run   # preview uninstall
 ```
 

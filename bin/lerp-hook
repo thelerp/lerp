@@ -9,6 +9,18 @@ event=${1:-}
 payload=${2:-'{}'}
 
 case "$event" in
+    -h|--help|help)
+        cat <<'EOF'
+Usage: lerp hook <event> [json-payload]
+
+Run user desktop event hooks in ~/.config/lerp/hooks/<event> and <event>.d/.
+
+Events:
+  theme-changed      wallpaper-changed   monitor-changed
+  session-lock       session-unlock      post-update
+EOF
+        exit 0
+        ;;
     ""|*/*|.|..|*[!A-Za-z0-9._-]*)
         printf 'lerp-hook: invalid event name: %s\n' "$event" >&2
         exit 2
