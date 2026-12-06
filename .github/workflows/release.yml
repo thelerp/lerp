@@ -10,9 +10,14 @@ on:
         description: "Release version label (defaults to git ref name)"
         required: false
         default: ""
+      reuse_run_id:
+        description: "Reuse build artifacts from this run ID; skips both build jobs and runs verify (+ publish) only"
+        required: false
+        default: ""
 
 permissions:
   contents: write
+  actions: read
 
 concurrency:
   group: release-${{ github.ref }}
@@ -20,6 +25,7 @@ concurrency:
 
 jobs:
   build-installer:
+    if: inputs.reuse_run_id == ''
     runs-on: ubuntu-24.04
     timeout-minutes: 25
     steps:
@@ -58,6 +64,7 @@ jobs:
           path: out/
 
   build-runtime-and-desktop:
+    if: inputs.reuse_run_id == ''
     runs-on: ubuntu-24.04
     timeout-minutes: 120
     steps:
@@ -170,6 +177,7 @@ jobs:
           path: out/
 
   verify-distros:
+    if: ${{ always() && (inputs.reuse_run_id != '' || (needs.build-installer.result == 'success' && needs.build-runtime-and-desktop.result == 'success')) }}
     needs: [build-installer, build-runtime-and-desktop]
     runs-on: ubuntu-24.04
     timeout-minutes: 35
@@ -190,13 +198,22 @@ jobs:
           - name: tumbleweed
             image: opensuse/tumbleweed:latest
     steps:
+      - uses: actions/checkout@v7
       - uses: actions/download-artifact@v8
+        if: inputs.reuse_run_id == ''
         with:
           path: artifacts
+      - uses: actions/download-artifact@v8
+        if: inputs.reuse_run_id != ''
+        with:
+          path: artifacts
+          run-id: ${{ inputs.reuse_run_id }}
+          github-token: ${{ secrets.GITHUB_TOKEN }}
       - name: Run full headless E2E install + runtime + Clear icon + uninstall check
         run: |
           mkdir -p staging
           cp artifacts/installer/* artifacts/bundles/* staging/
+          cp packaging/verify-distro.sh staging/verify-distro.sh
           rt_sha=$(awk '{print $1}' staging/lerp-runtime-x86_64.tar.zst.sha256)
           dt_file=$(basename "$(ls staging/lerp-desktop-*.tar.zst | head -n 1)")
           dt_sha=$(awk '{print $1}' "staging/${dt_file}.sha256")
@@ -215,15 +232,23 @@ jobs:
           docker run --rm -v "$PWD/staging:/dist:ro" "${{ matrix.image }}" sh /dist/verify-distro.sh /dist
 
   publish-release:
-    if: startsWith(github.ref, 'refs/tags/v') || (github.event_name == 'workflow_dispatch' && inputs.version == 'nightly')
+    if: ${{ always() && (startsWith(github.ref, 'refs/tags/v') || (github.event_name == 'workflow_dispatch' && inputs.version == 'nightly')) && needs.verify-distros.result == 'success' && (inputs.reuse_run_id != '' || (needs.build-installer.result == 'success' && needs.build-runtime-and-desktop.result == 'success')) }}
     needs: [build-installer, build-runtime-and-desktop, verify-distros]
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
       - uses: actions/download-artifact@v8
+        if: inputs.reuse_run_id == ''
         with:
           path: release-files
           merge-multiple: true
+      - uses: actions/download-artifact@v8
+        if: inputs.reuse_run_id != ''
+        with:
+          path: release-files
+          merge-multiple: true
+          run-id: ${{ inputs.reuse_run_id }}
+          github-token: ${{ secrets.GITHUB_TOKEN }}
       - name: Generate release-manifest.json and checksums
         id: meta
         run: |
