@@ -10,6 +10,12 @@ set -eu
 
 DIST_DIR="${1:-/dist}"
 LERP_UP="$DIST_DIR/lerp-up-x86_64-linux-musl"
+
+# The artifact round-trip drops the executable bit and /dist is read-only,
+# so run lerp-up from a local copy.
+cp "$LERP_UP" /tmp/lerp-up
+chmod +x /tmp/lerp-up
+LERP_UP=/tmp/lerp-up
 CONFIG_HOME="${XDG_CONFIG_HOME:-$HOME/.config}"
 DATA_HOME="${XDG_DATA_HOME:-$HOME/.local/share}"
 
@@ -50,8 +56,8 @@ for req in \
     "$RT/qml/LerpFiles/qt.conf" \
     "$RT/plugins/platforms/libqoffscreen.so" \
     "$RT/plugins/imageformats/libqsvg.so" \
-    "$CONFIG_HOME/quickshell/Lerp/icontint.frag.qsb" \
-    "$CONFIG_HOME/quickshell/Lerp/components/DockGlassWindow.qml" \
+    "$CONFIG_HOME/quickshell/Lerp/liquidglass.frag.qsb" \
+    "$CONFIG_HOME/quickshell/Lerp/DockGlassPanel.qml" \
     "$DATA_HOME/lerp/qml/LerpCore/AppearanceService.qml" \
     "$DATA_HOME/icons/MacOS-Like-Light/index.theme" \
     "$DATA_HOME/icons/MacOS-Like-Dark/index.theme"; do

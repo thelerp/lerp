@@ -144,7 +144,7 @@ jobs:
             bash src/lerp/packaging/builder/package-desktop.sh "${{ steps.ver.outputs.version }}"
       - name: Package lerp-assets
         run: |
-          sudo apt-get install -y --no-install-recommends adwaita-icon-theme hicolor-icon-theme unzip
+          sudo apt-get install -y --no-install-recommends adwaita-icon-theme hicolor-icon-theme unzip librsvg2-bin python3-pil
           mkdir -p assets-src/inter assets-src/mono assets-src/icons
           curl -fsSL https://github.com/rsms/inter/releases/download/v4.1/Inter-4.1.zip -o /tmp/inter.zip
           unzip -qo /tmp/inter.zip -d /tmp/inter
@@ -152,7 +152,8 @@ jobs:
           curl -fsSL https://github.com/ryanoasis/nerd-fonts/releases/download/v3.3.0/JetBrainsMono.tar.xz -o /tmp/jbm.tar.xz
           tar -xf /tmp/jbm.tar.xz -C assets-src/mono
           git clone --depth 1 https://github.com/Scrimas/MacOS-Like.git /tmp/macos-like
-          cp -a /tmp/macos-like/MacOS-Like-Dark /tmp/macos-like/MacOS-Like-Light assets-src/icons/
+          XDG_DATA_HOME=/tmp/macos-like-out bash /tmp/macos-like/setup.sh
+          cp -a /tmp/macos-like-out/icons/MacOS-Like-Dark /tmp/macos-like-out/icons/MacOS-Like-Light assets-src/icons/
           OUT_DIR="$PWD/out" INTER_FONT_DIR="$PWD/assets-src/inter" \
             JETBRAINS_FONT_DIR="$PWD/assets-src/mono" ICONS_USER_DIR="$PWD/assets-src/icons" \
             bash src/lerp/packaging/builder/package-assets.sh "${{ steps.ver.outputs.version }}"

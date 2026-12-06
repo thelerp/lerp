@@ -45,7 +45,7 @@ if [ "${SKIP_HYPRLERP:-0}" != 1 ]; then
     step "Building hyprlerp"
     mkdir -p "$WORK/hyprlerp-src"
     if [ ! -f "$WORK/hyprlerp-src/CMakeLists.txt" ]; then
-        tar -C "$SRC_ROOT/hyprlerp" --exclude=.git --exclude='build*' -cf - . \
+        tar -C "$SRC_ROOT/hyprlerp" --exclude=.git --exclude='./build*' -cf - . \
             | tar -C "$WORK/hyprlerp-src" -xf -
     fi
 
@@ -87,7 +87,7 @@ if [ "${SKIP_QUICKSHELL:-0}" != 1 ]; then
     if [ -d "$SRC_ROOT/quicklerp" ]; then
         mkdir -p "$WORK/quickshell-src"
         if [ ! -f "$WORK/quickshell-src/CMakeLists.txt" ]; then
-            tar -C "$SRC_ROOT/quicklerp" --exclude=.git --exclude='build*' -cf - . \
+            tar -C "$SRC_ROOT/quicklerp" --exclude=.git --exclude='./build*' -cf - . \
                 | tar -C "$WORK/quickshell-src" -xf -
         fi
     else
