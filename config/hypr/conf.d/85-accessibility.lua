@@ -15,7 +15,7 @@ if f then
     f:close()
 end
 
-local assets_dir = Paths.config("quickshell/Lerp/assets")
+local assets_dir = Paths.data("lerp/qml/LerpCore/assets")
 local a11y_helper = assets_dir .. "/a11y-hypr.sh"
 
 if state.invert == "1" then
