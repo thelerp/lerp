@@ -218,11 +218,12 @@ pub fn install_wayland_desktop_entry(
     elevator: &PrivilegeElevator,
 ) -> Result<InstalledFile, String> {
     let content = format!(
-        "[Desktop Entry]\nName=Lerp\nComment=Lerp desktop session (hyprlerp)\nExec={}\nType=Application\nDesktopNames=Hyprland\n",
-        session_exec.display()
+        "[Desktop Entry]\nName=Lerp\nComment=Lerp desktop session\nExec={}\nTryExec={}\nType=Application\nDesktopNames=Hyprland\n",
+        session_exec.display(),
+        session_exec.display(),
     );
     install_elevated_file(
-        &sys_sessions_dir.join("hyprlerp.desktop"),
+        &sys_sessions_dir.join("lerp.desktop"),
         content.as_bytes(),
         0o644,
         elevator,

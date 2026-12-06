@@ -222,7 +222,7 @@ pub fn run_doctor(explicit_prefix: Option<PathBuf>) -> Result<DoctorReport, Stri
         });
     } else {
         checks.push(check_wayland_session(Path::new(
-            "/usr/share/wayland-sessions/hyprlerp.desktop",
+            "/usr/share/wayland-sessions/lerp.desktop",
         )));
     }
 
@@ -555,7 +555,7 @@ mod tests {
         perms.set_mode(0o755);
         fs::set_permissions(&session_bin, perms).unwrap();
 
-        let desktop = dir.join("hyprlerp.desktop");
+        let desktop = dir.join("lerp.desktop");
         fs::write(
             &desktop,
             format!(

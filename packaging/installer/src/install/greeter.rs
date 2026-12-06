@@ -41,6 +41,13 @@ pub(super) fn install_bundled_greeter(
             status.code().unwrap_or(1)
         ));
     }
+
+    // Mirror the calling user's wallpaper and appearance when running as a regular user.
+    let is_root = matches!(elevator, PrivilegeElevator::Root);
+    let sync_bin = Path::new("/usr/local/bin/lerp-greeter-sync");
+    if !is_root && sync_bin.is_file() {
+        let _ = Command::new(sync_bin).status();
+    }
     Ok(())
 }
 

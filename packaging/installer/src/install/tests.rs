@@ -168,7 +168,7 @@ fn install_dry_run_and_lifecycle_update_rollback_uninstall() {
     );
     assert!(paths.etc_pam_dir.join("lerp-lock").is_file());
     assert!(paths.sys_bin_dir.join("hyprlerp-session").is_file());
-    assert!(paths.sys_sessions_dir.join("hyprlerp.desktop").is_file());
+    assert!(paths.sys_sessions_dir.join("lerp.desktop").is_file());
 
     let dt_tar_v2 = root.join("artifacts/desktop-v2.tar");
     make_tar_file(
@@ -222,7 +222,7 @@ fn install_dry_run_and_lifecycle_update_rollback_uninstall() {
     assert!(!prefix.join("releases").exists());
     assert!(!paths.etc_pam_dir.join("lerp-lock").exists());
     assert!(!paths.sys_bin_dir.join("hyprlerp-session").exists());
-    assert!(!paths.sys_sessions_dir.join("hyprlerp.desktop").exists());
+    assert!(!paths.sys_sessions_dir.join("lerp.desktop").exists());
     assert!(!paths.ledger_path.exists());
     assert!(!paths.config_home.join("lerp").exists());
     assert_eq!(

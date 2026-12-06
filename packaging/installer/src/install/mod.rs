@@ -420,7 +420,7 @@ pub fn run_install_with_context(
 
         if paths.is_usr_read_only() {
             eprintln!(
-                "Warning: /usr is read-only (immutable OS). Skipping /usr/local/bin/hyprlerp-session and /usr/share/wayland-sessions/hyprlerp.desktop."
+                "Warning: /usr is read-only (immutable OS). Skipping /usr/local/bin/hyprlerp-session and /usr/share/wayland-sessions/lerp.desktop."
             );
             eprintln!(
                 "Guidance: re-run with --user-only or configure your display manager / ~/.local/bin/hyprlerp-session manually."
