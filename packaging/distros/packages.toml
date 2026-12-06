@@ -229,12 +229,12 @@ opensuse = ["ghostty"]
 id = "core-cli"
 tier = "required"
 description = "Core shell/desktop CLI utilities"
-probe_cmds = ["jq", "curl", "fc-match", "xdg-user-dir", "wl-copy", "grim", "slurp", "notify-send", "ip"]
-arch = ["jq", "curl", "fontconfig", "xdg-user-dirs", "wl-clipboard", "grim", "slurp", "libnotify", "iproute2"]
-fedora = ["jq", "curl", "fontconfig", "xdg-user-dirs", "wl-clipboard", "grim", "slurp", "libnotify", "iproute"]
-ubuntu = ["jq", "curl", "fontconfig", "xdg-user-dirs", "wl-clipboard", "grim", "slurp", "libnotify-bin", "iproute2"]
-debian = ["jq", "curl", "fontconfig", "xdg-user-dirs", "wl-clipboard", "grim", "slurp", "libnotify-bin", "iproute2"]
-opensuse = ["jq", "curl", "fontconfig", "xdg-user-dirs", "wl-clipboard", "grim", "slurp", "libnotify-tools", "iproute2"]
+probe_cmds = ["jq", "awk", "curl", "fc-match", "xdg-user-dir", "wl-copy", "grim", "slurp", "notify-send", "ip"]
+arch = ["jq", "gawk", "curl", "fontconfig", "xdg-user-dirs", "wl-clipboard", "grim", "slurp", "libnotify", "iproute2"]
+fedora = ["jq", "gawk", "curl", "fontconfig", "xdg-user-dirs", "wl-clipboard", "grim", "slurp", "libnotify", "iproute"]
+ubuntu = ["jq", "mawk", "curl", "fontconfig", "xdg-user-dirs", "wl-clipboard", "grim", "slurp", "libnotify-bin", "iproute2"]
+debian = ["jq", "mawk", "curl", "fontconfig", "xdg-user-dirs", "wl-clipboard", "grim", "slurp", "libnotify-bin", "iproute2"]
+opensuse = ["jq", "gawk", "curl", "fontconfig", "xdg-user-dirs", "wl-clipboard", "grim", "slurp", "libnotify-tools", "iproute2"]
 
 [[capabilities]]
 id = "screen-recording"

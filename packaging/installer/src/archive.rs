@@ -356,6 +356,10 @@ pub fn unpack_archive_atomic(
     if let Some(hook) = post_extract {
         hook(tmp_dir.path())?;
     }
+    // PrivateTempDir starts at 0700; make the deployed release directory
+    // traversable so non-root users and the greeter account can run /opt/lerp.
+    fs::set_permissions(tmp_dir.path(), fs::Permissions::from_mode(0o755))
+        .map_err(|e| format!("failed to set mode on {}: {e}", tmp_dir.path().display()))?;
     atomic_replace_dir(tmp_dir.path(), final_dir)
 }
 
@@ -972,5 +976,26 @@ mod tests {
             Path::new("sym-dir.tar"),
         )
         .is_err());
+    }
+
+    #[test]
+    fn unpack_archive_atomic_makes_final_dir_world_traversable() {
+        let tmp = PrivateTempDir::new("lerp-archive-mode").unwrap();
+        let archive_path = tmp.path().join("pkg.tar");
+        {
+            let file = File::create(&archive_path).unwrap();
+            let mut builder = tar::Builder::new(file);
+            let mut f = tar::Header::new_gnu();
+            f.set_size(4);
+            f.set_mode(0o755);
+            f.set_cksum();
+            builder.append_data(&mut f, "bin/app", &b"exec"[..]).unwrap();
+            builder.finish().unwrap();
+        }
+        let final_dir = tmp.path().join("releases/1.0/runtime");
+        unpack_archive_atomic(&archive_path, &final_dir, None).unwrap();
+        let mode = fs::metadata(&final_dir).unwrap().permissions().mode() & 0o777;
+        assert_eq!(mode, 0o755, "final extracted dir must be 0755, not 0700");
+        assert!(final_dir.join("bin/app").is_file());
     }
 }
