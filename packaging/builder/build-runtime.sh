@@ -81,15 +81,19 @@ if [ "${SKIP_HYPRDECOR:-0}" != 1 ]; then
     fi
 fi
 
-# 3. Quickshell 0.3.2 against Qt 6.12.1
+# 3. quicklerp (Lerp Quickshell fork, Qt 6.12.1)
 if [ "${SKIP_QUICKSHELL:-0}" != 1 ]; then
-    step "Building quickshell 0.3.2"
-    clone_pinned https://git.outfoxxed.me/quickshell/quickshell.git \
-        "$WORK/quickshell-src" 9b0f339b19057f4731bf3b48293307d7ef241671
-    for p in "$(dirname -- "${BASH_SOURCE[0]}")"/patches/quickshell-*.patch; do
-        [ -f "$p" ] || continue
-        git -C "$WORK/quickshell-src" apply "$p"
-    done
+    step "Building quicklerp"
+    if [ -d "$SRC_ROOT/quicklerp" ]; then
+        mkdir -p "$WORK/quickshell-src"
+        if [ ! -f "$WORK/quickshell-src/CMakeLists.txt" ]; then
+            tar -C "$SRC_ROOT/quicklerp" --exclude=.git --exclude='build*' -cf - . \
+                | tar -C "$WORK/quickshell-src" -xf -
+        fi
+    else
+        clone_pinned https://github.com/thelerp/quicklerp.git \
+            "$WORK/quickshell-src" b14673545f80d7dd4d8d040f527626f11f939ff0
+    fi
 
     cmake_configure_once "$WORK/quickshell-src" "$WORK/quickshell-build" \
         -DCMAKE_CXX_FLAGS="$ARCH_FLAGS" \
