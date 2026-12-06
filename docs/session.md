@@ -30,12 +30,12 @@ DesktopNames=Hyprland
 
 ## Lerp session
 
-[`compositor/install-session.sh`](../compositor/install-session.sh) adds a second entry,
-**Lerp (hyprlerp)**, next to the stock session:
+[`compositor/install-session.sh`](../compositor/install-session.sh) adds a **Lerp** entry
+next to the stock Hyprland session:
 
 - It copies [`compositor/hyprlerp-session`](../compositor/hyprlerp-session) to
   `$XDG_BIN_HOME` (default `~/.local/bin`) and `/usr/local/bin/hyprlerp-session`.
-- It writes `/usr/share/wayland-sessions/hyprlerp.desktop` with `Exec` pointing at
+- It writes `/usr/share/wayland-sessions/lerp.desktop` with `Exec` pointing at
   `/usr/local/bin/hyprlerp-session`. That directory is root-owned, so this step runs
   `sudo install` and asks for a password.
 - The launcher starts the pinned `hyprlerp` build in `$HYPRLERP_PREFIX` (default
@@ -43,9 +43,9 @@ DesktopNames=Hyprland
   [`compositor/build.sh`](../compositor/build.sh). If the build is missing, it starts the system
   Hyprland through `/usr/bin/start-hyprland`.
 
-Choose **Lerp (hyprlerp)** from the greeter's session menu. The stock **Hyprland** entry is
+Choose **Lerp** from the greeter's session menu. The stock **Hyprland** entry is
 unchanged and is the way back. Remove the entry with
-`sudo rm /usr/share/wayland-sessions/hyprlerp.desktop`; the launcher stays in `$XDG_BIN_HOME`.
+`sudo rm /usr/share/wayland-sessions/lerp.desktop`; the launcher stays in `$XDG_BIN_HOME`.
 `hyprlerp` stores per-app remembered floating sizes under
 `${XDG_STATE_HOME:-~/.local/state}/hyprlerp/floating-sizes/` (old `.../lerp/floating-sizes/`
 entries are not migrated; sizes are re-learned on first use).

@@ -155,7 +155,7 @@ pub(super) fn print_install_plan(plan: &InstallPlan<'_>) {
                 plan.paths.sys_bin_dir.display()
             );
             println!(
-                "  Session file: {}/hyprlerp.desktop",
+                "  Session file: {}/lerp.desktop",
                 plan.paths.sys_sessions_dir.display()
             );
             if let Some(ref gsr_path) = plan.paths.gsr_kms_server_path {

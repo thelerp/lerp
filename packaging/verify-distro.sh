@@ -24,10 +24,10 @@ if [ -r /etc/os-release ]; then
     grep -E '^(PRETTY_NAME|ID|VERSION_ID)=' /etc/os-release || true
 fi
 
-echo "=== [verify-distro] 1. Bootstrap install via install.sh ==="
+echo "=== [verify-distro] 1. Bootstrap install via install.sh (with --greeter) ==="
 if [ -f "$DIST_DIR/release-manifest.json" ]; then
     sh "$DIST_DIR/install.sh" --local-dir "$DIST_DIR" -- \
-        --profile core --config-mode isolated --yes
+        --profile core --config-mode isolated --greeter --yes
 else
     desktop=$(ls "$DIST_DIR"/lerp-desktop-*.tar.zst | head -n 1)
     assets=$(ls "$DIST_DIR"/lerp-assets-*.tar.zst | head -n 1)
@@ -35,7 +35,7 @@ else
         --local-runtime "$DIST_DIR/lerp-runtime-x86_64.tar.zst" \
         --local-desktop "$desktop" \
         --local-assets "$assets" \
-        --profile core --config-mode isolated --yes
+        --profile core --config-mode isolated --greeter --yes
 fi
 
 echo "=== [verify-distro] 2. Run lerp-up doctor ==="
@@ -83,6 +83,47 @@ done
 # Second run exercises the fast fingerprint noop path.
 "$RT/qml/LerpFiles/lerp-icon-cache" --ensure-clear
 
+echo "=== [verify-distro] 5b. Verify Wayland session entry & greetd greeter ==="
+[ -f /usr/share/wayland-sessions/lerp.desktop ] || { echo "ERROR: missing /usr/share/wayland-sessions/lerp.desktop" >&2; exit 1; }
+grep -q '^Name=Lerp$' /usr/share/wayland-sessions/lerp.desktop || { echo "ERROR: lerp.desktop Name is not Lerp" >&2; exit 1; }
+if [ -e /usr/share/wayland-sessions/lerp-session.desktop ]; then
+    echo "ERROR: duplicate /usr/share/wayland-sessions/lerp-session.desktop installed alongside lerp.desktop" >&2
+    exit 1
+fi
+for greq in \
+    /etc/greetd/config.toml \
+    /usr/share/lerp-greeter/ui/shell.qml \
+    /usr/share/lerp-greeter/qml/LerpGreeterBackend/qmldir \
+    /usr/share/lerp-greeter/qml/LerpGreeterBackend/discover.sh \
+    /usr/share/lerp-greeter/qml/LerpSurfaceKit/qmldir \
+    /usr/share/lerp-greeter/hyprland.lua \
+    /usr/local/bin/lerp-greeter-session \
+    /usr/local/bin/lerp-greeter-run \
+    /usr/local/bin/lerp-greeter-sync; do
+    [ -e "$greq" ] || { echo "ERROR: missing greeter file: $greq" >&2; exit 1; }
+done
+grep -q '^vt = next$' /etc/greetd/config.toml || { echo "ERROR: /etc/greetd/config.toml does not set vt = next" >&2; exit 1; }
+grep -q 'command = "/usr/local/bin/lerp-greeter-session"' /etc/greetd/config.toml || { echo "ERROR: /etc/greetd/config.toml missing lerp-greeter-session" >&2; exit 1; }
+
+greeter_user=""
+for cand in greeter _greetd greetd; do
+    if id -u "$cand" >/dev/null 2>&1; then
+        greeter_user=$cand
+        break
+    fi
+done
+[ -n "$greeter_user" ] || { echo "ERROR: no greeter system user found (greeter/_greetd/greetd)" >&2; exit 1; }
+echo "  Greeter user: $greeter_user"
+su -s /bin/sh "$greeter_user" -c "
+    set -eu
+    [ -x /opt/lerp/current/bin/Hyprland ] || { echo 'ERROR: Hyprland not executable by greeter user' >&2; exit 1; }
+    [ -x /opt/lerp/current/bin/qs ] || { echo 'ERROR: qs not executable by greeter user' >&2; exit 1; }
+    [ -w /var/lib/lerp-greeter ] || { echo 'ERROR: /var/lib/lerp-greeter not writable by greeter user' >&2; exit 1; }
+    out=\$(/usr/share/lerp-greeter/qml/LerpGreeterBackend/discover.sh /etc/lerp-greeter /var/cache/lerp-greeter /var/lib/lerp-greeter /usr/share/wayland-sessions /usr/share/xsessions)
+    printf '%s' \"\$out\" | jq -e '.sessions | map(.path) | index(\"/usr/share/wayland-sessions/lerp.desktop\") != null' >/dev/null \
+        || { echo 'ERROR: discover.sh as greeter user did not find /usr/share/wayland-sessions/lerp.desktop' >&2; printf '%s\n' \"\$out\" >&2; exit 1; }
+"
+
 echo "=== [verify-distro] 6. Verify clean uninstall ==="
 "$LERP_UP" uninstall --yes
 if [ -e /opt/lerp/current ]; then
@@ -91,6 +132,14 @@ if [ -e /opt/lerp/current ]; then
 fi
 if [ -L "$CONFIG_HOME/quickshell/Lerp" ]; then
     echo "ERROR: $CONFIG_HOME/quickshell/Lerp still exists after uninstall" >&2
+    exit 1
+fi
+if [ -e /usr/share/lerp-greeter ] || [ -e /usr/local/bin/lerp-greeter-session ]; then
+    echo "ERROR: greeter files still exist after uninstall" >&2
+    exit 1
+fi
+if [ -e /usr/share/wayland-sessions/lerp.desktop ]; then
+    echo "ERROR: /usr/share/wayland-sessions/lerp.desktop still exists after uninstall" >&2
     exit 1
 fi
 
