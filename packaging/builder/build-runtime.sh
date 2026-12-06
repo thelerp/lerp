@@ -63,25 +63,18 @@ fi
 
 # 2. hyprdecor.so (built against the just-installed hyprlerp + Lua 5.5)
 if [ "${SKIP_HYPRDECOR:-0}" != 1 ]; then
-    step "Building hyprdecor.so (LERP_NATIVE)"
+    step "Building hyprdecor.so"
     mkdir -p "$PREFIX/lib/hyprdecor"
     if [ -f "$WORK/hyprdecor.so" ] && [ "${FORCE_HYPRDECOR:-0}" != 1 ]; then
         cp -a "$WORK/hyprdecor.so" "$PREFIX/lib/hyprdecor/hyprdecor.so"
         echo "Reused cached $WORK/hyprdecor.so"
     else
         pkg-config --exists hyprland || die "Hyprland pkg-config metadata not found in $PREFIX"
-        sources=()
-        for f in "$SRC_ROOT/hyprdecor/src"/*.cpp; do
-            case "$(basename -- "$f")" in
-                Placement.cpp|ResizeSync.cpp|Zoom.cpp|Stacking.cpp|ClientState.cpp) continue ;;
-            esac
-            sources+=("$f")
-        done
 
         # shellcheck disable=SC2046
-        g++-15 -shared -fPIC -O2 $ARCH_FLAGS -std=c++2b --no-gnu-unique -Wall -DLERP_NATIVE \
+        g++-15 -shared -fPIC -O2 $ARCH_FLAGS -std=c++2b --no-gnu-unique -Wall \
             $(pkg-config --cflags pixman-1 libdrm hyprland libinput libudev wayland-server xkbcommon lua5.5) \
-            "${sources[@]}" \
+            "$SRC_ROOT/hyprdecor/src"/*.cpp \
             -o "$WORK/hyprdecor.so" \
             $(pkg-config --libs lua5.5)
         cp -a "$WORK/hyprdecor.so" "$PREFIX/lib/hyprdecor/hyprdecor.so"

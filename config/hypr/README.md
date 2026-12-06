@@ -26,8 +26,7 @@ helper rebuilds if the stamp differs, loads `hyprdecor.so` if missing, and re-ap
 plugin options through `hyprdecor-apply`. On 0.55/0.56 the shell and Lua config work
 without compositor-side title bars. `HYPRDECOR_DISABLE=1` or
 `$XDG_STATE_HOME/hyprdecor-disabled` skips the plugin for recovery.
-On hyprlerp sessions the plugin is built with `LERP_NATIVE` into
-`$XDG_DATA_HOME/hyprdecor/lerp/` (see `hyprdecor/build.sh`).
+`hyprdecor` requires `hyprlerp` and builds into `$XDG_DATA_HOME/hyprdecor/lerp/` (see `hyprdecor/build.sh`).
 
 ## Applying changes
 

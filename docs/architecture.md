@@ -43,8 +43,7 @@ honest window state). Stock Hyprland marks every toplevel maximized and
 tiled and forces server-side decorations. The fork sends true `xdg_toplevel` states, honours each
 client's decoration choice (no compositor chrome on client-decorated windows), and draws one
 uniform Lerp frame around those windows (always: there is no option for the app's native frame).
-Interactive resize waits for the client's ack and commit. The Lerp build of
-the window plugin (`LERP_NATIVE`) drops the stock-only workarounds. The stock session stays as fallback.
+Interactive resize waits for the client's ack and commit. `hyprdecor` targets `hyprlerp` directly and relies on these native compositor features.
 
 ## Variants
 
@@ -274,8 +273,7 @@ The plugin also implements:
 - **stacking**: native Hyprland order is used; the old custom order is disabled because drawing and
   hit-testing could disagree.
 
-Under `LERP_NATIVE` (`hyprlerp`) the plugin does not build Placement, Zoom, Stacking or ClientState.
-Minimize, per-window maximize and placement come from the fork's floating behaviour and `hl.dsp.window.minimize`.
+`hyprdecor` targets `hyprlerp` directly; minimize, per-window maximize, stacking, and placement live natively in `hyprlerp` (`hl.dsp.window.minimize` and floating layout rules).
 Minimize is orthogonal to a floating maximize: the window comes back maximized. Fullscreen and tiled maximize are
 still left on minimize, so those windows come back as plain windows.
 Placement is `general:floating_placement`: "center" by default, "smart" when Settings → Desktop & Dock → Center new
