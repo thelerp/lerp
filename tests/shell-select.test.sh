@@ -68,7 +68,7 @@ grep -q 'qs -c Lerp\$' "$PKILL_LOG" || fail 'running qs was not restarted'
 rm -rf "$QS/Lerp" "$PKILL_LOG"
 mkdir -p "$QS/Lerp"
 printf 'keep-me\n' >"$QS/Lerp/user-note.txt"
-if "$CLI" classic >"$TMP/conflict.out" 2>"$TMP/conflict.err"; then
+if "$CLI" mac >"$TMP/conflict.out" 2>"$TMP/conflict.err"; then
     fail 'conflict did not refuse'
 fi
 grep -q 'real directory' "$TMP/conflict.err" || fail 'conflict message unclear'

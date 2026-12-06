@@ -194,9 +194,9 @@ int motionCheckMain(const QStringList &arguments)
     QString defaultShellRel = QStringLiteral("config/quickshell/Mac");
     if (paths.isEmpty()) {
         if (!QFileInfo::exists(QDir(root).absoluteFilePath(defaultShellRel)) && rootArgs.isEmpty()) {
-            const QString classicRoot = Manifest::repoRoot(QStringLiteral("mac"), root);
-            if (QFileInfo::exists(QDir(classicRoot).absoluteFilePath(defaultShellRel))) {
-                root = classicRoot;
+            const QString macRoot = Manifest::repoRoot(QStringLiteral("mac"), root);
+            if (QFileInfo::exists(QDir(macRoot).absoluteFilePath(defaultShellRel))) {
+                root = macRoot;
             } else {
                 out() << "SKIP: motion-literal-check: mac not present (set LERP_MAC_DIR)\n";
                 return 0;

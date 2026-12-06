@@ -17,7 +17,7 @@ lerp-workspace/
 ├── core/     # Shared LerpCore QML module, settings schema, built-in plugins, SettingsCore C++ plugin
 ├── mac/      # Mac shell (`Mac`), standalone LerpSettings, LerpLock, shaders, UI kit
 ├── hyprdecor/  # C++ Hyprland window plugin
-└── hyprlerp/      # Pinned Hyprland fork
+└── hyprlerp/      # Hyprland fork
 ```
 
 Environment variables (`LERP_DIR`, `LERP_CORE_DIR`, `LERP_MAC_DIR`, `HYPRDECOR_DIR`,
@@ -30,7 +30,7 @@ Environment variables (`LERP_DIR`, `LERP_CORE_DIR`, `LERP_MAC_DIR`, `HYPRDECOR_D
    after `--dry-run`, run `./scripts/export.sh --check`, and review `git diff --stat` and
    [`config/lerp/config.example.json`](config/lerp/config.example.json).
 2. **Update [`manifest.toml`](manifest.toml) when adding an installed file or component.**
-   `install.sh`, `uninstall.sh` and `bin/lerp-rice` all read it; a file missing from it is not
+   `install.sh`, `uninstall.sh` and `bin/lerp-repo` all read it; a file missing from it is not
    installed. After editing `manifest.toml`, regenerate
    [`tests/fixtures/manifest-golden.json`](tests/fixtures/manifest-golden.json) and run
    `build/tools/lerp-dev manifest validate`.

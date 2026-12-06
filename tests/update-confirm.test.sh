@@ -4,7 +4,7 @@
 #   sh tests/update-confirm.test.sh
 #
 # Everything runs in a temporary HOME/XDG tree with a local bare git remote and
-# fake install.sh / lerp-migrate scripts. No network, no sudo, no real ~/.config.
+# a fake install.sh script. No network, no sudo, no real ~/.config.
 set -eu
 
 ROOT=$(CDPATH='' cd -- "$(dirname -- "$0")/.." && pwd)
@@ -69,7 +69,7 @@ export XDG_RUNTIME_DIR="$TMP/run"
 mkdir -p "$HOME" "$XDG_CONFIG_HOME" "$XDG_DATA_HOME" "$XDG_STATE_HOME" \
     "$XDG_BIN_HOME" "$XDG_CACHE_HOME" "$XDG_RUNTIME_DIR"
 chmod 700 "$XDG_RUNTIME_DIR"
-unset LERP_RICE_ROOT 2>/dev/null || true
+unset LERP_ROOT 2>/dev/null || true
 unset HYPRLAND_INSTANCE_SIGNATURE 2>/dev/null || true
 
 export GIT_AUTHOR_NAME="Test User"
@@ -124,7 +124,7 @@ git -C "$SEED" push -q -u origin main
 git -C "$REMOTE" symbolic-ref HEAD refs/heads/main
 
 git clone -q "$REMOTE" "$REPO"
-export LERP_RICE_ROOT="$REPO"
+export LERP_ROOT="$REPO"
 
 run_pty() { # reply_line [args...]
     r_reply=$1

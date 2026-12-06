@@ -149,13 +149,13 @@ lerp_find_root() {
     else
         _state_dir=""
     fi
-    if [ -n "${LERP_RICE_ROOT:-}" ]; then
-        [ -f "$LERP_RICE_ROOT/manifest.toml" ] && [ -f "$LERP_RICE_ROOT/install.sh" ] || return 1
-        printf '%s' "$LERP_RICE_ROOT"
+    if [ -n "${LERP_ROOT:-}" ]; then
+        [ -f "$LERP_ROOT/manifest.toml" ] && [ -f "$LERP_ROOT/install.sh" ] || return 1
+        printf '%s' "$LERP_ROOT"
         return 0
     fi
-    if [ -n "$_state_dir" ] && [ -f "$_state_dir/rice-root" ]; then
-        _cand=$(sed -n '1p' "$_state_dir/rice-root" 2>/dev/null || true)
+    if [ -n "$_state_dir" ] && [ -f "$_state_dir/repo-root" ]; then
+        _cand=$(sed -n '1p' "$_state_dir/repo-root" 2>/dev/null || true)
         if [ -n "$_cand" ] && [ -f "$_cand/manifest.toml" ] && [ -f "$_cand/install.sh" ]; then
             printf '%s' "$_cand"
             return 0

@@ -131,8 +131,7 @@ portal binds are active by default). Add your own portal binds in `conf.d/99-loc
 ```
 
 `hyprctl globalshortcuts` lists registered names.
-Some apps warn that Alt can leak into Electron menus; choose modifier-free keys if so. See
-`config/quickshell/Lerp/docs/SHORTCUTS.md` (imported; verify against code).
+Some apps warn that Alt can leak into Electron menus; choose modifier-free keys if so.
 
 ## Applying changes
 

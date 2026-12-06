@@ -1,6 +1,6 @@
 #!/bin/sh
-# Runs `lerp-dev rice` for the checkout this script belongs to. Every argument
-# is passed on unchanged. LERP_RICE_ROOT selects another checkout and LERP_DEV
+# Runs `lerp-dev repo` for the checkout this script belongs to. Every argument
+# is passed on unchanged. LERP_ROOT selects another checkout and LERP_DEV
 # selects the helper binary.
 set -eu
 
@@ -17,7 +17,7 @@ fi
 _self_dir=$(CDPATH='' cd -- "$(dirname -- "$_self")" 2>/dev/null && pwd || true)
 for _c in \
     "${_self_dir:+$(CDPATH='' cd -- "$_self_dir/.." 2>/dev/null && pwd)/lib/lerp-common.sh}" \
-    "${LERP_RICE_ROOT:+$LERP_RICE_ROOT/lib/lerp-common.sh}" \
+    "${LERP_ROOT:+$LERP_ROOT/lib/lerp-common.sh}" \
     "${XDG_DATA_HOME:-$HOME/.local/share}/lerp/lib/lerp-common.sh" \
     "/opt/lerp/current/share/lerp/lib/lerp-common.sh"; do
     if [ -n "$_c" ] && [ -r "$_c" ]; then
@@ -27,11 +27,11 @@ for _c in \
     fi
 done
 
-command -v lerp_find_root >/dev/null 2>&1 || die 'lerp-rice: cannot find lib/lerp-common.sh'
+command -v lerp_find_root >/dev/null 2>&1 || die 'lerp-repo: cannot find lib/lerp-common.sh'
 root=$(lerp_find_root "$0" || true)
 if [ -z "$root" ]; then
-    die 'lerp-rice: cannot find Lerp checkout; set LERP_RICE_ROOT or run from the repo.'
+    die 'lerp-repo: cannot find Lerp checkout; set LERP_ROOT or run from the repo.'
 fi
 
-helper=$(lerp_find_dev "$root" 1 1) || die 'lerp-rice: lerp-dev is missing and cannot be built'
-exec "$helper" rice "$@"
+helper=$(lerp_find_dev "$root" 1 1) || die 'lerp-repo: lerp-dev is missing and cannot be built'
+exec "$helper" repo "$@"

@@ -143,7 +143,7 @@ After login:
 echo "$XDG_CURRENT_DESKTOP"                 # Hyprland
 echo "$XDG_SESSION_TYPE"                    # wayland
 qs -c Lerp ipc call bar toggle          # shell answers IPC
-bin/lerp-rice doctor
+bin/lerp-repo doctor
 ```
 
 Logs: `$XDG_STATE_HOME/lerp/Lerp.log`.

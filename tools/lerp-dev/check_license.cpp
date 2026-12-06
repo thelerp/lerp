@@ -39,9 +39,9 @@ int licenseCheckMain(const QStringList &arguments)
     if (QFileInfo(QDir(root).filePath(QStringLiteral("config/quickshell/Mac"))).isDir()) {
         shellBase = root;
     } else if (isSessionRepo) {
-        const QString classicSibling = Manifest::repoRoot(QStringLiteral("mac"), root);
-        if (QFileInfo(classicSibling + QStringLiteral("/config/quickshell/Mac")).isDir())
-            shellBase = classicSibling;
+        const QString macSibling = Manifest::repoRoot(QStringLiteral("mac"), root);
+        if (QFileInfo(macSibling + QStringLiteral("/config/quickshell/Mac")).isDir())
+            shellBase = macSibling;
         else
             out() << "license check: note: mac not present, skipping shell license/source scan\n";
     }
@@ -103,7 +103,6 @@ int licenseCheckMain(const QStringList &arguments)
         QStringLiteral("__pycache__"), QStringLiteral(".git"), QStringLiteral("build"),
     };
     const QStringList excludeFiles = {
-        QStringLiteral("config/quickshell/Lerp/LICENSE"),
         QStringLiteral("config/quickshell/Mac/LICENSE"),
         QStringLiteral("config/quickshell/LerpLock/LICENSE"),
     };

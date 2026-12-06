@@ -4,12 +4,12 @@ The desktop is five cooperating layers:
 
 ```text
 Hyprland (compositor, Lua config)
-├── hyprdecor (C++ plugin)        title bars, placement, genie, drag, zoom
+├── hyprdecor (C++ plugin)        title bars, genie minimize, drag
 ├── layer surfaces (Wayland)         lerp-bar / lerp-bar-bg / lerp-dock / lerp-spotlight / lerp-screenshot / lerp-widgets
 ├── qs -c Lerp                       one long-lived shell process
 │   ├── bar, Dock, desktop, widgets, apps
 │   ├── plugin host
-│   └── one active visual variant    lerp (GTK/GNOME-adjacent) or classic (macOS-inspired)
+│   └── one active visual variant    mac (macOS-style) or lerp (planned future design)
 ├── qs -c LerpSettings               separate Settings application
 └── qs -c LerpLock                   separate, on-demand lock process
 ```
@@ -19,16 +19,17 @@ processes.
 
 ## Platform topology
 
-The platform is split across **five** sibling repositories (`lerp-shell` is reserved for the future
+The platform is split across **six** sibling repositories (`lerp-shell` is reserved for the future
 original Lerp design language):
 
 | Repository | Responsibility | Installed root(s) |
 | --- | --- | --- |
 | **`lerp`** | Hyprland Lua config, themes, session helpers, XDG portal backends, manifest/installer, `lerp-dev`, docs | `@config@/hypr`, `@config@/hypr-lerp`, `@bin@`, `@data@/lerp/themes` |
 | **`core`** | Shared `LerpCore` QML module (services, settings schema, migrations, plugin host & built-ins), C++ `SettingsCore`/`LerpFiles`/`LerpPlugins`/`LerpSystem` QML plugins, core CLI helpers | `@data@/lerp/qml/LerpCore`, `@data@/lerp/qml/{SettingsCore,LerpFiles,LerpPlugins,LerpSystem}`, `@bin@` |
-| **`mac`** | macOS-inspired shell presentation (`Mac`), standalone `LerpSettings`, `LerpLock`, shaders and UI kit | `@config@/quickshell/{Mac,LerpSettings,LerpLock}` |
-| **`hyprdecor`** | C++ Hyprland window decoration plugin (title bars, genie minimize, motion, placement) | `@data@/hyprdecor/hyprdecor.so`, `@data@/lerp/hyprdecor` |
-| **`hyprlerp`** | Pinned Hyprland fork (`compositor/hyprlerp.lock`) | System compositor binary + GDM session |
+| **`mac`** | macOS-style shell presentation (`Mac`), standalone `LerpSettings`, `LerpLock`, `LerpGreeter`, `LerpSurfaceKit`, shaders and UI kit | `@config@/quickshell/{Mac,LerpSettings,LerpLock}`, `@data@/lerp/qml/LerpSurfaceKit` |
+| **`greeter`** | Presentation-agnostic `greetd` display manager backend (`LerpGreeterBackend`), system installer, and user-state sync | `/usr/share/lerp-greeter`, `@bin@/lerp-greeter-sync` |
+| **`hyprdecor`** | C++ Hyprland window decoration plugin (title bars, genie minimize, drag) | `@data@/hyprdecor/lerp/hyprdecor.so`, `@data@/lerp/hyprdecor` |
+| **`hyprlerp`** | Hyprland fork (`compositor/hyprlerp.lock`) | System compositor binary + Wayland session |
 
 `install.sh`, `lerp-start`, and `lerp-shell-select` manage the active shell symlink
 `$XDG_CONFIG_HOME/quickshell/Lerp -> Mac` (or any other installed shell directory) and link
@@ -38,7 +39,7 @@ and `UI` from one shared module root.
 
 ## Compositor build (hyprlerp)
 
-A Lerp session can run on `hyprlerp`, a pinned Hyprland fork (`compositor/`,
+A Lerp session runs on `hyprlerp`, the Hyprland fork (`compositor/`,
 honest window state). Stock Hyprland marks every toplevel maximized and
 tiled and forces server-side decorations. The fork sends true `xdg_toplevel` states, honours each
 client's decoration choice (no compositor chrome on client-decorated windows), and draws one
@@ -49,16 +50,16 @@ Interactive resize waits for the client's ack and commit. `hyprdecor` targets `h
 
 Lerp is **one core with two presentation variants**:
 
-- `lerp` — the default, lighter GTK/GNOME-adjacent language;
-- `classic` — the macOS-inspired language, on the same core.
+- `mac`: the macOS-style presentation, active today;
+- `lerp`: the planned future Lerp design language, on the same core.
 
 Shared: compositor config, window plugin, services, settings store/schema, IPC, plugin host, lock
 process, installer and tests. Variant-owned: tokens, surface composition, window chrome, assets and
 fresh-profile defaults.
 
-`appearance.variant` and `services/Variant.qml` exist, with `classic` as the interim default. The
-shell still builds fixed bar and Dock components, and the Lerp pack reuses Classic presentation
-until its GTK design lands. Do not fork services or settings to finish the split.
+`appearance.variant` and `Variant.qml` exist, with `mac` as the default. The `lerp` look has not
+landed yet and currently falls back to the `mac` presentation pack. Do not fork services or
+settings to build the second look.
 
 Lerp and LerpLock are **separate Quickshell configs**: a Lerp crash cannot take the lock
 screen with it. LerpLock exits after unlock and a fresh process handles the next lock (a
@@ -89,7 +90,7 @@ Two repository-owned path layers keep installer and runtime consistent:
 
 - `config/hypr/lerp-paths.lua` — `config`, `data`, `state`, `cache` and `bin` roots for
   `hyprland.lua`, `lerp.lua` and the Hyprland helpers;
-- `config/quickshell/Lerp/services/Paths.qml` — the same roots for every shell surface.
+- `core/qml/LerpCore/Paths.qml`: the same roots for every shell surface.
 
 They honour `XDG_CONFIG_HOME`, `XDG_DATA_HOME`, `XDG_STATE_HOME`, `XDG_CACHE_HOME` and
 `XDG_BIN_HOME`; the installer uses the same roots. LerpLock has its own `configHome` and `dataHome`
@@ -110,7 +111,7 @@ mounts IPC adapters.
 | Polkit | `ui/PolkitApp.qml` | PolicyKit authentication agent surface. |
 
 Shared primitives live in `ui/` (the **UI** QML module); the design contract is
-`config/quickshell/Lerp/docs/UI-KIT.md`.
+`mac/config/quickshell/Mac/docs/UI-KIT.md`.
 
 ### Geometry, state and glass
 
@@ -186,12 +187,12 @@ sed -n '8,23p' ../core/qml/LerpCore/plugins/Manifest.js  # KIND_ENTRY_POINT
   openpanel/openoverlay/openmenu/services/themes/call);
 - capability-scoped `ctx` and a trust model (`docs/TRUST.md`). Capabilities are review aids, **not a sandbox**;
 - CLI: `lerp-plugin list|enable|disable|reload|validate|add|remove|clone|update|doctor`
-  (`config/quickshell/Lerp/bin/lerp-plugin`, a wrapper around `lerp-dev plugin`);
+  (`core/bin/lerp-plugin`, a wrapper around `lerp-dev plugin`);
 - 25 first-party IPC targets across `services/*Ipc.qml`, the bar, Dock, widgets and app surfaces
   (verify by listing unique `target:` values in shell QML).
 
 The host owns windows, surfaces and lifetimes; plugins own content through `ctx`. See
-`config/quickshell/Lerp/docs/PLUGINS.md`.
+`mac/config/quickshell/Mac/docs/PLUGINS.md`.
 
 ### Built-in utility plugins
 
@@ -278,7 +279,7 @@ Minimize is orthogonal to a floating maximize: the window comes back maximized. 
 still left on minimize, so those windows come back as plain windows.
 Placement is `general:floating_placement`: "center" by default, "smart" when Settings → Desktop & Dock → Center new
 windows is off, set by Bar on hyprlerp only. Per-app remembered floating sizes are stored by hyprlerp under
-`${XDG_STATE_HOME:-~/.local/state}/hyprlerp/floating-sizes/` (without migrating legacy `.../lerp/floating-sizes/`).
+`${XDG_STATE_HOME:-~/.local/state}/hyprlerp/floating-sizes/`.
 Minimize animates natively toward the Dock icon; Genie runs
 on hyprlerp too, taking over that visual through the minimize hook when window motion is on.
 
@@ -298,10 +299,10 @@ templates in `config/themes/templates/`, a fixed allowlist of app targets under 
 `$XDG_STATE_HOME/lerp/theme.json`. Shell accent updates go through the `config` IPC. It writes files,
 not live app state, and never executes theme files.
 
-## Config migrations
+## Config schema & validation
 
-`SettingsStore` (`core/settings-core`) folds legacy config keys on load, validates values
-against the embedded schema, and writes `_version` 4 atomically via `QSaveFile`.
+`SettingsStore` (`core/settings-core`) validates values against the embedded schema and writes
+`_version` 4 atomically via `QSaveFile`.
 
 ## Startup sequence
 
@@ -329,7 +330,7 @@ This table is the configuration-ownership reference.
 | Path | Owner / contents |
 | --- | --- |
 | `$XDG_CONFIG_HOME/quickshell/Lerp` | Active shell symlink (default `-> Mac`, managed by `lerp-shell-select`). |
-| `$XDG_CONFIG_HOME/quickshell/Mac` | Installed Classic shell presentation (`mac`). |
+| `$XDG_CONFIG_HOME/quickshell/Mac` | Installed Mac shell presentation (`mac`). |
 | `$XDG_CONFIG_HOME/quickshell/LerpSettings` | Standalone Settings application (`mac`). |
 | `$XDG_CONFIG_HOME/quickshell/LerpLock` | Lock-screen config (`mac`). |
 | `$XDG_CONFIG_HOME/hypr/` | Installer-owned entry files plus the user block / `conf.d/99-local.lua`. |
@@ -368,5 +369,4 @@ This table is the configuration-ownership reference.
 
 ## More
 
-- `config/quickshell/Lerp/docs/SAFE-MODE.md` (recovery), `SHORTCUTS.md` (portal names, shortcut manager),
-  `SETTINGS.md`, `PLUGINS.md`, `UI-KIT.md`, `TRUST.md`.
+- `mac/config/quickshell/Mac/docs/`: `SETTINGS.md`, `PLUGINS.md`, `UI-KIT.md`, `TRUST.md`.

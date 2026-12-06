@@ -132,7 +132,6 @@ QStringList templateDirs()
     const QString repo = repoRoot();
     if (!repo.isEmpty())
         dirs << repo + QStringLiteral("/config/themes/templates");
-    dirs << configHome() + QStringLiteral("/quickshell/Lerp/themes/templates");
     QStringList deduped;
     QSet<QString> seen;
     for (const QString &dir : dirs) {

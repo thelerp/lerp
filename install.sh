@@ -13,7 +13,7 @@ STATE_ROOT=${XDG_STATE_HOME:-$HOME_DIR/.local/state}
 BIN_ROOT=${XDG_BIN_HOME:-$HOME_DIR/.local/bin}
 CACHE_ROOT=${XDG_CACHE_HOME:-$HOME_DIR/.cache}
 TIMESTAMP=$(date +%Y%m%d-%H%M%S)
-BACKUP_ROOT=${LERP_RICE_BACKUP_DIR:-$STATE_ROOT/lerp/backups}
+BACKUP_ROOT=${LERP_BACKUP_DIR:-$STATE_ROOT/lerp/backups}
 SNAPSHOT_DIR=""
 
 MANIFEST=${LERP_MANIFEST:-$ROOT/manifest.toml}
@@ -119,8 +119,8 @@ locate_lerp_dev() {
 validate_manifest() {
     lerp_dev manifest validate >/dev/null || die "manifest validation failed"
     ACTIONS=$(lerp_dev manifest actions) || die "could not read manifest actions"
-    VERSION=$(lerp_dev manifest json | jq -r '.rice.version // empty' 2>/dev/null) || VERSION=""
-    [ -n "$VERSION" ] || die "manifest has no valid rice version"
+    VERSION=$(lerp_dev manifest json | jq -r '.project.version // empty' 2>/dev/null) || VERSION=""
+    [ -n "$VERSION" ] || die "manifest has no valid project version"
 }
 
 version_lt() {
@@ -137,10 +137,8 @@ check_hyprland_version() {
     ver=$(pkg-config --modversion hyprland 2>/dev/null) || ver=""
     ver=${ver%%[!0-9.]*}
     [ -n "$ver" ] || return 0
-    if version_lt "$ver" 0.55; then
-        warn "Hyprland $ver is older than 0.55; Lerp's Lua dispatches need 0.55 or newer"
-    elif version_lt "$ver" 0.57; then
-        warn "Hyprland $ver is older than 0.57; the compositor window plugin will be skipped"
+    if version_lt "$ver" 0.57; then
+        warn "Hyprland $ver is older than 0.57; Lerp requires hyprlerp (>= 0.57)"
     fi
 }
 
@@ -570,7 +568,7 @@ main() {
     fi
 
     mkdir -p -- "$STATE_ROOT/lerp" 2>/dev/null || true
-    printf '%s\n' "$ROOT" >"$STATE_ROOT/lerp/rice-root" 2>/dev/null || true
+    printf '%s\n' "$ROOT" >"$STATE_ROOT/lerp/repo-root" 2>/dev/null || true
     print_summary
     offer_start
 }

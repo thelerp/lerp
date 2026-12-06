@@ -40,8 +40,8 @@ add_library(lerp_dev_core STATIC
     plugin_manifest.cpp
     plugin_ops.cpp
     plugin_state.cpp
-    rice.cpp
-    rice.h
+    repo.cpp
+    repo.h
     sounds.cpp
     sounds.h
     socket.cpp

@@ -36,7 +36,7 @@ Options:
   -h, --help       This help.
 
 The tarball is dist/lerp-<version>.tar.gz. Without --tag the version
-comes from manifest.toml [rice]. version. The working tree must be clean for a
+comes from manifest.toml [project].version. The working tree must be clean for a
 build or tag; a dirty tree is reported and rejected.
 
 There is no package, signing key or release channel in this repository. Verify
@@ -90,7 +90,7 @@ SELF_DIR=$(CDPATH='' cd -- "$(dirname -- "$SELF")" && pwd)
 # shellcheck source=../lib/lerp-common.sh
 . "$SELF_DIR/../lib/lerp-common.sh"
 ROOT=$(lerp_find_root "$SELF" || true)
-[ -n "$ROOT" ] || die "cannot locate Lerp checkout; set LERP_RICE_ROOT"
+[ -n "$ROOT" ] || die "cannot locate Lerp checkout; set LERP_ROOT"
 
 command -v git >/dev/null 2>&1 || die "git is required"
 git -C "$ROOT" rev-parse --git-dir >/dev/null 2>&1 || die "not a git checkout: $ROOT"
@@ -170,7 +170,7 @@ if [ -n "$TAG" ]; then
     version=$TAG
 else
     version=$(manifest_version)
-    [ -n "$version" ] || die "cannot read [rice].version from manifest.toml; pass --tag"
+    [ -n "$version" ] || die "cannot read [project].version from manifest.toml; pass --tag"
 fi
 file_version=${version#v}
 

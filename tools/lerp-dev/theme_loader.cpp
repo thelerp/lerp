@@ -97,7 +97,6 @@ QStringList themeRoots()
     const QString repo = repoRoot();
     if (!repo.isEmpty())
         roots << repo + QStringLiteral("/config/themes");
-    roots << configHome() + QStringLiteral("/quickshell/Lerp/themes");
     QStringList deduped;
     QSet<QString> seen;
     for (const QString &root : roots) {

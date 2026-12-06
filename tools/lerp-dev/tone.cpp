@@ -105,21 +105,19 @@ void regionStats(const Image &image, int x0, int y0, int x1, int y1, double *mea
 
 int toneMain(const QStringList &arguments)
 {
-    // Accept IMAGE X Y W H [IX IY IW IH]; also tolerate legacy leading SCALE from tone.sh.
     const int n = arguments.size();
-    if (n != 5 && n != 6 && n != 9 && n != 10) {
+    if (n != 5 && n != 9) {
         err() << "usage: lerp-dev tone IMAGE X Y W H [IX IY IW IH]\n";
         return 2;
     }
-    const int base = (n == 6 || n == 10) ? 2 : 1;
     const QString path = arguments.at(0);
-    const double x = arguments.at(base).toDouble();
-    const double y = arguments.at(base + 1).toDouble();
-    const double width = arguments.at(base + 2).toDouble();
-    const double height = arguments.at(base + 3).toDouble();
+    const double x = arguments.at(1).toDouble();
+    const double y = arguments.at(2).toDouble();
+    const double width = arguments.at(3).toDouble();
+    const double height = arguments.at(4).toDouble();
     QList<double> inner;
-    if (n >= base + 8) {
-        for (int i = base + 4; i < base + 8; ++i)
+    if (n == 9) {
+        for (int i = 5; i < 9; ++i)
             inner << arguments.at(i).toDouble();
     }
     Image image;

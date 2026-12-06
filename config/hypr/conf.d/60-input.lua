@@ -25,10 +25,10 @@ hl.config({
     },
 })
 
--- hyprlerp-only option; stock Hyprland ignores it via pcall.
+-- hyprlerp touchpad option; guarded via pcall for standalone Lua checks.
 pcall(hl.config, { input = { touchpad = { disable_on_external_mouse = false } } })
 
--- Unified Lerp trackpad gesture profile (macOS core + Windows 11 complementary).
+-- Trackpad gesture profile (macOS core + Windows 11 complementary).
 -- HyprConfigService updates this live via _G.lerp_apply_gestures(opts).
 _G.lerp_gesture_slots = _G.lerp_gesture_slots or {}
 _G.lerp_apps_grid_open = _G.lerp_apps_grid_open or false
@@ -140,7 +140,7 @@ function _G.lerp_apply_gestures(opts)
                         return
                     end
 
-                    -- Fallback for stock Hyprland without native Mission Control.
+                    -- Global shortcut fallback if Mission Control hook is unavailable.
                     if fired then return end
                     if dy <= -48 then
                         fired = true

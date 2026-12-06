@@ -217,10 +217,10 @@ int timerCheckMain(const QStringList &arguments)
     if (QFileInfo::exists(target)) {
         targets.append({root, target});
     } else if (rootArg.isEmpty() && pathArg.isEmpty()) {
-        const QString classicRoot = Manifest::repoRoot(QStringLiteral("mac"), root);
-        const QString classicTarget = QDir(classicRoot).absoluteFilePath(path);
-        if (QFileInfo::exists(classicTarget))
-            targets.append({classicRoot, classicTarget});
+        const QString macRoot = Manifest::repoRoot(QStringLiteral("mac"), root);
+        const QString macTarget = QDir(macRoot).absoluteFilePath(path);
+        if (QFileInfo::exists(macTarget))
+            targets.append({macRoot, macTarget});
         const QString coreRoot = Manifest::repoRoot(QStringLiteral("core"), root);
         const QString coreTarget = QDir(coreRoot).absoluteFilePath(QStringLiteral("qml/LerpCore"));
         if (QFileInfo::exists(coreTarget))

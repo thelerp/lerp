@@ -41,11 +41,11 @@ QString findShellDir(const QString &repoRoot)
         repo = abs;
     }
     const QString coreRepo = Manifest::repoRoot(QStringLiteral("core"), repo);
-    const QString classicRepo = Manifest::repoRoot(QStringLiteral("mac"), repo);
+    const QString macRepo = Manifest::repoRoot(QStringLiteral("mac"), repo);
     const QStringList candidates = {
         coreRepo + QStringLiteral("/qml/LerpCore"),
         dataHome() + QStringLiteral("/lerp/qml/LerpCore"),
-        classicRepo + QStringLiteral("/config/quickshell/Mac"),
+        macRepo + QStringLiteral("/config/quickshell/Mac"),
         configHome() + QStringLiteral("/quickshell/Lerp"),
         QStringLiteral("/usr/share/quickshell/Lerp"),
     };
@@ -55,7 +55,7 @@ QString findShellDir(const QString &repoRoot)
     return candidates.first();
 }
 
-QString findClassicUiRoot(const QString &repoRoot, QString *shellBaseOut)
+QString findMacUiRoot(const QString &repoRoot, QString *shellBaseOut)
 {
     QString root = repoRoot;
     QString uiRoot;
@@ -93,12 +93,9 @@ QString findClassicUiRoot(const QString &repoRoot, QString *shellBaseOut)
 QString findSchemaDefaults(const QString &repoRoot)
 {
     const QString coreRoot = Manifest::repoRoot(QStringLiteral("core"), repoRoot);
-    const QString classicRoot = Manifest::repoRoot(QStringLiteral("mac"), repoRoot);
     const QStringList candidates = {
         coreRoot + QStringLiteral("/qml/LerpCore/settings/schema/defaults.json"),
         dataHome() + QStringLiteral("/lerp/qml/LerpCore/settings/schema/defaults.json"),
-        classicRoot + QStringLiteral("/config/quickshell/Mac/settings/schema/defaults.json"),
-        configHome() + QStringLiteral("/quickshell/Lerp/settings/schema/defaults.json"),
     };
     for (const QString &candidate : candidates)
         if (QFileInfo::exists(candidate))

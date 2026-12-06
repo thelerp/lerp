@@ -32,8 +32,7 @@ The rest of this guide documents the manual, non-root [`install.sh`](../install.
 
 ### Requirements
 
-- Wayland on **Hyprland 0.55+** with Lua configuration. The window plugin needs **0.57+**;
-  the shell and Lua config run on 0.55/0.56 without it.
+- Wayland on **`hyprlerp`** (Hyprland 0.57+ fork with Lua configuration).
 - **Quickshell 0.3.x** built with Wayland, Hyprland, Screencopy/Toplevel Export, PipeWire,
   UPower, MPRIS, SystemTray, Notifications, PAM and session-lock.
 - Qt 6.5+ (`qt6-declarative`, `qt6-wayland`, `qt6-svg`, `qt6-shadertools`), CMake and Ninja for
@@ -112,7 +111,7 @@ Nothing is written. The action list comes from `manifest.toml` (26 components);
 ## 3. Install
 
 ```sh
-./install.sh            # or: ./bin/lerp-rice install
+./install.sh            # or: ./bin/lerp-repo install
 ```
 
 1. **Dependency check.** Missing hard requirements are reported together; `--skip-deps`
@@ -121,7 +120,7 @@ Nothing is written. The action list comes from `manifest.toml` (26 components);
 2. **Backups.** Each path that differs is copied to
    `$XDG_STATE_HOME/lerp/backups/<YYYYmmdd-HHMMSS>/` (a numeric suffix separates
    same-second runs; `--no-backup` disables this). With a custom backup root, set
-   `LERP_RICE_BACKUP_DIR` for install and restore alike. Restore with
+   `LERP_BACKUP_DIR` for install and restore alike. Restore with
    `lerp-restore --list` / `--latest`.
 3. **Config sync**, from `manifest.toml`:
    - `config/quickshell/Lerp`, `config/quickshell/LerpLock` → `$XDG_CONFIG_HOME/quickshell/`
@@ -138,14 +137,11 @@ Nothing is written. The action list comes from `manifest.toml` (26 components);
    `lerp-bootstrap`, `lerp-update`, `lerp-theme`, `lerp-config`, `lerp-ime`,
    `lerp-a11y`, the hardware helpers and the native `lerp-dev` tool the CLI
    wrappers call). Desktop launchers go to `$XDG_DATA_HOME/applications`.
-   `bin/lerp-rice` stays in the checkout.
+   `bin/lerp-repo` stays in the checkout.
 5. **Plugin source** (`hyprdecor`) → `$XDG_DATA_HOME/lerp/hyprdecor/`.
 6. **Build.** `settings-core/build.sh` stages `SettingsCore`. The Hyprland `build.sh` writes
-   `hyprdecor.so` to `$XDG_DATA_HOME/hyprdecor/` and the `built-for` stamp that `hyprland.lua`
+   `hyprdecor.so` to `$XDG_DATA_HOME/hyprdecor/lerp/` and the `built-for` stamp that `hyprland.lua`
    reads.
-7. **Migrations.** If `config.json` exists, `tools/lerp-migrate` applies pending migrations
-   (backup and state sidecar). `lerp-start` runs the same idempotent check. Schema notes:
-   `config/quickshell/Lerp/docs/MIGRATIONS.md`.
 
 Install is idempotent: identical files are skipped, user files in a destination are kept, and
 a second run makes no duplicate backups. `~/.config/lerp/config.json` is preserved.
@@ -180,7 +176,7 @@ hyprctl reload
 
 Or log out and back in. `lerp.lua` then runs `lerp-scale-fix`, starts `awww-daemon` if
 present, writes the LerpLock pre-sleep hook (restarting Hypridle if installed) and starts
-`lerp-start`. That waits for the Wayland socket, runs migrations, merges the environment
+`lerp-start`. That waits for the Wayland socket, merges the environment
 and restarts the shell after a crash.
 
 First-run alternative: `./bin/lerp-setup --dry-run`, then `./bin/lerp-setup --yes`
@@ -201,18 +197,17 @@ capture sources, and a live screencopy surface can lose the Wayland connection
 ## 5. Verify
 
 ```sh
-qs -c Lerp ipc call bar toggle                        # shell answers IPC
-hyprctl plugin list | grep '^Plugin windows'              # window plugin loaded
-cat "${XDG_DATA_HOME:-$HOME/.local/share}/hyprdecor/built-for"
-pkg-config --modversion hyprland                          # compare with built-for
-config/quickshell/Lerp/tools/verify-live.sh           # read-only smoke test
-./bin/lerp-rice doctor
-./bin/lerp-rice status
+qs -c Lerp ipc call bar toggle                             # shell answers IPC
+hyprctl plugin list | grep '^Plugin hyprdecor'             # window plugin loaded
+cat "${XDG_DATA_HOME:-$HOME/.local/share}/hyprdecor/lerp/built-for"
+pkg-config --modversion hyprland                           # compare with built-for
+../mac/config/quickshell/Mac/tools/verify-live.sh          # read-only smoke test
+./bin/lerp-repo doctor
+./bin/lerp-repo status
 ```
 
-If the plugin is missing, run `~/.local/bin/build-hyprdecor`. On 0.55/0.56 the plugin is
-skipped by design. Rebuild after every Hyprland update; `hyprland.lua` also runs
-`build-hyprdecor --if-stale` at login on 0.57+.
+If the plugin is missing, run `~/.local/bin/build-hyprdecor`. Rebuild after every `hyprlerp`
+update; `hyprland.lua` also runs `build-hyprdecor --if-stale` at login.
 
 ## 6. Updating
 
@@ -245,7 +240,5 @@ never removed automatically. `--keep-helpers` leaves `~/.local/bin` untouched.
 | `module "UI" is not installed` | Re-run `./install.sh`, or `bin/lerp-start`, which repairs the link. |
 | `SettingsCore QML module missing` | Re-run `./install.sh`, or use the `settings-core/build.sh` command above. |
 | `plugin was built against a different Hyprland` | `build-hyprdecor` after every Hyprland update. |
-| Shell starts then exits | `$XDG_STATE_HOME/lerp/Lerp.log`, then `bin/lerp-rice doctor`. |
+| Shell starts then exits | `$XDG_STATE_HOME/lerp/Lerp.log`, then `bin/lerp-repo doctor`. |
 | Blurry text at 1.5× | Check `$XDG_STATE_HOME/lerp/scale-fix.log`. |
-
-Historical notes in `config/quickshell/Lerp/docs/TROUBLESHOOTING.md` need checking against code.

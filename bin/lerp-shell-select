@@ -37,8 +37,8 @@ Manage the active Lerp shell symlink ($XDG_CONFIG_HOME/quickshell/Lerp) and
 UI QML import symlink ($XDG_DATA_HOME/lerp/qml/UI).
 
 Commands:
-  <shell-id>     Select an installed shell (matches shell.toml id, classic
-                 alias, Lerp<Name>, or directory name)
+  <shell-id>     Select an installed shell (matches shell.toml id, Lerp<Name>,
+                 or directory name)
   --status       Show the currently active shell (default with no arguments)
   --list         List installed shells under $XDG_CONFIG_HOME/quickshell
   --no-restart   Update symlinks without restarting a running shell
@@ -160,10 +160,6 @@ resolve_target() {
         done
     fi
 
-    if [ "$req_lc" = classic ] && is_shell_dir "$qs_dir/Mac"; then
-        printf 'Mac'
-        return 0
-    fi
     if is_shell_dir "$qs_dir/$req"; then
         printf '%s' "$req"
         return 0

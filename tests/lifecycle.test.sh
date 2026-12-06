@@ -84,7 +84,7 @@ export XDG_RUNTIME_DIR="$TMP/run"
 mkdir -p "$HOME" "$XDG_CONFIG_HOME" "$XDG_DATA_HOME" "$XDG_STATE_HOME" \
     "$XDG_BIN_HOME" "$XDG_CACHE_HOME" "$XDG_RUNTIME_DIR"
 chmod 700 "$XDG_RUNTIME_DIR"
-unset LERP_RICE_ROOT 2>/dev/null || true
+unset LERP_ROOT 2>/dev/null || true
 unset HYPRLAND_INSTANCE_SIGNATURE 2>/dev/null || true
 
 OUT="$TMP/output"
@@ -350,7 +350,7 @@ if command -v git >/dev/null 2>&1; then
     git -C "$REPO" config user.email "lifecycle@example.invalid"
     git -C "$REPO" config commit.gpgsign false
     git -C "$REPO" config tag.gpgsign false
-    printf 'manifest_version = 1\n\n[rice]\nversion = "0.0.0"\n' > "$REPO/manifest.toml"
+    printf 'manifest_version = 1\n\n[project]\nversion = "0.0.0"\n' > "$REPO/manifest.toml"
     cat > "$REPO/install.sh" <<'EOS'
 #!/bin/sh
 printf 'install %s\n' "$*" >> "${LERP_TEST_CALLS:-/dev/null}"
@@ -361,7 +361,7 @@ EOS
     git -C "$REPO" branch -M main
 
     run_fail "update --check without a remote fails" \
-        env LERP_RICE_ROOT="$REPO" "$ROOT/bin/lerp-update" --check
+        env LERP_ROOT="$REPO" "$ROOT/bin/lerp-update" --check
     check_contains "update failure explains the missing remote" "no git remote"
 
     git init -q --bare "$REMOTE"
@@ -372,7 +372,7 @@ EOS
     git -C "$REPO" remote set-url origin "$TMP/missing.git"
 
     run_ok "update --check passes with a configured remote and upstream" \
-        env LERP_RICE_ROOT="$REPO" "$ROOT/bin/lerp-update" --check
+        env LERP_ROOT="$REPO" "$ROOT/bin/lerp-update" --check
     check_contains "update check reports the upstream" "origin/main"
 
     mkdir -p "$TMP/failgit"
@@ -384,14 +384,14 @@ exec "$REAL_GIT" "$@"
 SHIM
     chmod +x "$TMP/failgit/git"
     run_fail "update refuses an unreadable checkout status" \
-        env PATH="$TMP/failgit:$PATH" REAL_GIT="$real_git" LERP_RICE_ROOT="$REPO" "$ROOT/bin/lerp-update" --check
+        env PATH="$TMP/failgit:$PATH" REAL_GIT="$real_git" LERP_ROOT="$REPO" "$ROOT/bin/lerp-update" --check
     check_contains "update reports the status failure" "cannot inspect checkout status"
 
     mkdir -p "$XDG_CONFIG_HOME/lerp"
     printf '{}\n' > "$XDG_CONFIG_HOME/lerp/config.json"
     head_before=$(git -C "$REPO" rev-parse HEAD)
     run_ok "update --dry-run prints the plan without fetching" \
-        env LERP_RICE_ROOT="$REPO" "$ROOT/bin/lerp-update" --dry-run
+        env LERP_ROOT="$REPO" "$ROOT/bin/lerp-update" --dry-run
     check_contains "update dry-run plans the config backup" "would back up"
     check_contains "update dry-run prints fetch" "fetch --prune origin"
     check_contains "update dry-run prints fast-forward pull" "pull --ff-only"
@@ -415,7 +415,7 @@ SHIM
     fi
 
     run_fail "update --rollback without recorded state fails" \
-        env LERP_RICE_ROOT="$REPO" "$ROOT/bin/lerp-update" --rollback --yes
+        env LERP_ROOT="$REPO" "$ROOT/bin/lerp-update" --rollback --yes
     check_contains "rollback failure explains the missing record" "no previous update"
 
     # Rollback to a recorded HEAD, offline: create a second local commit and
@@ -426,7 +426,7 @@ SHIM
     printf 'prev_head=%s\nprev_branch=main\nstamp=test\nref=origin/main\n' \
         "$previous_head" > "$XDG_STATE_HOME/lerp/update-state"
     run_ok "update --rollback resets and reinstalls" \
-        env LERP_RICE_ROOT="$REPO" "$ROOT/bin/lerp-update" \
+        env LERP_ROOT="$REPO" "$ROOT/bin/lerp-update" \
         --rollback --yes --no-restart
     check_contains "rollback reports the restored HEAD" "Rolled back"
     rolled_head=$(git -C "$REPO" rev-parse HEAD)
@@ -440,14 +440,14 @@ SHIM
         "$XDG_STATE_HOME/lerp/update-state"
 
     run_fail "update rejects --ref with --branch" \
-        env LERP_RICE_ROOT="$REPO" "$ROOT/bin/lerp-update" \
+        env LERP_ROOT="$REPO" "$ROOT/bin/lerp-update" \
         --ref main --branch main --dry-run
     check_contains "update explains the --ref/--branch conflict" "mutually exclusive"
 
     # ── release ─────────────────────────────────────────────────────────────
 
     run_ok "release --dry-run builds no artefacts" \
-        env LERP_RICE_ROOT="$REPO" "$ROOT/scripts/release.sh" --dry-run
+        env LERP_ROOT="$REPO" "$ROOT/scripts/release.sh" --dry-run
     check_contains "release dry-run prints git archive" "git -C $REPO archive"
     check_contains "release dry-run prints SHA256SUMS" "SHA256SUMS"
     if [ -d "$REPO/dist" ]; then
@@ -457,17 +457,17 @@ SHIM
     fi
 
     run_ok "release --tag --dry-run names the tag" \
-        env LERP_RICE_ROOT="$REPO" "$ROOT/scripts/release.sh" --tag v0.0.0 --dry-run
+        env LERP_ROOT="$REPO" "$ROOT/scripts/release.sh" --tag v0.0.0 --dry-run
     check_contains "release dry-run prints the tag" "tag:     v0.0.0"
 
     run_fail "release --checksums without artefacts fails" \
-        env LERP_RICE_ROOT="$REPO" "$ROOT/scripts/release.sh" --checksums --dry-run
+        env LERP_ROOT="$REPO" "$ROOT/scripts/release.sh" --checksums --dry-run
     check_contains "checksums failure explains the missing tarball" "no dist"
 
     # A dirty tree is rejected before a release build.
     printf 'dirty\n' >> "$REPO/manifest.toml"
     run_fail "release refuses a dirty tree" \
-        env LERP_RICE_ROOT="$REPO" "$ROOT/scripts/release.sh" --dry-run
+        env LERP_ROOT="$REPO" "$ROOT/scripts/release.sh" --dry-run
     git -C "$REPO" checkout -- manifest.toml
 else
     printf 'skip - git not found; update/release tests not run\n'

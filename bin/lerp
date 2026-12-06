@@ -90,7 +90,7 @@ qs_ipc() {
 
 lerp_version() {
     if [ -n "$REPO_ROOT" ] && [ -f "$REPO_ROOT/manifest.toml" ]; then
-        ver=$(lerp_toml_get "$REPO_ROOT/manifest.toml" version rice 2>/dev/null || true)
+        ver=$(lerp_toml_get "$REPO_ROOT/manifest.toml" version project 2>/dev/null || true)
         if [ -n "$ver" ]; then
             printf '%s\n' "$ver"
             return 0
@@ -133,7 +133,7 @@ Desktop helpers:
   appearance   Toggle Hyprland animations, blur, shadows, gaps and corners
   a11y         Accessibility controls (high-contrast, reduce-motion, orca)
   share        Screen and file sharing helpers
-  rice         Inspect or validate the Lerp repository manifest
+  repo         Inspect or validate the Lerp repository manifest
   update       Update Lerp components
   restore      Restore backups created by install.sh
 
@@ -1104,7 +1104,7 @@ case "$cmd" in
     update)
         cmd_update "$@"
         ;;
-    monitor|window|workspace|keybinds|appearance|a11y|share|rice|restore)
+    monitor|window|workspace|keybinds|appearance|a11y|share|repo|restore)
         delegate "lerp-$cmd" "$@"
         ;;
     *)

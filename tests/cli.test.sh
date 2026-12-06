@@ -154,9 +154,9 @@ FAKE_QS_RUNNING=1 "$CLI" shell use shell --no-restart >/dev/null
 [ "$(readlink "$XDG_DATA_HOME/lerp/qml/UI")" = "$QS/Lerp/kit" ] || fail 'shell use shell custom UI link wrong'
 [ ! -e "$PKILL_LOG" ] || fail '--no-restart still ran pkill'
 
-# Legacy classic alias still works even when shell.toml sets id = "mac".
-"$CLI" shell use classic >/dev/null
-[ "$(readlink "$QS/Lerp")" = "Mac" ] || fail 'classic fallback alias broken'
+# Switch back to Mac by shell.toml id.
+"$CLI" shell use mac >/dev/null
+[ "$(readlink "$QS/Lerp")" = "Mac" ] || fail 'shell use mac failed'
 
 # 5. theme accent validation & appearance modes.
 rm -f "$CONFIG_LOG" "$QS_LOG"

@@ -1,6 +1,6 @@
 {
   "assumptions": {
-    "compositor": "Hyprland >= 0.55 with a Lua config (hyprland.lua); the compositor-side window plugin requires Hyprland >= 0.57; full native floating and Liquid Glass require the pinned hyprlerp fork (compositor/hyprlerp.lock)",
+    "compositor": "hyprlerp (Hyprland fork with Lua config, native floating, and compositor Liquid Glass)",
     "distro": "Arch-oriented; other distributions need equivalent package names",
     "notes": "No root operations, no package installation, no service enablement. Review the package list and install dependencies yourself.",
     "package_manager": false,
@@ -292,7 +292,7 @@
     },
     {
       "backup": true,
-      "description": "Helpers installed into ~/.local/bin. lerp-rice itself stays in the checkout (symlink it if you want it on PATH).",
+      "description": "Helpers installed into ~/.local/bin. lerp-repo itself stays in the checkout (symlink it if you want it on PATH).",
       "entries": [
         {
           "destination": "@bin@/lerp",
@@ -709,10 +709,10 @@
       "xdg-user-dirs"
     ]
   },
-  "rice": {
-    "description": "A lighter GTK/GNOME-adjacent Hyprland desktop with a currently macOS-inspired shell: Lerp, LerpLock, window plugin, helpers and Lua config.",
+  "project": {
+    "description": "Wayland desktop built on hyprlerp and Quickshell with a macOS-style shell, Settings, Lock screen, Greeter, and window plugin.",
     "license": "GPL-3.0-or-later AND OFL-1.1",
-    "name": "lerp-rice",
+    "name": "lerp",
     "repository_layout": "component-based XDG layout",
     "version": "1.0.0"
   }

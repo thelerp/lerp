@@ -71,10 +71,10 @@ uninstall:
     ./uninstall.sh
 
 doctor:
-    ./bin/lerp-rice doctor
+    ./bin/lerp-repo doctor
 
 status:
-    ./bin/lerp-rice status
+    ./bin/lerp-repo status
 
 export:
     ./scripts/export.sh
@@ -83,7 +83,7 @@ export-dry:
     ./scripts/export.sh --dry-run
 
 update:
-    ./bin/lerp-rice update
+    ./bin/lerp-repo update
 
 fmt:
     #!/usr/bin/env bash

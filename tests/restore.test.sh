@@ -121,7 +121,7 @@ grep -q 'cannot save .* inside itself' "$tmp/out"
 
 mkdir -p "$tmp/custom-backups/20260109-010101/.config"
 printf 'custom\n' > "$tmp/custom-backups/20260109-010101/.config/custom.conf"
-LERP_RICE_BACKUP_DIR="$tmp/custom-backups" run --latest --yes >/dev/null
+LERP_BACKUP_DIR="$tmp/custom-backups" run --latest --yes >/dev/null
 [ "$(cat "$tmp/config/custom.conf")" = custom ] \
     || { echo "custom backup root was not restored" >&2; exit 1; }
 

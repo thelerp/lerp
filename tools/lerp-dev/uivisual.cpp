@@ -118,7 +118,7 @@ int uiVisualMain(const QStringList &arguments)
     QString backdropPath;
     const QString root = Manifest::rootFromExecutable();
     QString shellBase;
-    const QString uiRoot = findClassicUiRoot(root, &shellBase);
+    const QString uiRoot = findMacUiRoot(root, &shellBase);
 
     for (int i = 0; i < arguments.size(); ++i) {
         const QString &argument = arguments.at(i);

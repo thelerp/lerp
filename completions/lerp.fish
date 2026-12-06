@@ -1,6 +1,6 @@
 # Fish completion for lerp
 
-set -l __lerp_commands config shell theme wallpaper screenshot record settings reload profile plugins doctor monitor window workspace keybinds appearance a11y share rice update restore version help
+set -l __lerp_commands config shell theme wallpaper screenshot record settings reload profile plugins doctor monitor window workspace keybinds appearance a11y share repo update restore version help
 
 complete -c lerp -f
 
@@ -23,7 +23,7 @@ complete -c lerp -n "not __fish_seen_subcommand_from $__lerp_commands" -a keybin
 complete -c lerp -n "not __fish_seen_subcommand_from $__lerp_commands" -a appearance -d "Toggle Hyprland appearance options"
 complete -c lerp -n "not __fish_seen_subcommand_from $__lerp_commands" -a a11y -d "Accessibility controls"
 complete -c lerp -n "not __fish_seen_subcommand_from $__lerp_commands" -a share -d "Copy screenshots, text or files to the clipboard"
-complete -c lerp -n "not __fish_seen_subcommand_from $__lerp_commands" -a rice -d "Inspect or validate the Lerp manifest"
+complete -c lerp -n "not __fish_seen_subcommand_from $__lerp_commands" -a repo -d "Inspect or validate the Lerp manifest"
 complete -c lerp -n "not __fish_seen_subcommand_from $__lerp_commands" -a update -d "Update Lerp components"
 complete -c lerp -n "not __fish_seen_subcommand_from $__lerp_commands" -a restore -d "Restore backups created by install.sh"
 complete -c lerp -n "not __fish_seen_subcommand_from $__lerp_commands" -a version -d "Show Lerp version"
@@ -77,7 +77,7 @@ complete -c lerp -n "__fish_seen_subcommand_from a11y" -a "status orca high-cont
 complete -c lerp -n "__fish_seen_subcommand_from share; and not __fish_seen_subcommand_from screenshot text file" -a "screenshot text file"
 complete -c lerp -n "__fish_seen_subcommand_from share; and __fish_seen_subcommand_from file" -F
 complete -c lerp -n "__fish_seen_subcommand_from share; and __fish_seen_subcommand_from screenshot" -a "region window screen"
-complete -c lerp -n "__fish_seen_subcommand_from rice" -a "doctor manifest list status"
+complete -c lerp -n "__fish_seen_subcommand_from repo" -a "doctor manifest list status"
 complete -c lerp -n "__fish_seen_subcommand_from update" -l dry-run -d "Preview update"
 complete -c lerp -n "__fish_seen_subcommand_from restore" -l list -d "List backups"
 complete -c lerp -n "__fish_seen_subcommand_from restore" -l latest -d "Restore newest backup"

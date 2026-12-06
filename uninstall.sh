@@ -21,7 +21,7 @@ usage() {
     cat <<'EOF'
 Usage: ./uninstall.sh [options]
 
-Remove the Lerp rice installed by install.sh. Settings, your Hyprland
+Remove the Lerp installation created by install.sh. Settings, your Hyprland
 configuration and backups are kept unless a purge option is given.
 Nothing is backed up before removal. Lerp processes are not stopped.
 

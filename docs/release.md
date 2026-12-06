@@ -9,16 +9,15 @@ helper and the rollback paths that exist. Installing is in [`install.md`](instal
 | Command | Direction | Use it when |
 | --- | --- | --- |
 | `bin/lerp-update` | remote git → checkout → live session | You consume this repository and want a newer commit. |
-| `bin/lerp-rice update` | live machine → checkout | You maintain the rice and want to export the machine's state. |
+| `bin/lerp-repo update` | live machine → checkout | You maintain the desktop config and want to export the machine's state. |
 
-`bin/lerp-rice update` is an alias for `scripts/export.sh`. It reads `$XDG_CONFIG_HOME`,
+`bin/lerp-repo update` is an alias for `scripts/export.sh`. It reads `$XDG_CONFIG_HOME`,
 sanitizes `config.json` and `env`, strips the `hyprland.lua` user block and writes the checkout.
-It never writes to the live machine, and the name is historical: it is not the pull/apply
-updater. Review the diff and commit.
+It never writes to the live machine: it is not the pull/apply updater. Review the diff and commit.
 
 ## Update a checkout
 
-Run the checkout copy, set `LERP_RICE_ROOT` to the clone, or run the installed copy from
+Run the checkout copy, set `LERP_ROOT` to the clone, or run the installed copy from
 inside the clone; otherwise the helper refuses rather than guessing a directory. It never invents
 a remote.
 
@@ -43,7 +42,7 @@ The apply path:
 3. Stops if HEAD did not move (no reinstall, restart or state write).
 4. Records `prev_head`, `prev_branch`, `stamp`, `ref` and `from_version` in
    `$XDG_STATE_HOME/lerp/update-state`.
-5. Runs `./install.sh --skip-deps --no-start`, then the installed `lerp-migrate --config … --yes`.
+5. Runs `./install.sh --skip-deps --no-start`.
 6. Runs `lerp-reload` unless `--no-restart`. Outside a live Hyprland session it says so. Never
    a plain `hyprctl reload` (see the warning in [`install.md`](install.md#4-first-start)).
 
@@ -73,7 +72,7 @@ bin/lerp-update --rollback
 Rollback is a **git reset plus reinstall**, not a package transaction. It reads `prev_head`
 (failing clearly if no update is recorded or the commit is gone), shows both HEADs, backs up the
 current config again, refuses tracked changes unless `--force`, and requires typing `rollback`
-unless `--yes`. It then runs `git reset --hard <prev_head>`, the installer, migrations and
+unless `--yes`. It then runs `git reset --hard <prev_head>`, the installer, and
 `lerp-reload`, and records `rolled_back_from`, `rolled_back_to` and `stamp`.
 
 There is only **one** recorded update, not a history. Roll back one step at a time.
@@ -109,7 +108,7 @@ scripts/release.sh --checksums
 - Requires a git checkout with a clean working tree.
 - `--tag VERSION` refuses an existing tag, creates an annotated tag (`git tag -s` when GPG works,
   otherwise `git tag -a` with a warning) and archives `HEAD`.
-- Without `--tag`, the version comes from `[rice].version` in `manifest.toml`; no tag is made.
+- Without `--tag`, the version comes from `[project].version` in `manifest.toml`; no tag is made.
 - Writes `dist/lerp-<version>.tar.gz` (`git archive`) and `dist/SHA256SUMS`.
   `--checksums` only rewrites the sums for existing tarballs.
 

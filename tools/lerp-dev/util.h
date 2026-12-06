@@ -15,7 +15,7 @@ QString binHome();
 QString findShellDir(const QString &repoRoot);
 
 // Find the Mac UI root (containing ui/ and tests/).
-QString findClassicUiRoot(const QString &repoRoot, QString *shellBase = nullptr);
+QString findMacUiRoot(const QString &repoRoot, QString *shellBase = nullptr);
 
 // Find settings/schema/defaults.json for SettingsCore staleness checks.
 QString findSchemaDefaults(const QString &repoRoot);

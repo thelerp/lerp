@@ -74,7 +74,7 @@ export XDG_RUNTIME_DIR="$TMP/run"
 mkdir -p "$HOME" "$XDG_CONFIG_HOME" "$XDG_DATA_HOME" "$XDG_STATE_HOME" \
     "$XDG_BIN_HOME" "$XDG_CACHE_HOME" "$XDG_RUNTIME_DIR"
 chmod 700 "$XDG_RUNTIME_DIR"
-unset LERP_RICE_ROOT 2>/dev/null || true
+unset LERP_ROOT 2>/dev/null || true
 unset HYPRLAND_INSTANCE_SIGNATURE 2>/dev/null || true
 unset LERP_TEST_BAD_REV 2>/dev/null || true
 
@@ -148,7 +148,7 @@ PLUGIN="$XDG_DATA_HOME/hyprdecor"
 write_checkout() { # directory
     c_dir=$1
     mkdir -p "$c_dir/hyprdecor"
-    printf 'version = "0.0.0"\n\n[rice]\nversion = "0.0.0"\n' > "$c_dir/manifest.toml"
+    printf 'version = "0.0.0"\n\n[project]\nversion = "0.0.0"\n' > "$c_dir/manifest.toml"
     cat > "$c_dir/install.sh" <<'EOS'
 #!/bin/sh
 printf 'install %s rev=%s\n' "$*" "$(cat "$LERP_TEST_REPO/REVISION")" \
@@ -188,7 +188,7 @@ scenario() { # repo old new
     printf '%s\n' "$2" > "$GIT_STATE/head"
     printf '%s\n' "$3" > "$GIT_STATE/remote-head"
     printf '%s\n' "$2" > "$s_repo/REVISION"
-    export LERP_RICE_ROOT="$s_repo"
+    export LERP_ROOT="$s_repo"
     export LERP_TEST_REPO="$s_repo"
     export LERP_FAKE_REVISION="$s_repo/REVISION"
 }

@@ -12,7 +12,7 @@ EOF
 chmod +x "$tmp/shims/date"
 cat > "$tmp/manifest.toml" <<'EOF'
 manifest_version = 1
-[rice]
+[project]
 version = "test"
 [[components]]
 id = "fixture"
@@ -57,7 +57,7 @@ sh "$root/bin/lerp-restore" 20260101-020202 --yes >/dev/null
 # A user may edit an earlier .new proposal; preserve it on another install.
 cat > "$tmp/merge.toml" <<'EOF'
 manifest_version = 1
-[rice]
+[project]
 version = "test"
 [[components]]
 id = "merge-fixture"
@@ -80,7 +80,7 @@ bash "$root/install.sh" --skip-deps --skip-build --no-start >/dev/null
 # under the configured destination so restore writes through the same link.
 cat > "$tmp/link.toml" <<'EOF'
 manifest_version = 1
-[rice]
+[project]
 version = "test"
 [[components]]
 id = "link-fixture"

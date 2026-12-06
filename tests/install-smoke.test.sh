@@ -139,7 +139,7 @@ if grep -q 'lock-via-ipc.sh' "$hypridle"; then fail 'uninstall left the LerpLock
 cat >"$TMP/optional.toml" <<'EOF'
 manifest_version = 1
 
-[rice]
+[project]
 name = "optional-test"
 version = "0.0.1"
 
@@ -194,7 +194,7 @@ grep -q 'source missing: no/such/optional-component.txt' "$out" \
 # A later invalid entry must be caught before an earlier valid entry is copied.
 cat >"$TMP/preflight.toml" <<'EOF'
 manifest_version = 1
-[rice]
+[project]
 version = "test"
 [[components]]
 id = "preflight"
@@ -233,7 +233,7 @@ fi
 
 cat >"$TMP/bad-separator.toml" <<'EOF'
 manifest_version = 1
-[rice]
+[project]
 version = "test"
 [[components]]
 id = "bad-separator"

@@ -61,8 +61,8 @@ parse_args() {
 }
 
 resolve_roots() {
-    if [ -n "${LERP_RICE_BACKUP_DIR:-}" ]; then
-        PRIMARY_ROOT=$LERP_RICE_BACKUP_DIR
+    if [ -n "${LERP_BACKUP_DIR:-}" ]; then
+        PRIMARY_ROOT=$LERP_BACKUP_DIR
     else
         PRIMARY_ROOT=$XDG_STATE_HOME/lerp/backups
     fi

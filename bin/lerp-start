@@ -247,7 +247,7 @@ remember_fallbacks() {
 }
 
 give_up() {
-    msg="Lerp keeps crashing right after it starts. See $log_file   (or run:  qs -c $config_name   and  lerp-rice doctor)"
+    msg="Lerp keeps crashing right after it starts. See $log_file   (or run:  qs -c $config_name   and  lerp doctor)"
     printf 'lerp-start: %s\n' "$msg" >&2
     log "giving up: $msg"
     if command -v notify-send >/dev/null 2>&1; then

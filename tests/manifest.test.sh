@@ -17,7 +17,7 @@ base() {
     cat >"$TMP/manifest.toml" <<'EOF'
 manifest_version = 1
 
-[rice]
+[project]
 name = "test"
 version = "0.0.0"
 
@@ -194,7 +194,7 @@ source = "qml/LerpCore"
 destination = "@data@/lerp/qml/LerpCore"
 
 [[components]]
-id = "sibling-classic"
+id = "sibling-mac"
 type = "tree"
 repo = "mac"
 source = "config/quickshell/Mac"
@@ -208,7 +208,7 @@ source = "src"
 destination = "@data@/lerp/hyprdecor"
 EOF
 LERP_CORE_DIR="$TMP/absent-core" \
-LERP_MAC_DIR="$TMP/absent-classic" \
+LERP_MAC_DIR="$TMP/absent-mac" \
 HYPRDECOR_DIR="$TMP/absent-plugin" \
     manifest validate >"$TMP/out" 2>"$TMP/err" ||
     fail 'absent sibling repos were fatal'
@@ -219,25 +219,25 @@ grep -q "sibling repo 'mac' not found" "$TMP/err" ||
 grep -q "sibling repo 'hyprdecor' not found" "$TMP/err" ||
     fail 'absent hyprdecor warning missing'
 
-mkdir -p "$TMP/present-core" "$TMP/present-classic" "$TMP/present-plugin"
+mkdir -p "$TMP/present-core" "$TMP/present-mac" "$TMP/present-plugin"
 if LERP_CORE_DIR="$TMP/present-core" \
-   LERP_MAC_DIR="$TMP/present-classic" \
+   LERP_MAC_DIR="$TMP/present-mac" \
    HYPRDECOR_DIR="$TMP/present-plugin" \
    manifest validate >"$TMP/out" 2>"$TMP/err"; then
     fail 'present sibling repos with missing sources passed'
 fi
 grep -q 'sibling-core: source missing: qml/LerpCore' "$TMP/err" ||
     fail 'present core missing-source error text changed'
-grep -q 'sibling-classic: source missing: config/quickshell/Mac' "$TMP/err" ||
+grep -q 'sibling-mac: source missing: config/quickshell/Mac' "$TMP/err" ||
     fail 'present mac missing-source error text changed'
 grep -q 'sibling-plugin: source missing: src' "$TMP/err" ||
     fail 'present hyprdecor missing-source error text changed'
 
 mkdir -p "$TMP/present-core/qml/LerpCore" \
-         "$TMP/present-classic/config/quickshell/Mac" \
+         "$TMP/present-mac/config/quickshell/Mac" \
          "$TMP/present-plugin/src"
 LERP_CORE_DIR="$TMP/present-core" \
-LERP_MAC_DIR="$TMP/present-classic" \
+LERP_MAC_DIR="$TMP/present-mac" \
 HYPRDECOR_DIR="$TMP/present-plugin" \
     manifest validate >"$TMP/out" 2>"$TMP/err" ||
     fail 'present sibling repos with valid sources failed'

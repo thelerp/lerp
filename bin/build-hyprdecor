@@ -13,8 +13,6 @@ repo_root=$(dirname -- "$script_dir")
 
 if [ -n "${HYPRDECOR_DIR:-}" ]; then
     src=$HYPRDECOR_DIR
-elif [ -n "${LERP_RICE_SRC:-}" ]; then
-    src=$LERP_RICE_SRC
 elif [ -x "$data/lerp/hyprdecor/build.sh" ]; then
     src="$data/lerp/hyprdecor"
 elif [ -x "$repo_root/../hyprdecor/build.sh" ]; then

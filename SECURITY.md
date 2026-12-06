@@ -61,7 +61,7 @@ try to be.
   themselves, with two deliberate exceptions: `bin/lerp-update` runs
   `git fetch`/`git pull` against the configured remote, and
   `bin/lerp-bootstrap --packages/--aur` invokes pacman/paru, which download
-  packages. An update additionally runs the newly fetched `install.sh` and migrations
+  packages. An update additionally runs the newly fetched `install.sh`
   as your user: treat the remote and its history as trusted code, exactly as you would
   for any dotfiles repository. `scripts/release.sh` never uploads and never uses the network. The shell itself has user-visible widgets (weather, app store,
   updates) that make their own requests; review those like any other app integration.

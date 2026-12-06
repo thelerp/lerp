@@ -151,7 +151,7 @@ void TestToml::validateReportsMissingSources()
     file.write(
         "manifest_version = 1\n"
         "[packages]\nrequired = []\nbuild = []\noptional = []\n"
-        "[rice]\nversion = \"1\"\n"
+        "[project]\nversion = \"1\"\n"
         "[assumptions]\nplatform = \"x\"\n"
         "[[components]]\n"
         "id = \"thing\"\n"

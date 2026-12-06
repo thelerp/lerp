@@ -1,4 +1,4 @@
-#include "rice.h"
+#include "repo.h"
 
 #include "io.h"
 #include "manifest.h"
@@ -102,8 +102,8 @@ QString manifestVersion()
     Manifest manifest = Manifest::locate(&error);
     if (!manifest.load(&error))
         return QStringLiteral("unknown");
-    const QJsonObject rice = manifest.data().value(QStringLiteral("rice")).toObject();
-    const QString version = rice.value(QStringLiteral("version")).toString();
+    const QJsonObject project = manifest.data().value(QStringLiteral("project")).toObject();
+    const QString version = project.value(QStringLiteral("version")).toString();
     return version.isEmpty() ? QStringLiteral("?") : version;
 }
 
@@ -120,7 +120,7 @@ int cmdStatus()
     git.waitForFinished(-1);
     const QString head = QString::fromUtf8(git.readAllStandardOutput()).trimmed();
 
-    out() << "lerp-rice " << manifestVersion() << " (" << (head.isEmpty() ? QStringLiteral("no git") : head) << ")\n";
+    out() << "lerp-repo " << manifestVersion() << " (" << (head.isEmpty() ? QStringLiteral("no git") : head) << ")\n";
     out() << "root:        " << root << '\n';
     out() << "manifest:    " << root << "/manifest.toml\n";
     out() << "config:      " << config << '\n';
@@ -277,22 +277,22 @@ int cmdDoctor()
 QString helpText()
 {
     return QStringLiteral(
-        "lerp-rice: small CLI for this dotfiles repository.\n\n"
+        "lerp-repo: small CLI for this repository.\n\n"
         "It is not a package manager. It reads manifest.toml, delegates mutating work to\n"
         "install.sh/uninstall.sh/scripts/export.sh, and offers read-only diagnostics.\n\n"
-        "    lerp-rice install [install.sh flags]\n"
-        "    lerp-rice uninstall [uninstall.sh flags]\n"
-        "    lerp-rice update [--dry-run]     sync live machine -> repo (export.sh)\n"
-        "    lerp-rice export [--dry-run]     alias for update\n"
-        "    lerp-rice doctor                 dependency / install / plugin checks\n"
-        "    lerp-rice status                 version, paths, running state\n"
-        "    lerp-rice list                   components from manifest.toml\n"
-        "    lerp-rice version");
+        "    lerp-repo install [install.sh flags]\n"
+        "    lerp-repo uninstall [uninstall.sh flags]\n"
+        "    lerp-repo update [--dry-run]     sync live machine -> repo (export.sh)\n"
+        "    lerp-repo export [--dry-run]     alias for update\n"
+        "    lerp-repo doctor                 dependency / install / plugin checks\n"
+        "    lerp-repo status                 version, paths, running state\n"
+        "    lerp-repo list                   components from manifest.toml\n"
+        "    lerp-repo version");
 }
 
 } // namespace
 
-int riceMain(const QStringList &arguments)
+int repoMain(const QStringList &arguments)
 {
     root = Manifest::rootFromExecutable();
     if (arguments.isEmpty() || arguments.first() == QLatin1String("-h")
@@ -322,6 +322,6 @@ int riceMain(const QStringList &arguments)
         return 0;
     }
     err() << "error: unknown command: " << command << '\n';
-    err() << "try: lerp-rice --help\n";
+    err() << "try: lerp-repo --help\n";
     return 2;
 }

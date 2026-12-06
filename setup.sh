@@ -40,7 +40,7 @@ usage() {
 usage: ./setup.sh [options]
 
   --workspace <dir>   where to keep the lerp repos (default: ../ or ~/lerp)
-  --hyprlerp          build the pinned hyprlerp fork into ~/.local/share/lerp/hyprlerp
+  --hyprlerp          build hyprlerp into ~/.local/share/lerp/hyprlerp
   --stock             use system Hyprland 0.57+
   --packages <mode>   full | core | skip  (Arch only)
   --no-packages       same as --packages skip

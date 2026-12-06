@@ -421,7 +421,7 @@ int Manifest::validate() const
         }
     }
 
-    for (const QString &section : {QStringLiteral("rice"), QStringLiteral("assumptions"),
+    for (const QString &section : {QStringLiteral("project"), QStringLiteral("assumptions"),
                                    QStringLiteral("packages")}) {
         if (!m_data.contains(section))
             warnings << QStringLiteral("missing [%1] section").arg(section);

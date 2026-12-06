@@ -9,7 +9,7 @@ bundled assets live in their owning sibling repositories, each with its own
 `THIRD_PARTY_NOTICES.md` and `LICENSES/` directory:
 
 - [`core`](https://github.com/thelerp/core) — `gemoji` emoji metadata (MIT) and derived core QML/JS helpers & translations (MIT)
-- [`mac`](https://github.com/thelerp/mac) — derived Classic shell, Settings, and Lock UI components (MIT), Open Runde fonts (SIL OFL-1.1), Hugeicons outlines (MIT)
+- [`mac`](https://github.com/thelerp/mac) — derived Mac shell, Settings, and Lock UI components (MIT), Open Runde fonts (SIL OFL-1.1), Hugeicons outlines (MIT)
 - [`hyprdecor`](https://github.com/thelerp/hyprdecor) — Hugeicons title bar button outlines (MIT); builds against Hyprland headers (BSD-3-Clause)
 - [`hyprlerp`](https://github.com/thelerp/hyprlerp) — Hyprland fork (BSD-3-Clause)
 

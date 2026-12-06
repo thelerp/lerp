@@ -13,7 +13,7 @@ _lerp_complete() {
     cur="${COMP_WORDS[COMP_CWORD]}"
     prev="${COMP_WORDS[COMP_CWORD-1]}"
 
-    local top_cmds="config shell theme wallpaper screenshot record settings reload profile plugins doctor monitor window workspace keybinds appearance a11y share rice update restore version help"
+    local top_cmds="config shell theme wallpaper screenshot record settings reload profile plugins doctor monitor window workspace keybinds appearance a11y share repo update restore version help"
 
     if (( COMP_CWORD == 1 )); then
         COMPREPLY=( $(compgen -W "$top_cmds --help --version" -- "$cur") )
@@ -123,7 +123,7 @@ _lerp_complete() {
                 COMPREPLY=( $(compgen -W "region window screen" -- "$cur") )
             fi
             ;;
-        rice)
+        repo)
             (( COMP_CWORD == 2 )) && COMPREPLY=( $(compgen -W "doctor manifest list status" -- "$cur") )
             ;;
         update)

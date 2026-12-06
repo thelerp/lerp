@@ -34,7 +34,7 @@ Update the Lerp checkout from git: back up the live config, fast-forward the
 checkout, re-run install.sh, and reload Lerp.
 
 This is the updater for an installed machine. It is not the maintainer export:
-bin/lerp-rice update writes this machine into the checkout instead.
+bin/lerp-repo update writes this machine into the checkout instead.
 
 There is no package, release channel or server. The channel is git: the
 upstream branch, --branch NAME or --ref REF. The version is informational.
@@ -57,7 +57,7 @@ State:
   $XDG_STATE_HOME/lerp/backups/update-<stamp>/    config backups, never pruned
 
 Environment:
-  LERP_RICE_ROOT  checkout to use; it must contain manifest.toml and install.sh
+  LERP_ROOT  checkout to use; it must contain manifest.toml and install.sh
   XDG_STATE_HOME, XDG_CONFIG_HOME, XDG_DATA_HOME, XDG_BIN_HOME, TMPDIR
 
 See docs/install.md and docs/release.md.
@@ -138,7 +138,7 @@ discover_root() {
     _self_dir=$(CDPATH='' cd -- "$(dirname -- "$_self")" 2>/dev/null && pwd || true)
     for _c in \
         "${_self_dir:+$(CDPATH='' cd -- "$_self_dir/.." 2>/dev/null && pwd)/lib/lerp-common.sh}" \
-        "${LERP_RICE_ROOT:+$LERP_RICE_ROOT/lib/lerp-common.sh}" \
+        "${LERP_ROOT:+$LERP_ROOT/lib/lerp-common.sh}" \
         "$DATA_HOME/lerp/lib/lerp-common.sh" \
         "/opt/lerp/current/share/lerp/lib/lerp-common.sh"; do
         if [ -n "$_c" ] && [ -r "$_c" ]; then
@@ -149,13 +149,13 @@ discover_root() {
     done
     command -v lerp_find_root >/dev/null 2>&1 || die "cannot find lib/lerp-common.sh"
     ROOT=$(lerp_find_root "$0" "$STATE_DIR" || true)
-    [ -n "$ROOT" ] || die "cannot find the Lerp checkout; set LERP_RICE_ROOT or run from the clone"
+    [ -n "$ROOT" ] || die "cannot find the Lerp checkout; set LERP_ROOT or run from the clone"
 }
 
 check_git() {
     command -v git >/dev/null 2>&1 || die "git is required"
     git -C "$ROOT" rev-parse --git-dir >/dev/null 2>&1 ||
-        die "not a git checkout: $ROOT (set LERP_RICE_ROOT to the clone)"
+        die "not a git checkout: $ROOT (set LERP_ROOT to the clone)"
 }
 
 has_line() { printf '%s\n' "$1" | grep -Fxq -- "$2"; }
@@ -597,7 +597,7 @@ run_rollback() {
     if [ "$DRY_RUN" = 1 ]; then
         backup_plan
         info "would reset the checkout to $prev"
-        info "would reinstall, migrate and restart (unless --no-restart)"
+        info "would reinstall and restart (unless --no-restart)"
         say ""
         say "Dry run complete; nothing was fetched, written or restarted."
         return 0

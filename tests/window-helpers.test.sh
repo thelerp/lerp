@@ -126,27 +126,6 @@ b4_assert_call "D1 native minimized: read clients" "$B4_LOG/hyprctl.calls" 1 hyp
 b4_assert_call "D1 native minimized: focus restore argv" "$B4_LOG/hyprctl.calls" 2 hyprctl dispatch \
     'hl.dsp.focus({ window = "address:0xabc" })'
 
-b4_new_case d1-stock-special
-b4_seed_clients clients-stock-special.json
-b4_seed_active 0xdef
-b4_seed_workspace 3
-b4_do_dock 0xABC
-b4_assert_zero "D1 stock special: exit status" "$B4_STATUS"
-b4_assert_call_count "D1 stock special: clients, workspace, dispatch" "$B4_LOG/hyprctl.calls" 3
-b4_assert_call "D1 stock special: read clients" "$B4_LOG/hyprctl.calls" 1 hyprctl clients -j
-b4_assert_call "D1 stock special: read activeworkspace" "$B4_LOG/hyprctl.calls" 2 hyprctl activeworkspace -j
-b4_assert_call "D1 stock special: return argv" "$B4_LOG/hyprctl.calls" 3 hyprctl dispatch \
-    'hl.dsp.window.move({ workspace = 3, follow = true, window = "address:0xabc" })'
-
-b4_new_case d1-stock-active
-b4_seed_clients clients-stock-active.json
-b4_seed_active 0xabc
-b4_do_dock 0xABC
-b4_assert_zero "D1 stock active: exit status" "$B4_STATUS"
-b4_assert_call_count "D1 stock active: clients, activewindow, dispatch" "$B4_LOG/hyprctl.calls" 3
-b4_assert_call "D1 stock active: hide argv" "$B4_LOG/hyprctl.calls" 3 hyprctl dispatch \
-    'hl.dsp.window.move({ workspace = "special:minimized", follow = false, window = "address:0xabc" })'
-
 # D2: missing/empty address is a true no-op.
 
 b4_new_case d2-no-address
@@ -165,7 +144,7 @@ b4_do_dock "" ""
 b4_assert_zero "D2 empty key and address: exit 0" "$B4_STATUS"
 b4_assert_no_calls "D2 empty key and address: no compositor call" "$B4_LOG/hyprctl.calls"
 
-# D3: extra arguments are ignored; legacy 2-arg form (<key> 0x...) still works.
+# D3: extra arguments are ignored.
 
 b4_new_case d3-app-key
 b4_seed_clients clients-native-active.json
@@ -173,12 +152,6 @@ b4_seed_active 0xabc
 b4_do_dock 0xABC ignored extra
 b4_assert_zero "D3 extra args: exit status" "$B4_STATUS"
 b4_assert_call "D3 extra args: minimize argv" "$B4_LOG/hyprctl.calls" 3 hyprctl dispatch \
-    'hl.dsp.window.minimize({ action = "set", window = "address:0xabc" })'
-b4_clear_logs
-b4_do_dock 'some app key' 0xABC
-b4_assert_zero "D3 legacy two-arg form: exit status" "$B4_STATUS"
-b4_assert_call_count "D3 legacy two-arg form: same three calls" "$B4_LOG/hyprctl.calls" 3
-b4_assert_call "D3 legacy two-arg form: minimize argv" "$B4_LOG/hyprctl.calls" 3 hyprctl dispatch \
     'hl.dsp.window.minimize({ action = "set", window = "address:0xabc" })'
 
 # D4: unknown address still dispatches one focus.
@@ -221,63 +194,29 @@ for _b4_raw in abc ' 0xabc' '0xabc ' 0xabcdef; do
         hyprctl dispatch "hl.dsp.focus({ window = \"address:$_b4_raw\" })"
 done
 
-# D7: active stock client with no minimized key moves to the special workspace.
+# D7: active client with absent or non-boolean minimized still minimizes natively.
 
-b4_new_case d7-stock-active-absent
-b4_seed_clients clients-stock-active.json
-b4_seed_active 0xabc
-b4_do_dock 0xABC
-b4_assert_zero "D7 absent minimized: exit status" "$B4_STATUS"
-b4_assert_call "D7 absent minimized: follow=false special move" "$B4_LOG/hyprctl.calls" 3 hyprctl dispatch \
-    'hl.dsp.window.move({ workspace = "special:minimized", follow = false, window = "address:0xabc" })'
-
-# D8: null or non-boolean minimized behaves like the stock/unknown state.
-
-b4_new_case d8-unknown-minimized
-for _b4_fixture in clients-null-minimized.json clients-string-minimized.json; do
+b4_new_case d7-active-fallback-minimized
+for _b4_fixture in clients-stock-active.json clients-null-minimized.json clients-string-minimized.json; do
     b4_clear_logs
     b4_seed_clients "$_b4_fixture"
     b4_seed_active 0xabc
     b4_do_dock 0xABC
-    b4_assert_zero "D8 $_b4_fixture: exit status" "$B4_STATUS"
-    b4_assert_call "D8 $_b4_fixture: stock special move" "$B4_LOG/hyprctl.calls" 3 hyprctl dispatch \
-        'hl.dsp.window.move({ workspace = "special:minimized", follow = false, window = "address:0xabc" })'
+    b4_assert_zero "D7 $_b4_fixture: exit status" "$B4_STATUS"
+    b4_assert_call "D7 $_b4_fixture: native minimize" "$B4_LOG/hyprctl.calls" 3 hyprctl dispatch \
+        'hl.dsp.window.minimize({ action = "set", window = "address:0xabc" })'
 done
 
-# D9: minimized=true wins over special:minimized and over active.
+# D9: minimized=true wins over active.
 
-b4_new_case d9-minimized-special
+b4_new_case d9-minimized-active
 b4_seed_clients clients-minimized-special.json
 b4_seed_active 0xabc
 b4_do_dock 0xABC
-b4_assert_zero "D9 minimized on special: exit status" "$B4_STATUS"
-b4_assert_call_count "D9 minimized on special: no workspace read" "$B4_LOG/hyprctl.calls" 2
-b4_assert_call "D9 minimized on special: focus, not move" "$B4_LOG/hyprctl.calls" 2 hyprctl dispatch \
+b4_assert_zero "D9 minimized active: exit status" "$B4_STATUS"
+b4_assert_call_count "D9 minimized active: clients then focus" "$B4_LOG/hyprctl.calls" 2
+b4_assert_call "D9 minimized active: focus" "$B4_LOG/hyprctl.calls" 2 hyprctl dispatch \
     'hl.dsp.focus({ window = "address:0xabc" })'
-
-# D10: stock special wins over active; follow=true to the active workspace.
-
-b4_new_case d10-stock-special-active
-b4_seed_clients clients-stock-special.json
-b4_seed_active 0xabc
-b4_seed_workspace 5
-b4_do_dock 0xABC
-b4_assert_zero "D10 stock special active: exit status" "$B4_STATUS"
-b4_assert_call_count "D10 stock special active: no activewindow read" "$B4_LOG/hyprctl.calls" 3
-b4_assert_call "D10 stock special active: workspace read" "$B4_LOG/hyprctl.calls" 2 hyprctl activeworkspace -j
-b4_assert_call "D10 stock special active: return even while active" "$B4_LOG/hyprctl.calls" 3 \
-    hyprctl dispatch 'hl.dsp.window.move({ workspace = 5, follow = true, window = "address:0xabc" })'
-
-# D11: active workspace id is emitted verbatim, including negative ids.
-
-b4_new_case d11-negative-workspace
-b4_seed_clients clients-stock-special.json
-b4_seed_active 0xdef
-b4_seed_workspace -3
-b4_do_dock 0xABC
-b4_assert_zero "D11 negative workspace: exit status" "$B4_STATUS"
-b4_assert_call "D11 negative workspace: unquoted -3" "$B4_LOG/hyprctl.calls" 3 hyprctl dispatch \
-    'hl.dsp.window.move({ workspace = -3, follow = true, window = "address:0xabc" })'
 
 # D12: dispatch failure propagates, with no retry or second dispatch.
 
@@ -378,39 +317,6 @@ b4_assert_call "D17 malformed activewindow: clients read" "$B4_LOG/hyprctl.calls
 b4_assert_call "D17 malformed activewindow: activewindow read" "$B4_LOG/hyprctl.calls" 2 \
     hyprctl activewindow -j
 b4_assert_empty_file "D17 malformed activewindow: empty stdout" "$B4_CASE/out"
-
-# D18: malformed activeworkspace JSON aborts before any dispatch.
-
-b4_new_case d18-activeworkspace-malformed
-b4_seed_clients clients-stock-special.json
-cp "$fixtures/json/activeworkspace-malformed.json" "$B4_STATE/activeworkspace.json"
-b4_do_dock 0xabc
-b4_assert_nonzero "D18 malformed activeworkspace: nonzero status" "$B4_STATUS"
-b4_assert_call_count "D18 malformed activeworkspace: clients and activeworkspace only" \
-    "$B4_LOG/hyprctl.calls" 2
-b4_assert_call "D18 malformed activeworkspace: clients read" "$B4_LOG/hyprctl.calls" 1 \
-    hyprctl clients -j
-b4_assert_call "D18 malformed activeworkspace: activeworkspace read" "$B4_LOG/hyprctl.calls" 2 \
-    hyprctl activeworkspace -j
-b4_assert_empty_file "D18 malformed activeworkspace: empty stdout" "$B4_CASE/out"
-
-# D19: missing sed aborts before any dispatch.
-
-b4_new_case d19-missing-sed
-b4_seed_clients clients-native-active.json
-b4_seed_active 0xabc
-mkdir -p "$B4_CASE/minbin"
-ln -s "$(command -v jq)" "$B4_CASE/minbin/jq"
-ln -s "$(command -v tr)" "$B4_CASE/minbin/tr"
-b4_saved_path=$PATH
-PATH=$B4_CASE/bin:$B4_CASE/minbin
-b4_do_dock 0xabc
-PATH=$b4_saved_path
-export PATH
-b4_assert_nonzero "D19 missing sed: nonzero status" "$B4_STATUS"
-b4_assert_call_count "D19 missing sed: only the clients read" "$B4_LOG/hyprctl.calls" 1
-b4_assert_call "D19 missing sed: clients read" "$B4_LOG/hyprctl.calls" 1 hyprctl clients -j
-b4_assert_empty_file "D19 missing sed: empty stdout" "$B4_CASE/out"
 
 # ── hypr-titlebars ───────────────────────────────────────────────────────
 # T1: exactly one textual getoption read, no -j.

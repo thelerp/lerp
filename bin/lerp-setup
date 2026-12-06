@@ -99,7 +99,7 @@ _self_dir=$(CDPATH='' cd -- "$(dirname -- "$_self")" 2>/dev/null && pwd || true)
 _data_home=${XDG_DATA_HOME:-${HOME:-}/.local/share}
 for _c in \
     "${_self_dir:+$(CDPATH='' cd -- "$_self_dir/.." 2>/dev/null && pwd)/lib/lerp-common.sh}" \
-    "${LERP_RICE_ROOT:+$LERP_RICE_ROOT/lib/lerp-common.sh}" \
+    "${LERP_ROOT:+$LERP_ROOT/lib/lerp-common.sh}" \
     "$_data_home/lerp/lib/lerp-common.sh" \
     "/opt/lerp/current/share/lerp/lib/lerp-common.sh"; do
     if [ -n "$_c" ] && [ -r "$_c" ]; then
@@ -116,7 +116,7 @@ fi
 
 ROOT=$(lerp_find_root "$0" || true)
 if [ -z "$ROOT" ]; then
-    printf 'lerp-setup: could not locate a Lerp checkout (set LERP_RICE_ROOT)\n' >&2
+    printf 'lerp-setup: could not locate a Lerp checkout (set LERP_ROOT)\n' >&2
     exit 1
 fi
 if [ ! -f "$ROOT/install.sh" ] || [ ! -f "$ROOT/bin/lerp-bootstrap" ]; then
@@ -318,7 +318,7 @@ Next steps:
   - Session entry:  start via `lerp-session` or your display manager (docs/session.md)
   - QML links:      verify Quickshell symlinks under ~/.config/quickshell/
   - Reload config:  edit ~/.config/hypr/conf.d/99-local.lua and run `lerp-reload`
-  - Health check:   bin/lerp-rice doctor
+  - Health check:   bin/lerp-repo doctor
   - Check updates:  bin/lerp-update --check
   - Documentation:  docs/README.md
 EOF

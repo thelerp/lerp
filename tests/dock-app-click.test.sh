@@ -1,5 +1,5 @@
 #!/bin/sh
-# bin/dock-app-click: native minimize on hyprlerp, special:minimized on stock.
+# bin/dock-app-click: native minimize/restore/focus on hyprlerp.
 set -eu
 root=$(cd "$(dirname "$0")/.." && pwd)
 tmp=$(mktemp -d)
@@ -36,12 +36,6 @@ check "lerp: minimized window is restored by focus" \
 check "lerp: inactive window is focused" \
     '[{"address":"0xabc","workspace":{"name":"1","id":1},"minimized":false}]' 0xdef \
     'hl.dsp.focus({ window = "address:0xabc" })'
-check "stock: active window goes to special:minimized" \
-    '[{"address":"0xabc","workspace":{"name":"1","id":1}}]' 0xabc \
-    'workspace = "special:minimized"'
-check "stock: minimized window comes back to the current workspace" \
-    '[{"address":"0xabc","workspace":{"name":"special:minimized","id":-99}}]' 0xdef \
-    'hl.dsp.window.move({ workspace = 3, follow = true'
 
 [ "$fail" = 0 ] && echo "dock-app-click: ok"
 exit "$fail"

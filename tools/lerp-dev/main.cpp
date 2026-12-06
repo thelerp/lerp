@@ -7,7 +7,7 @@
 #include "manifest.h"
 #include "sanitize.h"
 #include "plugin.h"
-#include "rice.h"
+#include "repo.h"
 #include "sounds.h"
 #include "socket.h"
 #include "theme.h"
@@ -40,7 +40,7 @@ constexpr CommandEntry kCommands[] = {
     {"merge-user-block", mergeUserBlockMain},
     {"remove-hypridle-hook", removeHypridleHookMain},
     {"enable-sleep-lock", enableSleepLockMain},
-    {"rice", riceMain},
+    {"repo", repoMain},
     {"tone", toneMain},
     {"keybinds", keybindsMain},
     {"theme", themeMain},

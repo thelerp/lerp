@@ -41,7 +41,7 @@ _lerp() {
         'appearance:Toggle Hyprland animations, blur, shadows, gaps and corners'
         'a11y:Accessibility controls'
         'share:Copy screenshots, text or files to the clipboard'
-        'rice:Inspect or validate the Lerp repository manifest'
+        'repo:Inspect or validate the Lerp repository manifest'
         'update:Update Lerp components'
         'restore:Restore backups created by install.sh'
         'version:Show Lerp version'
@@ -207,9 +207,9 @@ _lerp() {
                 _describe -t modes 'screenshot mode' modes
             fi
             ;;
-        rice)
+        repo)
             local -a subcmds=(doctor manifest list status)
-            (( CURRENT == 2 )) && _describe -t subcommands 'rice subcommand' subcmds
+            (( CURRENT == 2 )) && _describe -t subcommands 'repo subcommand' subcmds
             ;;
         update)
             _arguments '--dry-run[Preview update]' '--yes[Skip confirmation]' '--help[Show help]'

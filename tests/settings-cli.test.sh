@@ -123,7 +123,7 @@ jq -e 'has("dock") | not' "$XDG_CONFIG_HOME/lerp/config.json" >/dev/null
 schema=$("$cli" schema)
 printf '%s\n' "$schema" | grep -q '"appearance"' || { echo "schema missing appearance section" >&2; exit 1; }
 printf '%s\n' "$schema" | grep -q '"variant"' || { echo "schema missing appearance.variant key" >&2; exit 1; }
-if printf '%s\n' "$schema" | grep -q '"classic"'; then
+if printf '%s\n' "$schema" | grep -q '"mac"'; then
     echo "schema printed values instead of a key roster" >&2
     exit 1
 fi

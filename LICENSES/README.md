@@ -9,5 +9,5 @@ Each sibling repository carries its own license and third-party notices:
 
 Sibling notices installed alongside Lerp by `manifest.toml`:
 - `core/LICENSES/` — `MIT-gemoji.txt` (emoji metadata), `MIT-MacShell.txt` (derived core QML/JS helpers & translations)
-- `mac/LICENSES/` — `MIT-MacShell.txt` (derived Classic/Settings/Lock UI), `OFL-1.1.txt` (Open Runde fonts), `MIT-Hugeicons.txt` (icon outlines)
+- `mac/LICENSES/` — `MIT-MacShell.txt` (derived Mac/Settings/Lock UI), `OFL-1.1.txt` (Open Runde fonts), `MIT-Hugeicons.txt` (icon outlines)
 - `hyprdecor/LICENSES/` — `MIT-Hugeicons.txt` (title bar button SVGs)
