@@ -27,4 +27,4 @@ if [ ! -x "$src/build.sh" ]; then
     exit 1
 fi
 
-exec sh "$src/build.sh" "$@"
+exec "$src/build.sh" "$@"

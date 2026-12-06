@@ -84,6 +84,7 @@ jobs:
         with:
           repository: thelerp/hyprlerp
           ref: hyprlerp
+          submodules: recursive
           path: src/hyprlerp
       - uses: actions/checkout@v7
         with:

@@ -248,4 +248,28 @@ if LERP_MANIFEST="$TMP/bad-separator.toml" \
 fi
 grep -q 'action contains a tab or newline' "$out" || fail 'installer did not explain the invalid separator'
 
+# Pure source trees (such as window-plugin-source) must prune stale files removed upstream.
+mkdir -p "$TMP/plugin-src/src"
+printf 'int main() {}\n' >"$TMP/plugin-src/src/keep.cpp"
+cat >"$TMP/prune.toml" <<'EOF'
+manifest_version = 1
+[project]
+version = "test"
+[[components]]
+id = "window-plugin-source"
+type = "tree"
+repo = "hyprdecor"
+source = "."
+destination = "@data@/lerp/hyprdecor"
+EOF
+HYPRDECOR_DIR="$TMP/plugin-src" LERP_MANIFEST="$TMP/prune.toml" \
+    "$ROOT/install.sh" --skip-deps --skip-build --no-start >"$out" 2>&1 \
+    || { cat "$out" >&2; fail 'prune initial install failed'; }
+printf 'stale\n' >"$XDG_DATA_HOME/lerp/hyprdecor/src/deleted.cpp"
+HYPRDECOR_DIR="$TMP/plugin-src" LERP_MANIFEST="$TMP/prune.toml" \
+    "$ROOT/install.sh" --skip-deps --skip-build --no-start >"$out" 2>&1 \
+    || { cat "$out" >&2; fail 'prune resync failed'; }
+need "$XDG_DATA_HOME/lerp/hyprdecor/src/keep.cpp"
+need_not "$XDG_DATA_HOME/lerp/hyprdecor/src/deleted.cpp"
+
 printf 'install-smoke: ok\n'

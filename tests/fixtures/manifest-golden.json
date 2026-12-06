@@ -600,7 +600,7 @@
       "type": "build"
     },
     {
-      "command": "sh @data@/lerp/hyprdecor/build.sh",
+      "command": "bash @data@/lerp/hyprdecor/build.sh",
       "description": "Compiles hyprdecor.so into @data@/hyprdecor and writes the built-for stamp read by hyprland.lua.",
       "group": "plugin",
       "id": "window-plugin-build",

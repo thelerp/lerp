@@ -257,6 +257,15 @@ ignored_name() {
     esac
 }
 
+# Pure code/source trees owned solely by the installer: files removed upstream
+# (such as deleted C++ units in hyprdecor) must not remain behind on sync.
+tree_prunes_stale() {
+    case $1 in
+        window-plugin-source | lerp-core-qml | portal-lib) return 0 ;;
+        *) return 1 ;;
+    esac
+}
+
 tree_matches() {
     local src=$1 dest=$2 id=$3 f rel
     while IFS= read -r -d '' f; do
@@ -268,6 +277,13 @@ tree_matches() {
             return 1
         fi
     done < <(find "$src" \( -name .git -o -name __pycache__ \) -prune -o \( -type f -o -type l \) -print0)
+    if tree_prunes_stale "$id"; then
+        while IFS= read -r -d '' f; do
+            rel=${f#"$dest"/}
+            ignored_name "$rel" "$id" && continue
+            [ -e "$src/$rel" ] || [ -L "$src/$rel" ] || return 1
+        done < <(find "$dest" \( -name .git -o -name __pycache__ \) -prune -o \( -type f -o -type l \) -print0)
+    fi
     return 0
 }
 
@@ -280,10 +296,17 @@ sync_tree() {
         return 0
     fi
     if [ "$DRY_RUN" = 1 ]; then
-        say "would sync $rel -> $dest (existing user files are kept)"
+        if tree_prunes_stale "$id"; then
+            say "would sync $rel -> $dest (stale files removed)"
+        else
+            say "would sync $rel -> $dest (existing user files are kept)"
+        fi
         return 0
     fi
     backup_path "$dest"
+    if tree_prunes_stale "$id" && [ -d "$dest" ]; then
+        run find "$dest" -mindepth 1 -delete
+    fi
     run mkdir -p -- "$dest"
     if [ -e "$src/.git" ]; then
         (cd -- "$src" && tar --exclude=.git --exclude=__pycache__ -cf - .) | (cd -- "$dest" && tar -xf -)
@@ -304,6 +327,10 @@ build_step() {
         case $command in
             "sh "*)
                 script=${command#sh }
+                script=${script%% *}
+                ;;
+            "bash "*)
+                script=${command#bash }
                 script=${script%% *}
                 ;;
         esac
