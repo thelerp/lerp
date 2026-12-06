@@ -1,0 +1,144 @@
+#!/bin/sh
+# Capture utilities for Lerp: screenshots, screen OCR, color picker, and QR reader.
+# Usage: lerp-capture <region|window|screen|ocr|color|qr>
+set -eu
+
+SHELL_NAME=${LERP_NAME:-Lerp}
+
+usage() {
+    cat <<'EOF'
+Usage: lerp capture <mode>
+
+Modes:
+  region   Capture a selected screen region
+  window   Capture the focused window
+  screen   Capture the current output
+  ocr      Select a region, extract text with tesseract, and copy to clipboard
+  color    Pick a screen pixel color and copy #RRGGBB to clipboard
+  qr       Select a region containing a QR code and copy its payload
+EOF
+}
+
+notify() {
+    title=$1
+    body=$2
+    if command -v notify-send >/dev/null 2>&1; then
+        notify-send -a Lerp "$title" "$body" >/dev/null 2>&1 || :
+    fi
+}
+
+die() {
+    printf 'lerp-capture: %s\n' "$1" >&2
+    notify "Lerp Capture" "$1"
+    exit "${2:-1}"
+}
+
+need_cmd() {
+    command -v "$1" >/dev/null 2>&1 || die "missing required tool: $1"
+}
+
+copy_clip() {
+    if command -v wl-copy >/dev/null 2>&1; then
+        printf '%s' "$1" | wl-copy
+    fi
+}
+
+cmd_ocr() {
+    need_cmd slurp
+    need_cmd grim
+    need_cmd tesseract
+    geom=$(slurp 2>/dev/null || true)
+    [ -n "$geom" ] || exit 0
+    text=$(grim -g "$geom" - | tesseract stdin stdout 2>/dev/null | sed -e 's/[[:space:]]*$//' || true)
+    trimmed=$(printf '%s' "$text" | tr -s '[:space:]' ' ' | sed -e 's/^ //' -e 's/ $//')
+    if [ -z "$trimmed" ]; then
+        notify "Screen OCR" "No text recognized in selection"
+        exit 0
+    fi
+    copy_clip "$text"
+    preview=$(printf '%.100s' "$trimmed")
+    notify "Copied text (OCR)" "$preview"
+    printf '%s\n' "$text"
+}
+
+cmd_color() {
+    hex=""
+    if command -v hyprpicker >/dev/null 2>&1; then
+        hex=$(hyprpicker -n 2>/dev/null | tr -d '[:space:]' || true)
+    else
+        need_cmd slurp
+        need_cmd grim
+        need_cmd python3
+        geom=$(slurp -p 2>/dev/null || true)
+        [ -n "$geom" ] || exit 0
+        hex=$(grim -g "$geom" -t ppm - | python3 -c '
+import sys
+data = sys.stdin.buffer.read()
+lines = 0
+i = 0
+n = len(data)
+while lines < 3 and i < n:
+    if data[i:i+1] == b"#":
+        while i < n and data[i:i+1] != b"\n":
+            i += 1
+    elif data[i:i+1] == b"\n":
+        lines += 1
+    i += 1
+if i + 3 <= n:
+    r, g, b = data[i], data[i+1], data[i+2]
+    print(f"#{r:02X}{g:02X}{b:02X}")
+' || true)
+    fi
+    [ -n "$hex" ] || exit 0
+    copy_clip "$hex"
+    rgb=$(python3 -c '
+import sys
+h = sys.argv[1].lstrip("#")
+if len(h) == 6:
+    print(f"rgb({int(h[0:2],16)}, {int(h[2:4],16)}, {int(h[4:6],16)})")
+' "$hex" 2>/dev/null || true)
+    notify "Color Picked" "${hex}${rgb:+  ($rgb)}"
+    printf '%s\n' "$hex"
+}
+
+cmd_qr() {
+    need_cmd slurp
+    need_cmd grim
+    need_cmd zbarimg
+    geom=$(slurp 2>/dev/null || true)
+    [ -n "$geom" ] || exit 0
+    decoded=$(grim -g "$geom" - | zbarimg --quiet --raw - 2>/dev/null | sed -e 's/[[:space:]]*$//' || true)
+    if [ -z "$decoded" ]; then
+        notify "QR Scanner" "No QR code found in selection"
+        exit 0
+    fi
+    copy_clip "$decoded"
+    preview=$(printf '%.100s' "$decoded")
+    notify "QR Code Copied" "$preview"
+    printf '%s\n' "$decoded"
+}
+
+mode=${1:-region}
+case "$mode" in
+    region|window|screen)
+        need_cmd qs
+        qs -c "$SHELL_NAME" ipc call screenshot "$mode"
+        ;;
+    ocr)
+        cmd_ocr
+        ;;
+    color)
+        cmd_color
+        ;;
+    qr)
+        cmd_qr
+        ;;
+    -h|--help|help)
+        usage
+        ;;
+    *)
+        printf 'lerp-capture: unknown mode: %s\n' "$mode" >&2
+        usage >&2
+        exit 2
+        ;;
+esac

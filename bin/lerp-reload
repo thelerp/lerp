@@ -4,26 +4,32 @@
 set -eu
 
 usage() {
-    echo "usage: lerp-reload [--dry-run] [--full]" >&2
+    echo "usage: lerp-reload [--dry-run] [--full] [--no-cover]" >&2
     exit 2
 }
 
 dry_run=0
 full=0
+use_cover=1
 for arg in "$@"; do
     case $arg in
         --dry-run) dry_run=1 ;;
         --full) full=1 ;;
+        --no-cover) use_cover=0 ;;
         *) usage ;;
     esac
 done
 
 name=${LERP_NAME:-Lerp}
+config_home=${XDG_CONFIG_HOME:-$HOME/.config}
 state_dir=${XDG_STATE_HOME:-$HOME/.local/state}/lerp
 log=$state_dir/reload.log
 bin_home=${XDG_BIN_HOME:-$HOME/.local/bin}
 data_home=${XDG_DATA_HOME:-$HOME/.local/share}
 reload_failed=0
+cover_pid=""
+cover_ready=""
+cover_trigger=""
 
 case "$0" in
     */*) _self_dir=$(CDPATH='' cd -- "${0%/*}" && pwd) ;;
@@ -131,15 +137,68 @@ reload_hyprland() {
     reload_failed=1
 }
 
+start_cover() {
+    [ "$use_cover" = 1 ] || return 0
+    command -v qs >/dev/null 2>&1 || return 0
+    cover_qml=""
+    for cand in \
+        "$config_home/quickshell/$name/RestartCover.qml" \
+        "$config_home/quickshell/Mac/RestartCover.qml"; do
+        if [ -r "$cand" ]; then
+            cover_qml=$cand
+            break
+        fi
+    done
+    [ -n "$cover_qml" ] || return 0
+    rt=${XDG_RUNTIME_DIR:-/tmp}
+    cover_ready="$rt/lerp-cover-$$.ready"
+    cover_trigger="$rt/lerp-cover-$$.reveal"
+    rm -f "$cover_ready" "$cover_trigger"
+    LERP_COVER_READY="$cover_ready" LERP_COVER_TRIGGER="$cover_trigger" \
+        qs -p "$cover_qml" >/dev/null 2>&1 &
+    cover_pid=$!
+    waits=0
+    while [ ! -s "$cover_ready" ] && [ "$waits" -lt 15 ]; do
+        kill -0 "$cover_pid" 2>/dev/null || break
+        sleep 0.1
+        waits=$((waits + 1))
+    done
+}
+
+reveal_cover() {
+    if [ -n "$cover_trigger" ]; then
+        printf 'go\n' >"$cover_trigger" 2>/dev/null || :
+    fi
+    if [ -n "$cover_pid" ]; then
+        waits=0
+        while kill -0 "$cover_pid" 2>/dev/null && [ "$waits" -lt 10 ]; do
+            sleep 0.1
+            waits=$((waits + 1))
+        done
+    fi
+    [ -n "$cover_ready" ] && rm -f "$cover_ready" 2>/dev/null || :
+    [ -n "$cover_trigger" ] && rm -f "$cover_trigger" 2>/dev/null || :
+}
+
 launch_shell() {
     trap - EXIT
     launcher=$bin_home/lerp-start
     if [ ! -f "$launcher" ]; then
         say "lerp-reload: shell launcher not found: $launcher"
+        reveal_cover
         return 1
     fi
     lerp_start_detached sh "$launcher" "$name"
-    sleep 1
+    waits=0
+    while [ "$waits" -lt 35 ]; do
+        if command -v qs >/dev/null 2>&1 && qs -c "$name" ipc show >/dev/null 2>&1; then
+            sleep 0.25
+            break
+        fi
+        sleep 0.1
+        waits=$((waits + 1))
+    done
+    reveal_cover
 }
 
 relaunch_on_exit() {
@@ -147,11 +206,14 @@ relaunch_on_exit() {
     trap - EXIT
     if [ -f "$bin_home/lerp-start" ]; then
         launch_shell || :
+    else
+        reveal_cover
     fi
     exit "$rc"
 }
 
 ensure_hyprland_ipc
+start_cover
 trap relaunch_on_exit EXIT
 # Stop the supervisor first so it cannot respawn the shell.
 stop_matching "$supervisor_re" supervisor ||
