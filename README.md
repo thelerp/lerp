@@ -1,6 +1,6 @@
 # Lerp
 
-A Wayland desktop built on **Hyprland** (`hyprlerp`) and **Quickshell**.
+A Wayland desktop built on **Hyprland** (`hyprlerp`) and **Quickshell** (`quicklerp`).
 
 Includes a menu bar, dock, Control Center, Spotlight, notifications, desktop icons, a standalone Settings app, an isolated lock screen (`LerpLock`), a `greetd` greeter, compositor-side title bars and genie minimize (`hyprdecor`), and Liquid Glass (`hyprlerp`).
 
@@ -38,7 +38,7 @@ For manual non-root setup or local clones, see [`docs/install.md`](docs/install.
 
 ## Repositories
 
-Lerp is split across six repos under [github.com/thelerp](https://github.com/thelerp):
+Lerp is split across seven repos under [github.com/thelerp](https://github.com/thelerp):
 
 | Repo | Role |
 | --- | --- |
@@ -48,6 +48,7 @@ Lerp is split across six repos under [github.com/thelerp](https://github.com/the
 | [**`greeter`**](https://github.com/thelerp/greeter) | `greetd` Wayland greeter backend and PAM keyring setup |
 | [**`hyprdecor`**](https://github.com/thelerp/hyprdecor) | C++ Hyprland plugin for title bars, tinting, and genie minimize |
 | [**`hyprlerp`**](https://github.com/thelerp/hyprlerp) | Hyprland fork with native floating window management and Liquid Glass |
+| [**`quicklerp`**](https://github.com/thelerp/quicklerp) | Quickshell fork with shared RHI rendering, memory trimming, and runtime fixes |
 
 `core` is shared across swappable shell frontends (`mac` ships today; `shell` is planned).
 
@@ -75,4 +76,4 @@ lerp-restore --latest      # restore previous config backup
 
 ## License
 
-`GPL-3.0-or-later`, see [`LICENSE`](LICENSE) and [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md). `hyprlerp` stays under Hyprland's `BSD-3-Clause` license; sibling repos carry their own notices.
+`GPL-3.0-or-later`, see [`LICENSE`](LICENSE) and [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md). `hyprlerp` stays under Hyprland's `BSD-3-Clause` license and `quicklerp` under Quickshell's `LGPL-3.0-only` license; sibling repos carry their own notices.

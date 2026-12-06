@@ -8,16 +8,18 @@ XDG-aware, and free of machine-specific state.
 
 ## Repositories and sibling layout
 
-Check out the five repositories side by side so cross-repo scripts and integration tests find each
+Check out the seven repositories side by side so cross-repo scripts and integration tests find each
 other without extra setup:
 
 ```text
 lerp-workspace/
-├── lerp/          # Hyprland Lua config, themes, helpers, installer, manifest, lerp-dev, docs
-├── core/     # Shared LerpCore QML module, settings schema, built-in plugins, SettingsCore C++ plugin
-├── mac/      # Mac shell (`Mac`), standalone LerpSettings, LerpLock, shaders, UI kit
+├── lerp/       # Hyprland Lua config, themes, helpers, installer, manifest, lerp-dev, docs
+├── core/       # Shared LerpCore QML module, settings schema, built-in plugins, SettingsCore C++ plugin
+├── mac/        # Mac shell (`Mac`), standalone LerpSettings, LerpLock, shaders, UI kit
+├── greeter/    # greetd Wayland greeter backend and PAM keyring setup
 ├── hyprdecor/  # C++ Hyprland window plugin
-└── hyprlerp/      # Hyprland fork
+├── hyprlerp/   # Hyprland fork
+└── quicklerp/  # Quickshell fork
 ```
 
 Environment variables (`LERP_DIR`, `LERP_CORE_DIR`, `LERP_MAC_DIR`, `HYPRDECOR_DIR`,

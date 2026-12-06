@@ -19,7 +19,7 @@ processes.
 
 ## Platform topology
 
-The platform is split across **six** sibling repositories (`lerp-shell` is reserved for the future
+The platform is split across **seven** sibling repositories (`lerp-shell` is reserved for the future
 original Lerp design language):
 
 | Repository | Responsibility | Installed root(s) |
@@ -30,6 +30,7 @@ original Lerp design language):
 | **`greeter`** | Presentation-agnostic `greetd` display manager backend (`LerpGreeterBackend`), system installer, and user-state sync | `/usr/share/lerp-greeter`, `@bin@/lerp-greeter-sync` |
 | **`hyprdecor`** | C++ Hyprland window decoration plugin (title bars, genie minimize, drag) | `@data@/hyprdecor/lerp/hyprdecor.so`, `@data@/lerp/hyprdecor` |
 | **`hyprlerp`** | Hyprland fork (`compositor/hyprlerp.lock`) | System compositor binary + Wayland session |
+| **`quicklerp`** | Quickshell fork with shared RHI rendering, memory trimming, and runtime fixes | System shell runtime (`qs` / `quickshell`) |
 
 `install.sh`, `lerp-start`, and `lerp-shell-select` manage the active shell symlink
 `$XDG_CONFIG_HOME/quickshell/Lerp -> Mac` (or any other installed shell directory) and link
