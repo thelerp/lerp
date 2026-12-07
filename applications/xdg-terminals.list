@@ -2,4 +2,5 @@
 # Installed under $XDG_DATA_HOME/xdg-terminals.list so user choices in
 # ~/.config/xdg-terminals.list always take precedence.
 com.mitchellh.ghostty.desktop
+org.gnome.Console.desktop
 kitty.desktop

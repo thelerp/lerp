@@ -6,7 +6,7 @@ local function sh(script)
 end
 
 -- First installed terminal wins; $LERP_TERMINAL is tried first.
-local terminal = [[for t in ${LERP_TERMINAL:-} kitty foot alacritty wezterm ghostty konsole; do
+local terminal = [[for t in ${LERP_TERMINAL:-} ghostty kgx kitty foot alacritty wezterm konsole; do
     [ -n "$t" ] && command -v "$t" >/dev/null 2>&1 && exec "$t"
 done]]
 
