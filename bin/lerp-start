@@ -205,9 +205,15 @@ set_icon_theme() {
 }
 
 update_activation_env() {
-    command -v dbus-update-activation-environment >/dev/null 2>&1 || return 0
-    dbus-update-activation-environment --systemd WAYLAND_DISPLAY XDG_CURRENT_DESKTOP \
-        XDG_SESSION_TYPE XDG_SESSION_DESKTOP </dev/null >/dev/null 2>&1 &
+    (
+        if command -v dbus-update-activation-environment >/dev/null 2>&1; then
+            dbus-update-activation-environment --systemd WAYLAND_DISPLAY XDG_CURRENT_DESKTOP \
+                XDG_SESSION_TYPE XDG_SESSION_DESKTOP HYPRLAND_INSTANCE_SIGNATURE 2>/dev/null || true
+        fi
+        if command -v systemctl >/dev/null 2>&1 && [ -f "$config_home/systemd/user/lerp-session.target" ]; then
+            systemctl --user start --no-block lerp-session.target 2>/dev/null || true
+        fi
+    ) </dev/null >/dev/null 2>&1 &
 }
 
 restore_wallpaper() {
