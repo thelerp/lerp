@@ -556,7 +556,7 @@ fn session_script_nvidia_and_isolated_config_generation() {
     assert!(iso.contains("export XCURSOR_THEME=MacOS-Like-Dark"));
     assert!(iso.contains("export HYPRCURSOR_THEME=MacOS-Like-Dark"));
     assert!(iso.contains("export QS_ICON_THEME=MacOS-Like-Dark"));
-    assert!(iso.contains("export XCURSOR_SIZE=24"));
+    assert!(!iso.contains("export XCURSOR_SIZE="));
     assert!(iso.contains("export HYPRCURSOR_SIZE=24"));
     assert!(iso.contains("[ -d /sys/module/nvidia_drm ] || [ -e /dev/nvidia0 ]"));
     assert!(iso.contains("export GBM_BACKEND=nvidia-drm"));

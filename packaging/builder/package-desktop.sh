@@ -110,7 +110,6 @@ EOF
 # Hyprland cursor and icon theme env (default terminal auto-detected in 70-binds.lua)
 cat > "$STAGE/config/hypr/conf.d/31-lerp-appearance.lua" <<'EOF'
 hl.env("XCURSOR_THEME", "MacOS-Like-Dark")
-hl.env("XCURSOR_SIZE", "24")
 hl.env("HYPRCURSOR_THEME", "MacOS-Like-Dark")
 hl.env("HYPRCURSOR_SIZE", "24")
 hl.env("QS_ICON_THEME", "MacOS-Like-Dark")

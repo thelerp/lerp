@@ -129,7 +129,6 @@ if [ -z "${{XCURSOR_THEME:-}}" ] && {{ [ -d "${{XDG_DATA_HOME:-$HOME/.local/shar
     export XCURSOR_THEME=MacOS-Like-Dark
     export HYPRCURSOR_THEME=MacOS-Like-Dark
     export QS_ICON_THEME=MacOS-Like-Dark
-    export XCURSOR_SIZE=24
     export HYPRCURSOR_SIZE=24
 fi
 

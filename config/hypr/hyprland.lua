@@ -74,6 +74,9 @@ hl.bind("SUPER + SHIFT + W", hl.dsp.exec_cmd("sh '" .. Paths.bin("hypr-titlebars
 hl.bind("SUPER + SHIFT + B", hl.dsp.global("lerp:bar-toggle"))
 
 hl.config({
+    xwayland = {
+        force_zero_scaling = true,
+    },
     cursor = {
         no_warps = true,
         no_hardware_cursors = Paths.is_vm and true or 2, -- software cursor in VMs; auto on bare metal
