@@ -125,6 +125,26 @@ jobs:
           mkdir -p /tmp/lerp-builder-base-oci
           tar -xf /tmp/lerp-builder-base.tar -C /tmp/lerp-builder-base-oci
           rm -f /tmp/lerp-builder-base.tar
+      - name: Read pinned Hypr* commits from hyprlerp/flake.lock
+        id: hyprdeps
+        run: |
+          python3 - src/hyprlerp/flake.lock >> "$GITHUB_OUTPUT" <<'PY'
+          import json, sys
+          nodes = json.load(open(sys.argv[1]))["nodes"]
+          for name in (
+              "hyprutils",
+              "hyprwayland-scanner",
+              "hyprland-protocols",
+              "hyprlang",
+              "hyprcursor",
+              "hyprgraphics",
+              "hyprwire",
+              "aquamarine",
+          ):
+              rev = nodes[name]["locked"]["rev"]
+              key = name.upper().replace("-", "_") + "_REV"
+              print(f"{key}={rev}")
+          PY
       - name: Build deps builder image (cached)
         uses: docker/build-push-action@v7
         env:
@@ -135,6 +155,15 @@ jobs:
           tags: lerp-builder-deps:ubuntu2404
           build-contexts: |
             lerp-builder-base:ubuntu2404=oci-layout:///tmp/lerp-builder-base-oci
+          build-args: |
+            HYPRUTILS_REV=${{ steps.hyprdeps.outputs.HYPRUTILS_REV }}
+            HYPRWAYLAND_SCANNER_REV=${{ steps.hyprdeps.outputs.HYPRWAYLAND_SCANNER_REV }}
+            HYPRLAND_PROTOCOLS_REV=${{ steps.hyprdeps.outputs.HYPRLAND_PROTOCOLS_REV }}
+            HYPRLANG_REV=${{ steps.hyprdeps.outputs.HYPRLANG_REV }}
+            HYPRCURSOR_REV=${{ steps.hyprdeps.outputs.HYPRCURSOR_REV }}
+            HYPRGRAPHICS_REV=${{ steps.hyprdeps.outputs.HYPRGRAPHICS_REV }}
+            HYPRWIRE_REV=${{ steps.hyprdeps.outputs.HYPRWIRE_REV }}
+            AQUAMARINE_REV=${{ steps.hyprdeps.outputs.AQUAMARINE_REV }}
           load: true
           cache-from: type=gha,scope=lerp-builder-deps
           cache-to: type=gha,scope=lerp-builder-deps,mode=min

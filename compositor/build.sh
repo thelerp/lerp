@@ -36,18 +36,20 @@ command -v nice >/dev/null 2>&1 && nice_cmd="nice -n 19"
 command -v ionice >/dev/null 2>&1 && nice_cmd="$nice_cmd ionice -c 3"
 
 extra_cmake=""
+ld_flags="-Wl,--disable-new-dtags"
 if command -v ccache >/dev/null 2>&1; then
     extra_cmake="$extra_cmake -DCMAKE_C_COMPILER_LAUNCHER=ccache -DCMAKE_CXX_COMPILER_LAUNCHER=ccache"
 fi
 if command -v mold >/dev/null 2>&1; then
-    extra_cmake="$extra_cmake -DCMAKE_EXE_LINKER_FLAGS=-fuse-ld=mold -DCMAKE_SHARED_LINKER_FLAGS=-fuse-ld=mold"
+    ld_flags="-fuse-ld=mold $ld_flags"
 fi
 
 if [ "$test" = 1 ]; then
     # Debug turns on BUILD_TESTING upstream: hyprtester, gtests, coverage.
     # Its own build directory, never installed.
     # shellcheck disable=SC2086
-    cmake -S "$src" -B "$src/build-lerp-test" -G Ninja -DCMAKE_BUILD_TYPE=Debug -DNO_HYPRPM=ON -DNO_UWSM=ON $extra_cmake
+    cmake -S "$src" -B "$src/build-lerp-test" -G Ninja -DCMAKE_BUILD_TYPE=Debug -DNO_HYPRPM=ON -DNO_UWSM=ON \
+        -DCMAKE_EXE_LINKER_FLAGS="$ld_flags" -DCMAKE_SHARED_LINKER_FLAGS="$ld_flags" $extra_cmake
     # shellcheck disable=SC2086
     $nice_cmd ninja -C "$src/build-lerp-test" -j"$jobs" -l"${jobs}.0"
     echo "test build ready in $src/build-lerp-test"
@@ -55,12 +57,18 @@ if [ "$test" = 1 ]; then
 fi
 
 cxx_flags=${HYPRLERP_CXX_FLAGS:--march=native}
-if [ ! -f "$build/CMakeCache.txt" ] || [ "${HYPRLERP_RECONFIGURE:-0}" = 1 ]; then
+rpath_origin='$ORIGIN/../lib'
+if [ ! -f "$build/CMakeCache.txt" ] || [ "${HYPRLERP_RECONFIGURE:-0}" = 1 ] \
+    || ! grep -Fq "CMAKE_INSTALL_RPATH:STRING=$rpath_origin" "$build/CMakeCache.txt" 2>/dev/null; then
     # shellcheck disable=SC2086
     cmake -S "$src" -B "$build" -G Ninja \
         -DCMAKE_BUILD_TYPE=Release \
         -DCMAKE_CXX_FLAGS="$cxx_flags" \
         -DCMAKE_INSTALL_PREFIX="$prefix" \
+        -DCMAKE_INSTALL_RPATH="$rpath_origin" \
+        -DCMAKE_BUILD_WITH_INSTALL_RPATH=ON \
+        -DCMAKE_EXE_LINKER_FLAGS="$ld_flags" \
+        -DCMAKE_SHARED_LINKER_FLAGS="$ld_flags" \
         -DNO_HYPRPM=ON \
         -DNO_UWSM=ON \
         $extra_cmake
@@ -74,6 +82,23 @@ $nice_cmd ninja -C "$build" -j"$jobs" -l"${jobs}.0"
 stage="$prefix.new"
 rm -rf -- "$stage"
 cmake --install "$build" --prefix "$stage" >/dev/null
+# Keep the Hypr* shared libs alongside this build so rolling-distro SONAME bumps don't break it.
+mkdir -p "$stage/lib"
+for pass in 1 2; do
+    for elf in "$stage"/bin/* "$stage"/lib/*.so*; do
+        [ -f "$elf" ] && [ ! -L "$elf" ] || continue
+        ldd "$elf" 2>/dev/null | while read -r soname arrow path _rest; do
+            [ "$arrow" = "=>" ] || continue
+            case "$path" in /*) ;; *) continue ;; esac
+            soname=${soname##*/}
+            case "$soname" in
+                libhypr*.so.* | libaquamarine.so.*)
+                    [ -e "$stage/lib/$soname" ] || cp -L "$path" "$stage/lib/$soname"
+                    ;;
+            esac
+        done
+    done
+done
 # Drop upstream anime fallback wallpapers (~47 MB); keep lockdead*.png security fallbacks.
 rm -f -- "$stage/share/hypr"/wall*.png
 # Paths baked into installed files (pkg-config) must name the real prefix.
