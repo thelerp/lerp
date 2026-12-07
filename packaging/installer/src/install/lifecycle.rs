@@ -1,8 +1,8 @@
 use super::greeter::uninstall_bundled_greeter;
 use super::layers::{
     deploy_assets_layer, deploy_desktop_layer, deploy_runtime_layer, install_apple_emoji,
-    record_user_portal_files, refresh_fontconfig_cache, resolve_release_inputs,
-    seed_vm_shell_defaults, wire_desktop_links, wire_runtime_links,
+    persist_self_binary, record_user_portal_files, refresh_fontconfig_cache,
+    resolve_release_inputs, seed_vm_shell_defaults, wire_desktop_links, wire_runtime_links,
 };
 use super::ui::{confirm_or_abort, print_rollback_plan, print_uninstall_plan, print_update_plan};
 use super::{InstallPaths, UpdateOptions};
@@ -63,8 +63,24 @@ pub fn run_update_with_context(
     elevator: &PrivilegeElevator,
 ) -> Result<(), String> {
     let old_ledger = InstallLedger::load(&paths.ledger_path)?;
+    let has_local_input = opts.local_runtime.is_some()
+        || opts.local_desktop.is_some()
+        || opts.local_assets.is_some();
+    let effective_manifest = opts.manifest.as_deref().or_else(|| {
+        if has_local_input {
+            None
+        } else {
+            old_ledger.manifest_url.as_deref()
+        }
+    });
+    if effective_manifest.is_none() && !has_local_input && opts.local_apple_emoji.is_none() {
+        return Err(
+            "no update source specified and no manifest_url recorded in ledger.json; pass --manifest <url> or --local-runtime/--local-desktop"
+                .to_string(),
+        );
+    }
     let inputs = resolve_release_inputs(
-        opts.manifest.as_deref(),
+        effective_manifest,
         opts.local_runtime.as_deref(),
         opts.local_desktop.as_deref(),
         opts.local_assets.as_deref(),
@@ -186,6 +202,13 @@ pub fn run_update_with_context(
     }
 
     record_user_portal_files(paths, &mut installed_files)?;
+    if paths.persist_self_binary {
+        persist_self_binary(paths, old_ledger.user_only, elevator, &mut installed_files)?;
+    }
+
+    let manifest_url = effective_manifest
+        .map(str::to_string)
+        .or(old_ledger.manifest_url);
 
     let updated = InstallLedger {
         version: new_version.clone(),
@@ -203,6 +226,7 @@ pub fn run_update_with_context(
         desktop_sha256: new_desktop_sha,
         assets_sha256: new_assets_sha,
         greeter_installed: old_ledger.greeter_installed,
+        manifest_url,
         updated_at: utc_timestamp_iso(),
     };
     updated.save_atomic(&paths.ledger_path)?;

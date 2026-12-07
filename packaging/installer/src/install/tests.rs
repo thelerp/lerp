@@ -1,5 +1,5 @@
-use super::host_pkgs::compute_missing_packages;
-use super::layers::seed_default_wallpapers;
+use super::host_pkgs::{compute_missing_packages, ghostty_deb_suffix_from_os_release};
+use super::layers::{persist_self_binary, seed_default_wallpapers};
 use super::lifecycle::{
     run_rollback_with_context, run_uninstall_with_context, run_update_with_context,
 };
@@ -702,4 +702,169 @@ fn seed_default_wallpapers_copies_missing_and_preserves_existing() {
         fs::read(wp_dir.join("Golden Gate-light.png")).unwrap(),
         b"light-default"
     );
+}
+
+#[test]
+fn ghostty_deb_suffix_handles_ubuntu_derivatives_and_debian() {
+    // Stock Ubuntu 24.04
+    let u24 = "ID=ubuntu\nVERSION_ID=\"24.04\"\nUBUNTU_CODENAME=noble\n";
+    assert_eq!(
+        ghostty_deb_suffix_from_os_release(Some("ubuntu"), Some("24.04"), u24, "amd64").as_deref(),
+        Some("amd64_24.04.deb")
+    );
+
+    // Linux Mint 22.1 sets UBUNTU_CODENAME without UBUNTU_VERSION_ID.
+    let mint = "ID=linuxmint\nID_LIKE=ubuntu\nVERSION_ID=\"22.1\"\nUBUNTU_CODENAME=noble\n";
+    assert_eq!(
+        ghostty_deb_suffix_from_os_release(Some("ubuntu"), Some("22.1"), mint, "amd64").as_deref(),
+        Some("amd64_24.04.deb")
+    );
+
+    // Pop!_OS 24.04 with UBUNTU_VERSION_ID
+    let pop = "ID=pop\nID_LIKE=\"ubuntu debian\"\nVERSION_ID=\"24.04\"\nUBUNTU_CODENAME=noble\n";
+    assert_eq!(
+        ghostty_deb_suffix_from_os_release(Some("ubuntu"), Some("24.04"), pop, "amd64").as_deref(),
+        Some("amd64_24.04.deb")
+    );
+
+    // Debian 13 (trixie) and Debian 12 (bookworm)
+    let deb13 = "ID=debian\nVERSION_ID=\"13\"\nVERSION_CODENAME=trixie\n";
+    assert_eq!(
+        ghostty_deb_suffix_from_os_release(Some("debian"), Some("13"), deb13, "amd64").as_deref(),
+        Some("amd64_trixie.deb")
+    );
+    let deb12 = "ID=debian\nVERSION_ID=\"12\"\n";
+    assert_eq!(
+        ghostty_deb_suffix_from_os_release(Some("debian"), Some("12"), deb12, "amd64").as_deref(),
+        Some("amd64_bookworm.deb")
+    );
+}
+
+#[test]
+fn persist_self_binary_and_manifest_url_update_fallback() {
+    let tmp = TempDir::new("lerp-test-persist-manifest");
+    let root = tmp.path();
+    let prefix = root.join("opt/lerp");
+    let mut paths = InstallPaths::for_test(root, prefix.clone());
+    paths.persist_self_binary = true;
+    let catalog = PackagesCatalog::load_embedded().unwrap();
+    let probe = fake_probe(root);
+
+    let rt_tar = root.join("artifacts/runtime.tar");
+    make_tar_file(&rt_tar, &[("bin/Hyprland", "#!/bin/sh\necho ok\n", 0o755)]);
+    let dt_tar = root.join("artifacts/desktop.tar");
+    make_tar_file(&dt_tar, &[("config/lerp/settings.json", "{\"v\":1}\n", 0o644)]);
+    let manifest_path = root.join("artifacts/release-manifest.json");
+    fs::write(
+        &manifest_path,
+        "{\"version\":\"1.2.3\",\"runtime\":{\"url\":\"runtime.tar\"},\"desktop\":{\"url\":\"desktop.tar\"}}\n",
+    )
+    .unwrap();
+
+    let opts = InstallOptions {
+        local_runtime: None,
+        local_desktop: None,
+        local_assets: None,
+        local_apple_emoji: None,
+        manifest: Some(manifest_path.to_string_lossy().to_string()),
+        version: "dev".to_string(),
+        prefix: Some(prefix.clone()),
+        user_only: true,
+        profile: Profile::Core,
+        config_mode: ConfigMode::Isolated,
+        skip_packages: true,
+        skip_session: true,
+        codecs: false,
+        greeter: false,
+        dry_run: false,
+        allow_insecure_http: false,
+        yes: true,
+    };
+    run_install_with_context(&opts, &paths, &catalog, &probe).unwrap();
+
+    let persisted = paths.local_bin_dir.join("lerp-up");
+    assert!(persisted.is_file(), "lerp-up should be persisted to local_bin_dir");
+
+    let ledger = InstallLedger::load(&paths.ledger_path).unwrap();
+    assert_eq!(
+        ledger.manifest_url.as_deref(),
+        Some(manifest_path.to_string_lossy().as_ref())
+    );
+
+    // Update with no source flags reuses ledger.manifest_url.
+    fs::write(
+        &manifest_path,
+        "{\"version\":\"1.2.4\",\"runtime\":{\"url\":\"runtime.tar\"},\"desktop\":{\"url\":\"desktop.tar\"}}\n",
+    )
+    .unwrap();
+    let upd_opts = UpdateOptions {
+        local_runtime: None,
+        local_desktop: None,
+        local_assets: None,
+        local_apple_emoji: None,
+        manifest: None,
+        version: None,
+        dry_run: false,
+        allow_insecure_http: false,
+        yes: true,
+    };
+    run_update_with_context(&upd_opts, &paths, &PrivilegeElevator::Root).unwrap();
+    let ledger2 = InstallLedger::load(&paths.ledger_path).unwrap();
+    assert_eq!(ledger2.version, "1.2.4");
+
+    // Calling persist_self_binary directly is idempotent and installs to sys_bin_dir when !user_only
+    let mut files = Vec::new();
+    persist_self_binary(&paths, false, &PrivilegeElevator::Root, &mut files).unwrap();
+    assert!(files.iter().any(|f| f.path == persisted));
+    let sys_persisted = paths.sys_bin_dir.join("lerp-up");
+    assert!(sys_persisted.is_file(), "lerp-up should also be installed to sys_bin_dir");
+    assert!(files.iter().any(|f| f.path == sys_persisted));
+
+    // Uninstall removes persisted lerp-up cleanly
+    run_uninstall_with_context(&paths, true, false, true, &PrivilegeElevator::Root).unwrap();
+    assert!(!persisted.exists(), "uninstall should remove persisted lerp-up");
+}
+
+#[test]
+fn immutable_os_fails_fast_with_layering_guidance() {
+    let tmp = TempDir::new("lerp-test-immutable");
+    let root = tmp.path();
+    let prefix = root.join("opt/lerp");
+    let paths = InstallPaths::for_test(root, prefix.clone());
+    let catalog = PackagesCatalog::load_embedded().unwrap();
+    let mut probe = fake_probe(root);
+    probe.distro_key = Some("fedora".to_string());
+    probe.package_manager = Some("dnf".to_string());
+    probe.immutable = ImmutableStatus {
+        is_immutable: true,
+        usr_read_only: true,
+        ostree_booted: true,
+        reasons: vec!["/run/ostree-booted present".to_string()],
+    };
+    probe.capabilities[0].satisfied = false;
+    probe.capabilities[0].distro_packages = vec!["xorg-x11-server-Xwayland".to_string()];
+
+    let opts = InstallOptions {
+        local_runtime: None,
+        local_desktop: None,
+        local_assets: None,
+        local_apple_emoji: None,
+        manifest: None,
+        version: "1.0.0".to_string(),
+        prefix: Some(prefix),
+        user_only: false,
+        profile: Profile::Core,
+        config_mode: ConfigMode::Isolated,
+        skip_packages: false,
+        skip_session: true,
+        codecs: false,
+        greeter: false,
+        dry_run: false,
+        allow_insecure_http: false,
+        yes: true,
+    };
+    let err = run_install_with_context(&opts, &paths, &catalog, &probe).unwrap_err();
+    assert!(err.contains("immutable OS detected"), "unexpected err: {err}");
+    assert!(err.contains("rpm-ostree install"), "missing rpm-ostree guidance: {err}");
+    assert!(err.contains("--skip-packages --user-only"), "missing re-run guidance: {err}");
 }

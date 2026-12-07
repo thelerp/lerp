@@ -106,11 +106,15 @@ pub struct Capability {
     #[serde(default)]
     pub probe_cmds: Vec<String>,
     #[serde(default)]
+    pub probe_any_cmds: Vec<String>,
+    #[serde(default)]
     pub probe_libs: Vec<String>,
     #[serde(default)]
     pub probe_portals: Vec<String>,
     #[serde(default)]
     pub probe_python_modules: Vec<String>,
+    #[serde(default)]
+    pub probe_fonts: Vec<String>,
     #[serde(default)]
     pub arch: Vec<String>,
     #[serde(default)]
@@ -252,9 +256,11 @@ mod tests {
             assert!(!cap.id.is_empty());
             assert!(!cap.description.is_empty());
             let has_probe = !cap.probe_cmds.is_empty()
+                || !cap.probe_any_cmds.is_empty()
                 || !cap.probe_libs.is_empty()
                 || !cap.probe_portals.is_empty()
-                || !cap.probe_python_modules.is_empty();
+                || !cap.probe_python_modules.is_empty()
+                || !cap.probe_fonts.is_empty();
             assert!(has_probe, "capability {} has no probe checks", cap.id);
 
             for distro in TIER1_DISTROS {

@@ -190,6 +190,15 @@ pub fn install_user_portal_wiring(
     )?;
     created.push(systemd_service_path);
 
+    let session_target_path = config_home.join("systemd/user/lerp-session.target");
+    let session_target_content = "[Unit]\nDescription=Lerp Wayland compositor session\nBindsTo=graphical-session.target\nWants=graphical-session-pre.target\nAfter=graphical-session-pre.target\n";
+    atomic_write_file(
+        &session_target_path,
+        session_target_content.as_bytes(),
+        Some(0o644),
+    )?;
+    created.push(session_target_path);
+
     let portal_src = prefix.join("current/share/xdg-desktop-portal/portals/hyprland.portal");
     if portal_src.is_file() {
         let portal_dest = data_home.join("xdg-desktop-portal/portals/hyprland.portal");
@@ -231,16 +240,25 @@ pub fn install_wayland_desktop_entry(
 }
 
 pub fn run_restorecon(files: &[InstalledFile], elevator: &PrivilegeElevator) {
+    let paths: Vec<PathBuf> = files.iter().map(|f| f.path.clone()).collect();
+    run_restorecon_paths(&paths, elevator);
+}
+
+pub fn run_restorecon_paths(paths: &[PathBuf], elevator: &PrivilegeElevator) {
     let Some(restorecon) = find_sbin_cmd("restorecon") else {
         return;
     };
-    let bin = restorecon.to_string_lossy().into_owned();
-    let mut args = vec!["-F", "--"];
-    let strs: Vec<String> = files
+    let existing: Vec<String> = paths
         .iter()
-        .map(|f| f.path.to_string_lossy().into_owned())
+        .filter(|p| fs::symlink_metadata(p).is_ok())
+        .map(|p| p.to_string_lossy().into_owned())
         .collect();
-    for s in &strs {
+    if existing.is_empty() {
+        return;
+    }
+    let bin = restorecon.to_string_lossy().into_owned();
+    let mut args = vec!["-RF", "--"];
+    for s in &existing {
         args.push(s.as_str());
     }
     if let Err(e) = run_elevated_cmd(elevator, &bin, &args) {

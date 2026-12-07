@@ -236,6 +236,14 @@ pub fn probe_system(catalog: &PackagesCatalog) -> Result<ProbeReport, String> {
                 missing_cmds.push(cmd.clone());
             }
         }
+        if !cap.probe_any_cmds.is_empty()
+            && !cap
+                .probe_any_cmds
+                .iter()
+                .any(|cmd| find_cmd_in_path(cmd).is_some())
+        {
+            missing_cmds.push(cap.probe_any_cmds.join("|"));
+        }
 
         let mut missing_libs = Vec::new();
         for lib in &cap.probe_libs {
@@ -258,10 +266,18 @@ pub fn probe_system(catalog: &PackagesCatalog) -> Result<ProbeReport, String> {
             }
         }
 
+        let mut missing_fonts = Vec::new();
+        for font_alias in &cap.probe_fonts {
+            if !font_alias_satisfied(font_alias) {
+                missing_fonts.push(font_alias.clone());
+            }
+        }
+
         let satisfied = missing_cmds.is_empty()
             && missing_libs.is_empty()
             && missing_portals.is_empty()
-            && missing_python_modules.is_empty();
+            && missing_python_modules.is_empty()
+            && missing_fonts.is_empty();
 
         let distro_packages = distro_key
             .as_deref()
@@ -668,6 +684,22 @@ pub fn validated_version_id(ver: Option<&str>) -> Result<Option<&str>, String> {
         Some(v) if is_valid_version_id(v) => Ok(Some(v)),
         Some(v) => Err(format!("invalid VERSION_ID in os-release: {v:?}")),
     }
+}
+
+fn font_alias_satisfied(alias: &str) -> bool {
+    if find_cmd_in_path("fc-match").is_none() {
+        return false;
+    }
+    Command::new("fc-match")
+        .args(["-f", "%{family}", alias])
+        .output()
+        .is_ok_and(|o| {
+            o.status.success()
+                && String::from_utf8_lossy(&o.stdout)
+                    .trim()
+                    .to_ascii_lowercase()
+                    .contains(&alias.to_ascii_lowercase())
+        })
 }
 
 fn python_module_exists(module_name: &str) -> bool {

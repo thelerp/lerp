@@ -2,9 +2,9 @@ use super::lifecycle::flip_current_symlink;
 use super::{InstallPaths, ReleaseInputs};
 use crate::archive::{load_manifest, resolve_artifact, unpack_archive_atomic};
 use crate::config_sync::sync_desktop_configs;
-use crate::distro::find_cmd_in_path;
-use crate::fs_ops::{atomic_symlink, atomic_write_file};
-use crate::ledger::{sha256_file, utc_timestamp_compact, ConfigMode, InstalledFile};
+use crate::distro::{find_cmd_in_path, PrivilegeElevator};
+use crate::fs_ops::{atomic_symlink, atomic_write_file, install_elevated_file};
+use crate::ledger::{sha256_bytes, sha256_file, utc_timestamp_compact, ConfigMode, InstalledFile};
 use crate::session::install_user_portal_wiring;
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -349,6 +349,53 @@ pub(super) fn refresh_fontconfig_cache(run_fc_cache: bool) {
     if run_fc_cache && find_cmd_in_path("fc-cache").is_some() {
         let _ = Command::new("fc-cache").arg("-f").status();
     }
+}
+
+pub(super) fn persist_self_binary(
+    paths: &InstallPaths,
+    user_only: bool,
+    elevator: &PrivilegeElevator,
+    installed_files: &mut Vec<InstalledFile>,
+) -> Result<(), String> {
+    let Ok(exe) = std::env::current_exe() else {
+        return Ok(());
+    };
+    if !exe.is_file() {
+        return Ok(());
+    }
+    let bytes = fs::read(&exe)
+        .map_err(|e| format!("failed to read running binary {}: {e}", exe.display()))?;
+    let sha256 = sha256_bytes(&bytes);
+
+    let local_dest = paths.local_bin_dir.join("lerp-up");
+    let same_local = fs::canonicalize(&exe)
+        .ok()
+        .zip(fs::canonicalize(&local_dest).ok())
+        .is_some_and(|(a, b)| a == b);
+    if !same_local {
+        atomic_write_file(&local_dest, &bytes, Some(0o755))?;
+    }
+    record_installed_file(
+        installed_files,
+        InstalledFile {
+            path: local_dest,
+            sha256: sha256.clone(),
+        },
+    );
+
+    if !user_only && !paths.is_usr_read_only() {
+        let sys_dest = paths.sys_bin_dir.join("lerp-up");
+        let same_sys = fs::canonicalize(&exe)
+            .ok()
+            .zip(fs::canonicalize(&sys_dest).ok())
+            .is_some_and(|(a, b)| a == b);
+        if same_sys {
+            record_installed_file(installed_files, InstalledFile { path: sys_dest, sha256 });
+        } else if let Ok(rec) = install_elevated_file(&sys_dest, &bytes, 0o755, elevator) {
+            record_installed_file(installed_files, rec);
+        }
+    }
+    Ok(())
 }
 
 pub(super) fn record_user_portal_files(

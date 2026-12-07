@@ -13,7 +13,7 @@ schema_version = 1
 family = "arch"
 id_matches = ["arch", "cachyos", "endeavouros", "manjaro", "garuda", "artix"]
 package_manager = "pacman"
-install_cmd = ["pacman", "-Sy", "--needed", "--noconfirm"]
+install_cmd = ["pacman", "-Syu", "--needed", "--noconfirm"]
 query_cmd = ["pacman", "-Q"]
 portal_libexec_dir = "/usr/lib"
 pam_auth_include = "system-auth"
@@ -173,8 +173,8 @@ opensuse = ["bluez"]
 [[capabilities]]
 id = "power"
 tier = "required"
-description = "UPower and power-profiles-daemon"
-probe_cmds = ["powerprofilesctl"]
+description = "UPower and power-profiles-daemon (or Fedora tuned-ppd)"
+probe_any_cmds = ["powerprofilesctl", "tuned-ppd"]
 arch = ["upower", "power-profiles-daemon"]
 fedora = ["upower", "power-profiles-daemon"]
 ubuntu = ["upower", "power-profiles-daemon"]
@@ -215,13 +215,13 @@ debian = ["nautilus", "gnome-text-editor", "gnome-calculator", "gvfs"]
 opensuse = ["nautilus", "gnome-text-editor", "gnome-calculator", "gvfs"]
 
 [[capabilities]]
-id = "ghostty-terminal"
+id = "default-terminal"
 tier = "required"
-description = "Ghostty GPU-accelerated terminal (native repo, Fedora COPR scottames/ghostty, or ghostty-ubuntu .deb)"
-probe_cmds = ["ghostty"]
+description = "Default terminal (GNOME Console on Ubuntu; Ghostty on Arch/openSUSE/Fedora/Debian)"
+probe_any_cmds = ["ghostty", "kgx"]
 arch = ["ghostty"]
 fedora = ["ghostty"]
-ubuntu = ["ghostty"]
+ubuntu = ["gnome-console"]
 debian = ["ghostty"]
 opensuse = ["ghostty"]
 
@@ -235,6 +235,28 @@ fedora = ["jq", "gawk", "curl", "fontconfig", "xdg-user-dirs", "wl-clipboard", "
 ubuntu = ["jq", "mawk", "curl", "fontconfig", "xdg-user-dirs", "wl-clipboard", "grim", "slurp", "libnotify-bin", "iproute2"]
 debian = ["jq", "mawk", "curl", "fontconfig", "xdg-user-dirs", "wl-clipboard", "grim", "slurp", "libnotify-bin", "iproute2"]
 opensuse = ["jq", "gawk", "curl", "fontconfig", "xdg-user-dirs", "wl-clipboard", "grim", "slurp", "libnotify-tools", "iproute2"]
+
+[[capabilities]]
+id = "plugin-symbol-lookup"
+tier = "required"
+description = "ELF symbol lookup (nm) for Hyprland plugin hooks such as hyprdecor genie minimize"
+probe_cmds = ["nm"]
+arch = ["binutils"]
+fedora = ["binutils"]
+ubuntu = ["binutils"]
+debian = ["binutils"]
+opensuse = ["binutils"]
+
+[[capabilities]]
+id = "emoji-font"
+tier = "required"
+description = "Color emoji font (Noto Color Emoji)"
+probe_fonts = ["emoji"]
+arch = ["noto-fonts-emoji"]
+fedora = ["google-noto-color-emoji-fonts"]
+ubuntu = ["fonts-noto-color-emoji"]
+debian = ["fonts-noto-color-emoji"]
+opensuse = ["google-noto-coloremoji-fonts"]
 
 [[capabilities]]
 id = "screen-recording"

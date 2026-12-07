@@ -53,6 +53,8 @@ pub struct InstallLedger {
     #[serde(default)]
     pub greeter_installed: bool,
     #[serde(default)]
+    pub manifest_url: Option<String>,
+    #[serde(default)]
     pub updated_at: String,
 }
 
@@ -226,6 +228,7 @@ mod tests {
             desktop_sha256: Some("bbb".to_string()),
             assets_sha256: Some("ccc".to_string()),
             greeter_installed: true,
+            manifest_url: Some("https://example.invalid/release-manifest.json".to_string()),
             updated_at: "2026-12-02T12:00:00Z".to_string(),
         };
 

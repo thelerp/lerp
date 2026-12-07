@@ -48,10 +48,6 @@ pub(super) fn install_missing_packages(
         return Ok(installed_packages);
     }
 
-    if distro_key == "fedora" && missing_packages.iter().any(|p| p == "ghostty") {
-        enable_fedora_ghostty_copr(probe)?;
-    }
-
     let mut defer_apt_ghostty = false;
     let mut pkgs_for_pm: Vec<String> = if matches!(distro_key, "ubuntu" | "debian")
         && missing_packages.iter().any(|p| p == "ghostty")
@@ -66,6 +62,32 @@ pub(super) fn install_missing_packages(
         missing_packages.to_vec()
     };
 
+    if distro_key == "fedora" {
+        // Skip Fedora packages whose drop-in equivalents are already installed
+        // (tuned-ppd, RPM Fusion ffmpeg/VA-API, curl-minimal).
+        pkgs_for_pm.retain(|p| match p.as_str() {
+            "power-profiles-daemon" => !rpm_provides_installed("ppd-service"),
+            "ffmpeg-free" => find_cmd_in_path("ffmpeg").is_none(),
+            "curl" => find_cmd_in_path("curl").is_none(),
+            "mesa-va-drivers" => !rpm_provides_installed("mesa-va-drivers-freeworld"),
+            "libva-intel-media-driver" => !rpm_provides_installed("intel-media-driver"),
+            _ => true,
+        });
+    }
+
+    if distro_key == "fedora" && pkgs_for_pm.iter().any(|p| p == "ghostty") {
+        if let Err(e) = enable_fedora_ghostty_copr(probe) {
+            eprintln!(
+                "Warning: could not enable Fedora COPR scottames/ghostty ({e}); falling back to gnome-console."
+            );
+            for p in &mut pkgs_for_pm {
+                if p == "ghostty" {
+                    *p = "gnome-console".to_string();
+                }
+            }
+        }
+    }
+
     // On openSUSE, libva-nvidia-driver may not exist in default repo-oss unless a non-free/OBS repo is enabled.
     if distro_key == "opensuse"
         && pkgs_for_pm.iter().any(|p| p == "libva-nvidia-driver")
@@ -77,16 +99,50 @@ pub(super) fn install_missing_packages(
         pkgs_for_pm.retain(|p| p != "libva-nvidia-driver");
     }
 
+    // Fall back to virtual python3-gobject if Tumbleweed rotates past Python 3.13.
+    if distro_key == "opensuse"
+        && pkgs_for_pm.iter().any(|p| p == "python313-gobject")
+        && !is_zypper_package_available("python313-gobject")
+        && is_zypper_package_available("python3-gobject")
+    {
+        for p in &mut pkgs_for_pm {
+            if p == "python313-gobject" {
+                *p = "python3-gobject".to_string();
+            }
+        }
+    }
+
     if !pkgs_for_pm.is_empty() {
         install_host_packages(distro_spec, &pkgs_for_pm, &probe.privilege_elevator)?;
         installed_packages.extend(pkgs_for_pm);
     }
     if defer_apt_ghostty {
-        install_apt_ghostty(probe, download_dir)?;
-        installed_packages.push("ghostty".to_string());
+        match install_apt_ghostty(probe, download_dir) {
+            Ok(()) => installed_packages.push("ghostty".to_string()),
+            Err(e) => {
+                eprintln!(
+                    "Warning: could not install Ghostty ({e}); falling back to gnome-console."
+                );
+                let fallback = vec!["gnome-console".to_string()];
+                if let Err(fe) =
+                    install_host_packages(distro_spec, &fallback, &probe.privilege_elevator)
+                {
+                    eprintln!("Warning: could not install fallback gnome-console ({fe}).");
+                } else {
+                    installed_packages.push("gnome-console".to_string());
+                }
+            }
+        }
     }
 
     Ok(installed_packages)
+}
+
+fn rpm_provides_installed(capability: &str) -> bool {
+    Command::new("rpm")
+        .args(["-q", "--whatprovides", capability])
+        .output()
+        .is_ok_and(|o| o.status.success())
 }
 
 fn is_package_installed(spec: &DistroSpec, pkg: &str) -> bool {
@@ -130,6 +186,27 @@ fn is_zypper_package_available(pkg: &str) -> bool {
         })
 }
 
+fn apt_package_available(pkg: &str) -> bool {
+    Command::new("apt-cache")
+        .args(["show", pkg])
+        .output()
+        .is_ok_and(|o| o.status.success() && !o.stdout.is_empty())
+}
+
+fn resolve_apt_package_fallbacks(packages: &[String]) -> Vec<String> {
+    packages
+        .iter()
+        .map(|pkg| {
+            if let Some(base) = pkg.strip_suffix("t64") {
+                if !apt_package_available(pkg) && apt_package_available(base) {
+                    return base.to_string();
+                }
+            }
+            pkg.clone()
+        })
+        .collect()
+}
+
 pub(super) fn install_host_packages(
     spec: &DistroSpec,
     packages: &[String],
@@ -141,6 +218,7 @@ pub(super) fn install_host_packages(
             "env",
             &["DEBIAN_FRONTEND=noninteractive", "apt-get", "update"],
         )?;
+        let resolved_pkgs = resolve_apt_package_fallbacks(packages);
         let (_, base_args) = spec
             .install_cmd
             .split_first()
@@ -150,7 +228,7 @@ pub(super) fn install_host_packages(
             "apt-get".to_string(),
         ];
         args.extend(base_args.iter().cloned());
-        args.extend(packages.iter().cloned());
+        args.extend(resolved_pkgs.iter().cloned());
         let arg_refs: Vec<&str> = args.iter().map(String::as_str).collect();
         return run_elevated_cmd(elevator, "env", &arg_refs);
     }
@@ -181,13 +259,24 @@ fn enable_fedora_ghostty_copr(probe: &ProbeReport) -> Result<(), String> {
     Ok(())
 }
 
-fn ghostty_deb_suffix(probe: &ProbeReport) -> Option<String> {
-    let arch = if cfg!(target_arch = "aarch64") {
-        "arm64"
-    } else {
-        "amd64"
-    };
-    let os_raw = fs::read_to_string("/etc/os-release").unwrap_or_default();
+fn ubuntu_codename_to_version(codename: &str) -> Option<&'static str> {
+    match codename.trim().to_ascii_lowercase().as_str() {
+        "jammy" => Some("22.04"),
+        "noble" => Some("24.04"),
+        "oracular" => Some("24.10"),
+        "plucky" => Some("25.04"),
+        "questing" => Some("25.10"),
+        "resolute" => Some("26.04"),
+        _ => None,
+    }
+}
+
+pub(crate) fn ghostty_deb_suffix_from_os_release(
+    distro_key: Option<&str>,
+    version_id: Option<&str>,
+    os_raw: &str,
+    arch: &str,
+) -> Option<String> {
     let get_key = |k: &str| -> Option<String> {
         os_raw.lines().find_map(|line| {
             let val = line.strip_prefix(&format!("{k}="))?;
@@ -195,13 +284,12 @@ fn ghostty_deb_suffix(probe: &ProbeReport) -> Option<String> {
         })
     };
 
-    if probe.distro_key.as_deref() == Some("debian") {
-        let codename = get_key("VERSION_CODENAME").or_else(|| {
-            match probe.os_release.version_id.as_deref() {
-                Some("13") => Some("trixie".to_string()),
-                Some("14") => Some("forky".to_string()),
-                _ => None,
-            }
+    if distro_key == Some("debian") {
+        let codename = get_key("VERSION_CODENAME").or_else(|| match version_id {
+            Some("12") => Some("bookworm".to_string()),
+            Some("13") => Some("trixie".to_string()),
+            Some("14") => Some("forky".to_string()),
+            _ => None,
         })?;
         if !is_valid_version_id(&codename) {
             return None;
@@ -209,20 +297,36 @@ fn ghostty_deb_suffix(probe: &ProbeReport) -> Option<String> {
         return Some(format!("{arch}_{codename}.deb"));
     }
 
-    let ver = get_key("UBUNTU_VERSION_ID").or_else(|| probe.os_release.version_id.clone())?;
+    let ver = get_key("UBUNTU_VERSION_ID")
+        .or_else(|| {
+            get_key("UBUNTU_CODENAME")
+                .and_then(|c| ubuntu_codename_to_version(&c).map(str::to_string))
+        })
+        .or_else(|| version_id.map(str::to_string))?;
     if !is_valid_version_id(&ver) {
         return None;
     }
     Some(format!("{arch}_{ver}.deb"))
 }
 
+fn ghostty_deb_suffix(probe: &ProbeReport) -> Option<String> {
+    let arch = if cfg!(target_arch = "aarch64") {
+        "arm64"
+    } else {
+        "amd64"
+    };
+    let os_raw = fs::read_to_string("/etc/os-release").unwrap_or_default();
+    ghostty_deb_suffix_from_os_release(
+        probe.distro_key.as_deref(),
+        probe.os_release.version_id.as_deref(),
+        &os_raw,
+        arch,
+    )
+}
+
 fn install_apt_ghostty(probe: &ProbeReport, download_dir: &Path) -> Result<(), String> {
     // Ubuntu 26.04+ includes ghostty directly in official repositories.
-    let in_apt = Command::new("apt-cache")
-        .args(["show", "ghostty"])
-        .output()
-        .is_ok_and(|o| o.status.success() && !o.stdout.is_empty());
-    if in_apt {
+    if apt_package_available("ghostty") {
         return run_elevated_cmd(
             &probe.privilege_elevator,
             "env",
@@ -241,7 +345,7 @@ fn install_apt_ghostty(probe: &ProbeReport, download_dir: &Path) -> Result<(), S
         "cannot determine Debian/Ubuntu version suffix for mkasberg/ghostty-ubuntu .deb".to_string()
     })?;
     let api_bytes =
-        http_get_bytes("https://api.github.com/repos/mkasberg/ghostty-ubuntu/releases?per_page=10")?;
+        http_get_bytes("https://api.github.com/repos/mkasberg/ghostty-ubuntu/releases?per_page=30")?;
     let releases: serde_json::Value = serde_json::from_slice(&api_bytes)
         .map_err(|e| format!("failed to parse ghostty-ubuntu releases JSON: {e}"))?;
 

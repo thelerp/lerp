@@ -38,8 +38,11 @@ else
         --profile core --config-mode isolated --greeter --yes
 fi
 
-echo "=== [verify-distro] 2. Run lerp-up doctor ==="
-"$LERP_UP" doctor
+echo "=== [verify-distro] 2. Verify persisted lerp-up binary & run doctor ==="
+PERSISTED_LERP_UP="${HOME}/.local/bin/lerp-up"
+[ -x "$PERSISTED_LERP_UP" ] || { echo "ERROR: lerp-up was not persisted to $PERSISTED_LERP_UP" >&2; exit 1; }
+[ -x /usr/local/bin/lerp-up ] || { echo "ERROR: lerp-up was not installed to /usr/local/bin/lerp-up" >&2; exit 1; }
+/usr/local/bin/lerp-up doctor
 
 echo "=== [verify-distro] 3. Verify bundled binaries (LD_LIBRARY_PATH unset) ==="
 unset LD_LIBRARY_PATH || true
@@ -125,7 +128,11 @@ su -s /bin/sh "$greeter_user" -c "
 "
 
 echo "=== [verify-distro] 6. Verify clean uninstall ==="
-"$LERP_UP" uninstall --yes
+"$PERSISTED_LERP_UP" uninstall --yes
+if [ -e "$PERSISTED_LERP_UP" ] || [ -e /usr/local/bin/lerp-up ]; then
+    echo "ERROR: persisted lerp-up still exists after uninstall" >&2
+    exit 1
+fi
 if [ -e /opt/lerp/current ]; then
     echo "ERROR: /opt/lerp/current still exists after uninstall" >&2
     exit 1

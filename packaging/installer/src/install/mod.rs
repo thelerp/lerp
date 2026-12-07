@@ -21,13 +21,13 @@ use crate::ledger::{
 use crate::packages::{DistroSpec, PackagesCatalog, Profile};
 use crate::session::{
     ensure_gsr_kms_cap, install_pam_config, install_session_script, install_wayland_desktop_entry,
-    run_restorecon, GSR_KMS_SERVER_PATH,
+    run_restorecon, run_restorecon_paths, GSR_KMS_SERVER_PATH,
 };
 use greeter::install_bundled_greeter;
 use host_pkgs::{compute_missing_packages, install_missing_packages};
 use layers::{
     deploy_assets_layer, deploy_desktop_layer, deploy_runtime_layer, install_apple_emoji,
-    record_installed_file, record_user_portal_files, refresh_fontconfig_cache,
+    persist_self_binary, record_installed_file, record_user_portal_files, refresh_fontconfig_cache,
     resolve_release_inputs, seed_vm_shell_defaults,
 };
 use std::path::PathBuf;
@@ -48,6 +48,7 @@ pub struct InstallPaths {
     pub gsr_kms_server_path: Option<PathBuf>,
     pub usr_read_only_override: Option<bool>,
     pub run_fc_cache: bool,
+    pub persist_self_binary: bool,
 }
 
 impl InstallPaths {
@@ -68,6 +69,7 @@ impl InstallPaths {
             gsr_kms_server_path: Some(PathBuf::from(GSR_KMS_SERVER_PATH)),
             usr_read_only_override: None,
             run_fc_cache: true,
+            persist_self_binary: true,
         })
     }
 
@@ -88,6 +90,7 @@ impl InstallPaths {
             gsr_kms_server_path: None,
             usr_read_only_override: Some(false),
             run_fc_cache: false,
+            persist_self_binary: false,
         }
     }
 
@@ -322,6 +325,22 @@ pub fn run_install_with_context(
         return Ok(());
     }
 
+    if probe.immutable.is_immutable && !missing_packages.is_empty() {
+        let pkg_list = missing_packages.join(" ");
+        let guide = if probe.immutable.ostree_booted || distro_key == "fedora" {
+            format!("rpm-ostree install {pkg_list}")
+        } else if distro_key == "opensuse" {
+            format!("sudo transactional-update pkg install {pkg_list}")
+        } else {
+            format!("install the missing packages with your immutable OS tool: {pkg_list}")
+        };
+        return Err(format!(
+            "immutable OS detected ({}): `{}` cannot install host packages directly.\n  1. Layer missing host packages first:\n       {guide}\n  2. Reboot, then re-run:\n       lerp-up install --skip-packages --user-only",
+            probe.immutable.reasons.join(", "),
+            distro_spec.package_manager
+        ));
+    }
+
     if !missing_packages.is_empty() && !opts.yes {
         confirm_or_abort(&format!(
             "Install {} missing host package(s) via {}? ({})",
@@ -408,6 +427,14 @@ pub fn run_install_with_context(
     }
 
     record_user_portal_files(paths, &mut installed_files)?;
+    if paths.persist_self_binary {
+        persist_self_binary(
+            paths,
+            opts.user_only,
+            &probe.privilege_elevator,
+            &mut installed_files,
+        )?;
+    }
 
     if !opts.user_only && !opts.skip_session {
         let mut system_files = Vec::new();
@@ -443,6 +470,10 @@ pub fn run_install_with_context(
 
             if matches!(probe.selinux, SelinuxMode::Enforcing | SelinuxMode::Permissive) {
                 run_restorecon(&system_files, &probe.privilege_elevator);
+                run_restorecon_paths(
+                    &[paths.prefix.clone(), paths.sys_bin_dir.join("lerp-up")],
+                    &probe.privilege_elevator,
+                );
             }
 
             if let Some(ref gsr_path) = paths.gsr_kms_server_path {
@@ -494,6 +525,20 @@ pub fn run_install_with_context(
                 &probe.privilege_elevator,
                 &mut installed_packages,
             )?;
+            if matches!(probe.selinux, SelinuxMode::Enforcing | SelinuxMode::Permissive) {
+                run_restorecon_paths(
+                    &[
+                        PathBuf::from("/usr/share/lerp-greeter"),
+                        PathBuf::from("/etc/greetd"),
+                        PathBuf::from("/var/lib/lerp-greeter"),
+                        PathBuf::from("/var/cache/lerp-greeter"),
+                        paths.sys_bin_dir.join("lerp-greeter-session"),
+                        paths.sys_bin_dir.join("lerp-greeter-run"),
+                        paths.sys_bin_dir.join("lerp-greeter-sync"),
+                    ],
+                    &probe.privilege_elevator,
+                );
+            }
             greeter_installed = true;
         }
     }
@@ -519,6 +564,7 @@ pub fn run_install_with_context(
         desktop_sha256,
         assets_sha256,
         greeter_installed,
+        manifest_url: opts.manifest.clone(),
         updated_at: utc_timestamp_iso(),
     };
     ledger.save_atomic(&paths.ledger_path)?;
@@ -531,6 +577,21 @@ pub fn run_install_with_context(
     }
     if show_greeter_followup {
         println!("Tip: pass --greeter to also install the Lerp login screen (greetd).");
+    }
+    if greeter_installed {
+        if let Some(ref dm) = probe.display_manager {
+            let dm_lower = dm.to_ascii_lowercase();
+            if !dm_lower.contains("greetd") {
+                let unit = if dm.ends_with(".service") {
+                    dm.clone()
+                } else {
+                    format!("{dm}.service")
+                };
+                println!("\nNotice: existing display manager detected ({unit}); greetd was installed but NOT enabled.");
+                println!("To switch to the Lerp login screen, run:");
+                println!("  sudo systemctl disable {unit} && sudo systemctl enable greetd.service");
+            }
+        }
     }
     Ok(())
 }
