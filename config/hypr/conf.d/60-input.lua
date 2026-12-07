@@ -25,8 +25,11 @@ hl.config({
     },
 })
 
--- hyprlerp touchpad option; guarded via pcall for standalone Lua checks.
-pcall(hl.config, { input = { touchpad = { disable_on_external_mouse = false } } })
+-- hyprlerp touchpad option; hl.config logs a config error on unknown keys even inside pcall,
+-- so probe with hl.get_config first so stock Hyprland (e.g. greeter) stays error-free.
+if hl.get_config and hl.get_config("input.touchpad.disable_on_external_mouse") ~= nil then
+    hl.config({ input = { touchpad = { disable_on_external_mouse = false } } })
+end
 
 -- Trackpad gesture profile (macOS core + Windows 11 complementary).
 -- HyprConfigService updates this live via _G.lerp_apply_gestures(opts).
@@ -294,7 +297,12 @@ function _G.lerp_apply_gestures(opts)
         })
     end
 
-    if on("notifications") then
+    -- "tap" gesture direction is a hyprlerp extension; hl.gesture records a config error
+    -- on stock Hyprland even inside pcall, so only register tap gestures on hyprlerp.
+    local has_tap_gesture = hl.mission_control ~= nil
+        or (hl.get_config ~= nil and hl.get_config("input.touchpad.disable_on_external_mouse") ~= nil)
+
+    if has_tap_gesture and on("notifications") then
         register_gesture({
             fingers = 4,
             direction = "tap",
@@ -304,7 +312,7 @@ function _G.lerp_apply_gestures(opts)
         })
     end
 
-    if opts.three_finger_tap == "spotlight" then
+    if has_tap_gesture and opts.three_finger_tap == "spotlight" then
         register_gesture({
             fingers = 3,
             direction = "tap",
