@@ -219,7 +219,7 @@ restore_wallpaper() {
         for other in hyprpaper swaybg mpvpaper; do
             pgrep -x "$other" >/dev/null 2>&1 && exit 0
         done
-        lerp_awww_wait 20 0.25 || true
+        lerp_awww_wait 60 0.05 || true
         awww restore >/dev/null 2>&1
     ) </dev/null >/dev/null 2>&1 &
 }
