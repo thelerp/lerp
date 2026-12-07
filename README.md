@@ -19,14 +19,16 @@ Includes a menu bar, dock, Control Center, Spotlight, notifications, desktop ico
 Prebuilt multi-distro release (Ubuntu 24.04/26.04, Debian 13, Fedora, Arch Linux, openSUSE Tumbleweed):
 
 ```sh
-curl -fsSL https://github.com/thelerp/lerp/releases/latest/download/install.sh | sh
+curl -fsSL https://github.com/thelerp/lerp/releases/download/nightly/install.sh | LERP_TAG=nightly sh
 ```
 
 Dry run or extra flags after `--`:
 
 ```sh
-curl -fsSL https://github.com/thelerp/lerp/releases/latest/download/install.sh | sh -s -- --dry-run
+curl -fsSL https://github.com/thelerp/lerp/releases/download/nightly/install.sh | LERP_TAG=nightly sh -s -- --dry-run
 ```
+
+> Rolling `nightly` prerelease; once a tagged `v*` release is published, `https://github.com/thelerp/lerp/releases/latest/download/install.sh` works directly.
 
 Build from source on Arch Linux:
 

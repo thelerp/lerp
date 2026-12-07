@@ -286,6 +286,8 @@ jobs:
           (cd release-files && sha256sum install.sh lerp-up-x86_64-linux-musl lerp-runtime-x86_64.tar.zst "${dt_file}" "${as_file}" release-manifest.json > SHA256SUMS)
           echo "tag_name=${tag}" >> "$GITHUB_OUTPUT"
           if [ "${tag}" = "nightly" ]; then
+            sed -i 's/^DEFAULT_TAG=""$/DEFAULT_TAG="nightly"/' release-files/install.sh
+            (cd release-files && sha256sum install.sh lerp-up-x86_64-linux-musl lerp-runtime-x86_64.tar.zst "${dt_file}" "${as_file}" release-manifest.json > SHA256SUMS)
             echo "release_name=Nightly" >> "$GITHUB_OUTPUT"
             echo "prerelease=true" >> "$GITHUB_OUTPUT"
             echo "make_latest=false" >> "$GITHUB_OUTPUT"
@@ -346,3 +348,19 @@ jobs:
           prerelease: ${{ steps.meta.outputs.prerelease == 'true' }}
           make_latest: ${{ steps.meta.outputs.make_latest }}
           generate_release_notes: ${{ steps.meta.outputs.tag_name != 'nightly' }}
+      - name: Verify published release URLs
+        run: |
+          tag="${{ steps.meta.outputs.tag_name }}"
+          base="https://github.com/${GITHUB_REPOSITORY}/releases/download/${tag}"
+          for attempt in 1 2 3 4 5; do
+            if curl -fsSL "${base}/install.sh" -o /tmp/published-install.sh \
+               && curl -fsSL "${base}/release-manifest.json" | jq -e '.runtime.sha256 and .desktop.sha256 and .assets.sha256' >/dev/null; then
+              break
+            fi
+            [ "$attempt" -lt 5 ] || { echo "ERROR: published release URLs not reachable at ${base}" >&2; exit 1; }
+            sleep 5
+          done
+          sh /tmp/published-install.sh -- --dry-run
+          if [ "${{ steps.meta.outputs.make_latest }}" = "true" ]; then
+            curl -fsSL "https://github.com/${GITHUB_REPOSITORY}/releases/latest/download/install.sh" | sh -s -- --dry-run
+          fi

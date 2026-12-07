@@ -255,7 +255,7 @@ install_packages() {
         pacman -Q "$pkg" >/dev/null 2>&1 || missing+=("$pkg")
     done
     if [ "${#missing[@]}" -gt 0 ]; then
-        run sudo pacman -S --needed --noconfirm "${missing[@]}"
+        run sudo pacman -Syu --needed --noconfirm "${missing[@]}"
     else
         done_line "official packages already installed"
     fi
@@ -268,8 +268,16 @@ install_packages() {
     if [ "${#aur_missing[@]}" -gt 0 ]; then
         if [ -n "$AUR" ]; then
             run "$AUR" -S --needed --noconfirm "${aur_missing[@]}"
+        elif [ "$DRY_RUN" = 1 ]; then
+            warn "no AUR helper (paru/yay) found; would need manually: ${aur_missing[*]}"
+        elif ! command -v qs >/dev/null 2>&1; then
+            warn "quickshell (qs) is required and no AUR helper (paru/yay) was found."
+            warn "Install paru/yay and run: paru -S ${aur_missing[*]}"
+            warn "Or use the zero-build prebuilt release installer instead:"
+            warn "  curl -fsSL https://github.com/thelerp/lerp/releases/download/nightly/install.sh | LERP_TAG=nightly sh"
+            die "missing required AUR package: quickshell-git"
         else
-            warn "install AUR packages manually: ${aur_missing[*]}"
+            warn "install optional AUR packages manually: ${aur_missing[*]}"
         fi
     fi
 }

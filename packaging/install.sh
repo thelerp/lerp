@@ -8,10 +8,17 @@
 set -eu
 
 REPO="${LERP_REPO:-thelerp/lerp}"
+DEFAULT_TAG=""
+EXPLICIT_BASE=0
 if [ -n "${LERP_RELEASE_BASE:-}" ]; then
     RELEASE_BASE="$LERP_RELEASE_BASE"
+    EXPLICIT_BASE=1
 elif [ -n "${LERP_TAG:-}" ]; then
     RELEASE_BASE="https://github.com/${REPO}/releases/download/${LERP_TAG}"
+    EXPLICIT_BASE=1
+elif [ -n "$DEFAULT_TAG" ]; then
+    RELEASE_BASE="https://github.com/${REPO}/releases/download/${DEFAULT_TAG}"
+    EXPLICIT_BASE=1
 else
     RELEASE_BASE="https://github.com/${REPO}/releases/latest/download"
 fi
@@ -100,8 +107,17 @@ if [ -n "$LOCAL_DIR" ]; then
     fi
 else
     printf 'Fetching %s from %s...\n' "$bin_name" "$RELEASE_BASE"
+    if ! fetch "$RELEASE_BASE/${bin_name}.sha256" "$sha_path" 2>/dev/null; then
+        if [ "$EXPLICIT_BASE" -eq 0 ]; then
+            fallback_base="https://github.com/${REPO}/releases/download/nightly"
+            printf 'No stable release found at %s; falling back to %s...\n' "$RELEASE_BASE" "$fallback_base" >&2
+            RELEASE_BASE="$fallback_base"
+            fetch "$RELEASE_BASE/${bin_name}.sha256" "$sha_path"
+        else
+            fetch "$RELEASE_BASE/${bin_name}.sha256" "$sha_path"
+        fi
+    fi
     fetch "$RELEASE_BASE/$bin_name" "$bin_path"
-    fetch "$RELEASE_BASE/${bin_name}.sha256" "$sha_path"
     verify_sha256 "$bin_path" "$sha_path"
 fi
 
