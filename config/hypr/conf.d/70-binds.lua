@@ -27,8 +27,14 @@ hl.bind("SUPER + J", hl.dsp.layout("togglesplit"))
 hl.bind("SUPER + H", hl.dsp.exec_cmd('bash -lc "${XDG_BIN_HOME:-$HOME/.local/bin}/nvim-help"'))
 hl.bind("SUPER + B", hl.dsp.exec_cmd(sh(browser)))
 
-for _, direction in ipairs({ "left", "right", "up", "down" }) do
-    hl.bind("SUPER + " .. direction, hl.dsp.focus({ direction = direction }))
+-- Up maximizes, Left/Right split halves, Down restores then minimizes; SUPER+ALT keeps directional focus.
+for _, dir in ipairs({ "left", "right", "up", "down" }) do
+    if hl.dsp.window.snap then
+        hl.bind("SUPER + " .. dir, hl.dsp.window.snap({ edge = dir }))
+        hl.bind("SUPER + ALT + " .. dir, hl.dsp.focus({ direction = dir }))
+    else
+        hl.bind("SUPER + " .. dir, hl.dsp.focus({ direction = dir }))
+    end
 end
 
 for i = 1, 10 do
