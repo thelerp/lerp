@@ -13,19 +13,28 @@ home=${HOME:?HOME is not set}
 
 cat >"$TMP/config.json" <<EOF
 {
+  "_version": 1,
   "bar": {
     "appUsage": {"kitty": 9},
-    "emojiRecent": ["x"],
     "wallpaperPath": "$home/Pictures/wall.png",
     "fontFamily": "Inter"
+  },
+  "spotlight": {
+    "emojiRecent": ["x"]
+  },
+  "system": {
+    "screenshotDir": "$home/Pictures/Shots",
+    "recordDir": "$home/Videos/Captures"
   },
   "list": ["$home/notes"]
 }
 EOF
 "$DEV" sanitize-config "$TMP/config.json" "$TMP/clean.json" >/dev/null || fail 'sanitize-config failed'
 [ "$(jq -c '.bar.appUsage' "$TMP/clean.json")" = '{}' ] || fail 'appUsage was not cleared'
-[ "$(jq -c '.bar.emojiRecent' "$TMP/clean.json")" = '[]' ] || fail 'emojiRecent was not cleared'
+[ "$(jq -c '.spotlight.emojiRecent' "$TMP/clean.json")" = '[]' ] || fail 'emojiRecent was not cleared'
 [ "$(jq -r '.bar.wallpaperPath' "$TMP/clean.json")" = '' ] || fail 'wallpaperPath was not cleared'
+[ "$(jq -r '.system.screenshotDir' "$TMP/clean.json")" = '' ] || fail 'screenshotDir was not cleared'
+[ "$(jq -r '.system.recordDir' "$TMP/clean.json")" = '' ] || fail 'recordDir was not cleared'
 [ "$(jq -r '.bar.fontFamily' "$TMP/clean.json")" = 'Inter' ] || fail 'a normal preference was changed'
 [ "$(jq -r '.list[0]' "$TMP/clean.json")" = '$HOME/notes' ] || fail 'home path was not scrubbed'
 [ "$(jq -c '.plugins.enabled' "$TMP/clean.json")" = '[]' ] || fail 'plugins.enabled was not added'

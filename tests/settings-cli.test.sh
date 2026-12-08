@@ -10,7 +10,7 @@ mkdir -p "$tmp/bin" "$tmp/config/lerp"
 
 cat >"$tmp/config/lerp/config.json" <<'JSON'
 {
-  "_version": 4,
+  "_version": 1,
   "bar": { "accent": "#0a84ff", "barEnabled": true },
   "dock": { "iconSize": 57 }
 }
@@ -33,13 +33,18 @@ if [ -z "$defaults_file" ]; then
 {
   "defaults": {
     "appearance": { "variant": "default" },
-    "bar": { "accent": "#0a84ff", "barEnabled": true },
-    "dock": { "iconSize": 52 },
     "glass": { "enabled": true },
-    "widgets": { "enabled": true },
+    "bar": { "accent": "#0a84ff", "barEnabled": true },
+    "input": { "kbRepeatRate": 35 },
+    "power": { "keepAwake": false },
+    "notifications": { "notificationsEnabled": true },
+    "spotlight": { "spotlightEnabled": true },
+    "system": { "language": "auto" },
+    "dock": { "iconSize": 52 },
+    "widgets": { "tempUnit": "C" },
     "tokens": { "density": "default" },
     "plugins": { "enabled": [] },
-    "titlebars": { "enabled": true }
+    "titlebars": { "hidden": [] }
   }
 }
 JSON
@@ -70,12 +75,17 @@ case "$target:$fn" in
             .[$s][$k] = (try ($raw | fromjson) catch $raw)' "$cfg" >"$tmp" \
             && mv "$tmp" "$cfg"
         ;;
+    config:patchBatch)
+        tmp=$(mktemp "$(dirname "$cfg")/.config.XXXXXX")
+        jq --argjson patch "$1" '. * $patch' "$cfg" >"$tmp" \
+            && mv "$tmp" "$cfg"
+        ;;
     config:reset)
         tmp=$(mktemp "$(dirname "$cfg")/.config.XXXXXX")
         jq --arg s "$1" 'del(.[$s])' "$cfg" >"$tmp" && mv "$tmp" "$cfg"
         ;;
     # Match the sectionRoster order in SettingsIpc.qml.
-    config:sections) printf '%s\n' "appearance,bar,dock,glass,widgets,tokens,plugins,titlebars" ;;
+    config:sections) printf '%s\n' "appearance,glass,bar,input,power,notifications,spotlight,system,dock,widgets,tokens,plugins,titlebars" ;;
     config:list)
         jq -c --arg s "$1" '.defaults[$s] // {}' "$defaults"
         ;;
@@ -100,6 +110,10 @@ cli=./bin/lerp-config
 
 "$cli" set bar accent '#ff5500'
 jq -e '.bar.accent == "#ff5500"' "$XDG_CONFIG_HOME/lerp/config.json" >/dev/null
+
+"$cli" patch-batch '{"bar":{"accent":"#34c759","barEnabled":false},"dock":{"iconSize":64}}'
+jq -e '.bar.accent == "#34c759" and .bar.barEnabled == false and .dock.iconSize == 64' \
+    "$XDG_CONFIG_HOME/lerp/config.json" >/dev/null
 
 "$cli" list dock | grep -q 'iconSize = 52' || {
     echo "list did not print the schema defaults" >&2

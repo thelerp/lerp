@@ -1,4 +1,4 @@
--- Hyprland entry point: conf.d/*.lua, window plugin, lerp.lua, user block last.
+-- Hyprland entry point: conf.d/*.lua, native titlebars, lerp.lua, user block last.
 
 local home = os.getenv("HOME") or ""
 local config_home = os.getenv("XDG_CONFIG_HOME") or (home .. "/.config")
@@ -15,43 +15,12 @@ local function read_file(path)
     return text
 end
 
-local function version_at_least(version, want)
-    local function parse(s)
-        if type(s) ~= "string" then return 0, 0, 0 end
-        local a, b, c = s:gsub("^v", ""):match("^(%d+)%.?(%d*)%.?(%d*)")
-        return tonumber(a) or 0, tonumber(b) or 0, tonumber(c) or 0
-    end
-    local a1, b1, c1 = parse(version)
-    local a2, b2, c2 = parse(want)
-    if a1 ~= a2 then return a1 > a2 end
-    if b1 ~= b2 then return b1 > b2 end
-    return c1 >= c2
-end
-
-local function plugin_loaded(name)
-    for _, plugin in ipairs(hl.get_loaded_plugins() or {}) do
-        if plugin.name == name then return true end
-    end
-    return false
-end
-
--- Recovery switch: HYPRDECOR_DISABLE=1 or flag file turns the plugin off.
+-- Recovery switch: HYPRDECOR_DISABLE=1 or flag file turns window titlebars off.
 local windows_disabled = os.getenv("HYPRDECOR_DISABLE") == "1"
     or read_file(Paths.state("hyprdecor-disabled")) ~= nil
 
-if not windows_disabled and version_at_least(hl.version(), "0.57.0") then
-    hl.on("hyprland.start", function()
-        local runtime_dir = os.getenv("LERP_RUNTIME_DIR") or "/opt/lerp/current"
-        local prebuilt = runtime_dir .. "/lib/hyprdecor/hyprdecor.so"
-        local f = io.open(prebuilt, "r")
-        if f then
-            f:close()
-            hl.exec_cmd("hyprctl plugin load '" .. prebuilt:gsub("'", "'\\''")
-                .. "' && sh '" .. Paths.bin("hyprdecor-apply"):gsub("'", "'\\''") .. "'")
-        else
-            hl.exec_cmd("sh '" .. Paths.bin("build-hyprdecor"):gsub("'", "'\\''") .. "' --if-stale")
-        end
-    end)
+if not windows_disabled then
+    hl.config({ decoration = { lerp_titlebars = { enabled = true } } })
 end
 
 require(hypr_dir .. "/lerp.lua")
@@ -66,7 +35,7 @@ end
 
 hl.exec_cmd("gsettings set org.gnome.desktop.wm.preferences button-layout ':minimize,maximize,close'")
 
-if plugin_loaded("hyprdecor") then
+if not windows_disabled then
     hl.exec_cmd("sh '" .. Paths.bin("hyprdecor-apply"):gsub("'", "'\\''") .. "'")
 end
 
@@ -151,119 +120,6 @@ hl.bind("SUPER + comma", hl.dsp.global("lerp:settings"))
 pcall(dofile, Paths.config("lerp/shortcuts.lua"))
 
 -- Persisted display rules saved by Lerp Settings (before the user block so manual overrides still win).
-local function parse_json(src)
-    if type(src) ~= "string" then return nil end
-    local i, n = 1, #src
-    local function skip_ws()
-        local _, e = src:find("^[ \t\r\n]*", i)
-        i = (e or (i - 1)) + 1
-    end
-    local parse_val
-    local function parse_str()
-        i = i + 1
-        local out = {}
-        while i <= n do
-            local c = src:sub(i, i)
-            if c == '"' then i = i + 1; return table.concat(out) end
-            if c == "\\" then
-                i = i + 1
-                local esc = src:sub(i, i)
-                local map = { ['"'] = '"', ["\\"] = "\\", ["/"] = "/", b = "\b", f = "\f", n = "\n", r = "\r", t = "\t" }
-                if map[esc] then
-                    out[#out + 1] = map[esc]
-                    i = i + 1
-                elseif esc == "u" then
-                    local hex = src:sub(i + 1, i + 4)
-                    if not hex:match("^%x%x%x%x$") then return nil end
-                    local cp = tonumber(hex, 16)
-                    if utf8 and cp and (cp < 0xD800 or cp > 0xDFFF) then
-                        out[#out + 1] = utf8.char(cp)
-                    end
-                    i = i + 5
-                else
-                    return nil
-                end
-            else
-                local s, e = src:find('^[^"\\]+', i)
-                if not s then return nil end
-                out[#out + 1] = src:sub(s, e)
-                i = e + 1
-            end
-        end
-        return nil
-    end
-    local function parse_num()
-        local s, e = src:find("^%-?%d+%.?%d*[eE]?[%+%-]?%d*", i)
-        if not s then return nil end
-        local raw = src:sub(s, e)
-        local v = tonumber(raw)
-        if v == nil then return nil end
-        i = e + 1
-        return v
-    end
-    local function parse_arr()
-        i = i + 1
-        local out = {}
-        skip_ws()
-        if src:sub(i, i) == "]" then i = i + 1; return out end
-        while i <= n do
-            local v, ok = parse_val()
-            if not ok then return nil end
-            out[#out + 1] = v
-            skip_ws()
-            local c = src:sub(i, i)
-            if c == "]" then i = i + 1; return out end
-            if c ~= "," then return nil end
-            i = i + 1
-            skip_ws()
-        end
-        return nil
-    end
-    local function parse_obj()
-        i = i + 1
-        local out = {}
-        skip_ws()
-        if src:sub(i, i) == "}" then i = i + 1; return out end
-        while i <= n do
-            if src:sub(i, i) ~= '"' then return nil end
-            local k = parse_str()
-            if k == nil then return nil end
-            skip_ws()
-            if src:sub(i, i) ~= ":" then return nil end
-            i = i + 1
-            skip_ws()
-            local v, ok = parse_val()
-            if not ok then return nil end
-            out[k] = v
-            skip_ws()
-            local c = src:sub(i, i)
-            if c == "}" then i = i + 1; return out end
-            if c ~= "," then return nil end
-            i = i + 1
-            skip_ws()
-        end
-        return nil
-    end
-    parse_val = function()
-        skip_ws()
-        local c = src:sub(i, i)
-        if c == '"' then local s = parse_str(); return s, s ~= nil end
-        if c == "{" then local o = parse_obj(); return o, o ~= nil end
-        if c == "[" then local a = parse_arr(); return a, a ~= nil end
-        if src:sub(i, i + 3) == "true" then i = i + 4; return true, true end
-        if src:sub(i, i + 4) == "false" then i = i + 5; return false, true end
-        if src:sub(i, i + 3) == "null" then i = i + 4; return nil, true end
-        local num = parse_num()
-        if num ~= nil then return num, true end
-        return nil, false
-    end
-    local val, ok = parse_val()
-    if not ok then return nil end
-    skip_ws()
-    if i <= n then return nil end
-    return val
-end
-
 local function normalize_display_mode(raw)
     if type(raw) ~= "string" then return nil end
     local trimmed = raw:match("^%s*(.-)%s*$")
@@ -283,9 +139,10 @@ local function normalize_display_mode(raw)
 end
 
 local function apply_saved_displays()
-    local text = read_file(Paths.config("lerp/displays.json"))
+    if not (hl.json and hl.json.decode) then return end
+    local text = read_file(Paths.state("lerp/displays.json"))
     if not text or text == "" then return end
-    local data = parse_json(text)
+    local data = hl.json.decode(text)
     if type(data) ~= "table" or type(data.modes) ~= "table" then return end
     local geometries = type(data.geometry) == "table" and data.geometry or {}
     local outputs = {}

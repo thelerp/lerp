@@ -78,7 +78,7 @@ grep -q 'unknown command: no-such-command' "$TMP/unk.err" || fail 'unknown comma
 # 3. config export (stdout and file) + config apply (--dry-run and real apply).
 cat >"$XDG_CONFIG_HOME/lerp/config.json" <<'JSON'
 {
-  "_version": 4,
+  "_version": 1,
   "bar": {
     "accent": "#0a84ff",
     "barHeight": 28,
@@ -107,15 +107,18 @@ if printf '%s\n' "$dry_out" | grep -q '_version'; then
 fi
 [ ! -e "$CONFIG_LOG" ] || fail 'dry-run called lerp-config'
 
-# Real apply calls lerp-config set for each key and flushes once when qs is live.
+# Real apply sends one lerp-config patch-batch call and flushes once when qs is live.
 before_hash=$(cksum "$XDG_CONFIG_HOME/lerp/config.json")
 FAKE_QS_IPC=1 "$CLI" config apply "$TMP/exported.json" >"$TMP/apply.out"
 after_hash=$(cksum "$XDG_CONFIG_HOME/lerp/config.json")
 [ "$before_hash" = "$after_hash" ] || fail 'config apply modified config.json directly'
-grep -q '^set bar accent #0a84ff$' "$CONFIG_LOG" || fail 'apply did not set bar.accent'
-grep -q '^set bar barHeight 28$' "$CONFIG_LOG" || fail 'apply did not set bar.barHeight'
-grep -q '^set bar darkMode true$' "$CONFIG_LOG" || fail 'apply did not set bar.darkMode'
-grep -q '^set dock iconSize 57$' "$CONFIG_LOG" || fail 'apply did not set dock.iconSize'
+[ "$(wc -l <"$CONFIG_LOG" | tr -d ' ')" -eq 1 ] || fail "apply should make 1 lerp-config call, got: $(cat "$CONFIG_LOG")"
+grep -q '^patch-batch ' "$CONFIG_LOG" || fail "apply did not use patch-batch: $(cat "$CONFIG_LOG")"
+batch_payload=$(sed -n '1s/^patch-batch //p' "$CONFIG_LOG")
+printf '%s\n' "$batch_payload" | jq -e '
+    .bar.accent == "#0a84ff" and .bar.barHeight == 28 and .bar.darkMode == true
+    and .dock.iconSize == 57 and (has("_version") | not)
+' >/dev/null || fail "apply patch-batch payload mismatch: $batch_payload"
 grep -q 'ipc call config flush' "$QS_LOG" || fail 'apply did not flush live store'
 [ "$(grep -c 'ipc call config flush' "$QS_LOG")" -eq 1 ] || fail 'apply flushed more than once'
 
@@ -172,8 +175,9 @@ grep -q '^set bar accent #0a84ff$' "$CONFIG_LOG" || fail 'theme accent did not c
 
 rm -f "$CONFIG_LOG" "$QS_LOG"
 FAKE_QS_IPC=1 "$CLI" theme dark >/dev/null
-grep -q '^set bar appearanceMode dark$' "$CONFIG_LOG" || fail 'theme dark did not set appearanceMode'
-grep -q '^set bar darkMode true$' "$CONFIG_LOG" || fail 'theme dark did not set darkMode'
+[ "$(wc -l <"$CONFIG_LOG" | tr -d ' ')" -eq 1 ] || fail "theme dark should make 1 lerp-config call, got: $(cat "$CONFIG_LOG")"
+grep -qx 'patch-batch {"bar":{"appearanceMode":"dark","darkMode":true}}' "$CONFIG_LOG" \
+    || fail "theme dark patch-batch mismatch: $(cat "$CONFIG_LOG")"
 grep -q 'ipc call appearance set dark' "$QS_LOG" || fail 'theme dark did not notify appearance IPC'
 
 # 6. wallpaper list: detects Light/Dark pair, Day/Night pair, and single files.
@@ -288,11 +292,12 @@ printf '%s\n' "$dry_ext" | grep -q '^dry-run: wallpaper set .*solo\.webp$' \
 # Live stub apply (with pair wallpaper + config.json + theme.toml).
 rm -f "$CONFIG_LOG" "$QS_LOG"
 FAKE_QS_IPC=1 "$CLI" theme pack apply nord-dusk >"$TMP/pack-apply.out"
-grep -q '^set bar appearanceMode dark$' "$CONFIG_LOG" || fail 'pack apply did not set appearanceMode'
-grep -q '^set bar darkMode true$' "$CONFIG_LOG" || fail 'pack apply did not set darkMode'
+grep -qx 'patch-batch {"bar":{"appearanceMode":"dark","darkMode":true}}' "$CONFIG_LOG" \
+    || fail 'pack apply did not set appearance via patch-batch'
 grep -q '^set bar accent #88c0d0$' "$CONFIG_LOG" || fail 'pack apply did not set accent'
-grep -q '^set bar barHeight 30$' "$CONFIG_LOG" || fail 'pack apply did not set config.json barHeight'
-grep -q '^set dock iconSize 52$' "$CONFIG_LOG" || fail 'pack apply did not set config.json iconSize'
+pack_cfg=$(grep '^patch-batch ' "$CONFIG_LOG" | tail -n 1 | sed 's/^patch-batch //')
+printf '%s\n' "$pack_cfg" | jq -e '.bar.barHeight == 30 and .dock.iconSize == 52' >/dev/null \
+    || fail "pack apply config.json patch-batch mismatch: $pack_cfg"
 grep -q 'ipc call appearance set dark$' "$QS_LOG" || fail 'pack apply did not call appearance IPC'
 grep -q 'ipc call config flush$' "$QS_LOG" || fail 'pack apply did not flush config IPC'
 grep -q 'ipc call wallpapers setPair .*fjord-light\.png .*fjord-dark\.png$' "$QS_LOG" \
@@ -302,8 +307,8 @@ grep -q "theme pack: applied 'Nord Dusk'" "$TMP/pack-apply.out" || fail 'pack ap
 # Live stub apply for data pack with single wallpaper.
 rm -f "$CONFIG_LOG" "$QS_LOG"
 FAKE_QS_IPC=1 "$CLI" theme pack apply solar-day >/dev/null
-grep -q '^set bar appearanceMode light$' "$CONFIG_LOG" || fail 'solar-day apply did not set light mode'
-grep -q '^set bar darkMode false$' "$CONFIG_LOG" || fail 'solar-day apply did not set darkMode false'
+grep -qx 'patch-batch {"bar":{"appearanceMode":"light","darkMode":false}}' "$CONFIG_LOG" \
+    || fail 'solar-day apply did not set light mode via patch-batch'
 grep -q '^set bar accent #268bd2$' "$CONFIG_LOG" || fail 'solar-day apply did not set accent'
 grep -q 'ipc call wallpapers set .*dune\.jpg$' "$QS_LOG" || fail 'solar-day apply did not set single wallpaper'
 

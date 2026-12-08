@@ -60,19 +60,20 @@ hl.curve("easeOutQuint", { type = "bezier", points = { { 0.23, 1 }, { 0.32, 1 } 
 hl.curve("linear", { type = "bezier", points = { { 0, 0 }, { 1, 1 } } })
 hl.curve("almostLinear", { type = "bezier", points = { { 0.5, 0.5 }, { 0.75, 1 } } })
 hl.curve("quick", { type = "bezier", points = { { 0.15, 0 }, { 0.1, 1 } } })
-hl.curve("easeOutQuad", { type = "bezier", points = { { 0.25, 0.46 }, { 0.45, 0.94 } } })
+hl.curve("lerpMotion", { type = "bezier", points = { { 0.25, 0.1 }, { 0.25, 1 } } })
+hl.curve("lerpStandard", { type = "bezier", points = { { 0.45, 0 }, { 0.55, 1 } } })
 
--- windowsMove is the GNOME-like slide used for maximize, restore and tiling moves.
+-- windowsMove drives maximize, restore and tiling moves; 100% popin fades without geometry scaling.
 local animations = {
     -- leaf, speed, bezier, style
     { "global", 10, "default" },
     { "border", 5.39, "easeOutQuint" },
     { "windows", 4.79, "easeOutQuint" },
-    { "windowsIn", 4.1, "easeOutQuint", "popin 87%" },
-    { "windowsMove", 2.5, "easeOutQuad" },
-    { "windowsOut", 1.49, "linear", "popin 87%" },
-    { "fadeIn", 1.73, "almostLinear" },
-    { "fadeOut", 1.46, "almostLinear" },
+    { "windowsIn", 1.8, "lerpStandard", "popin 100%" },
+    { "windowsMove", 4.79, "lerpMotion" },
+    { "windowsOut", 1.8, "lerpStandard", "popin 100%" },
+    { "fadeIn", 1.8, "lerpStandard" },
+    { "fadeOut", 1.8, "lerpStandard" },
     { "fade", 3.03, "quick" },
     { "layers", 3.81, "easeOutQuint" },
     { "layersIn", 4, "easeOutQuint", "fade" },

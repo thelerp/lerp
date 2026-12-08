@@ -10,22 +10,32 @@ trap 'rm -rf "$TMP"' EXIT HUP INT TERM
 fail() { printf 'shell-select-test: %s\n' "$1" >&2; exit 1; }
 
 mkdir -p "$TMP/home" "$TMP/config/quickshell" "$TMP/data" "$TMP/bin"
-# Shim pgrep/pkill so tests never touch a real session.
+# Shim pgrep + lerp-start so tests never touch a real session.
 cat >"$TMP/bin/pgrep" <<'SH'
 #!/bin/sh
-[ "${FAKE_QS_RUNNING:-0}" = 1 ]
+if [ "${FAKE_QS_RUNNING:-0}" = 1 ] && [ -n "${FAKE_QS_PID_FILE:-}" ] && [ -s "$FAKE_QS_PID_FILE" ]; then
+    pid=$(cat "$FAKE_QS_PID_FILE")
+    if kill -0 "$pid" 2>/dev/null; then
+        case "$*" in
+            *quickshell*) printf '%s\n' "$pid"; exit 0 ;;
+        esac
+    fi
+fi
+exit 1
 SH
-cat >"$TMP/bin/pkill" <<'SH'
+cat >"$TMP/bin/lerp-start" <<'SH'
 #!/bin/sh
-printf '%s\n' "$*" >"${PKILL_LOG:?}"
+printf '%s\n' "$*" >"${RESTART_LOG:?}"
 SH
-chmod +x "$TMP/bin/pgrep" "$TMP/bin/pkill"
+chmod +x "$TMP/bin/pgrep" "$TMP/bin/lerp-start"
 
 export HOME="$TMP/home"
 export XDG_CONFIG_HOME="$TMP/config"
 export XDG_DATA_HOME="$TMP/data"
+export XDG_BIN_HOME="$TMP/bin"
 export PATH="$TMP/bin:$PATH"
-export PKILL_LOG="$TMP/pkill.log"
+export RESTART_LOG="$TMP/restart.log"
+export FAKE_QS_PID_FILE="$TMP/fake-qs.pid"
 
 CLI="$ROOT/bin/lerp-shell-select"
 QS="$XDG_CONFIG_HOME/quickshell"
@@ -49,7 +59,7 @@ mkdir -p "$QS/Mac/ui" "$QS/LerpNext/ui" "$QS/LerpLock" "$QS/LerpSettings"
 [ "$(readlink "$QS/Lerp")" = "Mac" ] || fail 'Lerp did not point to Mac'
 [ -L "$XDG_DATA_HOME/lerp/qml/UI" ] || fail 'UI symlink not created'
 [ "$(readlink "$XDG_DATA_HOME/lerp/qml/UI")" = "$QS/Lerp/ui" ] || fail 'UI symlink target wrong'
-[ ! -e "$PKILL_LOG" ] || fail 'pkill ran when qs was not running'
+[ ! -e "$RESTART_LOG" ] || fail 'lerp-start ran when qs was not running'
 
 "$CLI" --status | grep -q 'active: mac' || fail 'status did not report mac'
 list_out=$("$CLI" --list)
@@ -59,13 +69,23 @@ if printf '%s\n' "$list_out" | grep -q 'LerpLock\|LerpSettings'; then
     fail 'list included LerpLock or LerpSettings'
 fi
 
-# Switch to next with fake running qs -> restarts only qs -c Lerp.
+# Switch to next with fake running qs -> stops qs cleanly and launches lerp-start.
+sleep 30 &
+fake_qs_pid=$!
+printf '%s\n' "$fake_qs_pid" >"$FAKE_QS_PID_FILE"
 FAKE_QS_RUNNING=1 "$CLI" next >/dev/null
+wait "$fake_qs_pid" 2>/dev/null || true
 [ "$(readlink "$QS/Lerp")" = "LerpNext" ] || fail 'Lerp did not switch to LerpNext'
-grep -q 'qs -c Lerp\$' "$PKILL_LOG" || fail 'running qs was not restarted'
+waits=0
+while [ ! -s "$RESTART_LOG" ] && [ "$waits" -lt 20 ]; do
+    sleep 0.05
+    waits=$((waits + 1))
+done
+grep -q '^Lerp$' "$RESTART_LOG" || fail 'running qs was not restarted via lerp-start'
+rm -f "$FAKE_QS_PID_FILE"
 
 # 3. Conflict refusal: real Lerp dir -> refuse without deleting.
-rm -rf "$QS/Lerp" "$PKILL_LOG"
+rm -rf "$QS/Lerp" "$RESTART_LOG"
 mkdir -p "$QS/Lerp"
 printf 'keep-me\n' >"$QS/Lerp/user-note.txt"
 if "$CLI" mac >"$TMP/conflict.out" 2>"$TMP/conflict.err"; then
@@ -76,7 +96,7 @@ grep -q 'real directory' "$TMP/conflict.err" || fail 'conflict message unclear'
 grep -q 'keep-me' "$QS/Lerp/user-note.txt" || fail 'conflict deleted user file'
 
 # 4. shell.toml discovery (id, display name, custom ui path) and --no-restart.
-rm -rf "$QS/Lerp" "$QS/Mac" "$QS/LerpNext" "$PKILL_LOG"
+rm -rf "$QS/Lerp" "$QS/Mac" "$QS/LerpNext" "$RESTART_LOG"
 mkdir -p "$QS/Mac/ui" "$QS/LerpShell/custom-ui"
 : >"$QS/Mac/shell.qml"
 : >"$QS/Mac/ui/qmldir"
@@ -99,9 +119,14 @@ TOML
 "$CLI" --status | grep -q 'active: mac' || fail 'status did not report shell.toml id'
 "$CLI" --list | grep -q '^\* mac .*Mac$' || fail 'list did not display shell.toml name'
 
+sleep 30 &
+fake_qs_pid=$!
+printf '%s\n' "$fake_qs_pid" >"$FAKE_QS_PID_FILE"
 FAKE_QS_RUNNING=1 "$CLI" --no-restart shell >/dev/null
 [ "$(readlink "$QS/Lerp")" = "LerpShell" ] || fail 'shell.toml id=shell did not select LerpShell'
 [ "$(readlink "$XDG_DATA_HOME/lerp/qml/UI")" = "$QS/Lerp/custom-ui" ] || fail 'shell.toml custom ui link wrong'
-[ ! -e "$PKILL_LOG" ] || fail '--no-restart still ran pkill'
+[ ! -e "$RESTART_LOG" ] || fail '--no-restart still restarted shell'
+kill "$fake_qs_pid" 2>/dev/null || true
+wait "$fake_qs_pid" 2>/dev/null || true
 
 echo "shell-select: ok"

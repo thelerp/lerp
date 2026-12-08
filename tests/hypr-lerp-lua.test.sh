@@ -48,6 +48,9 @@ function hl.exec_cmd(s) counts.launch = counts.launch + 1; put("launch." .. coun
 function hl.on(e, f) assert(e == "hyprland.start" and not start_cb); start_cb = f end
 function hl.dsp.global(n) return { kind = "global", value = n } end
 function hl.dsp.exec_cmd(s) return { kind = "exec", value = s } end
+if os.getenv("LOCK_SESSION") == "1" then
+    function hl.dsp.lock_session() return { kind = "lock_session", value = "" } end
+end
 function hl.bind(c, t, o)
     counts.bind = counts.bind + 1
     local kind, value = "fn", ""
@@ -216,6 +219,18 @@ for mode in true false; do
         check_phases "$mode"; check_launches "$mode"; check_presses "$mode"
     fi
 done
+# Verify hyprlerp native lock_session dispatcher is used when present.
+rec="$tmp/rec-lock"
+mkdir -p "$rec"
+if HOME="$tmp/home" XDG_CONFIG_HOME="$tmp/config" XDG_STATE_HOME="$tmp/state" \
+     XDG_BIN_HOME="$tmp/bin" REC="$rec" QUERY=absent LOCK_SESSION=1 \
+     lua "$tmp/harness.lua" "$tmp/config/hypr/lerp.lua" >"$rec/out" 2>"$rec/err"; then
+    grep -qx 'bind	SUPER + L	lock_session		' "$rec/ops" ||
+        bad "LOCK_SESSION=1: SUPER + L did not bind hl.dsp.lock_session()"
+else
+    cat "$rec/err" >&2
+    bad "LOCK_SESSION=1: module failed to load/run"
+fi
 [ ! -e "$tmp/state/lerp" ] || bad "load created the log directory"
 [ "$fail" -eq 0 ] && echo "hypr-lerp-lua: ok"
 exit "$fail"

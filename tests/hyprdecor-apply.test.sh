@@ -9,7 +9,7 @@ root=$(CDPATH='' cd -- "$(dirname -- "$0")/.." && pwd)
 apply="$root/bin/hyprdecor-apply"
 tmp=$(mktemp -d "${TMPDIR:-/tmp}/hyprdecor-apply.XXXXXX")
 trap 'rm -rf "$tmp"' EXIT INT TERM
-mkdir -p "$tmp/bin" "$tmp/config/lerp" "$tmp/state"
+mkdir -p "$tmp/bin" "$tmp/config/lerp" "$tmp/state/lerp"
 calls="$tmp/hyprctl.calls"
 sh_bin=$(command -v sh)
 
@@ -38,67 +38,101 @@ run_apply() {
     PATH="$tmp/bin:$PATH" "$sh_bin" "$apply"
 }
 
-# ── happy path: bars on (default) + both app lists ───────────────────────
-printf '%s\n' 'foot' 'Alacritty' >"$tmp/config/lerp/titlebars-hidden"
-printf '%s\n' 'mpv' >"$tmp/config/lerp/titlebars-forced"
+# happy path: reads state lists and emits canonical decoration.lerp_titlebars + hl.lerp.decor
+printf '%s\n' 'ignored-hidden' >"$tmp/config/lerp/titlebars-hidden"
+printf '%s\n' 'ignored-forced' >"$tmp/config/lerp/titlebars-forced"
+printf '%s\n' 'foot' 'Alacritty' >"$tmp/state/lerp/titlebars-hidden"
+printf '%s\n' 'mpv' >"$tmp/state/lerp/titlebars-forced"
 : >"$calls"
 run_apply
 
-[ "$(wc -l <"$calls" | tr -d ' ')" -eq 3 ] \
-    || fail "apply did not run the expected three hyprctl eval calls: $(cat "$calls")"
+[ "$(wc -l <"$calls" | tr -d ' ')" -eq 1 ] \
+    || fail "apply did not batch into one hyprctl eval call: $(cat "$calls")"
 config_payload=$(sed -n '1p' "$calls")
 case "$config_payload" in
-    *'hl.config({ plugin = { hyprdecor = {'*) ;;
-    *) fail "first eval is not the plugin windows config: $config_payload" ;;
+    *'hl.config({ decoration = { lerp_titlebars = {'*) ;;
+    *) fail "eval is missing decoration.lerp_titlebars config: $config_payload" ;;
 esac
 for fragment in \
-    'bars = true' 'always = true' 'height = 28' \
+    'enabled = true' 'always = true' 'height = 28' \
     'font_family = "Inter"' 'font_size = 13' 'font_weight = 600' \
-    'dark_text = "rgba(ffffffff)"' 'light_text = "rgba(000000ff)"'
+    'bar_color = "rgba(1c1c1cff)"' \
+    'dark_text = "rgba(ffffffff)"' 'light_text = "rgba(000000ff)"' \
+    'buttons_style = 0' \
+    'hl.lerp.decor.hidden_for("foot,Alacritty")' \
+    'hl.lerp.decor.forced_for("mpv")'
 do
     case "$config_payload" in
         *"$fragment"*) ;;
-        *) fail "plugin config eval is missing: $fragment" ;;
+        *) fail "batched eval is missing: $fragment" ;;
     esac
 done
-case "$(sed -n '2p' "$calls")" in
-    'eval hl.plugin.hyprdecor.hidden_for("foot,Alacritty")') ;;
-    *) fail "hidden list was not applied: $(sed -n '2p' "$calls")" ;;
-esac
-case "$(sed -n '3p' "$calls")" in
-    'eval hl.plugin.hyprdecor.forced_for("mpv")') ;;
-    *) fail "forced list was not applied: $(sed -n '3p' "$calls")" ;;
+
+# bar.darkMode is scoped to .bar (ignores darkMode in other sections) and trafficLights=flat sets buttons_style=1
+cat >"$tmp/config/lerp/config.json" <<'JSON'
+{
+  "appearance": { "trafficLights": "flat" },
+  "bar": { "darkMode": true },
+  "other": { "darkMode": false }
+}
+JSON
+: >"$calls"
+run_apply
+case "$(sed -n '1p' "$calls")" in
+    *'bar_color = "rgba(1c1c1cff)"'*'buttons_style = 1'*) ;;
+    *) fail "bar.darkMode=true was overridden by other.darkMode or trafficLights ignored: $(cat "$calls")" ;;
 esac
 
-# ── title bars off is respected ──────────────────────────────────────────
+cat >"$tmp/config/lerp/config.json" <<'JSON'
+{
+  "appearance": { "trafficLights": "liquid" },
+  "bar": { "darkMode": false }
+}
+JSON
+: >"$calls"
+run_apply
+case "$(sed -n '1p' "$calls")" in
+    *'bar_color = "rgba(f5f5f5ff)"'*'buttons_style = 0'*) ;;
+    *) fail "bar.darkMode=false did not select light bar_color: $(cat "$calls")" ;;
+esac
+rm -f "$tmp/config/lerp/config.json"
+
+# title bars off is respected
 printf '0\n' >"$tmp/state/hypr-titlebars"
 : >"$calls"
 run_apply
 case "$(sed -n '1p' "$calls")" in
-    *'bars = false'*) ;;
+    *'enabled = false'*) ;;
     *) fail "title-bar state 0 was not applied: $(sed -n '1p' "$calls")" ;;
 esac
 printf '1\n' >"$tmp/state/hypr-titlebars"
 
-# ── Lua escaping stays inside the string literal ─────────────────────────
-printf '%s\n' 'quote"and\backslash' >"$tmp/config/lerp/titlebars-hidden"
+# absent state files emit empty lists (no legacy XDG_CONFIG_HOME fallback)
+rm -f "$tmp/state/lerp/titlebars-hidden" "$tmp/state/lerp/titlebars-forced"
 : >"$calls"
 run_apply
-case "$(sed -n '2p' "$calls")" in
-    *'hidden_for("quote\"and\\backslash")'*) ;;
-    *) fail "app-list escaping is broken: $(sed -n '2p' "$calls")" ;;
+case "$(sed -n '1p' "$calls")" in
+    *'hl.lerp.decor.hidden_for("")'*'hl.lerp.decor.forced_for("")'*) ;;
+    *) fail "absent state files unexpectedly read config dir: $(cat "$calls")" ;;
 esac
-printf '%s\n' 'foot' 'Alacritty' >"$tmp/config/lerp/titlebars-hidden"
 
-# ── a rejected eval fails the helper (load/apply is retried next login) ──
+# Lua escaping stays inside the string literal
+printf '%s\n' 'quote"and\backslash' >"$tmp/state/lerp/titlebars-hidden"
+: >"$calls"
+run_apply
+case "$(sed -n '1p' "$calls")" in
+    *'hidden_for("quote\"and\\backslash")'*) ;;
+    *) fail "app-list escaping is broken: $(sed -n '1p' "$calls")" ;;
+esac
+printf '%s\n' 'foot' 'Alacritty' >"$tmp/state/lerp/titlebars-hidden"
+
+# a rejected eval fails the helper
 : >"$calls"
 if HYPRCTL_FAIL='hidden_for' run_apply; then
-    fail "apply ignored a failed hidden_for eval"
+    fail "apply ignored a failed eval"
 fi
-grep -q 'hidden_for' "$calls" || fail "apply never attempted the hidden list"
-if grep -q 'forced_for' "$calls"; then
-    fail "apply continued after a failed eval"
-fi
+[ "$(wc -l <"$calls" | tr -d ' ')" -eq 1 ] \
+    || fail "apply called hyprctl more than once on failure"
 
 : >"$calls"
 if HYPRCTL_FAIL='hl.config' run_apply; then

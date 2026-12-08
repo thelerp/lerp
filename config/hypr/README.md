@@ -5,7 +5,7 @@ into `$XDG_CONFIG_HOME/hypr` and keeps user files.
 
 | File | Purpose |
 | --- | --- |
-| `hyprland.lua` | Entry point: XDG paths, `require(conf.d/*.lua)`, plugin gating/load hook, `lerp.lua`, layer rules, preserved user block. |
+| `hyprland.lua` | Entry point: XDG paths, `require(conf.d/*.lua)`, native titlebars, `lerp.lua`, layer rules, preserved user block. |
 | `lerp-paths.lua` | Shared XDG config/data/state/cache/bin roots for the Lua config and helpers. |
 | `lerp.lua` | Autostart (`lerp-scale-fix`, `awww-daemon`, sleep-lock hook, `lerp-start`), shell IPC binds, hardware keys, LerpLock bind. |
 | `conf.d/00-monitors.lua` | Every output at its best mode, auto scale. |
@@ -19,14 +19,11 @@ into `$XDG_CONFIG_HOME/hypr` and keeps user files.
 | `user/99-local.lua` | Template for the user-owned `conf.d/99-local.lua` (last in `conf.d/`, before `lerp.lua`); installed only when missing. |
 | `hypridle.conf` | Sanitized pre-sleep lock example. LerpLock's helper maintains the live file; Hypridle itself is optional. |
 
-## Window plugin
+## Window titlebars
 
-`hyprland.lua` only schedules `build-hyprdecor --if-stale` on **Hyprland 0.57+**. That
-helper rebuilds if the stamp differs, loads `hyprdecor.so` if missing, and re-applies the
-plugin options through `hyprdecor-apply`. On 0.55/0.56 the shell and Lua config work
-without compositor-side title bars. `HYPRDECOR_DISABLE=1` or
-`$XDG_STATE_HOME/hyprdecor-disabled` skips the plugin for recovery.
-`hyprdecor` requires `hyprlerp` and builds into `$XDG_DATA_HOME/hyprdecor/lerp/` (see `hyprdecor/build.sh`).
+`hyprland.lua` enables hyprlerp's native `decoration.lerp_titlebars` directly and applies
+per-app hidden/forced lists and appearance options via `hyprdecor-apply`. `HYPRDECOR_DISABLE=1`
+or `$XDG_STATE_HOME/hyprdecor-disabled` turns titlebars off for recovery.
 
 ## Applying changes
 

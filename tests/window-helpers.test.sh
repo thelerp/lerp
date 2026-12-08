@@ -327,7 +327,7 @@ b4_do_titlebars
 b4_assert_zero "T1 read: exit status" "$B4_STATUS"
 b4_assert_call_count "T1 read: one hyprctl call" "$B4_LOG/hyprctl.calls" 1
 b4_assert_call "T1 read: exact getoption argv, no -j" "$B4_LOG/hyprctl.calls" 1 \
-    hyprctl getoption plugin:hyprdecor:bars
+    hyprctl getoption decoration:lerp_titlebars:enabled
 b4_assert_state "T1 read: false persists 1" "$B4_CASE/xdg-state/hypr-titlebars" 1
 b4_assert_empty_file "T1 read: no helper-generated stdout" "$B4_CASE/out"
 
@@ -345,7 +345,7 @@ b4_assert_call_count "T2 hide: notify once" "$B4_LOG/notify-send.calls" 1
 b4_assert_call "T2 hide: exact notification argv" "$B4_LOG/notify-send.calls" 1 \
     notify-send -a Windows "Window title bars" hidden
 b4_assert_call_count "T2 hide: read, apply, notify order" "$B4_LOG/events" 3
-b4_assert_call "T2 hide: event 1 read" "$B4_LOG/events" 1 hyprctl getoption plugin:hyprdecor:bars
+b4_assert_call "T2 hide: event 1 read" "$B4_LOG/events" 1 hyprctl getoption decoration:lerp_titlebars:enabled
 b4_assert_call "T2 hide: event 2 apply" "$B4_LOG/events" 2 hyprdecor-apply
 b4_assert_call "T2 hide: event 3 notify" "$B4_LOG/events" 3 \
     notify-send -a Windows "Window title bars" hidden
@@ -381,7 +381,7 @@ b4_assert_call "T4 failed read: notifies shown" "$B4_LOG/notify-send.calls" 1 \
 
 b4_clear_logs
 B4_HYPRCTL_GETOPTION_STATUS=0
-b4_seed_bars "option plugin:hyprdecor:bars does not exist"
+b4_seed_bars "option decoration:lerp_titlebars:enabled does not exist"
 b4_do_titlebars
 b4_assert_state "T4 unknown option: writes 1" "$B4_CASE/xdg-state/hypr-titlebars" 1
 b4_assert_call "T4 unknown option: notifies shown" "$B4_LOG/notify-send.calls" 1 \
