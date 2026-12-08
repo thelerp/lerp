@@ -8,6 +8,11 @@ if [ ! -x "$prefix/bin/Hyprland" ]; then
     exec /usr/bin/start-hyprland "$@"
 fi
 
+if command -v ldd >/dev/null 2>&1 && env -u LD_LIBRARY_PATH ldd "$prefix/bin/Hyprland" 2>/dev/null | grep -q 'not found'; then
+    echo "hyprlerp-session: $prefix/bin/Hyprland has unresolved libraries, falling back to /usr/bin/start-hyprland" >&2
+    exec /usr/bin/start-hyprland "$@"
+fi
+
 if [ -x /usr/bin/lerp-user-setup ]; then
     /usr/bin/lerp-user-setup --auto || true
 fi
@@ -37,7 +42,7 @@ if command -v locale >/dev/null 2>&1; then
     esac
 fi
 
-if [ -z "${XCURSOR_THEME:-}" ] && { [ -d "/usr/share/icons/MacOS-Like-Dark" ] || [ -d "${XDG_DATA_HOME:-$HOME/.local/share}/icons/MacOS-Like-Dark" ]; }; then
+if [ -z "${XCURSOR_THEME:-}" ] && { [ -d "${XDG_DATA_HOME:-$HOME/.local/share}/icons/MacOS-Like-Dark" ] || [ -d "$HOME/.local/share/icons/MacOS-Like-Dark" ] || [ -d "/usr/share/icons/MacOS-Like-Dark" ]; }; then
     export XCURSOR_THEME=MacOS-Like-Dark
     export HYPRCURSOR_THEME=MacOS-Like-Dark
     export QS_ICON_THEME=MacOS-Like-Dark

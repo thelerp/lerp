@@ -81,9 +81,11 @@ remove_trees() {
         "$CONFIG_HOME/quickshell/Mac"
         "$CONFIG_HOME/quickshell/LerpSettings"
         "$CONFIG_HOME/quickshell/LerpLock"
+        "$CONFIG_HOME/quickshell/LerpSurfaceKit"
         "$CONFIG_HOME/hypr-lerp"
         "$DATA_HOME/hyprdecor"
         "$DATA_HOME/lerp/qml/LerpCore"
+        "$DATA_HOME/lerp/qml/LerpSurfaceKit"
         "$DATA_HOME/lerp/qml/SettingsCore"
         "$DATA_HOME/lerp/qml/LerpFiles"
         "$DATA_HOME/lerp/qml/LerpPlugins"
@@ -188,7 +190,7 @@ main() {
 
     if ((!KEEP_HELPERS)); then
         remove_manifest_files helpers "$BIN_DIR"
-        remove_path "$DATA_HOME/lerp/lib/lerp_portal"
+        remove_path "$DATA_HOME/lerp/lib/lerp_portal" "$DATA_HOME/lerp/lib/lerp-common.sh"
     fi
     remove_manifest_files completions "$DATA_HOME"
     remove_manifest_files launchers "$DATA_HOME/applications"

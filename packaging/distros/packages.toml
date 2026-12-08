@@ -2,7 +2,7 @@
 # Every package listed here was verified against official repositories ONLY
 # (zero AUR, zero COPR, zero PPA, zero OBS) in Docker containers on 2026-12-02.
 #
-# Bleeding-edge desktop runtime components (hyprlerp, hyprdecor.so, quickshell,
+# Bleeding-edge desktop runtime components (hyprlerp, quickshell,
 # Qt 6.12.1, SettingsCore, lerp-dev, Lua 5.5, Hypr* libs, xdg-desktop-portal-hyprland,
 # awww, cliphist, bundled fonts, adw-gtk3 CSS) are shipped in Lerp's self-contained
 # runtime/desktop tarballs from GitHub Releases — NEVER requested from host repos.

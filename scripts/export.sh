@@ -18,10 +18,6 @@ ROOT="$(cd -- "$SCRIPT_DIR/.." && pwd)"
 HOME_DIR="${HOME:?HOME is not set}"
 LIVE_CONFIG="${LERP_LIVE_CONFIG_HOME:-${XDG_CONFIG_HOME:-$HOME_DIR/.config}}"
 LIVE_BIN="${LERP_LIVE_BIN:-${XDG_BIN_HOME:-$HOME_DIR/.local/bin}}"
-LIVE_PLUGIN="${LERP_LIVE_PLUGIN_DIR:-${XDG_DATA_HOME:-$HOME_DIR/.local/share}/lerp/hyprdecor}"
-if [ ! -d "$LIVE_PLUGIN" ] && [ -d "$HOME_DIR/hyprdecor" ]; then
-    LIVE_PLUGIN="$HOME_DIR/hyprdecor"
-fi
 LIVE_SHELL="$LIVE_CONFIG/quickshell/Lerp"
 LIVE_LOCK="$LIVE_CONFIG/quickshell/LerpLock"
 LIVE_SURFACE_KIT="$LIVE_CONFIG/quickshell/LerpSurfaceKit"
@@ -50,7 +46,6 @@ Options:
 Environment:
   LERP_LIVE_CONFIG_HOME   default $XDG_CONFIG_HOME
   LERP_LIVE_BIN           default ~/.local/bin
-  LERP_LIVE_PLUGIN_DIR    default $XDG_DATA_HOME/lerp/hyprdecor
   LERP_LIVE_APPS          default $XDG_DATA_HOME/applications
 EOF
 }
@@ -235,24 +230,10 @@ else
     warn "hypr-lerp: live tree missing: $LIVE_HYPR_LERP"
 fi
 
-# window plugin source
-
-if [ -d "$PLUGIN_REPO" ]; then
-    if [ -d "$LIVE_PLUGIN" ]; then
-        sync_tree "window plugin" "$LIVE_PLUGIN" "$PLUGIN_REPO" \
-            --exclude=.git --exclude='*.so' --exclude='*.o' --exclude=build \
-            --exclude=dist --exclude='*.log' --exclude='*.tmp'
-    else
-        warn "window plugin: live source missing: $LIVE_PLUGIN"
-    fi
-else
-    warn "window plugin: hyprdecor checkout not found at $PLUGIN_REPO (set HYPRDECOR_DIR); skipping"
-fi
-
 # helpers
 
-# Intentionally not copied: build-hyprdecor and lerp-profile carry
-# machine-specific paths in the live tree; the repo versions are sanitized.
+# Intentionally not copied: lerp-profile carries machine-specific paths in the
+# live tree; the repo version is sanitized.
 HELPERS=(
     lerp-start
     lerp-scale-fix
@@ -275,6 +256,9 @@ HELPERS=(
     lerp-portal-globalshortcuts
     lerp-portal-setup
     lerp-shell-select
+    lerp-share-picker
+    lerp-hook
+    lerp-capture
 )
 for helper in "${HELPERS[@]}"; do
     if [ -f "$LIVE_BIN/$helper" ]; then

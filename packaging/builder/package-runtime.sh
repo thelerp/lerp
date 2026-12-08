@@ -54,7 +54,6 @@ for qsb in "$QT_ROOT/bin/qsb" "$QT_ROOT/libexec/qsb"; do
 done
 
 [ -d "$SRC_PREFIX/libexec" ] && cp -a "$SRC_PREFIX/libexec/." "$STAGE/libexec/"
-[ -d "$SRC_PREFIX/lib/hyprdecor" ] && cp -a "$SRC_PREFIX/lib/hyprdecor" "$STAGE/lib/hyprdecor"
 cp -a "$SRC_PREFIX/qml/." "$STAGE/qml/"
 
 for qm in QtQml QtQuick QtMultimedia Qt5Compat Qt; do
@@ -214,7 +213,7 @@ unset LD_LIBRARY_PATH
 missing=0
 for bin in "$STAGE/bin/Hyprland" "$STAGE/bin/start-hyprland" "$STAGE/bin/hyprctl" \
            "$STAGE/bin/qs" "$STAGE/bin/lerp-dev" "$STAGE/bin/awww" "$STAGE/bin/cliphist" \
-           "$STAGE/libexec/xdg-desktop-portal-hyprland" "$STAGE/lib/hyprdecor/hyprdecor.so" \
+           "$STAGE/libexec/xdg-desktop-portal-hyprland" \
            "$STAGE/qml/SettingsCore/libsettingscoreplugin.so" \
            "$STAGE/qml/LerpFiles/liblerpfilesplugin.so" \
            "$STAGE/qml/LerpFiles/lerp-icon-cache"; do

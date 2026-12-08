@@ -61,27 +61,7 @@ if [ "${SKIP_HYPRLERP:-0}" != 1 ]; then
     rm -f "$PREFIX/share/hypr"/wall*.png
 fi
 
-# 2. hyprdecor.so (built against the just-installed hyprlerp + Lua 5.5)
-if [ "${SKIP_HYPRDECOR:-0}" != 1 ]; then
-    step "Building hyprdecor.so"
-    mkdir -p "$PREFIX/lib/hyprdecor"
-    if [ -f "$WORK/hyprdecor.so" ] && [ "${FORCE_HYPRDECOR:-0}" != 1 ]; then
-        cp -a "$WORK/hyprdecor.so" "$PREFIX/lib/hyprdecor/hyprdecor.so"
-        echo "Reused cached $WORK/hyprdecor.so"
-    else
-        pkg-config --exists hyprland || die "Hyprland pkg-config metadata not found in $PREFIX"
-
-        # shellcheck disable=SC2046
-        g++-15 -shared -fPIC -O2 $ARCH_FLAGS -std=c++2b --no-gnu-unique -Wall \
-            $(pkg-config --cflags pixman-1 libdrm hyprland libinput libudev wayland-server xkbcommon lua5.5) \
-            "$SRC_ROOT/hyprdecor/src"/*.cpp \
-            -o "$WORK/hyprdecor.so" \
-            $(pkg-config --libs lua5.5)
-        cp -a "$WORK/hyprdecor.so" "$PREFIX/lib/hyprdecor/hyprdecor.so"
-    fi
-fi
-
-# 3. quicklerp (Lerp Quickshell fork, Qt 6.12.1)
+# 2. quicklerp (Lerp Quickshell fork, Qt 6.12.1)
 if [ "${SKIP_QUICKSHELL:-0}" != 1 ]; then
     step "Building quicklerp"
     if [ -d "$SRC_ROOT/quicklerp" ]; then
@@ -113,7 +93,7 @@ if [ "${SKIP_QUICKSHELL:-0}" != 1 ]; then
     cmake --install "$WORK/quickshell-build"
 fi
 
-# 4. core/settings-core QML plugins
+# 3. core/settings-core QML plugins
 if [ "${SKIP_SETTINGSCORE:-0}" != 1 ]; then
     step "Building core/settings-core"
     cmake_configure_once "$SRC_ROOT/core/settings-core" "$WORK/settings-core-build" \
@@ -127,7 +107,7 @@ if [ "${SKIP_SETTINGSCORE:-0}" != 1 ]; then
     done
 fi
 
-# 5. lerp-dev CLI
+# 4. lerp-dev CLI
 if [ "${SKIP_LERPDEV:-0}" != 1 ]; then
     step "Building lerp-dev"
     cmake_configure_once "$SRC_ROOT/lerp/tools/lerp-dev" "$WORK/lerp-dev-build" \
@@ -137,7 +117,7 @@ if [ "${SKIP_LERPDEV:-0}" != 1 ]; then
     install -Dm755 "$WORK/lerp-dev-build/lerp-dev" "$PREFIX/bin/lerp-dev"
 fi
 
-# 6. xdg-desktop-portal-hyprland (skip hyprland-share-picker; Lerp uses lerp-share-picker)
+# 5. xdg-desktop-portal-hyprland (skip hyprland-share-picker; Lerp uses lerp-share-picker)
 if [ "${SKIP_XDPH:-0}" != 1 ]; then
     step "Building xdg-desktop-portal-hyprland"
     clone_pinned https://github.com/hyprwm/xdg-desktop-portal-hyprland.git \
@@ -159,7 +139,7 @@ if [ "${SKIP_XDPH:-0}" != 1 ]; then
     cmake --install "$WORK/xdph-build"
 fi
 
-# 7. Small modern Wayland tools absent from LTS repos: cliphist + awww
+# 6. Small modern Wayland tools absent from LTS repos: cliphist + awww
 if [ "${SKIP_TOOLS:-0}" != 1 ]; then
     step "Building cliphist v0.7.0 (Go)"
     if [ ! -x "$WORK/bin-cache/cliphist" ]; then
@@ -184,4 +164,4 @@ if [ "${SKIP_TOOLS:-0}" != 1 ]; then
 fi
 
 step "All runtime components built into $PREFIX"
-ls -la "$PREFIX/bin" "$PREFIX/libexec" "$PREFIX/lib/hyprdecor" "$PREFIX/qml"
+ls -la "$PREFIX/bin" "$PREFIX/libexec" "$PREFIX/qml"

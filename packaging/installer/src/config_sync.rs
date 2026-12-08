@@ -3,8 +3,26 @@ use serde::{Deserialize, Serialize};
 use std::fs;
 use std::path::{Path, PathBuf};
 
-pub const USER_BLOCK_START: &str = "# >>> Lerp user block";
-pub const USER_BLOCK_END: &str = "# <<< Lerp user block";
+pub const USER_BLOCK_START: &str = "-- >>> Lerp user block >>>";
+pub const USER_BLOCK_END: &str = "-- <<< Lerp user block <<<";
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum HyprFileRole {
+    None,
+    HyprlandEntry,
+    UserLocal,
+    Managed,
+}
+
+fn hypr_file_role(hypr_rel: &Path) -> HyprFileRole {
+    if hypr_rel == Path::new("hyprland.lua") {
+        HyprFileRole::HyprlandEntry
+    } else if hypr_rel == Path::new("conf.d/99-local.lua") {
+        HyprFileRole::UserLocal
+    } else {
+        HyprFileRole::Managed
+    }
+}
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 struct BackupRecord {
@@ -17,16 +35,17 @@ struct BackupManifest {
     records: Vec<BackupRecord>,
 }
 
-/// Preserves user customizations inside `# >>> Lerp user block` ... `# <<< Lerp user block`.
-/// Returns `None` if the existing file does not contain both markers in order (caller writes `.new`).
+/// Preserves user customizations inside `-- >>> Lerp user block >>>` ... `-- <<< Lerp user block <<<`.
+/// Returns `None` if the existing file does not contain valid markers in order (caller writes `.new`).
 pub fn merge_user_block(existing: &str, new_template: &str) -> Option<String> {
-    let (es, ee) = find_marked_span(existing)?;
-    let existing_block = &existing[es..ee];
+    let existing_block = extract_user_block(existing)?;
 
-    if let Some((start_idx, end_idx)) = find_marked_span(new_template) {
+    if let Some((start_idx, end_idx)) =
+        find_marked_span(new_template, USER_BLOCK_START, USER_BLOCK_END)
+    {
         let mut out = String::with_capacity(new_template.len() + existing_block.len());
         out.push_str(&new_template[..start_idx]);
-        out.push_str(existing_block);
+        out.push_str(&existing_block);
         out.push_str(&new_template[end_idx..]);
         Some(out)
     } else {
@@ -37,7 +56,7 @@ pub fn merge_user_block(existing: &str, new_template: &str) -> Option<String> {
         if !out.is_empty() {
             out.push('\n');
         }
-        out.push_str(existing_block);
+        out.push_str(&existing_block);
         if !out.ends_with('\n') {
             out.push('\n');
         }
@@ -45,13 +64,18 @@ pub fn merge_user_block(existing: &str, new_template: &str) -> Option<String> {
     }
 }
 
-fn find_marked_span(text: &str) -> Option<(usize, usize)> {
-    let start_line_pos = text.find(USER_BLOCK_START)?;
+fn extract_user_block(existing: &str) -> Option<String> {
+    let (es, ee) = find_marked_span(existing, USER_BLOCK_START, USER_BLOCK_END)?;
+    Some(existing[es..ee].to_string())
+}
+
+fn find_marked_span(text: &str, start_marker: &str, end_marker: &str) -> Option<(usize, usize)> {
+    let start_line_pos = text.find(start_marker)?;
     let line_start = text[..start_line_pos]
         .rfind('\n')
         .map_or(0, |idx| idx + 1);
-    let after_start = start_line_pos + USER_BLOCK_START.len();
-    let end_marker_rel = text[after_start..].find(USER_BLOCK_END)?;
+    let after_start = start_line_pos + start_marker.len();
+    let end_marker_rel = text[after_start..].find(end_marker)?;
     let end_marker_pos = after_start + end_marker_rel;
     let line_end = text[end_marker_pos..]
         .find('\n')
@@ -67,7 +91,7 @@ pub fn sync_desktop_configs(
     backup_root: &Path,
 ) -> Result<bool, String> {
     let mut records = Vec::new();
-    let mut files_to_sync: Vec<(PathBuf, PathBuf, bool)> = Vec::new();
+    let mut files_to_sync: Vec<(PathBuf, PathBuf, HyprFileRole)> = Vec::new();
 
     for (src_sub, is_config) in [
         ("config", true),
@@ -78,8 +102,13 @@ pub fn sync_desktop_configs(
         let root = desktop_dir.join(src_sub);
         if root.is_dir() {
             collect_files_recursive(&root, &root, &mut |rel, src_file| {
-                let is_hypr =
-                    is_config && rel.components().next().is_some_and(|c| c.as_os_str() == "hypr");
+                let role = if is_config {
+                    rel.strip_prefix("hypr")
+                        .map_or(HyprFileRole::None, hypr_file_role)
+                } else {
+                    HyprFileRole::None
+                };
+                let is_hypr = role != HyprFileRole::None;
                 let dest = if is_config {
                     if is_hypr && config_mode == ConfigMode::Isolated {
                         config_home.join("lerp").join(rel)
@@ -89,7 +118,7 @@ pub fn sync_desktop_configs(
                 } else {
                     data_home.join(rel)
                 };
-                files_to_sync.push((src_file.to_path_buf(), dest, is_hypr));
+                files_to_sync.push((src_file.to_path_buf(), dest, role));
             })?;
         }
     }
@@ -99,26 +128,34 @@ pub fn sync_desktop_configs(
             let root = desktop_dir.join(top);
             if root.is_dir() {
                 collect_files_recursive(&root, &root, &mut |rel, src_file| {
-                    let is_hypr = top == "hypr";
+                    let role = if top == "hypr" {
+                        hypr_file_role(rel)
+                    } else {
+                        HyprFileRole::None
+                    };
+                    let is_hypr = role != HyprFileRole::None;
                     let dest = if is_hypr && config_mode == ConfigMode::Isolated {
                         config_home.join("lerp/hypr").join(rel)
                     } else {
                         config_home.join(top).join(rel)
                     };
-                    files_to_sync.push((src_file.to_path_buf(), dest, is_hypr));
+                    files_to_sync.push((src_file.to_path_buf(), dest, role));
                 })?;
             }
         }
     }
 
     let mut backup_idx = 0usize;
-    for (src, dest, is_hypr) in files_to_sync {
+    for (src, dest, role) in files_to_sync {
         if let Some(parent) = dest.parent() {
             fs::create_dir_all(parent)
                 .map_err(|e| format!("failed to create {}: {e}", parent.display()))?;
         }
 
         if dest.exists() {
+            if role == HyprFileRole::UserLocal {
+                continue;
+            }
             let rel_backup = if let Ok(r) = dest.strip_prefix(config_home) {
                 PathBuf::from("config").join(r)
             } else if let Ok(r) = dest.strip_prefix(data_home) {
@@ -144,7 +181,7 @@ pub fn sync_desktop_configs(
                 original_dest: dest.clone(),
             });
 
-            if is_hypr && config_mode == ConfigMode::Merge {
+            if role == HyprFileRole::HyprlandEntry && config_mode == ConfigMode::Merge {
                 if let (Ok(existing_str), Ok(new_str)) =
                     (fs::read_to_string(&dest), fs::read_to_string(&src))
                 {
@@ -247,37 +284,128 @@ mod tests {
     use super::*;
 
     #[test]
-    fn merge_user_block_preserves_markers_or_falls_back_to_none() {
+    fn merge_user_block_preserves_lua_markers() {
         let existing = "\
-# header
-monitor=,preferred,auto,1
+-- header
+hl.monitor({ output = \"DP-1\", mode = \"preferred\", position = \"auto\", scale = 1 })
 
-# >>> Lerp user block
-bind = SUPER, Return, exec, kitty
-# <<< Lerp user block
+-- >>> Lerp user block >>>
+hl.bind(\"SUPER + Return\", hl.dsp.exec_cmd(\"kitty\"))
+-- <<< Lerp user block <<<
 
-# trailing
+-- trailing
 ";
         let template_with_markers = "\
-# new lerp template v2
-monitor=,preferred,auto,1.25
+-- new lerp template v2
+hl.monitor({ output = \"DP-1\", mode = \"preferred\", position = \"auto\", scale = 1.25 })
 
-# >>> Lerp user block
-# default placeholder
-# <<< Lerp user block
+-- >>> Lerp user block >>>
+-- default placeholder
+-- <<< Lerp user block <<<
 ";
         let merged = merge_user_block(existing, template_with_markers).expect("markers present");
-        assert!(merged.contains("monitor=,preferred,auto,1.25"));
-        assert!(merged.contains("bind = SUPER, Return, exec, kitty"));
-        assert!(!merged.contains("# default placeholder"));
+        assert!(merged.contains("scale = 1.25"));
+        assert!(merged.contains("hl.bind(\"SUPER + Return\", hl.dsp.exec_cmd(\"kitty\"))"));
+        assert!(!merged.contains("-- default placeholder"));
 
-        let template_without_markers = "# new template without markers\nanimation = on\n";
+        let template_without_markers = "-- new template without markers\nhl.config({})\n";
         let appended =
             merge_user_block(existing, template_without_markers).expect("markers in existing");
-        assert!(appended.contains("animation = on"));
-        assert!(appended.contains("bind = SUPER, Return, exec, kitty"));
+        assert!(appended.contains("hl.config({})"));
+        assert!(appended.contains("hl.bind(\"SUPER + Return\", hl.dsp.exec_cmd(\"kitty\"))"));
 
-        let no_markers = "monitor=,preferred,auto,1\n";
+        let no_markers = "hl.config({})\n";
         assert_eq!(merge_user_block(no_markers, template_with_markers), None);
+    }
+
+    #[test]
+    fn sync_desktop_configs_scopes_merge_to_hyprland_lua_and_preserves_99_local() {
+        let tmp = std::env::temp_dir().join(format!(
+            "lerp-config-sync-test-{}",
+            std::process::id()
+        ));
+        let _ = fs::remove_dir_all(&tmp);
+        let desktop = tmp.join("desktop");
+        let cfg = tmp.join("config");
+        let data = tmp.join("data");
+        let backup = tmp.join("backup");
+
+        fs::create_dir_all(desktop.join("config/hypr/conf.d")).unwrap();
+        fs::write(
+            desktop.join("config/hypr/hyprland.lua"),
+            "-- template v2\n-- >>> Lerp user block >>>\n-- placeholder\n-- <<< Lerp user block <<<\n",
+        )
+        .unwrap();
+        fs::write(desktop.join("config/hypr/lerp.lua"), "-- upstream lerp.lua v2\n").unwrap();
+        fs::write(
+            desktop.join("config/hypr/conf.d/50-look-and-feel.lua"),
+            "-- upstream look v2\n",
+        )
+        .unwrap();
+        fs::write(
+            desktop.join("config/hypr/conf.d/99-local.lua"),
+            "-- upstream default 99-local\n",
+        )
+        .unwrap();
+
+        fs::create_dir_all(cfg.join("hypr/conf.d")).unwrap();
+        fs::write(
+            cfg.join("hypr/hyprland.lua"),
+            "-- old v1\n-- >>> Lerp user block >>>\nlocal mine = true\n-- <<< Lerp user block <<<\n",
+        )
+        .unwrap();
+        fs::write(cfg.join("hypr/lerp.lua"), "-- old lerp.lua v1\n").unwrap();
+        fs::write(
+            cfg.join("hypr/conf.d/50-look-and-feel.lua"),
+            "-- old look v1\n",
+        )
+        .unwrap();
+        fs::write(
+            cfg.join("hypr/conf.d/99-local.lua"),
+            "-- user-owned local overrides\n",
+        )
+        .unwrap();
+
+        let backed_up =
+            sync_desktop_configs(&desktop, &cfg, &data, ConfigMode::Merge, &backup).unwrap();
+        assert!(backed_up);
+
+        let hyprland = fs::read_to_string(cfg.join("hypr/hyprland.lua")).unwrap();
+        assert!(hyprland.contains("-- template v2"));
+        assert!(hyprland.contains("local mine = true"));
+        assert!(!hyprland.contains("-- placeholder"));
+        assert!(!cfg.join("hypr/hyprland.lua.new").exists());
+
+        // Non-hyprland.lua managed files under hypr/ update cleanly without .new
+        assert_eq!(
+            fs::read_to_string(cfg.join("hypr/lerp.lua")).unwrap(),
+            "-- upstream lerp.lua v2\n"
+        );
+        assert!(!cfg.join("hypr/lerp.lua.new").exists());
+        assert_eq!(
+            fs::read_to_string(cfg.join("hypr/conf.d/50-look-and-feel.lua")).unwrap(),
+            "-- upstream look v2\n"
+        );
+        assert!(!cfg.join("hypr/conf.d/50-look-and-feel.lua.new").exists());
+
+        // User-owned conf.d/99-local.lua is never overwritten
+        assert_eq!(
+            fs::read_to_string(cfg.join("hypr/conf.d/99-local.lua")).unwrap(),
+            "-- user-owned local overrides\n"
+        );
+
+        // hyprland.lua without markers keeps user file and writes hyprland.lua.new
+        fs::write(cfg.join("hypr/hyprland.lua"), "-- custom without markers\n").unwrap();
+        sync_desktop_configs(&desktop, &cfg, &data, ConfigMode::Merge, &tmp.join("backup2"))
+            .unwrap();
+        assert_eq!(
+            fs::read_to_string(cfg.join("hypr/hyprland.lua")).unwrap(),
+            "-- custom without markers\n"
+        );
+        assert!(fs::read_to_string(cfg.join("hypr/hyprland.lua.new"))
+            .unwrap()
+            .contains("-- template v2"));
+
+        let _ = fs::remove_dir_all(&tmp);
     }
 }

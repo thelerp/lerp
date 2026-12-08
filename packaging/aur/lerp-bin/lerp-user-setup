@@ -115,7 +115,15 @@ if [ -d "$DESKTOP/bin" ]; then
     done
 fi
 
-# User-level xdg-desktop-portal-hyprland wiring
+# User-level session target & xdg-desktop-portal wiring
+cat > "$CFG/systemd/user/lerp-session.target" <<'EOF'
+[Unit]
+Description=Lerp Wayland compositor session
+BindsTo=graphical-session.target
+Wants=graphical-session-pre.target
+After=graphical-session-pre.target
+EOF
+
 XDPH="$RUNTIME/libexec/xdg-desktop-portal-hyprland"
 if [ -x "$XDPH" ]; then
     cat > "$DATA/dbus-1/services/org.freedesktop.impl.portal.desktop.hyprland.service" <<EOF
@@ -154,6 +162,14 @@ EOF
     fi
 fi
 
+if [ -f "$CFG/xdg-desktop-portal/hyprland-portals.conf" ] \
+   && grep -Eq '=lerp[[:space:]]*$' "$CFG/xdg-desktop-portal/hyprland-portals.conf" 2>/dev/null; then
+    if [ -f "$DESKTOP/bin/lerp-portal-setup" ]; then
+        XDG_CONFIG_HOME="$CFG" XDG_DATA_HOME="$DATA" \
+            sh "$DESKTOP/bin/lerp-portal-setup" --no-systemd --keep-conf
+    fi
+fi
+
 # Seed default Golden Gate light/dark wallpapers into ~/Pictures/Wallpapers when absent
 WP_SRC="$DESKTOP/config/quickshell/Mac/assets/wallpapers"
 if [ -d "$WP_SRC" ]; then
@@ -178,6 +194,7 @@ detect_vm() {
 if detect_vm && [ ! -e "$CFG/lerp/config.json" ]; then
     cat > "$CFG/lerp/config.json" <<'EOF'
 {
+  "_version": 1,
   "bar": {
     "profile": "lite",
     "reduceMotion": true

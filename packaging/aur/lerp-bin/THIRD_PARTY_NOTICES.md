@@ -2,7 +2,7 @@
 
 This repository (`lerp`: Hyprland Lua config, session/CLI helpers, `lerp-dev`, installer,
 `setup.sh`, `compositor/` scripts, and docs) is authored for Lerp and licensed under the
-GNU General Public License v3.0 or later (`GPL-3.0-or-later`); see [`LICENSE`](LICENSE).
+GNU General Public License v3.0 or later (`GPL-3.0-or-later`); see [`LICENSE`](https://github.com/thelerp/lerp/blob/main/LICENSE).
 
 `lerp` contains no vendored third-party source trees. Third-party derived material and
 bundled assets live in their owning sibling repositories, each with its own

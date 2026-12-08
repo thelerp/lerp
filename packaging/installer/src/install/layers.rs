@@ -416,7 +416,7 @@ pub(super) fn seed_vm_shell_defaults(config_home: &Path) -> Result<bool, String>
     }
     let payload = concat!(
         "{\n",
-        "  \"schemaVersion\": 4,\n",
+        "  \"_version\": 1,\n",
         "  \"glass\": {\n",
         "    \"enabled\": true,\n",
         "    \"style\": \"frost\",\n",

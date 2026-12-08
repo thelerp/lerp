@@ -345,11 +345,6 @@
           "source": "bin/nvim-help"
         },
         {
-          "destination": "@bin@/build-hyprdecor",
-          "mode": "755",
-          "source": "bin/build-hyprdecor"
-        },
-        {
           "destination": "@bin@/lerp-plugin",
           "mode": "755",
           "repo": "core",
@@ -477,6 +472,16 @@
           "source": "bin/lerp-share-picker"
         },
         {
+          "destination": "@bin@/lerp-hook",
+          "mode": "755",
+          "source": "bin/lerp-hook"
+        },
+        {
+          "destination": "@bin@/lerp-capture",
+          "mode": "755",
+          "source": "bin/lerp-capture"
+        },
+        {
           "destination": "@data@/lerp/lib/lerp-common.sh",
           "mode": "644",
           "source": "lib/lerp-common.sh"
@@ -579,17 +584,6 @@
       "type": "files"
     },
     {
-      "backup": true,
-      "description": "C++ source and build.sh from hyprdecor. Installed so build-hyprdecor works outside the checkout.",
-      "destination": "@data@/lerp/hyprdecor",
-      "group": "plugin",
-      "id": "window-plugin-source",
-      "name": "Hyprland window plugin source",
-      "repo": "hyprdecor",
-      "source": ".",
-      "type": "tree"
-    },
-    {
       "command": "sh @core@/settings-core/build.sh --no-tests --prefix @data@/lerp/qml --schema-dir @core@/qml/LerpCore/settings/schema",
       "description": "Compiles the local C++ settings core (SettingsCore, LerpFiles, LerpPlugins, LerpSystem) from core/settings-core and installs the QML modules to @data@/lerp/qml. The running shell imports them through QML_IMPORT_PATH, which lerp-start sets.",
       "group": "core",
@@ -597,15 +591,6 @@
       "name": "Build the SettingsCore QML plugin",
       "repo": "core",
       "source": "settings-core",
-      "type": "build"
-    },
-    {
-      "command": "bash @data@/lerp/hyprdecor/build.sh",
-      "description": "Compiles hyprdecor.so into @data@/hyprdecor and writes the built-for stamp read by hyprland.lua.",
-      "group": "plugin",
-      "id": "window-plugin-build",
-      "name": "Build hyprdecor",
-      "repo": "hyprdecor",
       "type": "build"
     },
     {
@@ -635,7 +620,7 @@
     "build": [
       "base-devel",
       "pkg-config",
-      "lua54",
+      "lua",
       "pixman",
       "libdrm",
       "libinput",
@@ -710,7 +695,7 @@
     ]
   },
   "project": {
-    "description": "Wayland desktop built on hyprlerp and Quickshell with a macOS-style shell, Settings, Lock screen, Greeter, and window plugin.",
+    "description": "Wayland desktop built on hyprlerp and Quickshell with a macOS-style shell, Settings, Lock screen, and Greeter.",
     "license": "GPL-3.0-or-later AND OFL-1.1",
     "name": "lerp",
     "repository_layout": "component-based XDG layout",

@@ -160,7 +160,7 @@ ask_yn() {
 }
 
 CORE_PKGS=(
-    base-devel cmake ninja git rsync pkgconf lua54
+    base-devel cmake ninja git rsync pkgconf lua
     pixman libdrm libinput systemd-libs wayland libxkbcommon
     qt6-base qt6-declarative qt6-wayland qt6-svg qt6-shadertools
     qt6-multimedia qt6-imageformats jq glib2 fontconfig xdg-user-dirs

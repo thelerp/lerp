@@ -1,5 +1,5 @@
 use crate::distro::{find_cmd_in_path, is_executable, PrivilegeElevator};
-use crate::fs_ops::{atomic_write_file, install_elevated_file, run_elevated_cmd};
+use crate::fs_ops::{atomic_symlink, atomic_write_file, install_elevated_file, run_elevated_cmd};
 use crate::ledger::{ConfigMode, InstalledFile};
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -214,7 +214,95 @@ pub fn install_user_portal_wiring(
             HYPRLAND_PORTALS_CONF.as_bytes(),
             Some(0o644),
         )?;
-        created.push(portals_conf_path);
+        created.push(portals_conf_path.clone());
+    }
+
+    let routes_to_lerp = fs::read_to_string(&portals_conf_path)
+        .is_ok_and(|content| content.lines().any(|l| l.trim().ends_with("=lerp")));
+    if routes_to_lerp {
+        let pdir = data_home.join("lerp/portals");
+        fs::create_dir_all(&pdir)
+            .map_err(|e| format!("failed to create {}: {e}", pdir.display()))?;
+
+        for src_dir in [
+            PathBuf::from("/usr/share/xdg-desktop-portal/portals"),
+            prefix.join("current/share/xdg-desktop-portal/portals"),
+        ] {
+            if let Ok(entries) = fs::read_dir(&src_dir) {
+                for entry in entries.flatten() {
+                    let src = entry.path();
+                    if src.is_file() && src.extension().is_some_and(|ext| ext == "portal") {
+                        let dest = pdir.join(entry.file_name());
+                        atomic_symlink(&src, &dest)?;
+                        created.push(dest);
+                    }
+                }
+            }
+        }
+
+        let lerp_portal_path = pdir.join("lerp.portal");
+        let lerp_portal_content = "\
+[portal]
+DBusName=org.freedesktop.impl.portal.desktop.lerp
+Interfaces=org.freedesktop.impl.portal.GlobalShortcuts;org.freedesktop.impl.portal.RemoteDesktop;org.freedesktop.impl.portal.Wallpaper;org.freedesktop.impl.portal.Background;org.freedesktop.impl.portal.AppChooser
+UseIn=Hyprland;hyprlerp;wlroots
+";
+        atomic_write_file(&lerp_portal_path, lerp_portal_content.as_bytes(), Some(0o644))?;
+        created.push(lerp_portal_path);
+
+        let portals_conf_link = pdir.join("hyprland-portals.conf");
+        atomic_symlink(&portals_conf_path, &portals_conf_link)?;
+        created.push(portals_conf_link);
+
+        let lerp_portal_service_path =
+            config_home.join("systemd/user/lerp-portal-globalshortcuts.service");
+        let lerp_portal_service_content = "\
+[Unit]
+Description=Lerp XDG Desktop Portal & ScreenSaver Backend
+PartOf=graphical-session.target
+After=graphical-session.target
+
+[Service]
+Type=dbus
+BusName=org.freedesktop.impl.portal.desktop.lerp
+ExecStart=%h/.local/bin/lerp-portal-globalshortcuts
+Restart=on-failure
+
+[Install]
+WantedBy=graphical-session.target
+";
+        atomic_write_file(
+            &lerp_portal_service_path,
+            lerp_portal_service_content.as_bytes(),
+            Some(0o644),
+        )?;
+        created.push(lerp_portal_service_path);
+
+        let lerp_dbus_service_path =
+            data_home.join("dbus-1/services/org.freedesktop.impl.portal.desktop.lerp.service");
+        let lerp_dbus_service_content = "\
+[D-Bus Service]
+Name=org.freedesktop.impl.portal.desktop.lerp
+Exec=/bin/sh -c 'exec \"${HOME}/.local/bin/lerp-portal-globalshortcuts\"'
+SystemdService=lerp-portal-globalshortcuts.service
+";
+        atomic_write_file(
+            &lerp_dbus_service_path,
+            lerp_dbus_service_content.as_bytes(),
+            Some(0o644),
+        )?;
+        created.push(lerp_dbus_service_path);
+
+        let portal_dropin_path =
+            config_home.join("systemd/user/xdg-desktop-portal.service.d/lerp-portal.conf");
+        let portal_dropin_content =
+            "[Service]\nEnvironment=XDG_DESKTOP_PORTAL_DIR=%h/.local/share/lerp/portals\n";
+        atomic_write_file(
+            &portal_dropin_path,
+            portal_dropin_content.as_bytes(),
+            Some(0o644),
+        )?;
+        created.push(portal_dropin_path);
     }
 
     Ok(created)
@@ -518,6 +606,37 @@ mod tests {
         let sh_conf =
             fs::read_to_string(sh_cfg.join("xdg-desktop-portal/hyprland-portals.conf")).unwrap();
         assert_eq!(rs_conf, sh_conf);
+
+        for (rs_rel, sh_rel, in_cfg) in [
+            ("lerp/portals/lerp.portal", "lerp/portals/lerp.portal", false),
+            (
+                "dbus-1/services/org.freedesktop.impl.portal.desktop.lerp.service",
+                "dbus-1/services/org.freedesktop.impl.portal.desktop.lerp.service",
+                false,
+            ),
+            (
+                "systemd/user/lerp-portal-globalshortcuts.service",
+                "systemd/user/lerp-portal-globalshortcuts.service",
+                true,
+            ),
+            (
+                "systemd/user/xdg-desktop-portal.service.d/lerp-portal.conf",
+                "systemd/user/xdg-desktop-portal.service.d/lerp-portal.conf",
+                true,
+            ),
+        ] {
+            let (rs_p, sh_p) = if in_cfg {
+                (rs_cfg.join(rs_rel), sh_cfg.join(sh_rel))
+            } else {
+                (rs_data.join(rs_rel), sh_data.join(sh_rel))
+            };
+            assert_eq!(
+                fs::read_to_string(&rs_p).unwrap(),
+                fs::read_to_string(&sh_p).unwrap(),
+                "mismatch for {rs_rel}"
+            );
+        }
+        assert!(rs_cfg.join("systemd/user/lerp-session.target").is_file());
 
         let _ = fs::remove_dir_all(&tmp);
     }

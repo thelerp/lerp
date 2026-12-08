@@ -286,7 +286,6 @@ fn check_runtime_ldd(rt: &Path) -> DoctorCheck {
         "bin/awww",
         "bin/cliphist",
         "libexec/xdg-desktop-portal-hyprland",
-        "lib/hyprdecor/hyprdecor.so",
         "qml/SettingsCore/libsettingscoreplugin.so",
         "qml/LerpFiles/lerp-icon-cache",
     ];

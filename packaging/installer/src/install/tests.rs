@@ -242,13 +242,14 @@ fn merge_mode_creates_backup_and_new_fallback() {
     let probe = fake_probe(root);
 
     let hypr_dir = paths.config_home.join("hypr");
-    fs::create_dir_all(&hypr_dir).unwrap();
+    fs::create_dir_all(hypr_dir.join("conf.d")).unwrap();
     fs::write(
         hypr_dir.join("hyprland.lua"),
-        "-- old lerp\n# >>> Lerp user block\nmy_custom_var = 42\n# <<< Lerp user block\n",
+        "-- old lerp\n-- >>> Lerp user block >>>\nmy_custom_var = 42\n-- <<< Lerp user block <<<\n",
     )
     .unwrap();
-    fs::write(hypr_dir.join("custom.conf"), "# hand-crafted config\n").unwrap();
+    fs::write(hypr_dir.join("lerp.lua"), "-- old lerp.lua\n").unwrap();
+    fs::write(hypr_dir.join("conf.d/99-local.lua"), "-- keep user local\n").unwrap();
 
     let dt_tar = root.join("desktop-merge.tar");
     make_tar_file(
@@ -256,10 +257,15 @@ fn merge_mode_creates_backup_and_new_fallback() {
         &[
             (
                 "config/hypr/hyprland.lua",
-                "-- new lerp v2\n# >>> Lerp user block\n# default\n# <<< Lerp user block\n",
+                "-- new lerp v2\n-- >>> Lerp user block >>>\n-- default\n-- <<< Lerp user block <<<\n",
                 0o644,
             ),
-            ("config/hypr/custom.conf", "# upstream lerp custom\n", 0o644),
+            ("config/hypr/lerp.lua", "-- upstream lerp.lua v2\n", 0o644),
+            (
+                "config/hypr/conf.d/99-local.lua",
+                "-- upstream default 99-local\n",
+                0o644,
+            ),
         ],
     );
 
@@ -287,21 +293,30 @@ fn merge_mode_creates_backup_and_new_fallback() {
     let merged = fs::read_to_string(hypr_dir.join("hyprland.lua")).unwrap();
     assert!(merged.contains("-- new lerp v2"));
     assert!(merged.contains("my_custom_var = 42"));
-    assert!(!merged.contains("# default"));
+    assert!(!merged.contains("-- default"));
 
     assert_eq!(
-        fs::read_to_string(hypr_dir.join("custom.conf")).unwrap(),
-        "# hand-crafted config\n"
+        fs::read_to_string(hypr_dir.join("lerp.lua")).unwrap(),
+        "-- upstream lerp.lua v2\n"
     );
+    assert!(!hypr_dir.join("lerp.lua.new").exists());
     assert_eq!(
-        fs::read_to_string(hypr_dir.join("custom.conf.new")).unwrap(),
-        "# upstream lerp custom\n"
+        fs::read_to_string(hypr_dir.join("conf.d/99-local.lua")).unwrap(),
+        "-- keep user local\n"
     );
 
     run_uninstall_with_context(&paths, false, false, true, &PrivilegeElevator::Root).unwrap();
     assert_eq!(
         fs::read_to_string(hypr_dir.join("hyprland.lua")).unwrap(),
-        "-- old lerp\n# >>> Lerp user block\nmy_custom_var = 42\n# <<< Lerp user block\n"
+        "-- old lerp\n-- >>> Lerp user block >>>\nmy_custom_var = 42\n-- <<< Lerp user block <<<\n"
+    );
+    assert_eq!(
+        fs::read_to_string(hypr_dir.join("lerp.lua")).unwrap(),
+        "-- old lerp.lua\n"
+    );
+    assert_eq!(
+        fs::read_to_string(hypr_dir.join("conf.d/99-local.lua")).unwrap(),
+        "-- keep user local\n"
     );
 }
 
