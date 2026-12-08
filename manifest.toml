@@ -525,22 +525,17 @@ mode = "755"
 source = "lib/lerp-common.sh"
 destination = "@data@/lerp/lib/lerp-common.sh"
 mode = "644"
-# Built by install.sh before the manifest is applied; the CLI wrappers call it.
+# Built by install.sh before the manifest is applied; the CLI and portal wrappers call them.
 [[components.entries]]
 source = "build/tools/lerp-dev"
 destination = "@bin@/lerp-dev"
 mode = "755"
 optional = true
-
-[[components]]
-id = "portal-lib"
-name = "Lerp portal Python package"
-type = "tree"
-group = "helpers"
-source = "lib/lerp_portal"
-destination = "@data@/lerp/lib/lerp_portal"
-backup = true
-description = "Python package backing lerp-portal-globalshortcuts (GlobalShortcuts, RemoteDesktop, Wallpaper, Background, AppChooser, ScreenSaver)."
+[[components.entries]]
+source = "build/tools/lerp-portal"
+destination = "@bin@/lerp-portal"
+mode = "755"
+optional = true
 
 [[components]]
 id = "completions"

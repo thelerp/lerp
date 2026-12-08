@@ -261,7 +261,7 @@ ignored_name() {
 # must not remain behind on sync.
 tree_prunes_stale() {
     case $1 in
-        lerp-core-qml | portal-lib) return 0 ;;
+        lerp-core-qml) return 0 ;;
         *) return 1 ;;
     esac
 }

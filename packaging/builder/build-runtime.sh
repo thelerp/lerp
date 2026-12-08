@@ -107,14 +107,15 @@ if [ "${SKIP_SETTINGSCORE:-0}" != 1 ]; then
     done
 fi
 
-# 4. lerp-dev CLI
+# 4. lerp-dev CLI & lerp-portal daemon
 if [ "${SKIP_LERPDEV:-0}" != 1 ]; then
-    step "Building lerp-dev"
+    step "Building lerp-dev and lerp-portal"
     cmake_configure_once "$SRC_ROOT/lerp/tools/lerp-dev" "$WORK/lerp-dev-build" \
         -DCMAKE_CXX_FLAGS="$ARCH_FLAGS" \
         -DLERPDEV_BUILD_TESTS=OFF
     cmake --build "$WORK/lerp-dev-build" -j"$JOBS"
     install -Dm755 "$WORK/lerp-dev-build/lerp-dev" "$PREFIX/bin/lerp-dev"
+    install -Dm755 "$WORK/lerp-dev-build/lerp-portal" "$PREFIX/bin/lerp-portal"
 fi
 
 # 5. xdg-desktop-portal-hyprland (skip hyprland-share-picker; Lerp uses lerp-share-picker)

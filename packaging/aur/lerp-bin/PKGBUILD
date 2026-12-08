@@ -51,7 +51,6 @@ depends=(
     'pipewire-pulse'
     'polkit'
     'power-profiles-daemon'
-    'python-gobject'
     'seatd'
     'slurp'
     'systemd-libs'

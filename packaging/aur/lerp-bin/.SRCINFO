@@ -47,7 +47,6 @@ pkgbase = lerp-bin
 	depends = pipewire-pulse
 	depends = polkit
 	depends = power-profiles-daemon
-	depends = python-gobject
 	depends = seatd
 	depends = slurp
 	depends = systemd-libs

@@ -38,7 +38,7 @@ fi
 [ -d "$LERP_REPO/config/hypr-lerp" ] && cp -a "$LERP_REPO/config/hypr-lerp" "$STAGE/config/hypr-lerp"
 [ -d "$LERP_REPO/config/themes" ] && cp -a "$LERP_REPO/config/themes/." "$STAGE/share/lerp/themes/"
 cp -a "$LERP_REPO/bin/." "$STAGE/bin/"
-cp -a "$LERP_REPO/lib/lerp-common.sh" "$LERP_REPO/lib/lerp_portal" "$STAGE/share/lerp/lib/"
+cp -a "$LERP_REPO/lib/lerp-common.sh" "$STAGE/share/lerp/lib/"
 cp -a "$LERP_REPO/applications/org.lerp.Settings.desktop" "$LERP_REPO/applications/mimeapps.list" "$STAGE/share/applications/"
 cp -a "$LERP_REPO/applications/xdg-terminals.list" "$STAGE/share/"
 

@@ -486,22 +486,18 @@
           "mode": "755",
           "optional": true,
           "source": "build/tools/lerp-dev"
+        },
+        {
+          "destination": "@bin@/lerp-portal",
+          "mode": "755",
+          "optional": true,
+          "source": "build/tools/lerp-portal"
         }
       ],
       "group": "helpers",
       "id": "helpers",
       "name": "Lerp helper scripts",
       "type": "files"
-    },
-    {
-      "backup": true,
-      "description": "Python package backing lerp-portal-globalshortcuts (GlobalShortcuts, RemoteDesktop, Wallpaper, Background, AppChooser, ScreenSaver).",
-      "destination": "@data@/lerp/lib/lerp_portal",
-      "group": "helpers",
-      "id": "portal-lib",
-      "name": "Lerp portal Python package",
-      "source": "lib/lerp_portal",
-      "type": "tree"
     },
     {
       "backup": true,

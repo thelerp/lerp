@@ -106,19 +106,6 @@ pub(super) fn install_missing_packages(
         pkgs_for_pm.retain(|p| p != "libva-nvidia-driver");
     }
 
-    // Fall back to virtual python3-gobject if Tumbleweed rotates past Python 3.13.
-    if distro_key == "opensuse"
-        && pkgs_for_pm.iter().any(|p| p == "python313-gobject")
-        && !is_zypper_package_available("python313-gobject")
-        && is_zypper_package_available("python3-gobject")
-    {
-        for p in &mut pkgs_for_pm {
-            if p == "python313-gobject" {
-                *p = "python3-gobject".to_string();
-            }
-        }
-    }
-
     if !pkgs_for_pm.is_empty() {
         install_host_packages(distro_spec, &pkgs_for_pm, &probe.privilege_elevator)?;
         installed_packages.extend(pkgs_for_pm);

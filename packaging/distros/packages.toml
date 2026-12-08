@@ -3,7 +3,7 @@
 # (zero AUR, zero COPR, zero PPA, zero OBS) in Docker containers on 2026-12-02.
 #
 # Bleeding-edge desktop runtime components (hyprlerp, quickshell,
-# Qt 6.12.1, SettingsCore, lerp-dev, Lua 5.5, Hypr* libs, xdg-desktop-portal-hyprland,
+# Qt 6.12.1, SettingsCore, lerp-dev, lerp-portal, Lua 5.5, Hypr* libs, xdg-desktop-portal-hyprland,
 # awww, cliphist, bundled fonts, adw-gtk3 CSS) are shipped in Lerp's self-contained
 # runtime/desktop tarballs from GitHub Releases — NEVER requested from host repos.
 
@@ -136,17 +136,6 @@ fedora = ["xdg-desktop-portal", "xdg-desktop-portal-gtk"]
 ubuntu = ["xdg-desktop-portal", "xdg-desktop-portal-gtk"]
 debian = ["xdg-desktop-portal", "xdg-desktop-portal-gtk"]
 opensuse = ["xdg-desktop-portal", "xdg-desktop-portal-gtk"]
-
-[[capabilities]]
-id = "portal-python-gi"
-tier = "required"
-description = "Python 3 PyGObject (Gio/GLib) for lerp-portal-globalshortcuts"
-probe_python_modules = ["gi"]
-arch = ["python-gobject"]
-fedora = ["python3-gobject"]
-ubuntu = ["python3-gi"]
-debian = ["python3-gi"]
-opensuse = ["python3-gobject"]
 
 [[capabilities]]
 id = "networkmanager"
@@ -291,8 +280,8 @@ description = "Display brightness, media control, watchers, Wayland input, netwo
 probe_cmds = ["brightnessctl", "ddcutil", "playerctl", "inotifywait", "wtype", "nc"]
 arch = ["brightnessctl", "ddcutil", "playerctl", "inotify-tools", "wtype", "openbsd-netcat", "hypridle"]
 fedora = ["brightnessctl", "ddcutil", "playerctl", "inotify-tools", "wtype", "netcat", "hypridle"]
-ubuntu = ["brightnessctl", "ddcutil", "playerctl", "inotify-tools", "wtype", "netcat-openbsd"] # hypridle absent on 24.04; lerp_portal handles PrepareForSleep
-debian = ["brightnessctl", "ddcutil", "playerctl", "inotify-tools", "wtype", "netcat-openbsd"] # lerp_portal handles PrepareForSleep when hypridle is unavailable
+ubuntu = ["brightnessctl", "ddcutil", "playerctl", "inotify-tools", "wtype", "netcat-openbsd"] # hypridle absent on 24.04; lerp-portal handles PrepareForSleep
+debian = ["brightnessctl", "ddcutil", "playerctl", "inotify-tools", "wtype", "netcat-openbsd"] # lerp-portal handles PrepareForSleep when hypridle is unavailable
 opensuse = ["brightnessctl", "ddcutil", "playerctl", "inotify-tools", "wtype", "netcat-openbsd", "hypridle"]
 
 [[capabilities]]
