@@ -5,9 +5,9 @@ set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_AUTOMOC ON)
 
-find_package(Qt6 6.4 REQUIRED COMPONENTS Core Gui Network)
+find_package(Qt6 6.4 REQUIRED COMPONENTS Core DBus Gui Network)
 
-option(LERPDEV_BUILD_TESTS "Build the lerp-dev QtTest suite" ON)
+option(LERPDEV_BUILD_TESTS "Build the lerp-dev and lerp-portal QtTest suites" ON)
 
 add_library(lerp_dev_core STATIC
     bench.cpp
@@ -41,8 +41,14 @@ add_library(lerp_dev_core STATIC
     plugin_manifest.cpp
     plugin_ops.cpp
     plugin_state.cpp
+    probes.cpp
+    probes.h
     repo.cpp
     repo.h
+    share_picker.cpp
+    share_picker.h
+    shortcuts.cpp
+    shortcuts.h
     sounds.cpp
     sounds.h
     socket.cpp
@@ -66,12 +72,35 @@ add_library(lerp_dev_core STATIC
     toml.h
 )
 target_include_directories(lerp_dev_core PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}")
-target_link_libraries(lerp_dev_core PUBLIC Qt6::Core Qt6::Gui Qt6::Network)
+target_link_libraries(lerp_dev_core PUBLIC Qt6::Core Qt6::Gui Qt6::Network ${CMAKE_DL_LIBS})
 
 add_executable(lerp-dev main.cpp)
 target_link_libraries(lerp-dev PRIVATE lerp_dev_core)
 
-install(TARGETS lerp-dev RUNTIME DESTINATION libexec/lerp)
+set(LERP_PORTAL_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../lerp-portal")
+add_library(lerp_portal_core STATIC
+    "${LERP_PORTAL_DIR}/background.cpp"
+    "${LERP_PORTAL_DIR}/background.h"
+    "${LERP_PORTAL_DIR}/dbus_bridge.cpp"
+    "${LERP_PORTAL_DIR}/dbus_bridge.h"
+    "${LERP_PORTAL_DIR}/dbus_xml.h"
+    "${LERP_PORTAL_DIR}/keymaps.cpp"
+    "${LERP_PORTAL_DIR}/keymaps.h"
+    "${LERP_PORTAL_DIR}/portal_backend.cpp"
+    "${LERP_PORTAL_DIR}/portal_backend.h"
+    "${LERP_PORTAL_DIR}/screensaver.cpp"
+    "${LERP_PORTAL_DIR}/screensaver.h"
+    "${LERP_PORTAL_DIR}/stores.cpp"
+    "${LERP_PORTAL_DIR}/stores.h"
+)
+target_include_directories(lerp_portal_core PUBLIC "${LERP_PORTAL_DIR}")
+# Lean daemon linkage: strictly Core + DBus + Network (no Qt6::Gui).
+target_link_libraries(lerp_portal_core PUBLIC Qt6::Core Qt6::DBus Qt6::Network)
+
+add_executable(lerp-portal "${LERP_PORTAL_DIR}/main.cpp")
+target_link_libraries(lerp-portal PRIVATE lerp_portal_core)
+
+install(TARGETS lerp-dev lerp-portal RUNTIME DESTINATION libexec/lerp)
 
 if(LERPDEV_BUILD_TESTS)
     enable_testing()
@@ -82,4 +111,12 @@ if(LERPDEV_BUILD_TESTS)
         LERPDEV_SOURCE_DIR="${CMAKE_CURRENT_SOURCE_DIR}")
     add_test(NAME tst_toml COMMAND tst_toml)
     set_tests_properties(tst_toml PROPERTIES TIMEOUT 30)
+
+    add_executable(tst_portal "${LERP_PORTAL_DIR}/tests/tst_portal.cpp")
+    target_link_libraries(tst_portal PRIVATE lerp_portal_core Qt6::Test)
+    target_compile_definitions(tst_portal PRIVATE
+        LERP_REPO_ROOT="${CMAKE_CURRENT_SOURCE_DIR}/../.."
+        LERP_BUILD_DIR="${CMAKE_CURRENT_BINARY_DIR}")
+    add_test(NAME tst_portal COMMAND tst_portal)
+    set_tests_properties(tst_portal PROPERTIES TIMEOUT 30)
 endif()

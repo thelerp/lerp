@@ -1,88 +1,80 @@
 #!/bin/sh
-# Offline tests for lerp-share-picker IPC roundtrip and AppChooser portal wiring.
+# Offline tests for native lerp-share-picker IPC roundtrip, AppChooser portal wiring,
+# and new native lerp-dev subcommands (shortcuts, ppm-pixel, probe-cap).
 set -eu
 
 ROOT=$(CDPATH='' cd -- "$(dirname -- "$0")/.." && pwd)
+if [ ! -x "$ROOT/build/tools/lerp-dev" ] || [ ! -x "$ROOT/build/tools/tst_portal" ]; then
+    sh "$ROOT/tools/build-dev.sh" >/dev/null
+fi
+LERP_DEV="$ROOT/build/tools/lerp-dev"
 
-python3 - "$ROOT" <<'PY'
-import ast
-import json
-import os
-import pathlib
-import socket
-import subprocess
-import sys
-import tempfile
-import threading
+TMP=$(mktemp -d "${TMPDIR:-/tmp}/lerp-share-test.XXXXXX")
+trap 'rm -rf "$TMP"' EXIT HUP INT TERM
 
-root = pathlib.Path(sys.argv[1])
-picker = root / "bin" / "lerp-share-picker"
-portal = root / "bin" / "lerp-portal-globalshortcuts"
-portal_pkg = root / "lib" / "lerp_portal"
-setup = root / "bin" / "lerp-portal-setup"
+fail() {
+    printf 'share-picker: %s\n' "$1" >&2
+    exit 1
+}
 
-# 1. Verify Python syntax and AppChooser interface registration.
-portal_files = [portal, *sorted(portal_pkg.glob("*.py"))]
-assert len(portal_files) > 1, "lib/lerp_portal package files missing"
-for script in (picker, *portal_files):
-    ast.parse(script.read_text(encoding="utf-8"), str(script))
+# 1. Verify POSIX sh wrappers have valid syntax and zero python3 references.
+for script in "$ROOT/bin/lerp-share-picker" "$ROOT/bin/lerp-portal-globalshortcuts" "$ROOT/bin/lerp-capture"; do
+    sh -n "$script" || fail "syntax error in $script"
+    if grep -q 'python3' "$script"; then
+        fail "python3 reference remains in $script"
+    fi
+done
 
-portal_src = "\n".join(p.read_text(encoding="utf-8") for p in portal_files)
-assert "org.freedesktop.impl.portal.AppChooser" in portal_src
-assert "appchooser_prompt" in portal_src
-assert "appchooser_result" in portal_src
+# 2. Verify AppChooser interface wiring in native portal sources and portal setup.
+grep -q 'org.freedesktop.impl.portal.AppChooser' "$ROOT/tools/lerp-portal/dbus_xml.h" \
+    || fail "AppChooser missing from dbus_xml.h"
+grep -q 'appchooser_prompt' "$ROOT/tools/lerp-portal/portal_backend.cpp" \
+    || fail "appchooser_prompt missing from portal_backend.cpp"
+grep -q 'appchooser_result' "$ROOT/tools/lerp-portal/portal_backend.cpp" \
+    || fail "appchooser_result missing from portal_backend.cpp"
+grep -q 'org.freedesktop.impl.portal.AppChooser=lerp' "$ROOT/bin/lerp-portal-setup" \
+    || fail "AppChooser routing missing from bin/lerp-portal-setup"
 
-setup_src = setup.read_text(encoding="utf-8")
-assert "org.freedesktop.impl.portal.AppChooser=lerp" in setup_src
+# 3. Live Unix socket roundtrip for bin/lerp-share-picker (accept + cancel) via native QtTest.
+"$ROOT/build/tools/tst_portal" sharePickerWrapperRoundtrip >/dev/null \
+    || fail "sharePickerWrapperRoundtrip failed"
 
-# 2. Live Unix socket roundtrip for lerp-share-picker (accept + cancel).
-with tempfile.TemporaryDirectory(prefix="lerp-share-test-") as td:
-    sock_path = os.path.join(td, "lerp-globalshortcuts.sock")
-    received = []
+# 4. Verify lerp-dev ppm-pixel on a P6 PPM payload (including header comment).
+hex=$(printf 'P6\n# comment\n1 1\n255\n\012\274\357' | "$LERP_DEV" ppm-pixel)
+[ "$hex" = "#0ABCEF" ] || fail "ppm-pixel returned '$hex', expected '#0ABCEF'"
 
-    def run_server(accept: bool):
-        if os.path.exists(sock_path):
-            os.unlink(sock_path)
-        srv = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
-        srv.bind(sock_path)
-        srv.listen(1)
-        conn, _ = srv.accept()
-        with conn:
-            data = conn.recv(65536).decode("utf-8").strip()
-            msg = json.loads(data)
-            received.append(msg)
-            reply = {
-                "type": "screencast_result",
-                "requestId": msg["requestId"],
-                "accepted": accept,
-                "selection": "[SELECTION]r/screen:DP-1" if accept else "",
-                "remember": True,
-            }
-            conn.sendall((json.dumps(reply) + "\n").encode("utf-8"))
-        srv.close()
+# 5. Verify lerp-dev shortcuts lifecycle (list, set, add, remove, restore) in throwaway XDG config.
+CFG="$TMP/cfg"
+mkdir -p "$CFG"
+list_out=$(XDG_CONFIG_HOME="$CFG" HYPRLAND_INSTANCE_SIGNATURE="" "$LERP_DEV" shortcuts list)
+printf '%s\n' "$list_out" | grep -q '"win.menubar"' || fail "shortcuts list missing win.menubar"
 
-    env = dict(os.environ)
-    env["XDG_RUNTIME_DIR"] = td
-    env["XDPH_WINDOW_SHARING_LIST"] = "[HC>]42[HT>]kitty[HT>]Shell[HT>]0x1[HE>]"
+XDG_CONFIG_HOME="$CFG" HYPRLAND_INSTANCE_SIGNATURE="" \
+    "$LERP_DEV" shortcuts set win.menubar "SUPER + M" true >/dev/null
+grep -q 'SUPER + M' "$CFG/lerp/shortcuts.lua" || fail "shortcuts.lua missing updated chord"
 
-    t1 = threading.Thread(target=run_server, args=(True,))
-    t1.start()
-    while not os.path.exists(sock_path):
-        pass
-    r1 = subprocess.run([sys.executable, str(picker)], env=env, capture_output=True, text=True, timeout=5)
-    t1.join(timeout=5)
-    assert r1.returncode == 0, f"expected exit 0, got {r1.returncode}: {r1.stderr}"
-    assert r1.stdout.strip() == "[SELECTION]r/screen:DP-1"
-    assert received[0]["type"] == "screencast_prompt"
-    assert received[0]["windows"][0]["id"] == "42"
+add_out=$(XDG_CONFIG_HOME="$CFG" HYPRLAND_INSTANCE_SIGNATURE="" \
+    "$LERP_DEV" shortcuts add "My Tool" "SUPER + F9" "notify-send hi")
+cid=$(printf '%s\n' "$add_out" | sed -n 's/.*"id":"\(custom\.[0-9]*\)".*/\1/p')
+[ -n "$cid" ] || fail "shortcuts add did not return custom id"
+grep -q 'notify-send hi' "$CFG/lerp/shortcuts.lua" || fail "shortcuts.lua missing custom command"
 
-    t2 = threading.Thread(target=run_server, args=(False,))
-    t2.start()
-    while not os.path.exists(sock_path):
-        pass
-    r2 = subprocess.run([sys.executable, str(picker)], env=env, capture_output=True, text=True, timeout=5)
-    t2.join(timeout=5)
-    assert r2.returncode == 1, f"expected cancel exit 1, got {r2.returncode}"
+XDG_CONFIG_HOME="$CFG" HYPRLAND_INSTANCE_SIGNATURE="" \
+    "$LERP_DEV" shortcuts remove "$cid" >/dev/null
+if grep -q 'notify-send hi' "$CFG/lerp/shortcuts.lua"; then
+    fail "shortcuts remove did not remove custom command"
+fi
 
-print("share-picker: ok")
-PY
+XDG_CONFIG_HOME="$CFG" HYPRLAND_INSTANCE_SIGNATURE="" \
+    "$LERP_DEV" shortcuts restore >/dev/null
+if grep -q 'SUPER + M' "$CFG/lerp/shortcuts.lua"; then
+    fail "shortcuts restore did not clear overridden chord"
+fi
+
+# 6. Verify lerp-dev probe-cap returns non-zero for an unprivileged regular file.
+touch "$TMP/plain"
+if "$LERP_DEV" probe-cap "$TMP/plain" cap_sys_admin; then
+    fail "probe-cap unexpectedly succeeded on plain file"
+fi
+
+echo "share-picker: ok"

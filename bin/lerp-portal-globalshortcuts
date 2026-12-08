@@ -1,39 +1,30 @@
-#!/usr/bin/env python3
-# Lerp XDG Desktop Portal backend (GlobalShortcuts v2, RemoteDesktop v2,
-# Wallpaper, Background, AppChooser) plus a fallback org.freedesktop.ScreenSaver service.
+#!/bin/sh
+# Launcher for the native C++/Qt6 Lerp XDG Desktop Portal & ScreenSaver backend.
+set -eu
 
-from __future__ import annotations
+SELF_DIR=$(CDPATH='' cd -- "$(dirname -- "$0")" && pwd)
 
-import os
-import sys
-from pathlib import Path
+find_portal() {
+    if [ -n "${LERP_PORTAL:-}" ] && [ -x "$LERP_PORTAL" ]; then
+        printf '%s\n' "$LERP_PORTAL"
+        return 0
+    fi
+    for cand in \
+        "$SELF_DIR/lerp-portal" \
+        "$SELF_DIR/../build/tools/lerp-portal" \
+        "/opt/lerp/current/bin/lerp-portal" \
+        "${XDG_BIN_HOME:-$HOME/.local/bin}/lerp-portal"
+    do
+        if [ -x "$cand" ]; then
+            printf '%s\n' "$cand"
+            return 0
+        fi
+    done
+    command -v lerp-portal 2>/dev/null || return 1
+}
 
-
-def _locate_lib_dir() -> Path | None:
-    here = Path(__file__).resolve().parent
-    xdg_data = Path(os.environ.get("XDG_DATA_HOME") or (Path.home() / ".local" / "share"))
-    candidates = [
-        here.parent / "lib",
-        here.parent / "share" / "lerp" / "lib",
-        xdg_data / "lerp" / "lib",
-        Path("/opt/lerp/current/share/lerp/lib"),
-        Path("/usr/local/share/lerp/lib"),
-        Path("/usr/share/lerp/lib"),
-    ]
-    for candidate in candidates:
-        if (candidate / "lerp_portal" / "__init__.py").is_file():
-            return candidate
-    return None
-
-
-def _bootstrap_path() -> None:
-    lib_dir = _locate_lib_dir()
-    if lib_dir is not None and str(lib_dir) not in sys.path:
-        sys.path.insert(0, str(lib_dir))
-
-
-if __name__ == "__main__":
-    _bootstrap_path()
-    from lerp_portal import main
-
-    raise SystemExit(main())
+PORTAL_BIN=$(find_portal) || {
+    printf 'lerp-portal-globalshortcuts: lerp-portal binary not found\n' >&2
+    exit 127
+}
+exec "$PORTAL_BIN" "$@"

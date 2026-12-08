@@ -4,6 +4,26 @@
 set -eu
 
 SHELL_NAME=${LERP_NAME:-Lerp}
+SELF_DIR=$(CDPATH='' cd -- "$(dirname -- "$0")" && pwd)
+
+find_lerp_dev() {
+    if [ -n "${LERP_DEV:-}" ] && [ -x "$LERP_DEV" ]; then
+        printf '%s\n' "$LERP_DEV"
+        return 0
+    fi
+    for cand in \
+        "$SELF_DIR/lerp-dev" \
+        "$SELF_DIR/../build/tools/lerp-dev" \
+        "/opt/lerp/current/bin/lerp-dev" \
+        "${XDG_BIN_HOME:-$HOME/.local/bin}/lerp-dev"
+    do
+        if [ -x "$cand" ]; then
+            printf '%s\n' "$cand"
+            return 0
+        fi
+    done
+    command -v lerp-dev 2>/dev/null || return 1
+}
 
 usage() {
     cat <<'EOF'
@@ -68,35 +88,24 @@ cmd_color() {
     else
         need_cmd slurp
         need_cmd grim
-        need_cmd python3
+        dev_bin=$(find_lerp_dev) || die "missing required tool: lerp-dev"
         geom=$(slurp -p 2>/dev/null || true)
         [ -n "$geom" ] || exit 0
-        hex=$(grim -g "$geom" -t ppm - | python3 -c '
-import sys
-data = sys.stdin.buffer.read()
-lines = 0
-i = 0
-n = len(data)
-while lines < 3 and i < n:
-    if data[i:i+1] == b"#":
-        while i < n and data[i:i+1] != b"\n":
-            i += 1
-    elif data[i:i+1] == b"\n":
-        lines += 1
-    i += 1
-if i + 3 <= n:
-    r, g, b = data[i], data[i+1], data[i+2]
-    print(f"#{r:02X}{g:02X}{b:02X}")
-' || true)
+        hex=$(grim -g "$geom" -t ppm - | "$dev_bin" ppm-pixel 2>/dev/null || true)
     fi
     [ -n "$hex" ] || exit 0
     copy_clip "$hex"
-    rgb=$(python3 -c '
-import sys
-h = sys.argv[1].lstrip("#")
-if len(h) == 6:
-    print(f"rgb({int(h[0:2],16)}, {int(h[2:4],16)}, {int(h[4:6],16)})")
-' "$hex" 2>/dev/null || true)
+    rgb=""
+    h=${hex#\#}
+    case "$h" in
+        [0-9A-Fa-f][0-9A-Fa-f][0-9A-Fa-f][0-9A-Fa-f][0-9A-Fa-f][0-9A-Fa-f])
+            r_hex=${h%????}
+            rest=${h#??}
+            g_hex=${rest%??}
+            b_hex=${rest#??}
+            rgb=$(printf 'rgb(%d, %d, %d)' "0x$r_hex" "0x$g_hex" "0x$b_hex")
+            ;;
+    esac
     notify "Color Picked" "${hex}${rgb:+  ($rgb)}"
     printf '%s\n' "$hex"
 }

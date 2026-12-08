@@ -1,0 +1,1152 @@
+#include "portal_backend.h"
+#include "background.h"
+#include "keymaps.h"
+
+#include <QDBusObjectPath>
+#include <QDBusVariant>
+#include <QFileInfo>
+#include <QJsonDocument>
+#include <QStandardPaths>
+#include <QUrl>
+#include <QUuid>
+
+#include <chrono>
+
+namespace {
+
+constexpr qsizetype kMaxShellBufBytes = 1024 * 1024;
+constexpr qsizetype kShellReadChunkBytes = 64 * 1024;
+constexpr quint32 kKeyboardDevice = 1U;
+
+QVariant unwrapVariant(const QVariant &v)
+{
+    return (v.userType() == qMetaTypeId<QDBusVariant>())
+        ? v.value<QDBusVariant>().variant()
+        : v;
+}
+
+QString extractObjectPath(const QVariant &v)
+{
+    const QVariant u = unwrapVariant(v);
+    return (u.userType() == qMetaTypeId<QDBusObjectPath>())
+        ? u.value<QDBusObjectPath>().path()
+        : u.toString();
+}
+
+QVariantMap extractVariantMap(const QVariant &v)
+{
+    const QVariant u = unwrapVariant(v);
+    if (u.userType() == qMetaTypeId<QDBusArgument>()) {
+        QVariantMap map;
+        const QDBusArgument arg = u.value<QDBusArgument>();
+        arg.beginMap();
+        while (!arg.atEnd()) {
+            QString key;
+            QVariant val;
+            arg.beginMapEntry();
+            arg >> key >> val;
+            arg.endMapEntry();
+            map.insert(key, unwrapVariant(val));
+        }
+        arg.endMap();
+        return map;
+    }
+    QVariantMap raw = u.toMap();
+    for (auto it = raw.begin(); it != raw.end(); ++it)
+        it.value() = unwrapVariant(it.value());
+    return raw;
+}
+
+PortalShortcutList extractShortcutList(const QVariant &v)
+{
+    const QVariant u = unwrapVariant(v);
+    if (u.userType() == qMetaTypeId<PortalShortcutList>())
+        return u.value<PortalShortcutList>();
+    PortalShortcutList list;
+    if (u.userType() == qMetaTypeId<QDBusArgument>()) {
+        const QDBusArgument arg = u.value<QDBusArgument>();
+        arg.beginArray();
+        while (!arg.atEnd()) {
+            PortalShortcut sc;
+            arg >> sc;
+            for (auto it = sc.props.begin(); it != sc.props.end(); ++it)
+                it.value() = unwrapVariant(it.value());
+            list.append(sc);
+        }
+        arg.endArray();
+    }
+    return list;
+}
+
+QStringList extractStringList(const QVariant &v)
+{
+    const QVariant u = unwrapVariant(v);
+    if (u.userType() == qMetaTypeId<QDBusArgument>()) {
+        QStringList out;
+        const QDBusArgument arg = u.value<QDBusArgument>();
+        arg.beginArray();
+        while (!arg.atEnd()) {
+            QString s;
+            arg >> s;
+            out.append(s);
+        }
+        arg.endArray();
+        return out;
+    }
+    return u.toStringList();
+}
+
+quint64 monotonicMs()
+{
+    const auto now = std::chrono::steady_clock::now().time_since_epoch();
+    return static_cast<quint64>(std::chrono::duration_cast<std::chrono::milliseconds>(now).count());
+}
+
+void replyPortal(const PortalInvocationPtr &inv, quint32 code, const QVariantMap &res = {})
+{
+    if (inv)
+        inv->returnValue({QVariant::fromValue<quint32>(code), res});
+}
+
+bool requireArgs(const QVariantList &args,
+                 qsizetype minCount,
+                 const QString &method,
+                 const PortalInvocationPtr &inv)
+{
+    if (args.size() >= minCount)
+        return true;
+    inv->returnError(QStringLiteral("org.freedesktop.DBus.Error.InvalidArgs"), method);
+    return false;
+}
+
+void replyUnknownMethod(const PortalInvocationPtr &inv, const QString &method)
+{
+    inv->returnError(QStringLiteral("org.freedesktop.DBus.Error.UnknownMethod"), method);
+}
+
+bool updateHeldMod(QSet<QString> &held, const QString &mod, int state)
+{
+    if (mod.isEmpty())
+        return false;
+    if (state != 0)
+        held.insert(mod);
+    else
+        held.remove(mod);
+    return true;
+}
+
+} // namespace
+
+PortalBackend::PortalBackend(PortalTransport *transport, QObject *parent)
+    : QObject(parent)
+    , m_transport(transport)
+    , m_store(PortalStores::configDir() + QStringLiteral("/lerp/global-shortcuts.json"))
+    , m_rdGrants(PortalStores::configDir() + QStringLiteral("/lerp/remote-desktop.json"))
+{
+    connectShell();
+    m_reconnectTimer.setInterval(1000);
+    connect(&m_reconnectTimer, &QTimer::timeout, this, &PortalBackend::ensureShellConnected);
+    m_reconnectTimer.start();
+}
+
+PortalBackend::~PortalBackend()
+{
+    m_reconnectTimer.stop();
+    dropShell();
+}
+
+QVariant PortalBackend::getProperty(const QString &iface, const QString &prop) const
+{
+    return getAllProperties(iface).value(prop);
+}
+
+QVariantMap PortalBackend::getAllProperties(const QString &iface) const
+{
+    QVariantMap out;
+    if (iface == QLatin1String(PortalDbus::kGsIface)
+        || iface == QLatin1String(PortalDbus::kAcIface)) {
+        out.insert(QStringLiteral("version"), QVariant::fromValue<quint32>(2));
+    } else if (iface == QLatin1String(PortalDbus::kRdIface)) {
+        out.insert(QStringLiteral("AvailableDeviceTypes"), QVariant::fromValue<quint32>(kKeyboardDevice));
+        out.insert(QStringLiteral("version"), QVariant::fromValue<quint32>(1));
+    } else if (iface == QLatin1String(PortalDbus::kWpIface)
+               || iface == QLatin1String(PortalDbus::kBgIface)) {
+        out.insert(QStringLiteral("version"), QVariant::fromValue<quint32>(1));
+    }
+    return out;
+}
+
+bool PortalBackend::isPromptMessageType(const QString &type) const
+{
+    return type == QLatin1String("prompt")
+        || type == QLatin1String("remote_prompt")
+        || type == QLatin1String("appchooser_prompt");
+}
+
+bool PortalBackend::isActivePrompt(const QJsonObject &msg) const
+{
+    const QString type = msg.value(QStringLiteral("type")).toString();
+    const QString reqId = msg.value(QStringLiteral("requestId")).toString();
+    return isPromptMessageType(type) && !reqId.isEmpty() && m_pendingPrompts.contains(reqId);
+}
+
+bool PortalBackend::connectShell()
+{
+    if (m_sock != nullptr)
+        return true;
+
+    const QString path = PortalStores::shellSocketPath();
+    if (!PortalStores::isOwnedUnixSocket(path))
+        return false;
+
+    auto *sock = new QLocalSocket(this);
+    sock->connectToServer(path);
+    if (sock->state() != QLocalSocket::ConnectedState && !sock->waitForConnected(200)) {
+        sock->deleteLater();
+        return false;
+    }
+
+    if (!PortalStores::verifyPeerUid(static_cast<int>(sock->socketDescriptor()))) {
+        PortalStores::portalLog(QStringLiteral("shell socket peer UID mismatch; dropping %1").arg(path));
+        sock->abort();
+        sock->deleteLater();
+        return false;
+    }
+
+    m_sock = sock;
+    m_sockBuf.clear();
+    connect(m_sock, &QLocalSocket::readyRead, this, &PortalBackend::onShellReadyRead);
+    connect(m_sock, &QLocalSocket::disconnected, this, &PortalBackend::onShellDisconnected);
+    connect(m_sock, &QLocalSocket::errorOccurred, this, [this](QLocalSocket::LocalSocketError) {
+        dropShell();
+    });
+
+    PortalStores::portalLog(QStringLiteral("connected to shell socket %1").arg(path));
+    syncToShell();
+    if (m_sock == nullptr)
+        return false;
+
+    const QList<QJsonObject> queued = std::move(m_queuedMessages);
+    m_queuedMessages.clear();
+    for (int i = 0; i < queued.size(); ++i) {
+        const QJsonObject &msg = queued.at(i);
+        const bool isPrompt = isPromptMessageType(msg.value(QStringLiteral("type")).toString());
+        if (isPrompt && !isActivePrompt(msg))
+            continue;
+        if (sendShell(msg, true, false)) {
+            if (isPrompt) {
+                auto it = m_pendingPrompts.find(msg.value(QStringLiteral("requestId")).toString());
+                if (it != m_pendingPrompts.end())
+                    it->sent = true;
+            }
+        } else {
+            for (int j = i + 1; j < queued.size(); ++j) {
+                const QJsonObject &rest = queued.at(j);
+                const bool restPrompt = isPromptMessageType(rest.value(QStringLiteral("type")).toString());
+                if (!restPrompt || isActivePrompt(rest))
+                    queueShellMessage(rest);
+            }
+            return false;
+        }
+    }
+    return true;
+}
+
+void PortalBackend::ensureShellConnected()
+{
+    if (m_sock == nullptr)
+        connectShell();
+}
+
+void PortalBackend::dropShell()
+{
+    if (m_sock != nullptr) {
+        QLocalSocket *old = m_sock;
+        m_sock = nullptr;
+        old->disconnect(this);
+        old->abort();
+        old->deleteLater();
+    }
+    m_sockBuf.clear();
+}
+
+void PortalBackend::queueShellMessage(const QJsonObject &payload)
+{
+    if (m_queuedMessages.size() >= 128)
+        m_queuedMessages.removeFirst();
+    m_queuedMessages.append(payload);
+}
+
+bool PortalBackend::sendShell(const QJsonObject &payload,
+                              bool queueIfOffline,
+                              bool allowReconnect)
+{
+    if (m_sock == nullptr && allowReconnect)
+        connectShell();
+    if (m_sock == nullptr || m_sock->state() != QLocalSocket::ConnectedState) {
+        if (queueIfOffline)
+            queueShellMessage(payload);
+        return false;
+    }
+
+    const QByteArray bytes = QJsonDocument(payload).toJson(QJsonDocument::Compact) + '\n';
+    if (m_sock->write(bytes) != bytes.size()) {
+        PortalStores::portalLog(QStringLiteral("shell socket write failed: %1").arg(m_sock->errorString()));
+        dropShell();
+        if (queueIfOffline)
+            queueShellMessage(payload);
+        return false;
+    }
+    m_sock->flush();
+    if (m_sock == nullptr || m_sock->state() != QLocalSocket::ConnectedState) {
+        if (m_sock != nullptr) {
+            PortalStores::portalLog(QStringLiteral("shell socket closed during flush: %1").arg(m_sock->errorString()));
+            dropShell();
+        }
+        if (queueIfOffline)
+            queueShellMessage(payload);
+        return false;
+    }
+    return true;
+}
+
+void PortalBackend::onShellReadyRead()
+{
+    while (m_sock != nullptr && m_sock->bytesAvailable() > 0) {
+        const QByteArray chunk = m_sock->read(kShellReadChunkBytes);
+        if (chunk.isEmpty())
+            break;
+        m_sockBuf.append(chunk);
+        while (m_sock != nullptr) {
+            const qsizetype nl = m_sockBuf.indexOf('\n');
+            if (nl < 0)
+                break;
+            const QByteArray line = m_sockBuf.left(nl).trimmed();
+            m_sockBuf.remove(0, nl + 1);
+            if (line.isEmpty())
+                continue;
+            QJsonParseError err;
+            const QJsonDocument doc = QJsonDocument::fromJson(line, &err);
+            if (err.error != QJsonParseError::NoError || !doc.isObject()) {
+                PortalStores::portalLog(QStringLiteral("bad JSON from shell: %1").arg(err.errorString()));
+                continue;
+            }
+            handleShellMessage(doc.object());
+        }
+        if (m_sock != nullptr && m_sockBuf.size() > kMaxShellBufBytes) {
+            PortalStores::portalLog(QStringLiteral("shell socket buffer exceeded 1 MiB without newline; dropping"));
+            dropShell();
+            return;
+        }
+    }
+}
+
+void PortalBackend::onShellDisconnected()
+{
+    dropShell();
+}
+
+void PortalBackend::handleShellMessage(const QJsonObject &msg)
+{
+    const QString kind = msg.value(QStringLiteral("type")).toString();
+    if (kind == QLatin1String("hello")) {
+        syncToShell();
+        for (const QString &reqId : m_pendingPrompts.keys()) {
+            auto it = m_pendingPrompts.find(reqId);
+            if (it != m_pendingPrompts.end() && !it->sent)
+                dispatchPrompt(reqId, *it);
+        }
+    } else if (kind == QLatin1String("event")) {
+        const quint64 ts = msg.contains(QStringLiteral("timestamp"))
+            ? static_cast<quint64>(msg.value(QStringLiteral("timestamp")).toDouble())
+            : monotonicMs();
+        emitShortcutEvent(msg.value(QStringLiteral("appId")).toString(),
+                          msg.value(QStringLiteral("shortcutId")).toString(),
+                          msg.value(QStringLiteral("pressed")).toBool(true),
+                          ts);
+    } else if (kind == QLatin1String("prompt_result")) {
+        const QJsonValue triggers = msg.value(QStringLiteral("triggers"));
+        if (triggers.isObject()) {
+            finishGsPrompt(msg.value(QStringLiteral("requestId")).toString(),
+                           msg.value(QStringLiteral("accepted")).toBool(false),
+                           triggers.toObject());
+        }
+    } else if (kind == QLatin1String("remote_result")) {
+        finishRdPrompt(msg.value(QStringLiteral("requestId")).toString(),
+                       msg.value(QStringLiteral("accepted")).toBool(false),
+                       msg.value(QStringLiteral("remember")).toBool(true));
+    } else if (kind == QLatin1String("appchooser_result")) {
+        finishAcPrompt(msg.value(QStringLiteral("requestId")).toString(),
+                       msg.value(QStringLiteral("accepted")).toBool(false),
+                       msg.value(QStringLiteral("appId")).toString(),
+                       msg.value(QStringLiteral("remember")).toBool(false));
+    }
+}
+
+void PortalBackend::registerSessionObj(const QString &sessionHandle, const QString &kind)
+{
+    if (m_sessionRegs.contains(sessionHandle))
+        return;
+    m_sessionRegs.insert(sessionHandle);
+    if (m_transport) {
+        m_transport->registerSessionObject(sessionHandle, [this, sessionHandle, kind]() {
+            closeSession(sessionHandle, kind);
+        });
+    }
+}
+
+void PortalBackend::registerRequestObj(const QString &requestPath, const QString &reqId)
+{
+    if (requestPath.isEmpty() || m_requestRegs.contains(requestPath))
+        return;
+    m_requestRegs.insert(requestPath);
+    if (m_transport) {
+        m_transport->registerRequestObject(requestPath, [this, reqId]() {
+            cancelPrompt(reqId, true);
+        });
+    }
+}
+
+void PortalBackend::unregisterRequestObj(const QString &requestPath)
+{
+    if (!requestPath.isEmpty() && m_requestRegs.remove(requestPath) && m_transport)
+        m_transport->unregisterRequestObject(requestPath);
+}
+
+void PortalBackend::closeSession(const QString &sessionHandle, const QString &kind)
+{
+    if (m_sessionRegs.remove(sessionHandle) && m_transport)
+        m_transport->unregisterSessionObject(sessionHandle);
+    for (const QString &reqId : m_pendingPrompts.keys()) {
+        const auto it = m_pendingPrompts.constFind(reqId);
+        if (it != m_pendingPrompts.constEnd() && it->sessionHandle == sessionHandle)
+            cancelPrompt(reqId, true);
+    }
+    if (kind == QLatin1String("gs") && m_gsSessions.remove(sessionHandle) > 0)
+        syncToShell();
+    else if (kind == QLatin1String("rd"))
+        m_rdSessions.remove(sessionHandle);
+}
+
+void PortalBackend::beginPrompt(PendingPrompt pend)
+{
+    const QString reqId = QUuid::createUuid().toString(QUuid::Id128);
+    registerRequestObj(pend.requestPath, reqId);
+    auto it = m_pendingPrompts.insert(reqId, std::move(pend));
+    dispatchPrompt(reqId, *it);
+}
+
+std::optional<PortalBackend::PendingPrompt> PortalBackend::takePendingPrompt(const QString &reqId)
+{
+    const auto pit = m_pendingPrompts.find(reqId);
+    if (pit == m_pendingPrompts.end())
+        return std::nullopt;
+    PendingPrompt pend = std::move(*pit);
+    m_pendingPrompts.erase(pit);
+    unregisterRequestObj(pend.requestPath);
+    return pend;
+}
+
+QJsonObject PortalBackend::buildPromptPayload(const QString &reqId, const PendingPrompt &pend) const
+{
+    if (pend.kind == QLatin1String("ac")) {
+        return QJsonObject{
+            {QStringLiteral("type"), QStringLiteral("appchooser_prompt")},
+            {QStringLiteral("requestId"), reqId},
+            {QStringLiteral("filename"), pend.filename},
+            {QStringLiteral("contentType"), pend.contentType},
+            {QStringLiteral("lastChoice"), pend.lastChoice},
+            {QStringLiteral("choices"), pend.choices},
+        };
+    }
+
+    const auto info = PortalStores::resolveAppInfo(pend.appId);
+    QJsonObject msg{
+        {QStringLiteral("requestId"), reqId},
+        {QStringLiteral("appId"), pend.appId},
+        {QStringLiteral("appName"), info.name},
+        {QStringLiteral("icon"), info.icon},
+    };
+    if (pend.kind == QLatin1String("rd")) {
+        msg.insert(QStringLiteral("type"), QStringLiteral("remote_prompt"));
+        msg.insert(QStringLiteral("canRemember"), pend.persistMode > 0);
+        return msg;
+    }
+
+    QJsonArray items;
+    for (const auto &item : pend.shortcuts) {
+        const auto parsed = PortalKeymaps::parseTrigger(item.trigger);
+        items.append(QJsonObject{
+            {QStringLiteral("id"), item.id},
+            {QStringLiteral("description"), item.description},
+            {QStringLiteral("trigger"), parsed.xdg},
+            {QStringLiteral("display"), parsed.display},
+            {QStringLiteral("preferred"), item.preferred},
+        });
+    }
+    msg.insert(QStringLiteral("type"), QStringLiteral("prompt"));
+    msg.insert(QStringLiteral("shortcuts"), items);
+    return msg;
+}
+
+void PortalBackend::dispatchPrompt(const QString &reqId, PendingPrompt &pend)
+{
+    const bool queueIfOffline = (pend.kind != QLatin1String("ac"));
+    const bool sent = sendShell(buildPromptPayload(reqId, pend), queueIfOffline);
+    pend.sent = sent;
+    if (!sent)
+        scheduleUnsentTimeout(reqId);
+}
+
+void PortalBackend::scheduleUnsentTimeout(const QString &reqId)
+{
+    QTimer::singleShot(5000, this, [this, reqId]() {
+        timeoutUnsentPrompt(reqId);
+    });
+}
+
+void PortalBackend::timeoutUnsentPrompt(const QString &reqId)
+{
+    const auto it = m_pendingPrompts.constFind(reqId);
+    if (it != m_pendingPrompts.constEnd() && !it->sent) {
+        PortalStores::portalLog(QStringLiteral("shell UI unavailable for prompt %1; cancelling").arg(reqId));
+        cancelPrompt(reqId, false);
+    }
+}
+
+void PortalBackend::cancelPrompt(const QString &reqId, bool notifyShell)
+{
+    QList<QJsonObject> kept;
+    kept.reserve(m_queuedMessages.size());
+    for (const QJsonObject &m : std::as_const(m_queuedMessages)) {
+        if (m.value(QStringLiteral("requestId")).toString() != reqId)
+            kept.append(m);
+    }
+    m_queuedMessages = std::move(kept);
+
+    auto pend = takePendingPrompt(reqId);
+    if (!pend)
+        return;
+    if (notifyShell) {
+        sendShell(QJsonObject{
+            {QStringLiteral("type"), QStringLiteral("close_prompt")},
+            {QStringLiteral("requestId"), reqId},
+        });
+    }
+    replyPortal(pend->invocation, 1);
+}
+
+QJsonArray PortalBackend::activeBindingsList() const
+{
+    QMap<QString, QJsonObject> seen;
+    for (auto it = m_gsSessions.constBegin(); it != m_gsSessions.constEnd(); ++it) {
+        const QString &appId = it->appId;
+        for (auto sit = it->shortcuts.constBegin(); sit != it->shortcuts.constEnd(); ++sit) {
+            const auto parsed = PortalKeymaps::parseTrigger(sit->trigger);
+            if (parsed.hypr.isEmpty())
+                continue;
+            const QString gkey = PortalKeymaps::safeGlobalKey(appId, sit.key());
+            seen.insert(gkey, QJsonObject{
+                {QStringLiteral("key"), gkey},
+                {QStringLiteral("appId"), appId},
+                {QStringLiteral("shortcutId"), sit.key()},
+                {QStringLiteral("description"), sit->description.isEmpty() ? sit.key() : sit->description},
+                {QStringLiteral("trigger"), parsed.xdg},
+                {QStringLiteral("hyprChord"), parsed.hypr},
+                {QStringLiteral("display"), parsed.display},
+            });
+        }
+    }
+    QJsonArray out;
+    for (auto it = seen.constBegin(); it != seen.constEnd(); ++it)
+        out.append(it.value());
+    return out;
+}
+
+void PortalBackend::syncHyprland(const QJsonArray &bindings)
+{
+    QMap<QString, QString> desired;
+    QSet<QString> desiredChords;
+    for (const QJsonValue &v : bindings) {
+        const QJsonObject b = v.toObject();
+        const QString k = b.value(QStringLiteral("key")).toString();
+        const QString chord = b.value(QStringLiteral("hyprChord")).toString();
+        desired.insert(k, chord);
+        desiredChords.insert(chord);
+    }
+
+    for (const QString &gkey : m_boundChords.keys()) {
+        const QString oldChord = m_boundChords.value(gkey);
+        if (desired.value(gkey) != oldChord) {
+            if (!desiredChords.contains(oldChord)) {
+                PortalStores::hyprRequest(
+                    QStringLiteral("eval hl.unbind(%1)").arg(PortalKeymaps::luaQuote(oldChord)));
+            }
+            m_boundChords.remove(gkey);
+        }
+    }
+
+    for (auto it = desired.constBegin(); it != desired.constEnd(); ++it) {
+        const QString &gkey = it.key();
+        const QString &newChord = it.value();
+        if (m_boundChords.value(gkey) != newChord) {
+            const QString target = QString::fromLatin1(PortalDbus::kGlobalAppId) + QLatin1Char(':') + gkey;
+            const QString res = PortalStores::hyprRequest(
+                QStringLiteral("eval hl.bind(%1, hl.dsp.global(%2))")
+                    .arg(PortalKeymaps::luaQuote(newChord), PortalKeymaps::luaQuote(target)));
+            if (res != QLatin1String("ok")) {
+                PortalStores::portalLog(
+                    QStringLiteral("hl.bind(%1 -> %2) returned: %3").arg(newChord, target, res));
+            }
+            m_boundChords.insert(gkey, newChord);
+        }
+    }
+}
+
+void PortalBackend::syncToShell()
+{
+    const QJsonArray bindings = activeBindingsList();
+    syncHyprland(bindings);
+    sendShell(QJsonObject{
+        {QStringLiteral("type"), QStringLiteral("sync")},
+        {QStringLiteral("bindings"), bindings},
+    });
+}
+
+PortalShortcutList PortalBackend::formatDbusShortcuts(const QMap<QString, PortalStores::ShortcutEntry> &map)
+{
+    PortalShortcutList list;
+    for (auto it = map.constBegin(); it != map.constEnd(); ++it) {
+        PortalShortcut sc;
+        sc.id = it.key();
+        sc.props.insert(QStringLiteral("description"),
+                        it->description.isEmpty() ? it.key() : it->description);
+        sc.props.insert(QStringLiteral("trigger_description"),
+                        PortalKeymaps::parseTrigger(it->trigger).display);
+        list.append(sc);
+    }
+    return list;
+}
+
+void PortalBackend::handleGlobalShortcutsCall(const QString &method,
+                                              const QVariantList &args,
+                                              const PortalInvocationPtr &inv)
+{
+    if (method == QLatin1String("CreateSession")) {
+        if (requireArgs(args, 4, method, inv))
+            gsCreateSession(extractObjectPath(args.at(1)), args.at(2).toString(), inv);
+    } else if (method == QLatin1String("ListShortcuts")) {
+        if (requireArgs(args, 2, method, inv))
+            gsListShortcuts(extractObjectPath(args.at(1)), inv);
+    } else if (method == QLatin1String("BindShortcuts")) {
+        if (requireArgs(args, 5, method, inv)) {
+            gsBindShortcuts(extractObjectPath(args.at(0)),
+                            extractObjectPath(args.at(1)),
+                            extractShortcutList(args.at(2)),
+                            inv);
+        }
+    } else if (method == QLatin1String("ConfigureShortcuts")) {
+        if (requireArgs(args, 3, method, inv))
+            gsConfigureShortcuts(extractObjectPath(args.at(0)), inv);
+    } else {
+        replyUnknownMethod(inv, method);
+    }
+}
+
+void PortalBackend::gsCreateSession(const QString &sessionHandle,
+                                    const QString &appId,
+                                    const PortalInvocationPtr &inv)
+{
+    const QString appKey = appId.isEmpty() ? QStringLiteral("default") : appId;
+    GsSession sess;
+    sess.appId = appKey;
+    const auto saved = m_store.getApp(appKey);
+    for (auto it = saved.constBegin(); it != saved.constEnd(); ++it) {
+        sess.shortcuts.insert(it.key(), {
+            it->description.isEmpty() ? it.key() : it->description,
+            it->trigger,
+        });
+    }
+    m_gsSessions.insert(sessionHandle, std::move(sess));
+    registerSessionObj(sessionHandle, QStringLiteral("gs"));
+    syncToShell();
+    replyPortal(inv, 0);
+}
+
+void PortalBackend::gsListShortcuts(const QString &sessionHandle, const PortalInvocationPtr &inv)
+{
+    const auto it = m_gsSessions.constFind(sessionHandle);
+    if (it == m_gsSessions.constEnd()) {
+        replyPortal(inv, 2);
+        return;
+    }
+    replyPortal(inv, 0, {{QStringLiteral("shortcuts"), QVariant::fromValue(formatDbusShortcuts(it->shortcuts))}});
+}
+
+void PortalBackend::gsBindShortcuts(const QString &handle,
+                                    const QString &sessionHandle,
+                                    const PortalShortcutList &shortcuts,
+                                    const PortalInvocationPtr &inv)
+{
+    auto it = m_gsSessions.find(sessionHandle);
+    if (it == m_gsSessions.end()) {
+        replyPortal(inv, 2);
+        return;
+    }
+    if (shortcuts.isEmpty()) {
+        replyPortal(inv, 0, {{QStringLiteral("shortcuts"), QVariant::fromValue(formatDbusShortcuts(it->shortcuts))}});
+        return;
+    }
+
+    const QString appId = it->appId;
+    const auto saved = m_store.getApp(appId);
+    QList<RequestedShortcut> requested;
+    bool hasNew = false;
+
+    for (const PortalShortcut &sc : shortcuts) {
+        const QString desc = sc.props.value(QStringLiteral("description")).toString();
+        const QString effectiveDesc = desc.isEmpty() ? sc.id : desc;
+        const QString prefXdg = PortalKeymaps::parseTrigger(
+            sc.props.value(QStringLiteral("preferred_trigger")).toString()).xdg;
+        QString curXdg;
+        if (saved.contains(sc.id)) {
+            curXdg = PortalKeymaps::parseTrigger(saved.value(sc.id).trigger).xdg;
+        } else {
+            hasNew = true;
+            curXdg = prefXdg;
+        }
+        requested.append({sc.id, effectiveDesc, curXdg, prefXdg});
+    }
+
+    if (!hasNew && !requested.isEmpty()) {
+        QMap<QString, PortalStores::ShortcutEntry> newMap;
+        for (const auto &item : requested)
+            newMap.insert(item.id, {item.description, item.trigger});
+        m_store.replaceApp(appId, newMap);
+        m_store.save();
+        it->shortcuts = std::move(newMap);
+        syncToShell();
+        replyPortal(inv, 0, {{QStringLiteral("shortcuts"), QVariant::fromValue(formatDbusShortcuts(it->shortcuts))}});
+        return;
+    }
+
+    PendingPrompt pend;
+    pend.kind = QStringLiteral("gs");
+    pend.invocation = inv;
+    pend.requestPath = handle;
+    pend.sessionHandle = sessionHandle;
+    pend.appId = appId;
+    pend.shortcuts = std::move(requested);
+    beginPrompt(std::move(pend));
+}
+
+void PortalBackend::gsConfigureShortcuts(const QString &sessionHandle, const PortalInvocationPtr &inv)
+{
+    inv->returnValue({});
+    const auto it = m_gsSessions.constFind(sessionHandle);
+    if (it == m_gsSessions.constEnd() || it->shortcuts.isEmpty())
+        return;
+
+    PendingPrompt pend;
+    pend.kind = QStringLiteral("gs");
+    pend.sessionHandle = sessionHandle;
+    pend.appId = it->appId;
+    pend.configureOnly = true;
+    for (auto sit = it->shortcuts.constBegin(); sit != it->shortcuts.constEnd(); ++sit) {
+        pend.shortcuts.append({
+            sit.key(),
+            sit->description.isEmpty() ? sit.key() : sit->description,
+            sit->trigger,
+            QString(),
+        });
+    }
+    beginPrompt(std::move(pend));
+}
+
+void PortalBackend::finishGsPrompt(const QString &reqId, bool accepted, const QJsonObject &triggers)
+{
+    auto pend = takePendingPrompt(reqId);
+    if (!pend)
+        return;
+
+    auto sit = m_gsSessions.find(pend->sessionHandle);
+    if (!accepted || sit == m_gsSessions.end()) {
+        replyPortal(pend->invocation, 1);
+        return;
+    }
+
+    QMap<QString, PortalStores::ShortcutEntry> newMap = pend->configureOnly
+        ? sit->shortcuts
+        : QMap<QString, PortalStores::ShortcutEntry>();
+    for (const auto &item : std::as_const(pend->shortcuts)) {
+        const QString rawTrig = triggers.contains(item.id)
+            ? triggers.value(item.id).toString()
+            : item.trigger;
+        newMap.insert(item.id, {item.description, PortalKeymaps::parseTrigger(rawTrig).xdg});
+    }
+
+    if (pend->configureOnly) {
+        for (auto it = newMap.constBegin(); it != newMap.constEnd(); ++it)
+            m_store.setAppShortcut(pend->appId, it.key(), it->description, it->trigger);
+    } else {
+        m_store.replaceApp(pend->appId, newMap);
+    }
+    m_store.save();
+    sit->shortcuts = std::move(newMap);
+    syncToShell();
+
+    const PortalShortcutList scList = formatDbusShortcuts(sit->shortcuts);
+    if (pend->invocation) {
+        replyPortal(pend->invocation, 0, {{QStringLiteral("shortcuts"), QVariant::fromValue(scList)}});
+    } else if (m_transport) {
+        m_transport->emitSignal(QString::fromLatin1(PortalDbus::kObjectPath),
+                                QString::fromLatin1(PortalDbus::kGsIface),
+                                QStringLiteral("ShortcutsChanged"),
+                                {QVariant::fromValue(QDBusObjectPath(pend->sessionHandle)),
+                                 QVariant::fromValue(scList)});
+    }
+}
+
+void PortalBackend::emitShortcutEvent(const QString &appId,
+                                      const QString &shortcutId,
+                                      bool pressed,
+                                      quint64 timestamp)
+{
+    if (!m_transport)
+        return;
+    const QString sig = pressed ? QStringLiteral("Activated") : QStringLiteral("Deactivated");
+    for (const QString &handle : m_gsSessions.keys()) {
+        const auto it = m_gsSessions.constFind(handle);
+        if (it != m_gsSessions.constEnd() && it->appId == appId && it->shortcuts.contains(shortcutId)) {
+            m_transport->emitSignal(QString::fromLatin1(PortalDbus::kObjectPath),
+                                    QString::fromLatin1(PortalDbus::kGsIface),
+                                    sig,
+                                    {QVariant::fromValue(QDBusObjectPath(handle)),
+                                     shortcutId,
+                                     QVariant::fromValue<quint64>(timestamp),
+                                     QVariantMap()});
+        }
+    }
+}
+
+void PortalBackend::handleRemoteDesktopCall(const QString &method,
+                                            const QVariantList &args,
+                                            const PortalInvocationPtr &inv)
+{
+    if (method == QLatin1String("CreateSession")) {
+        if (!requireArgs(args, 4, method, inv))
+            return;
+        const QString sessionHandle = extractObjectPath(args.at(1));
+        const QString appId = args.at(2).toString();
+        RdSession sess;
+        sess.appId = appId.isEmpty() ? QStringLiteral("default") : appId;
+        m_rdSessions.insert(sessionHandle, std::move(sess));
+        registerSessionObj(sessionHandle, QStringLiteral("rd"));
+        replyPortal(inv, 0);
+    } else if (method == QLatin1String("SelectDevices")) {
+        if (!requireArgs(args, 4, method, inv))
+            return;
+        auto it = m_rdSessions.find(extractObjectPath(args.at(1)));
+        if (it == m_rdSessions.end()) {
+            replyPortal(inv, 2);
+            return;
+        }
+        const QVariantMap options = extractVariantMap(args.at(3));
+        it->requestedTypes = kKeyboardDevice;
+        it->persistMode = options.value(QStringLiteral("persist_mode"), 0U).toUInt();
+        it->restoreToken = options.value(QStringLiteral("restore_token")).toString();
+        replyPortal(inv, 0);
+    } else if (method == QLatin1String("Start")) {
+        if (!requireArgs(args, 5, method, inv))
+            return;
+        const QString handle = extractObjectPath(args.at(0));
+        const QString sessionHandle = extractObjectPath(args.at(1));
+        const QString appId = args.at(2).toString();
+        auto it = m_rdSessions.find(sessionHandle);
+        if (it == m_rdSessions.end()) {
+            replyPortal(inv, 2);
+            return;
+        }
+        const QString effectiveApp = appId.isEmpty() ? it->appId : appId;
+        it->appId = effectiveApp;
+        if (m_rdGrants.lookup(it->restoreToken, effectiveApp) != 0) {
+            it->started = true;
+            replyPortal(inv, 0, {
+                {QStringLiteral("devices"), QVariant::fromValue<quint32>(kKeyboardDevice)},
+                {QStringLiteral("restore_token"), it->restoreToken},
+            });
+            return;
+        }
+
+        PendingPrompt pend;
+        pend.kind = QStringLiteral("rd");
+        pend.invocation = inv;
+        pend.requestPath = handle;
+        pend.sessionHandle = sessionHandle;
+        pend.appId = effectiveApp;
+        pend.devices = it->requestedTypes;
+        pend.persistMode = it->persistMode;
+        beginPrompt(std::move(pend));
+    } else if (method == QLatin1String("NotifyKeyboardKeysym")) {
+        if (!requireArgs(args, 4, method, inv))
+            return;
+        inv->returnValue({});
+        rdKeyboardKeysym(extractObjectPath(args.at(0)),
+                         args.at(2).toInt(),
+                         static_cast<int>(args.at(3).toUInt()));
+    } else if (method == QLatin1String("NotifyKeyboardKeycode")) {
+        if (!requireArgs(args, 4, method, inv))
+            return;
+        inv->returnValue({});
+        rdKeyboardKeycode(extractObjectPath(args.at(0)),
+                          args.at(2).toInt(),
+                          static_cast<int>(args.at(3).toUInt()));
+    } else if (PortalDbus::isRdNoopMethod(method)) {
+        inv->returnValue({});
+    } else {
+        replyUnknownMethod(inv, method);
+    }
+}
+
+void PortalBackend::finishRdPrompt(const QString &reqId, bool accepted, bool remember)
+{
+    auto pend = takePendingPrompt(reqId);
+    if (!pend)
+        return;
+
+    auto sit = m_rdSessions.find(pend->sessionHandle);
+    if (!accepted || sit == m_rdSessions.end()) {
+        replyPortal(pend->invocation, 1);
+        return;
+    }
+
+    sit->started = true;
+    QVariantMap res{{QStringLiteral("devices"), QVariant::fromValue<quint32>(kKeyboardDevice)}};
+    if (remember && pend->persistMode > 0) {
+        res.insert(QStringLiteral("restore_token"),
+                   m_rdGrants.create(pend->appId, static_cast<int>(kKeyboardDevice)));
+    }
+    replyPortal(pend->invocation, 0, res);
+}
+
+void PortalBackend::doWtypeInject(const QSet<QString> &heldMods,
+                                  const QString &xkbKey,
+                                  const QString &text,
+                                  bool hasText)
+{
+    if (m_wtypeHook) {
+        m_wtypeHook(heldMods, xkbKey, text, hasText);
+        return;
+    }
+    m_wtype.inject(heldMods, xkbKey, text, hasText);
+}
+
+PortalBackend::RdSession *PortalBackend::findStartedRdSession(const QString &sessionHandle)
+{
+    auto it = m_rdSessions.find(sessionHandle);
+    return (it != m_rdSessions.end() && it->started) ? &(*it) : nullptr;
+}
+
+void PortalBackend::rdKeyboardKeysym(const QString &sessionHandle, int keysym, int state)
+{
+    RdSession *sess = findStartedRdSession(sessionHandle);
+    if (!sess)
+        return;
+    QSet<QString> &held = sess->heldMods;
+    if (updateHeldMod(held, PortalKeymaps::keysymMod(keysym), state) || state == 0)
+        return;
+
+    const QString named = PortalKeymaps::keysymName(keysym);
+    if (!named.isEmpty()) {
+        doWtypeInject(held, named, QString(), false);
+        return;
+    }
+    if (keysym > 0x20 && keysym <= 0x7E) {
+        const QChar ch(keysym);
+        if (!held.isEmpty()) {
+            QString xkb = PortalKeymaps::asciiPunctKeysym(keysym);
+            if (xkb.isEmpty())
+                xkb = ch.isLetter() ? QString(ch.toLower()) : QString(ch);
+            doWtypeInject(held, xkb, QString(), false);
+        } else {
+            doWtypeInject({}, QString(), QString(ch), true);
+        }
+        return;
+    }
+    if ((keysym & 0x01000000) != 0) {
+        const char32_t cp = static_cast<char32_t>(keysym & 0x00FFFFFF);
+        if (cp > 0 && cp <= 0x10FFFF)
+            doWtypeInject({}, QString(), QString::fromUcs4(&cp, 1), true);
+    }
+}
+
+void PortalBackend::rdKeyboardKeycode(const QString &sessionHandle, int keycode, int state)
+{
+    RdSession *sess = findStartedRdSession(sessionHandle);
+    if (!sess)
+        return;
+    QSet<QString> &held = sess->heldMods;
+    if (updateHeldMod(held, PortalKeymaps::evdevMod(keycode), state) || state == 0)
+        return;
+    const QString key = PortalKeymaps::evdevKey(keycode);
+    if (!key.isEmpty())
+        doWtypeInject(held, key, QString(), false);
+}
+
+void PortalBackend::handleWallpaperCall(const QString &method,
+                                        const QVariantList &args,
+                                        const PortalInvocationPtr &inv)
+{
+    if (method != QLatin1String("SetWallpaperURI")) {
+        replyUnknownMethod(inv, method);
+        return;
+    }
+    if (!requireArgs(args, 5, method, inv))
+        return;
+
+    const QUrl parsed(args.at(3).toString());
+    const QString imgPath = (parsed.scheme() == QLatin1String("file")) ? parsed.toLocalFile() : QString();
+    if (imgPath.isEmpty() || !QFileInfo(imgPath).isFile()
+        || QStandardPaths::findExecutable(QStringLiteral("awww")).isEmpty()) {
+        inv->returnValue({QVariant::fromValue<quint32>(2)});
+        return;
+    }
+
+    PortalStores::runAsync(
+        {QStringLiteral("awww"), QStringLiteral("img"),
+         QStringLiteral("--transition-type"), QStringLiteral("fade"),
+         QStringLiteral("--transition-duration"), QStringLiteral("0.5"),
+         QStringLiteral("--"), imgPath},
+        5000,
+        [inv, imgPath](int rc) {
+            if (rc == 0 && !QStandardPaths::findExecutable(QStringLiteral("qs")).isEmpty()) {
+                PortalStores::spawnQuiet(
+                    {QStringLiteral("qs"), QStringLiteral("-c"), QStringLiteral("Lerp"),
+                     QStringLiteral("ipc"), QStringLiteral("call"), QStringLiteral("wallpapers"),
+                     QStringLiteral("set"), QStringLiteral("--"), imgPath});
+            }
+            inv->returnValue({QVariant::fromValue<quint32>(rc == 0 ? 0U : 2U)});
+        });
+}
+
+void PortalBackend::handleBackgroundCall(const QString &method,
+                                         const QVariantList &args,
+                                         const PortalInvocationPtr &inv)
+{
+    if (method == QLatin1String("GetAppState")) {
+        inv->returnValue({QVariantMap()});
+    } else if (method == QLatin1String("NotifyBackground")) {
+        replyPortal(inv, 0, {{QStringLiteral("result"), QVariant::fromValue<quint32>(1)}});
+    } else if (method == QLatin1String("EnableAutostart")) {
+        if (!requireArgs(args, 4, method, inv))
+            return;
+        const bool ok = PortalBackground::enableAutostart(
+            args.at(0).toString(), args.at(1).toBool(), extractStringList(args.at(2)));
+        inv->returnValue({ok});
+    } else {
+        replyUnknownMethod(inv, method);
+    }
+}
+
+void PortalBackend::handleAppChooserCall(const QString &method,
+                                         const QVariantList &args,
+                                         const PortalInvocationPtr &inv)
+{
+    if (method == QLatin1String("UpdateChoices")) {
+        inv->returnValue({});
+        return;
+    }
+    if (method != QLatin1String("ChooseApplication")) {
+        replyUnknownMethod(inv, method);
+        return;
+    }
+    if (!requireArgs(args, 5, method, inv))
+        return;
+
+    const QVariantMap options = extractVariantMap(args.at(4));
+    QJsonArray resolved;
+    for (const QString &rawId : extractStringList(args.at(3))) {
+        const QString cid = rawId.trimmed();
+        if (cid.isEmpty())
+            continue;
+        const auto info = PortalStores::resolveAppInfo(cid);
+        resolved.append(QJsonObject{
+            {QStringLiteral("id"), cid},
+            {QStringLiteral("name"), info.name.isEmpty() ? cid : info.name},
+            {QStringLiteral("icon"), info.icon.isEmpty() ? cid : info.icon},
+        });
+    }
+
+    PendingPrompt pend;
+    pend.kind = QStringLiteral("ac");
+    pend.requestPath = extractObjectPath(args.at(0));
+    pend.invocation = inv;
+    pend.appId = args.at(1).toString();
+    pend.filename = options.value(QStringLiteral("filename")).toString();
+    pend.contentType = options.value(QStringLiteral("content_type")).toString();
+    pend.lastChoice = options.value(QStringLiteral("last_choice")).toString();
+    pend.choices = std::move(resolved);
+    beginPrompt(std::move(pend));
+}
+
+void PortalBackend::finishAcPrompt(const QString &reqId,
+                                   bool accepted,
+                                   const QString &appId,
+                                   bool remember)
+{
+    auto pend = takePendingPrompt(reqId);
+    if (!pend)
+        return;
+
+    const QString chosen = appId.trimmed();
+    if (!accepted || chosen.isEmpty()) {
+        replyPortal(pend->invocation, 1);
+        return;
+    }
+
+    const QString ctype = pend->contentType.trimmed();
+    if (remember && !ctype.isEmpty()
+        && !QStandardPaths::findExecutable(QStringLiteral("xdg-mime")).isEmpty()) {
+        const QString desktop = chosen.endsWith(QLatin1String(".desktop"))
+            ? chosen
+            : (chosen + QStringLiteral(".desktop"));
+        PortalStores::runAsync({QStringLiteral("xdg-mime"), QStringLiteral("default"), desktop, ctype}, 3000);
+    }
+    replyPortal(pend->invocation, 0, {{QStringLiteral("choice"), chosen}});
+}
+
+bool PortalBackend::isPromptSent(const QString &reqId) const
+{
+    const auto it = m_pendingPrompts.constFind(reqId);
+    return it != m_pendingPrompts.constEnd() && it->sent;
+}
+
+QString PortalBackend::promptKind(const QString &reqId) const
+{
+    const auto it = m_pendingPrompts.constFind(reqId);
+    return it != m_pendingPrompts.constEnd() ? it->kind : QString();
+}
+
+QString PortalBackend::promptSessionHandle(const QString &reqId) const
+{
+    const auto it = m_pendingPrompts.constFind(reqId);
+    return it != m_pendingPrompts.constEnd() ? it->sessionHandle : QString();
+}
+
+void PortalBackend::insertStartedRdSessionForTest(const QString &sessionHandle, const QString &appId)
+{
+    RdSession sess;
+    sess.appId = appId;
+    sess.started = true;
+    m_rdSessions.insert(sessionHandle, std::move(sess));
+}
+
+void PortalBackend::injectRdKeysym(const QString &sessionHandle, int keysym, int state)
+{
+    rdKeyboardKeysym(sessionHandle, keysym, state);
+}
+
+void PortalBackend::injectRdKeycode(const QString &sessionHandle, int keycode, int state)
+{
+    rdKeyboardKeycode(sessionHandle, keycode, state);
+}

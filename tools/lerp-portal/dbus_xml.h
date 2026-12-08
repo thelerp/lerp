@@ -1,15 +1,54 @@
-"""D-Bus introspection XML definitions for the Lerp portal backend."""
+#pragma once
 
-from __future__ import annotations
+#include <QDBusArgument>
+#include <QList>
+#include <QMetaType>
+#include <QString>
+#include <QVariantMap>
 
-BUS_NAME = "org.freedesktop.impl.portal.desktop.lerp"
-SCREENSAVER_BUS = "org.freedesktop.ScreenSaver"
-OBJECT_PATH = "/org/freedesktop/portal/desktop"
-GS_IFACE = "org.freedesktop.impl.portal.GlobalShortcuts"
-GLOBAL_APPID = "lerp-gs"
+struct PortalShortcut {
+    QString id;
+    QVariantMap props;
+};
 
-GS_XML = """
-<node>
+using PortalShortcutList = QList<PortalShortcut>;
+
+Q_DECLARE_METATYPE(PortalShortcut)
+Q_DECLARE_METATYPE(PortalShortcutList)
+
+inline QDBusArgument &operator<<(QDBusArgument &arg, const PortalShortcut &sc)
+{
+    arg.beginStructure();
+    arg << sc.id << sc.props;
+    arg.endStructure();
+    return arg;
+}
+
+inline const QDBusArgument &operator>>(const QDBusArgument &arg, PortalShortcut &sc)
+{
+    arg.beginStructure();
+    arg >> sc.id >> sc.props;
+    arg.endStructure();
+    return arg;
+}
+
+namespace PortalDbus {
+
+inline constexpr const char *kBusName = "org.freedesktop.impl.portal.desktop.lerp";
+inline constexpr const char *kScreenSaverBus = "org.freedesktop.ScreenSaver";
+inline constexpr const char *kObjectPath = "/org/freedesktop/portal/desktop";
+inline constexpr const char *kGlobalAppId = "lerp-gs";
+
+inline constexpr const char *kGsIface = "org.freedesktop.impl.portal.GlobalShortcuts";
+inline constexpr const char *kRdIface = "org.freedesktop.impl.portal.RemoteDesktop";
+inline constexpr const char *kWpIface = "org.freedesktop.impl.portal.Wallpaper";
+inline constexpr const char *kBgIface = "org.freedesktop.impl.portal.Background";
+inline constexpr const char *kAcIface = "org.freedesktop.impl.portal.AppChooser";
+inline constexpr const char *kSsIface = "org.freedesktop.ScreenSaver";
+inline constexpr const char *kSessionIface = "org.freedesktop.impl.portal.Session";
+inline constexpr const char *kRequestIface = "org.freedesktop.impl.portal.Request";
+
+inline constexpr const char *kGsInterfaceXml = R"xml(
   <interface name="org.freedesktop.impl.portal.GlobalShortcuts">
     <method name="CreateSession">
       <arg type="o" name="handle" direction="in"/>
@@ -57,11 +96,9 @@ GS_XML = """
     </signal>
     <property name="version" type="u" access="read"/>
   </interface>
-</node>
-"""
+)xml";
 
-RD_XML = """
-<node>
+inline constexpr const char *kRdInterfaceXml = R"xml(
   <interface name="org.freedesktop.impl.portal.RemoteDesktop">
     <method name="CreateSession">
       <arg type="o" name="handle" direction="in"/>
@@ -155,11 +192,9 @@ RD_XML = """
     <property name="AvailableDeviceTypes" type="u" access="read"/>
     <property name="version" type="u" access="read"/>
   </interface>
-</node>
-"""
+)xml";
 
-WP_XML = """
-<node>
+inline constexpr const char *kWpInterfaceXml = R"xml(
   <interface name="org.freedesktop.impl.portal.Wallpaper">
     <method name="SetWallpaperURI">
       <arg type="o" name="handle" direction="in"/>
@@ -171,11 +206,9 @@ WP_XML = """
     </method>
     <property name="version" type="u" access="read"/>
   </interface>
-</node>
-"""
+)xml";
 
-BG_XML = """
-<node>
+inline constexpr const char *kBgInterfaceXml = R"xml(
   <interface name="org.freedesktop.impl.portal.Background">
     <method name="GetAppState">
       <arg type="a{sv}" name="apps" direction="out"/>
@@ -196,11 +229,9 @@ BG_XML = """
     </method>
     <property name="version" type="u" access="read"/>
   </interface>
-</node>
-"""
+)xml";
 
-AC_XML = """
-<node>
+inline constexpr const char *kAcInterfaceXml = R"xml(
   <interface name="org.freedesktop.impl.portal.AppChooser">
     <method name="ChooseApplication">
       <arg type="o" name="handle" direction="in"/>
@@ -217,11 +248,9 @@ AC_XML = """
     </method>
     <property name="version" type="u" access="read"/>
   </interface>
-</node>
-"""
+)xml";
 
-SS_XML = """
-<node>
+inline constexpr const char *kSsInterfaceXml = R"xml(
   <interface name="org.freedesktop.ScreenSaver">
     <method name="Lock"/>
     <method name="SimulateUserActivity"/>
@@ -236,11 +265,9 @@ SS_XML = """
     <method name="UnInhibit"><arg type="u" name="cookie" direction="in"/></method>
     <signal name="ActiveChanged"><arg type="b" name="new_value" direction="out"/></signal>
   </interface>
-</node>
-"""
+)xml";
 
-SESSION_XML = """
-<node>
+inline constexpr const char *kSessionInterfaceXml = R"xml(
   <interface name="org.freedesktop.impl.portal.Session">
     <method name="Close"/>
     <signal name="Closed">
@@ -248,19 +275,33 @@ SESSION_XML = """
     </signal>
     <property name="version" type="u" access="read"/>
   </interface>
-</node>
-"""
+)xml";
 
-REQUEST_XML = """
-<node>
+inline constexpr const char *kRequestInterfaceXml = R"xml(
   <interface name="org.freedesktop.impl.portal.Request">
     <method name="Close"/>
   </interface>
-</node>
-"""
+)xml";
 
-RD_NOOP_METHODS = frozenset({
-    "NotifyPointerMotion", "NotifyPointerMotionAbsolute",
-    "NotifyPointerButton", "NotifyPointerAxis", "NotifyPointerAxisDiscrete",
-    "NotifyTouchDown", "NotifyTouchMotion", "NotifyTouchUp",
-})
+inline QString desktopIntrospectionXml()
+{
+    return QString::fromLatin1(kGsInterfaceXml)
+        + QString::fromLatin1(kRdInterfaceXml)
+        + QString::fromLatin1(kWpInterfaceXml)
+        + QString::fromLatin1(kBgInterfaceXml)
+        + QString::fromLatin1(kAcInterfaceXml);
+}
+
+inline bool isRdNoopMethod(const QString &method)
+{
+    return method == QLatin1String("NotifyPointerMotion")
+        || method == QLatin1String("NotifyPointerMotionAbsolute")
+        || method == QLatin1String("NotifyPointerButton")
+        || method == QLatin1String("NotifyPointerAxis")
+        || method == QLatin1String("NotifyPointerAxisDiscrete")
+        || method == QLatin1String("NotifyTouchDown")
+        || method == QLatin1String("NotifyTouchMotion")
+        || method == QLatin1String("NotifyTouchUp");
+}
+
+} // namespace PortalDbus

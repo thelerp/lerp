@@ -7,7 +7,10 @@
 #include "manifest.h"
 #include "sanitize.h"
 #include "plugin.h"
+#include "probes.h"
 #include "repo.h"
+#include "share_picker.h"
+#include "shortcuts.h"
 #include "sounds.h"
 #include "socket.h"
 #include "theme.h"
@@ -54,6 +57,11 @@ constexpr CommandEntry kCommands[] = {
     {"plugin-lint", pluginLintMain},
     {"catalog", catalogMain},
     {"socket-hold", socketHoldMain},
+    {"share-picker", sharePickerMain},
+    {"shortcuts", shortcutsMain},
+    {"ppm-pixel", ppmPixelMain},
+    {"probe-cap", probeCapMain},
+    {"probe-avcodec", probeAvcodecMain},
 };
 
 } // namespace
