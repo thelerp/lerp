@@ -112,6 +112,10 @@ class GlobalShortcutsMixin:
         if not sess:
             inv.return_value(GLib.Variant("(ua{sv})", (2, {})))
             return
+        if not shortcuts:
+            sc_list = self._format_dbus_shortcuts(sess["shortcuts"])
+            inv.return_value(GLib.Variant("(ua{sv})", (0, {"shortcuts": GLib.Variant("a(sa{sv})", sc_list)})))
+            return
 
         app_id = sess["app_id"]
         saved = self.store.get_app(app_id)
@@ -225,10 +229,11 @@ class GlobalShortcutsMixin:
         sc_list = self._format_dbus_shortcuts(sess["shortcuts"])
         if pend.get("invocation") is not None:
             pend["invocation"].return_value(GLib.Variant("(ua{sv})", (0, {"shortcuts": GLib.Variant("a(sa{sv})", sc_list)})))
-        self.conn.emit_signal(
-            None, OBJECT_PATH, GS_IFACE, "ShortcutsChanged",
-            GLib.Variant("(oa(sa{sv}))", (pend["session_handle"], sc_list)),
-        )
+        else:
+            self.conn.emit_signal(
+                None, OBJECT_PATH, GS_IFACE, "ShortcutsChanged",
+                GLib.Variant("(oa(sa{sv}))", (pend["session_handle"], sc_list)),
+            )
 
     def _emit_shortcut_event(self, app_id: str, shortcut_id: str, pressed: bool, ts: int) -> None:
         sig = "Activated" if pressed else "Deactivated"

@@ -16,7 +16,18 @@ from gi.repository import GLib  # noqa: E402
 from .stores import log, shell_socket_path
 
 
+_PROMPT_TYPES = frozenset(("prompt", "remote_prompt", "appchooser_prompt"))
+
+
 class ShellBridgeMixin:
+    def _is_active_prompt(self, msg: dict[str, Any]) -> bool:
+        req_id = msg.get("requestId")
+        return (
+            msg.get("type") in _PROMPT_TYPES
+            and isinstance(req_id, str)
+            and req_id in self.pending_prompts
+        )
+
     def _connect_shell(self) -> bool:
         if self.sock is not None:
             return True
@@ -39,10 +50,22 @@ class ShellBridgeMixin:
         )
         log(f"connected to shell socket {path}")
         self._sync_to_shell()
+        if self.sock is None:
+            return False
         queued = self.queued_messages[:]
         self.queued_messages.clear()
-        for msg in queued:
-            self._send_shell(msg)
+        for idx, msg in enumerate(queued):
+            is_prompt = msg.get("type") in _PROMPT_TYPES
+            if is_prompt and not self._is_active_prompt(msg):
+                continue
+            if self._send_shell(msg, queue_if_offline=True, allow_reconnect=False):
+                if is_prompt:
+                    self.pending_prompts[msg["requestId"]]["sent"] = True
+            else:
+                for rest in queued[idx + 1 :]:
+                    if rest.get("type") not in _PROMPT_TYPES or self._is_active_prompt(rest):
+                        self._queue_shell_message(rest)
+                return False
         return True
 
     def _ensure_shell_connected(self) -> bool:
@@ -62,12 +85,22 @@ class ShellBridgeMixin:
             self.sock = None
         self.sock_buf = b""
 
-    def _send_shell(self, payload: dict[str, Any], queue_if_offline: bool = False) -> bool:
-        if self.sock is None:
+    def _queue_shell_message(self, payload: dict[str, Any]) -> None:
+        if len(self.queued_messages) >= 128:
+            self.queued_messages.pop(0)
+        self.queued_messages.append(payload)
+
+    def _send_shell(
+        self,
+        payload: dict[str, Any],
+        queue_if_offline: bool = False,
+        allow_reconnect: bool = True,
+    ) -> bool:
+        if self.sock is None and allow_reconnect:
             self._connect_shell()
         if self.sock is None:
             if queue_if_offline:
-                self.queued_messages.append(payload)
+                self._queue_shell_message(payload)
             return False
         try:
             self.sock.sendall((json.dumps(payload, separators=(",", ":")) + "\n").encode("utf-8"))
@@ -76,7 +109,7 @@ class ShellBridgeMixin:
             log(f"shell socket write failed: {exc}")
             self._drop_shell()
             if queue_if_offline:
-                self.queued_messages.append(payload)
+                self._queue_shell_message(payload)
             return False
 
     def _on_shell_io(self, _fd: int, cond: GLib.IOCondition) -> bool:
@@ -198,6 +231,9 @@ class ShellBridgeMixin:
         return False
 
     def _cancel_prompt(self, req_id: str, notify_shell: bool) -> None:
+        self.queued_messages = [
+            m for m in self.queued_messages if m.get("requestId") != req_id
+        ]
         pend = self.pending_prompts.pop(req_id, None)
         if not pend:
             return

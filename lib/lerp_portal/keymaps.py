@@ -74,6 +74,18 @@ KEYSYM_NAMES = {
     **{0xFFBE + i: f"F{i + 1}" for i in range(12)},
 }
 
+ASCII_PUNCT_KEYSYMS = {
+    0x21: "exclam", 0x22: "quotedbl", 0x23: "numbersign", 0x24: "dollar",
+    0x25: "percent", 0x26: "ampersand", 0x27: "apostrophe", 0x28: "parenleft",
+    0x29: "parenright", 0x2A: "asterisk", 0x2B: "plus", 0x2C: "comma",
+    0x2D: "minus", 0x2E: "period", 0x2F: "slash",
+    0x3A: "colon", 0x3B: "semicolon", 0x3C: "less", 0x3D: "equal",
+    0x3E: "greater", 0x3F: "question", 0x40: "at",
+    0x5B: "bracketleft", 0x5C: "backslash", 0x5D: "bracketright", 0x5E: "asciicircum",
+    0x5F: "underscore", 0x60: "grave",
+    0x7B: "braceleft", 0x7C: "bar", 0x7D: "braceright", 0x7E: "asciitilde",
+}
+
 EVDEV_MODS = {
     29: "ctrl", 97: "ctrl",
     42: "shift", 54: "shift",

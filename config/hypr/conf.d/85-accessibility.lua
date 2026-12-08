@@ -41,15 +41,21 @@ if state.zoom_rigid == "1" then
     hl.config({ cursor = { zoom_rigid = true } })
 end
 
+local function shell_quote(s)
+    return "'" .. tostring(s):gsub("'", "'\\''") .. "'"
+end
+
+local a11y_cmd = "sh " .. shell_quote(a11y_helper)
+
 if state.zoom_kbd == "1" then
-    hl.bind("ALT + SUPER + 8", hl.dsp.exec_cmd("sh '" .. a11y_helper .. "' zoom-toggle"))
-    hl.bind("ALT + SUPER + equal", hl.dsp.exec_cmd("sh '" .. a11y_helper .. "' zoom-step 0.5"))
-    hl.bind("ALT + SUPER + minus", hl.dsp.exec_cmd("sh '" .. a11y_helper .. "' zoom-step -0.5"))
+    hl.bind("ALT + SUPER + 8", hl.dsp.exec_cmd(a11y_cmd .. " zoom-toggle"))
+    hl.bind("ALT + SUPER + equal", hl.dsp.exec_cmd(a11y_cmd .. " zoom-step 0.5"))
+    hl.bind("ALT + SUPER + minus", hl.dsp.exec_cmd(a11y_cmd .. " zoom-step -0.5"))
 end
 
 if state.zoom_scroll == "1" then
     local mod = state.zoom_mod
     if mod ~= "CTRL" and mod ~= "ALT" and mod ~= "SUPER" then mod = "CTRL" end
-    hl.bind(mod .. " + mouse_up", hl.dsp.exec_cmd("sh '" .. a11y_helper .. "' zoom-step 0.25"))
-    hl.bind(mod .. " + mouse_down", hl.dsp.exec_cmd("sh '" .. a11y_helper .. "' zoom-step -0.25"))
+    hl.bind(mod .. " + mouse_up", hl.dsp.exec_cmd(a11y_cmd .. " zoom-step 0.25"))
+    hl.bind(mod .. " + mouse_down", hl.dsp.exec_cmd(a11y_cmd .. " zoom-step -0.25"))
 end

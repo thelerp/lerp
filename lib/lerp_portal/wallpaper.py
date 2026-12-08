@@ -35,7 +35,7 @@ class WallpaperMixin:
                 return
 
             def _on_awww_done(rc: int) -> None:
-                if shutil.which("qs"):
+                if rc == 0 and shutil.which("qs"):
                     spawn_quiet(["qs", "-c", "Lerp", "ipc", "call", "wallpapers", "set", "--", img_path])
                 inv.return_value(GLib.Variant("(u)", (0 if rc == 0 else 2,)))
 

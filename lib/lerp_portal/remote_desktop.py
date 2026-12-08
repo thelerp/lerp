@@ -1,4 +1,4 @@
-"""RemoteDesktop v2 portal implementation (keyboard injection via wtype)."""
+"""RemoteDesktop v1 portal implementation (keyboard injection via wtype)."""
 
 from __future__ import annotations
 
@@ -12,7 +12,7 @@ gi.require_version("GLib", "2.0")
 from gi.repository import GLib  # noqa: E402
 
 from .dbus_xml import RD_NOOP_METHODS
-from .keymaps import EVDEV_KEYS, EVDEV_MODS, KEYSYM_MODS, KEYSYM_NAMES
+from .keymaps import ASCII_PUNCT_KEYSYMS, EVDEV_KEYS, EVDEV_MODS, KEYSYM_MODS, KEYSYM_NAMES
 from .stores import log, resolve_app_info, wtype_inject
 
 
@@ -20,7 +20,7 @@ class RemoteDesktopMixin:
     def _on_rd_get_prop(self, _c, _s, _p, _i, prop: str) -> GLib.Variant | None:
         if prop == "AvailableDeviceTypes":
             return GLib.Variant("u", 1)  # Keyboard only
-        return GLib.Variant("u", 2) if prop == "version" else None
+        return GLib.Variant("u", 1) if prop == "version" else None
 
     def _on_rd_call(self, _c, _s, _p, _i, method, params, inv) -> None:
         try:
@@ -143,7 +143,8 @@ class RemoteDesktopMixin:
         elif 0x20 < keysym <= 0x7E:
             ch = chr(keysym)
             if held:
-                wtype_inject(held, xkb_key=ch.lower() if ch.isalpha() else ch)
+                xkb = ASCII_PUNCT_KEYSYMS.get(keysym, ch.lower() if ch.isalpha() else ch)
+                wtype_inject(held, xkb_key=xkb)
             else:
                 wtype_inject(set(), text=ch)
         elif keysym & 0x01000000:

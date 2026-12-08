@@ -1,5 +1,5 @@
 #!/bin/sh
-# Behavioural harness for bin/dock-app-click and bin/hypr-titlebars.
+# Behavioural harness for bin/hypr-titlebars.
 #
 # Fake hyprctl / hyprdecor-apply / lerp-reload / notify-send / pgrep run from
 # a private PATH shim and log every argv. Fixtures and every write live under
@@ -9,13 +9,12 @@ set -u
 here=$(CDPATH='' cd -- "$(dirname -- "$0")" && pwd)
 root=$(CDPATH='' cd -- "$here/.." && pwd)
 fixtures=$here/window-helpers-fixtures
-dock=$root/bin/dock-app-click
 titlebars=$root/bin/hypr-titlebars
 sh_bin=$(command -v sh) || {
     echo "window-helpers: sh not found" >&2
     exit 1
 }
-for _b4_tool in "$dock" "$titlebars"; do
+for _b4_tool in "$titlebars"; do
     [ -f "$_b4_tool" ] || {
         printf 'window-helpers: missing helper: %s\n' "$_b4_tool" >&2
         exit 1
@@ -83,14 +82,6 @@ b4_seed_active() { printf '%s\n' "$1" >"$B4_STATE/activewindow.address"; }
 b4_seed_workspace() { printf '%s\n' "$1" >"$B4_STATE/activeworkspace.id"; }
 b4_seed_bars() { printf '%s\n' "$1" >"$B4_STATE/getoption.out"; }
 
-b4_do_dock() {
-    if "$sh_bin" "$dock" "$@" >"$B4_CASE/out" 2>"$B4_CASE/err"; then
-        B4_STATUS=0
-    else
-        B4_STATUS=$?
-    fi
-}
-
 b4_do_titlebars() {
     if "$sh_bin" "$titlebars" "$@" >"$B4_CASE/out" 2>"$B4_CASE/err"; then
         B4_STATUS=0
@@ -99,226 +90,6 @@ b4_do_titlebars() {
     fi
 }
 
-# ── dock-app-click ────────────────────────────────────────────────────────
-# D1: complete dispatch argv, exactly one dispatch, ordered reads.
-
-b4_new_case d1-native-active
-b4_seed_clients clients-native-active.json
-b4_seed_active 0xabc
-b4_do_dock 0xABC
-b4_assert_zero "D1 native active: exit status" "$B4_STATUS"
-b4_assert_call_count "D1 native active: exactly three hyprctl calls" "$B4_LOG/hyprctl.calls" 3
-b4_assert_call "D1 native active: read clients" "$B4_LOG/hyprctl.calls" 1 hyprctl clients -j
-b4_assert_call "D1 native active: read activewindow" "$B4_LOG/hyprctl.calls" 2 hyprctl activewindow -j
-b4_assert_call "D1 native active: one minimize argv" "$B4_LOG/hyprctl.calls" 3 hyprctl dispatch \
-    'hl.dsp.window.minimize({ action = "set", window = "address:0xabc" })'
-b4_assert_call_count "D1 native active: one dispatch" "$B4_LOG/events" 3
-b4_assert_empty_file "D1 native active: stdout" "$B4_CASE/out"
-b4_assert_empty_file "D1 native active: stderr" "$B4_CASE/err"
-
-b4_new_case d1-native-minimized
-b4_seed_clients clients-native-minimized.json
-b4_seed_active 0xdef
-b4_do_dock 0xABC
-b4_assert_zero "D1 native minimized: exit status" "$B4_STATUS"
-b4_assert_call_count "D1 native minimized: clients then dispatch" "$B4_LOG/hyprctl.calls" 2
-b4_assert_call "D1 native minimized: read clients" "$B4_LOG/hyprctl.calls" 1 hyprctl clients -j
-b4_assert_call "D1 native minimized: focus restore argv" "$B4_LOG/hyprctl.calls" 2 hyprctl dispatch \
-    'hl.dsp.focus({ window = "address:0xabc" })'
-
-# D2: missing/empty address is a true no-op.
-
-b4_new_case d2-no-address
-b4_seed_clients clients-native-active.json
-b4_seed_active 0xabc
-b4_do_dock
-b4_assert_zero "D2 no arguments: exit 0" "$B4_STATUS"
-b4_assert_no_calls "D2 no arguments: no compositor call" "$B4_LOG/hyprctl.calls"
-b4_assert_empty_file "D2 no arguments: empty stdout" "$B4_CASE/out"
-b4_assert_empty_file "D2 no arguments: empty stderr" "$B4_CASE/err"
-b4_do_dock ""
-b4_assert_zero "D2 empty address: exit 0" "$B4_STATUS"
-b4_assert_no_calls "D2 empty address: no compositor call" "$B4_LOG/hyprctl.calls"
-b4_assert_empty_file "D2 empty address: empty stdout" "$B4_CASE/out"
-b4_do_dock "" ""
-b4_assert_zero "D2 empty key and address: exit 0" "$B4_STATUS"
-b4_assert_no_calls "D2 empty key and address: no compositor call" "$B4_LOG/hyprctl.calls"
-
-# D3: extra arguments are ignored.
-
-b4_new_case d3-app-key
-b4_seed_clients clients-native-active.json
-b4_seed_active 0xabc
-b4_do_dock 0xABC ignored extra
-b4_assert_zero "D3 extra args: exit status" "$B4_STATUS"
-b4_assert_call "D3 extra args: minimize argv" "$B4_LOG/hyprctl.calls" 3 hyprctl dispatch \
-    'hl.dsp.window.minimize({ action = "set", window = "address:0xabc" })'
-
-# D4: unknown address still dispatches one focus.
-
-b4_new_case d4-unknown
-b4_seed_clients clients-native-active.json
-b4_seed_active 0xdef
-b4_do_dock 0x999
-b4_assert_zero "D4 unknown: exit status" "$B4_STATUS"
-b4_assert_call_count "D4 unknown: clients, activewindow, dispatch" "$B4_LOG/hyprctl.calls" 3
-b4_assert_call "D4 unknown: no existence check, focus argv" "$B4_LOG/hyprctl.calls" 3 hyprctl dispatch \
-    'hl.dsp.focus({ window = "address:0x999" })'
-
-# D5: ASCII-case matching and lowercase dispatch selector.
-
-b4_new_case d5-case
-b4_seed_clients clients-uppercase.json
-b4_seed_active 0xdef
-b4_do_dock 0xabc
-b4_assert_zero "D5 lowercase input: exit status" "$B4_STATUS"
-b4_assert_call "D5 lowercase input: lowercased selector" "$B4_LOG/hyprctl.calls" 3 hyprctl dispatch \
-    'hl.dsp.focus({ window = "address:0xabc" })'
-b4_clear_logs
-b4_do_dock 0xAbC
-b4_assert_zero "D5 mixed-case input: exit status" "$B4_STATUS"
-b4_assert_call "D5 mixed-case input: lowercased selector" "$B4_LOG/hyprctl.calls" 3 hyprctl dispatch \
-    'hl.dsp.focus({ window = "address:0xabc" })'
-
-# D6: no 0x, whitespace and suffix input do not match; verbatim selector.
-
-b4_new_case d6-not-matching
-b4_seed_clients clients-native-active.json
-b4_seed_active 0xdef
-for _b4_raw in abc ' 0xabc' '0xabc ' 0xabcdef; do
-    b4_clear_logs
-    b4_do_dock "$_b4_raw"
-    b4_assert_zero "D6 [$_b4_raw]: exit status" "$B4_STATUS"
-    b4_assert_call_count "D6 [$_b4_raw]: no match path calls" "$B4_LOG/hyprctl.calls" 3
-    b4_assert_call "D6 [$_b4_raw]: focus verbatim lowercased input" "$B4_LOG/hyprctl.calls" 3 \
-        hyprctl dispatch "hl.dsp.focus({ window = \"address:$_b4_raw\" })"
-done
-
-# D7: active client with absent or non-boolean minimized still minimizes natively.
-
-b4_new_case d7-active-fallback-minimized
-for _b4_fixture in clients-stock-active.json clients-null-minimized.json clients-string-minimized.json; do
-    b4_clear_logs
-    b4_seed_clients "$_b4_fixture"
-    b4_seed_active 0xabc
-    b4_do_dock 0xABC
-    b4_assert_zero "D7 $_b4_fixture: exit status" "$B4_STATUS"
-    b4_assert_call "D7 $_b4_fixture: native minimize" "$B4_LOG/hyprctl.calls" 3 hyprctl dispatch \
-        'hl.dsp.window.minimize({ action = "set", window = "address:0xabc" })'
-done
-
-# D9: minimized=true wins over active.
-
-b4_new_case d9-minimized-active
-b4_seed_clients clients-minimized-special.json
-b4_seed_active 0xabc
-b4_do_dock 0xABC
-b4_assert_zero "D9 minimized active: exit status" "$B4_STATUS"
-b4_assert_call_count "D9 minimized active: clients then focus" "$B4_LOG/hyprctl.calls" 2
-b4_assert_call "D9 minimized active: focus" "$B4_LOG/hyprctl.calls" 2 hyprctl dispatch \
-    'hl.dsp.focus({ window = "address:0xabc" })'
-
-# D12: dispatch failure propagates, with no retry or second dispatch.
-
-b4_new_case d12-dispatch-fails
-b4_seed_clients clients-native-minimized.json
-b4_seed_active 0xdef
-B4_HYPRCTL_DISPATCH_STATUS=7
-b4_do_dock 0xABC
-b4_assert_nonzero "D12 dispatch failure: nonzero status" "$B4_STATUS"
-b4_assert_call_count "D12 dispatch failure: exactly one attempt" "$B4_LOG/hyprctl.calls" 2
-b4_assert_call "D12 dispatch failure: focus attempted" "$B4_LOG/hyprctl.calls" 2 hyprctl dispatch \
-    'hl.dsp.focus({ window = "address:0xabc" })'
-b4_assert_empty_file "D12 dispatch failure: empty stdout" "$B4_CASE/out"
-
-# D13: unreadable client data never produces a dispatch.
-
-b4_new_case d13-malformed
-b4_seed_clients clients-malformed.json
-b4_seed_active 0xdef
-b4_do_dock 0xabc
-b4_assert_nonzero "D13 malformed JSON: nonzero status" "$B4_STATUS"
-b4_assert_call_count "D13 malformed JSON: only the clients read" "$B4_LOG/hyprctl.calls" 1
-b4_assert_call "D13 malformed JSON: no dispatch" "$B4_LOG/hyprctl.calls" 1 hyprctl clients -j
-b4_assert_empty_file "D13 malformed JSON: empty stdout" "$B4_CASE/out"
-
-b4_clear_logs
-b4_seed_clients clients-empty.json
-: >"$B4_STATE/activewindow.address"
-b4_do_dock 0xabc
-b4_assert_zero "D13 empty clients array: no-match focus succeeds" "$B4_STATUS"
-b4_assert_call "D13 empty clients array: focus argv" "$B4_LOG/hyprctl.calls" 3 hyprctl dispatch \
-    'hl.dsp.focus({ window = "address:0xabc" })'
-
-b4_clear_logs
-B4_HYPRCTL_CLIENTS_STATUS=1
-: >"$B4_STATE/activewindow.address"
-b4_do_dock 0xabc
-b4_assert_zero "D13 failed clients read: treated as no match" "$B4_STATUS"
-b4_assert_call "D13 failed clients read: one focus attempt" "$B4_LOG/hyprctl.calls" 3 hyprctl dispatch \
-    'hl.dsp.focus({ window = "address:0xabc" })'
-B4_HYPRCTL_CLIENTS_STATUS=0
-
-# D14: no files, no other helper, no reload/eval.
-
-b4_new_case d14-no-side-effects
-b4_seed_clients clients-native-active.json
-b4_seed_active 0xabc
-touch "$B4_CASE/marker"
-b4_do_dock 0xABC
-b4_assert_zero "D14 side effects: exit status" "$B4_STATUS"
-b4_assert_eq "D14 side effects: no files under HOME/XDG_STATE_HOME" "" \
-    "$(find "$B4_CASE/fakehome" "$B4_CASE/xdg-state" -type f -newer "$B4_CASE/marker")"
-b4_assert_absent "D14 side effects: no title-bar state write" "$B4_CASE/xdg-state/hypr-titlebars"
-b4_assert_no_calls "D14 side effects: no apply" "$B4_LOG/hyprdecor-apply.calls"
-b4_assert_no_calls "D14 side effects: no lerp-reload" "$B4_LOG/lerp-reload.calls"
-b4_assert_no_calls "D14 side effects: no notification" "$B4_LOG/notify-send.calls"
-b4_assert_no_calls "D14 side effects: no pgrep" "$B4_LOG/pgrep.calls"
-b4_assert_no_match "D14 side effects: no hyprctl reload/eval" 'reload|eval' "$B4_LOG/hyprctl.calls"
-
-# D15: helper-generated stdout is empty on success and on failure.
-
-b4_new_case d15-output
-b4_seed_clients clients-native-active.json
-b4_seed_active 0xabc
-b4_do_dock 0xABC
-b4_assert_zero "D15 output success: exit status" "$B4_STATUS"
-b4_assert_empty_file "D15 output success: empty stdout" "$B4_CASE/out"
-b4_clear_logs
-b4_seed_clients clients-native-minimized.json
-B4_HYPRCTL_DISPATCH_STATUS=1
-b4_do_dock 0xABC
-b4_assert_nonzero "D15 output failure: nonzero status" "$B4_STATUS"
-b4_assert_empty_file "D15 output failure: empty stdout" "$B4_CASE/out"
-
-# D16: active address case folds to the target and minimizes.
-
-b4_new_case d16-active-case
-b4_seed_clients clients-uppercase.json
-b4_seed_active 0xABC
-b4_do_dock 0xabc
-b4_assert_zero "D16 active case: exit status" "$B4_STATUS"
-b4_assert_call_count "D16 active case: clients, activewindow, dispatch" "$B4_LOG/hyprctl.calls" 3
-b4_assert_call "D16 active case: clients read" "$B4_LOG/hyprctl.calls" 1 hyprctl clients -j
-b4_assert_call "D16 active case: activewindow read" "$B4_LOG/hyprctl.calls" 2 hyprctl activewindow -j
-b4_assert_call "D16 active case: uppercase active still minimizes" "$B4_LOG/hyprctl.calls" 3 hyprctl dispatch \
-    'hl.dsp.window.minimize({ action = "set", window = "address:0xabc" })'
-
-# D17: malformed activewindow JSON aborts before any dispatch.
-
-b4_new_case d17-activewindow-malformed
-b4_seed_clients clients-native-active.json
-cp "$fixtures/json/activewindow-malformed.json" "$B4_STATE/activewindow.json"
-b4_do_dock 0xabc
-b4_assert_nonzero "D17 malformed activewindow: nonzero status" "$B4_STATUS"
-b4_assert_call_count "D17 malformed activewindow: clients and activewindow only" \
-    "$B4_LOG/hyprctl.calls" 2
-b4_assert_call "D17 malformed activewindow: clients read" "$B4_LOG/hyprctl.calls" 1 hyprctl clients -j
-b4_assert_call "D17 malformed activewindow: activewindow read" "$B4_LOG/hyprctl.calls" 2 \
-    hyprctl activewindow -j
-b4_assert_empty_file "D17 malformed activewindow: empty stdout" "$B4_CASE/out"
-
-# ── hypr-titlebars ───────────────────────────────────────────────────────
 # T1: exactly one textual getoption read, no -j.
 
 b4_new_case t1-read

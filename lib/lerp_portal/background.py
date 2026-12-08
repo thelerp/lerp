@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import re
-import shlex
 
 import gi
 
@@ -12,6 +11,23 @@ gi.require_version("GLib", "2.0")
 from gi.repository import GLib  # noqa: E402
 
 from .stores import config_dir, log, resolve_app_info
+
+_DESKTOP_EXEC_RESERVED = frozenset(' \t\r\n"\'\\><~|&;$*?()#`')
+
+
+def escape_desktop_exec_arg(arg: str) -> str:
+    # Quote per Freedesktop Desktop Entry Exec spec and strip NUL/CR/LF to prevent key injection.
+    s = arg.replace("\x00", "").replace("\r", "").replace("\n", "")
+    s = s.replace("%", "%%")
+    if s == "" or any(ch in _DESKTOP_EXEC_RESERVED for ch in s):
+        s = (
+            s.replace("\\", "\\\\")
+            .replace('"', '\\"')
+            .replace("$", "\\$")
+            .replace("`", "\\`")
+        )
+        s = f'"{s}"'
+    return s.replace("\\", "\\\\")
 
 
 class BackgroundMixin:
@@ -42,7 +58,7 @@ class BackgroundMixin:
                         inv.return_value(GLib.Variant("(b)", (False,)))
                         return
                     autostart_dir.mkdir(parents=True, exist_ok=True)
-                    cmd_str = " ".join(shlex.quote(a) for a in args) if args else clean_id
+                    cmd_str = " ".join(escape_desktop_exec_arg(a) for a in args) if args else clean_id
                     app_name, icon = resolve_app_info(clean_id)
                     app_name = re.sub(r"[\r\n\x00]+", " ", app_name).strip() or clean_id
                     icon = re.sub(r"[\r\n\x00]+", "", icon).strip()

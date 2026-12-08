@@ -340,6 +340,12 @@ cleanup_child() {
     fi
 }
 
+stop_session_target() {
+    if command -v systemctl >/dev/null 2>&1 && [ -n "${XDG_RUNTIME_DIR:-}" ]; then
+        systemctl --user stop lerp-session.target 2>/dev/null || true
+    fi
+}
+
 supervise() {
     trap 'cleanup_child; exit 0' TERM INT HUP
     while :; do
@@ -363,11 +369,17 @@ supervise() {
         cleanup_child
         child=""
         case $status in
-            0|130|143) exit 0 ;;
+            0|130|143)
+                if compositor_gone; then
+                    stop_session_target
+                fi
+                exit 0
+                ;;
             255) sleep 0.25 ;;
         esac
         if compositor_gone; then
             log "compositor socket gone after qs exit ($status); exiting cleanly"
+            stop_session_target
             exit 0
         fi
         elapsed=$(($(date +%s) - started_at))
@@ -382,6 +394,7 @@ supervise() {
         sleep "$((quick > 0 ? quick * 2 : 1))"
         if compositor_gone; then
             log "compositor socket gone before restart; exiting cleanly"
+            stop_session_target
             exit 0
         fi
     done

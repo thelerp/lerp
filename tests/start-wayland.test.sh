@@ -53,4 +53,22 @@ done
 export WAYLAND_DISPLAY="$tmp/display"
 ./bin/lerp-start >"$tmp/out" 2>&1 || { cat "$tmp/out" >&2; exit 1; }
 [ -f "$START_MARKER" ] || { echo "startup did not accept an absolute Wayland socket" >&2; exit 1; }
+
+# When the compositor disappears before/during qs exit, lerp-start stops lerp-session.target.
+cat > "$tmp/bin/systemctl" <<'EOF'
+#!/bin/sh
+printf '%s\n' "$*" >> "$SYSTEMCTL_LOG"
+EOF
+cat > "$tmp/bin/qs" <<'EOF'
+#!/bin/sh
+rm -f "$WAYLAND_DISPLAY"
+exit 1
+EOF
+chmod +x "$tmp/bin/systemctl" "$tmp/bin/qs"
+export SYSTEMCTL_LOG="$tmp/systemctl.log"
+: > "$SYSTEMCTL_LOG"
+./bin/lerp-start >"$tmp/out" 2>&1 || { cat "$tmp/out" >&2; exit 1; }
+grep -qxF -- '--user stop lerp-session.target' "$SYSTEMCTL_LOG" \
+    || { cat "$SYSTEMCTL_LOG" >&2; echo "lerp-start did not stop lerp-session.target on compositor shutdown" >&2; exit 1; }
+
 echo "start-wayland: ok"

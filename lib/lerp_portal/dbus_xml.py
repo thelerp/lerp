@@ -243,7 +243,9 @@ SESSION_XML = """
 <node>
   <interface name="org.freedesktop.impl.portal.Session">
     <method name="Close"/>
-    <signal name="Closed"/>
+    <signal name="Closed">
+      <arg name="details" type="a{sv}" direction="out"/>
+    </signal>
     <property name="version" type="u" access="read"/>
   </interface>
 </node>

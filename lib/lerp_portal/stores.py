@@ -7,6 +7,7 @@ import json
 import os
 import shutil
 import socket
+import stat
 import sys
 import uuid
 from collections import deque
@@ -103,11 +104,25 @@ def spawn_quiet(argv: list[str]) -> None:
     run_async(argv, timeout_ms=0)
 
 
-def write_json_atomic(path: Path, data: dict[str, Any]) -> None:
+def write_json_atomic(path: Path, data: dict[str, Any], mode: int = 0o600) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     tmp = path.with_suffix(".json.tmp")
-    tmp.write_text(json.dumps(data, indent=2, sort_keys=True) + "\n", encoding="utf-8")
-    os.replace(tmp, path)
+    payload = (json.dumps(data, indent=2, sort_keys=True) + "\n").encode("utf-8")
+    fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, mode)
+    try:
+        with os.fdopen(fd, "wb") as f:
+            fd = -1
+            os.fchmod(f.fileno(), mode)
+            f.write(payload)
+        os.replace(tmp, path)
+    except Exception:
+        if fd >= 0:
+            os.close(fd)
+        try:
+            tmp.unlink(missing_ok=True)
+        except OSError:
+            pass
+        raise
 
 
 def resolve_app_info(app_id: str) -> tuple[str, str]:
@@ -149,32 +164,60 @@ def resolve_app_info(app_id: str) -> tuple[str, str]:
     return (fallback[:1].upper() + fallback[1:]) if fallback else clean, ""
 
 
-def hypr_request(cmd: str) -> str:
+def candidate_hypr_sockets(sock_name: str = ".socket.sock") -> list[Path]:
+    hypr_dir = runtime_dir() / "hypr"
+    candidates: list[Path] = []
+    env_sock: Path | None = None
     sig = os.environ.get("HYPRLAND_INSTANCE_SIGNATURE")
-    if not sig:
-        hypr_dir = runtime_dir() / "hypr"
-        if hypr_dir.is_dir():
-            for child in sorted(hypr_dir.iterdir()):
-                if (child / ".socket.sock").exists():
-                    sig = child.name
-                    break
-    if not sig:
+    if sig:
+        cand = hypr_dir / sig / sock_name
+        try:
+            if stat.S_ISSOCK(cand.stat().st_mode):
+                env_sock = cand
+                candidates.append(cand)
+        except OSError:
+            pass
+    if hypr_dir.is_dir():
+        others: list[tuple[int, Path]] = []
+        try:
+            for child in hypr_dir.iterdir():
+                sock = child / sock_name
+                if env_sock is not None and sock == env_sock:
+                    continue
+                try:
+                    st = sock.stat()
+                except OSError:
+                    continue
+                if stat.S_ISSOCK(st.st_mode):
+                    others.append((st.st_mtime_ns, sock))
+        except OSError:
+            pass
+        others.sort(key=lambda item: item[0], reverse=True)
+        candidates.extend(sock for _, sock in others)
+    return candidates
+
+
+def hypr_request(cmd: str, timeout: float = 2.0) -> str:
+    candidates = candidate_hypr_sockets(".socket.sock")
+    if not candidates:
         return ""
-    sock_path = runtime_dir() / "hypr" / sig / ".socket.sock"
-    if not sock_path.exists():
-        return ""
-    try:
-        with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as s:
-            s.settimeout(2.0)
-            s.connect(str(sock_path))
-            s.sendall(cmd.encode("utf-8"))
-            chunks = []
-            while chunk := s.recv(4096):
-                chunks.append(chunk)
-            return b"".join(chunks).decode("utf-8", errors="replace").strip()
-    except OSError as exc:
-        log(f"hypr IPC error ({cmd}): {exc}")
-        return ""
+    last_exc: OSError | None = None
+    for sock_path in candidates:
+        try:
+            with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as s:
+                s.settimeout(timeout)
+                s.connect(str(sock_path))
+                s.sendall(cmd.encode("utf-8"))
+                chunks = []
+                while chunk := s.recv(4096):
+                    chunks.append(chunk)
+                return b"".join(chunks).decode("utf-8", errors="replace").strip()
+        except OSError as exc:
+            last_exc = exc
+            continue
+    if last_exc is not None:
+        log(f"hypr IPC error ({cmd}): {last_exc}")
+    return ""
 
 
 _wtype_queue: deque[list[str]] = deque(maxlen=64)
