@@ -325,11 +325,6 @@
           "source": "bin/lerp-reload"
         },
         {
-          "destination": "@bin@/dock-app-click",
-          "mode": "755",
-          "source": "bin/dock-app-click"
-        },
-        {
           "destination": "@bin@/hypr-titlebars",
           "mode": "755",
           "source": "bin/hypr-titlebars"

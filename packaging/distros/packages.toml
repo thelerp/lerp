@@ -146,7 +146,7 @@ arch = ["python-gobject"]
 fedora = ["python3-gobject"]
 ubuntu = ["python3-gi"]
 debian = ["python3-gi"]
-opensuse = ["python313-gobject"]
+opensuse = ["python3-gobject"]
 
 [[capabilities]]
 id = "networkmanager"
@@ -237,17 +237,6 @@ debian = ["jq", "mawk", "curl", "fontconfig", "xdg-user-dirs", "wl-clipboard", "
 opensuse = ["jq", "gawk", "curl", "fontconfig", "xdg-user-dirs", "wl-clipboard", "grim", "slurp", "libnotify-tools", "iproute2"]
 
 [[capabilities]]
-id = "plugin-symbol-lookup"
-tier = "required"
-description = "ELF symbol lookup (nm) for Hyprland plugin hooks such as hyprdecor genie minimize"
-probe_cmds = ["nm"]
-arch = ["binutils"]
-fedora = ["binutils"]
-ubuntu = ["binutils"]
-debian = ["binutils"]
-opensuse = ["binutils"]
-
-[[capabilities]]
 id = "emoji-font"
 tier = "required"
 description = "Color emoji font (Noto Color Emoji)"
@@ -298,13 +287,13 @@ opensuse = ["libva-nvidia-driver"]
 [[capabilities]]
 id = "hardware-media-tools"
 tier = "recommended"
-description = "Display brightness, media control, watchers, Wayland input, networking"
+description = "Display brightness, media control, watchers, Wayland input, networking, idle daemon"
 probe_cmds = ["brightnessctl", "ddcutil", "playerctl", "inotifywait", "wtype", "nc"]
-arch = ["brightnessctl", "ddcutil", "playerctl", "inotify-tools", "wtype", "openbsd-netcat"]
-fedora = ["brightnessctl", "ddcutil", "playerctl", "inotify-tools", "wtype", "netcat"]
-ubuntu = ["brightnessctl", "ddcutil", "playerctl", "inotify-tools", "wtype", "netcat-openbsd"]
-debian = ["brightnessctl", "ddcutil", "playerctl", "inotify-tools", "wtype", "netcat-openbsd"]
-opensuse = ["brightnessctl", "ddcutil", "playerctl", "inotify-tools", "wtype", "netcat-openbsd"]
+arch = ["brightnessctl", "ddcutil", "playerctl", "inotify-tools", "wtype", "openbsd-netcat", "hypridle"]
+fedora = ["brightnessctl", "ddcutil", "playerctl", "inotify-tools", "wtype", "netcat", "hypridle"]
+ubuntu = ["brightnessctl", "ddcutil", "playerctl", "inotify-tools", "wtype", "netcat-openbsd"] # hypridle absent on 24.04; lerp_portal handles PrepareForSleep
+debian = ["brightnessctl", "ddcutil", "playerctl", "inotify-tools", "wtype", "netcat-openbsd"] # lerp_portal handles PrepareForSleep when hypridle is unavailable
+opensuse = ["brightnessctl", "ddcutil", "playerctl", "inotify-tools", "wtype", "netcat-openbsd", "hypridle"]
 
 [[capabilities]]
 id = "media-capture"

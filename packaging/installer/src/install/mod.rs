@@ -13,10 +13,10 @@ pub use lifecycle::{
 use crate::archive::{verify_sha256, Manifest};
 use crate::codecs::{self, CodecAction};
 use crate::distro::{detect_vm, is_usr_read_only, probe_system, ProbeReport, SelinuxMode};
-use crate::fs_ops::ensure_dir_writable;
+use crate::fs_ops::{ensure_prefix_dir, is_regular_non_symlink_file};
 use crate::ledger::{
-    home_dir, utc_timestamp_iso, xdg_config_home, xdg_data_home, xdg_state_home, ConfigMode,
-    InstallLedger,
+    home_dir, utc_timestamp_iso, validate_version, xdg_config_home, xdg_data_home, xdg_state_home,
+    ConfigMode, InstallLedger,
 };
 use crate::packages::{DistroSpec, PackagesCatalog, Profile};
 use crate::session::{
@@ -287,6 +287,8 @@ pub fn run_install_with_context(
         }
     }
 
+    validate_version(&opts.version)?;
+
     let version = if opts.version == "dev" {
         inputs
             .manifest
@@ -296,6 +298,7 @@ pub fn run_install_with_context(
     } else {
         opts.version.clone()
     };
+    validate_version(&version)?;
 
     let missing_packages = if opts.skip_packages {
         Vec::new()
@@ -350,7 +353,7 @@ pub fn run_install_with_context(
         ))?;
     }
 
-    let mut installed_packages = install_missing_packages(
+    let installed_packages = install_missing_packages(
         distro_key,
         distro_spec,
         probe,
@@ -374,43 +377,96 @@ pub fn run_install_with_context(
         CodecAction::SkipWithHint => show_codec_followup = true,
     }
 
-    let mut installed_files = Vec::new();
-    let mut runtime_sha256 = None;
-    let mut desktop_sha256 = None;
-    let mut assets_sha256 = None;
+    let previous_version = InstallLedger::load(&paths.ledger_path)
+        .ok()
+        .map(|old| old.version)
+        .filter(|prev| prev != &version);
+
+    let mut ledger = InstallLedger {
+        version: version.clone(),
+        previous_version,
+        prefix: paths.prefix.clone(),
+        config_mode: opts.config_mode,
+        profile: opts.profile,
+        user_only: opts.user_only,
+        distro: distro_key.to_string(),
+        installed_packages,
+        installed_files: Vec::new(),
+        backup_dir: None,
+        disabled_units: Vec::new(),
+        runtime_sha256: None,
+        desktop_sha256: None,
+        assets_sha256: None,
+        greeter_installed: false,
+        manifest_url: opts.manifest.clone(),
+        updated_at: utc_timestamp_iso(),
+    };
+
+    let save_checkpoint = |ledger: &mut InstallLedger| -> Result<(), String> {
+        ledger.updated_at = utc_timestamp_iso();
+        ledger.save_atomic(&paths.ledger_path)
+    };
+
+    let mut elevated_prefix_opt: Option<bool> = None;
+    let mut need_prefix = || -> Result<bool, String> {
+        if let Some(elev) = elevated_prefix_opt {
+            return Ok(elev);
+        }
+        let elev = ensure_prefix_dir(&paths.prefix, opts.user_only, &probe.privilege_elevator)?;
+        elevated_prefix_opt = Some(elev);
+        Ok(elev)
+    };
 
     if let Some((rt_path, expected_sha)) = inputs.runtime {
         let actual_sha = verify_sha256(&rt_path, expected_sha.as_deref())?;
-        ensure_dir_writable(&paths.prefix, &probe.privilege_elevator)?;
-        deploy_runtime_layer(&rt_path, paths, &version, &mut installed_files)?;
-        runtime_sha256 = Some(actual_sha);
+        let elevated_prefix = need_prefix()?;
+        deploy_runtime_layer(
+            &rt_path,
+            paths,
+            &version,
+            elevated_prefix,
+            &probe.privilege_elevator,
+            &mut ledger.installed_files,
+        )?;
+        ledger.runtime_sha256 = Some(actual_sha);
+        save_checkpoint(&mut ledger)?;
     }
 
-    let mut backup_dir_used: Option<PathBuf> = None;
     if let Some((dt_path, expected_sha)) = inputs.desktop {
         let actual_sha = verify_sha256(&dt_path, expected_sha.as_deref())?;
-        ensure_dir_writable(&paths.prefix, &probe.privilege_elevator)?;
-        backup_dir_used = deploy_desktop_layer(
+        let elevated_prefix = need_prefix()?;
+        ledger.backup_dir = deploy_desktop_layer(
             &dt_path,
             paths,
             &version,
             opts.config_mode,
-            &mut installed_files,
+            elevated_prefix,
+            &probe.privilege_elevator,
+            &mut ledger.installed_files,
         )?;
-        desktop_sha256 = Some(actual_sha);
+        ledger.desktop_sha256 = Some(actual_sha);
+        save_checkpoint(&mut ledger)?;
     }
 
     let mut fonts_updated = false;
     if let Some((assets_path, expected_sha)) = inputs.assets {
         let actual_sha = verify_sha256(&assets_path, expected_sha.as_deref())?;
-        ensure_dir_writable(&paths.prefix, &probe.privilege_elevator)?;
-        deploy_assets_layer(&assets_path, paths, &version, &mut installed_files)?;
-        assets_sha256 = Some(actual_sha);
+        let elevated_prefix = need_prefix()?;
+        deploy_assets_layer(
+            &assets_path,
+            paths,
+            &version,
+            elevated_prefix,
+            &probe.privilege_elevator,
+            &mut ledger.installed_files,
+        )?;
+        ledger.assets_sha256 = Some(actual_sha);
         fonts_updated = true;
+        save_checkpoint(&mut ledger)?;
     }
 
     if let Some(ref emoji_path) = opts.local_apple_emoji {
-        install_apple_emoji(emoji_path, &paths.data_home, &mut installed_files)?;
+        install_apple_emoji(emoji_path, &paths.data_home, &mut ledger.installed_files)?;
         fonts_updated = true;
     }
 
@@ -426,15 +482,16 @@ pub fn run_install_with_context(
         }
     }
 
-    record_user_portal_files(paths, &mut installed_files)?;
+    record_user_portal_files(paths, &mut ledger.installed_files)?;
     if paths.persist_self_binary {
         persist_self_binary(
             paths,
             opts.user_only,
             &probe.privilege_elevator,
-            &mut installed_files,
+            &mut ledger.installed_files,
         )?;
     }
+    save_checkpoint(&mut ledger)?;
 
     if !opts.user_only && !opts.skip_session {
         let mut system_files = Vec::new();
@@ -487,11 +544,11 @@ pub fn run_install_with_context(
         }
 
         for f in system_files {
-            record_installed_file(&mut installed_files, f);
+            record_installed_file(&mut ledger.installed_files, f);
         }
+        save_checkpoint(&mut ledger)?;
     }
 
-    let mut greeter_installed = false;
     let mut show_greeter_followup = false;
     let greeter_script = paths
         .prefix
@@ -506,7 +563,7 @@ pub fn run_install_with_context(
     if !opts.user_only
         && !opts.skip_session
         && !paths.is_usr_read_only()
-        && greeter_script.is_file()
+        && is_regular_non_symlink_file(&greeter_script)?
     {
         let want_greeter = if opts.greeter {
             true
@@ -523,7 +580,7 @@ pub fn run_install_with_context(
                 distro_spec,
                 opts.skip_packages,
                 &probe.privilege_elevator,
-                &mut installed_packages,
+                &mut ledger.installed_packages,
             )?;
             if matches!(probe.selinux, SelinuxMode::Enforcing | SelinuxMode::Permissive) {
                 run_restorecon_paths(
@@ -539,35 +596,12 @@ pub fn run_install_with_context(
                     &probe.privilege_elevator,
                 );
             }
-            greeter_installed = true;
+            ledger.greeter_installed = true;
+            save_checkpoint(&mut ledger)?;
         }
     }
 
-    let previous_version = InstallLedger::load(&paths.ledger_path)
-        .ok()
-        .map(|old| old.version)
-        .filter(|prev| prev != &version);
-
-    let ledger = InstallLedger {
-        version,
-        previous_version,
-        prefix: paths.prefix.clone(),
-        config_mode: opts.config_mode,
-        profile: opts.profile,
-        user_only: opts.user_only,
-        distro: distro_key.to_string(),
-        installed_packages,
-        installed_files,
-        backup_dir: backup_dir_used,
-        disabled_units: Vec::new(),
-        runtime_sha256,
-        desktop_sha256,
-        assets_sha256,
-        greeter_installed,
-        manifest_url: opts.manifest.clone(),
-        updated_at: utc_timestamp_iso(),
-    };
-    ledger.save_atomic(&paths.ledger_path)?;
+    let greeter_installed = ledger.greeter_installed;
 
     println!("Lerp {} installed at {}", ledger.version, paths.prefix.display());
     if show_codec_followup {

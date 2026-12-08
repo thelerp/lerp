@@ -51,8 +51,95 @@ if [ ! -e "$CFG/quickshell/Lerp" ] || [ -L "$CFG/quickshell/Lerp" ]; then
     ln -sfn Mac "$CFG/quickshell/Lerp"
 fi
 
+is_missing() {
+    [ ! -e "$1" ] && [ ! -L "$1" ]
+}
+
+sync_hypr_file() {
+    src=$1
+    dest=$2
+    mkdir -p "$(dirname -- "$dest")"
+    [ -L "$dest" ] && rm -f -- "$dest"
+    cp -a "$src" "$dest"
+}
+
+merge_hyprland_lua() {
+    src=$1
+    dest=$2
+    if is_missing "$dest"; then
+        sync_hypr_file "$src" "$dest"
+        return 0
+    fi
+    lerp_dev_bin=""
+    if [ -x "$RUNTIME/bin/lerp-dev" ]; then
+        lerp_dev_bin="$RUNTIME/bin/lerp-dev"
+    elif command -v lerp-dev >/dev/null 2>&1; then
+        lerp_dev_bin=$(command -v lerp-dev)
+    fi
+    if [ -n "$lerp_dev_bin" ]; then
+        tmp_hl=$(mktemp "$CFG/lerp/hypr/.hyprland.lua.XXXXXX")
+        rc=0
+        "$lerp_dev_bin" merge-user-block "$src" "$dest" >"$tmp_hl" || rc=$?
+        case "$rc" in
+            0)
+                [ -L "$dest" ] && rm -f -- "$dest"
+                mv -f "$tmp_hl" "$dest"
+                return 0
+                ;;
+            10)
+                rm -f -- "$tmp_hl"
+                sync_hypr_file "$src" "$dest"
+                return 0
+                ;;
+            *)
+                rm -f -- "$tmp_hl"
+                cp -a "$src" "${dest}.new"
+                return 0
+                ;;
+        esac
+    fi
+    cp -a "$src" "${dest}.new"
+}
+
 if [ -d "$DESKTOP/config/hypr" ]; then
-    cp -a "$DESKTOP/config/hypr/." "$CFG/lerp/hypr/"
+    mkdir -p "$CFG/lerp/hypr/conf.d"
+    for f in "$DESKTOP/config/hypr"/*; do
+        [ -e "$f" ] || continue
+        base=$(basename -- "$f")
+        case "$base" in
+            hyprland.lua)
+                merge_hyprland_lua "$f" "$CFG/lerp/hypr/hyprland.lua"
+                ;;
+            hypridle.conf)
+                if is_missing "$CFG/lerp/hypr/hypridle.conf"; then
+                    sync_hypr_file "$f" "$CFG/lerp/hypr/hypridle.conf"
+                fi
+                ;;
+            conf.d)
+                for cf in "$f"/*; do
+                    [ -e "$cf" ] || continue
+                    cbase=$(basename -- "$cf")
+                    if [ "$cbase" = "99-local.lua" ]; then
+                        if is_missing "$CFG/lerp/hypr/conf.d/99-local.lua"; then
+                            sync_hypr_file "$cf" "$CFG/lerp/hypr/conf.d/99-local.lua"
+                        fi
+                    else
+                        sync_hypr_file "$cf" "$CFG/lerp/hypr/conf.d/$cbase"
+                    fi
+                done
+                ;;
+            user)
+                if [ -f "$f/99-local.lua" ] && is_missing "$CFG/lerp/hypr/conf.d/99-local.lua"; then
+                    sync_hypr_file "$f/99-local.lua" "$CFG/lerp/hypr/conf.d/99-local.lua"
+                fi
+                ;;
+            *)
+                if [ -f "$f" ]; then
+                    sync_hypr_file "$f" "$CFG/lerp/hypr/$base"
+                fi
+                ;;
+        esac
+    done
 fi
 if [ -d "$DESKTOP/config/hypr-lerp" ]; then
     rm -rf "$CFG/hypr-lerp"

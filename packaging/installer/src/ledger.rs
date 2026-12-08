@@ -58,19 +58,54 @@ pub struct InstallLedger {
     pub updated_at: String,
 }
 
+pub fn validate_version(v: &str) -> Result<(), String> {
+    if v.is_empty() || v.len() > 128 {
+        return Err(format!(
+            "invalid version {v:?}: must be 1..=128 characters"
+        ));
+    }
+    let bytes = v.as_bytes();
+    if !bytes[0].is_ascii_alphanumeric() {
+        return Err(format!(
+            "invalid version {v:?}: must start with an ASCII letter or digit"
+        ));
+    }
+    if v.contains("..")
+        || !bytes
+            .iter()
+            .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'.' | b'_' | b'+' | b'-'))
+    {
+        return Err(format!(
+            "invalid version {v:?}: contains disallowed characters or '..'"
+        ));
+    }
+    Ok(())
+}
+
 impl InstallLedger {
     pub fn default_path() -> Result<PathBuf, String> {
         Ok(xdg_state_home()?.join("lerp").join("ledger.json"))
     }
 
+    fn validate_versions(&self) -> Result<(), String> {
+        validate_version(&self.version)?;
+        if let Some(ref prev) = self.previous_version {
+            validate_version(prev)?;
+        }
+        Ok(())
+    }
+
     pub fn load(path: &Path) -> Result<Self, String> {
         let raw = fs::read_to_string(path)
             .map_err(|e| format!("failed to read ledger {}: {e}", path.display()))?;
-        serde_json::from_str(&raw)
-            .map_err(|e| format!("failed to parse ledger {}: {e}", path.display()))
+        let ledger: Self = serde_json::from_str(&raw)
+            .map_err(|e| format!("failed to parse ledger {}: {e}", path.display()))?;
+        ledger.validate_versions()?;
+        Ok(ledger)
     }
 
     pub fn save_atomic(&self, path: &Path) -> Result<(), String> {
+        self.validate_versions()?;
         let mut payload = serde_json::to_string_pretty(self)
             .map_err(|e| format!("failed to serialize ledger: {e}"))?;
         payload.push('\n');
@@ -252,5 +287,48 @@ mod tests {
     fn civil_timestamp_format() {
         assert_eq!(format_unix_utc_compact(0), "19700101-000000");
         assert_eq!(format_unix_utc_compact(1_764_676_800), "20251202-120000");
+    }
+
+    #[test]
+    fn validate_version_and_ledger_reject_traversal() {
+        for good in ["dev", "0.1.0", "1.2.3-rc.1+build_42", "v2026.12.08"] {
+            assert!(validate_version(good).is_ok(), "should accept {good}");
+        }
+        let too_long = "a".repeat(129);
+        for bad in [
+            "",
+            ".",
+            "..",
+            "../etc",
+            "0.1/../../etc",
+            "0.1\\etc",
+            ".hidden",
+            "-flag",
+            "1..2",
+            "1.0\0evil",
+            "1.0 bad",
+            too_long.as_str(),
+        ] {
+            assert!(validate_version(bad).is_err(), "should reject {bad:?}");
+        }
+
+        let dir = std::env::temp_dir().join(format!("lerp-up-ledger-badver-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(&dir).unwrap();
+        let bad_ledger = dir.join("ledger.json");
+        fs::write(
+            &bad_ledger,
+            r#"{"version":"../../etc","previous_version":null,"prefix":"/opt/lerp","config_mode":"isolated","profile":"core","distro":"arch"}"#,
+        )
+        .unwrap();
+        assert!(InstallLedger::load(&bad_ledger).is_err());
+
+        fs::write(
+            &bad_ledger,
+            r#"{"version":"1.0.0","previous_version":"../evil","prefix":"/opt/lerp","config_mode":"isolated","profile":"core","distro":"arch"}"#,
+        )
+        .unwrap();
+        assert!(InstallLedger::load(&bad_ledger).is_err());
+        let _ = fs::remove_dir_all(&dir);
     }
 }

@@ -92,7 +92,7 @@ cat >>"$TMP/manifest.toml" <<'EOF'
 [[components]]
 id = "tokens"
 type = "files"
-command = "true @core@/@shell@/@plugin@/@data@/cmd"
+command = "true @core@/@shell@/@data@/cmd"
 [[components.entries]]
 source = "src.txt"
 destination = "@config@/lerp/@data@/@state@/@bin@/@cache@/@home@/x"

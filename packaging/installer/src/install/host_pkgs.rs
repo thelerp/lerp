@@ -1,8 +1,15 @@
-use crate::archive::{http_get_bytes, sanitize_download_filename, validate_http_url};
+use crate::archive::{
+    http_download_file, http_get_bytes, sanitize_download_filename, validate_http_url,
+    validate_sha256_hex, verify_sha256,
+};
 use crate::distro::{
     find_cmd_in_path, is_valid_version_id, validated_version_id, PrivilegeElevator, ProbeReport,
 };
-use crate::fs_ops::{atomic_write_file, install_elevated_file, run_elevated_cmd, PrivateTempDir};
+use crate::fs_ops::{
+    atomic_write_file, install_elevated_file, is_regular_non_symlink_file, run_elevated_cmd,
+    PrivateTempDir,
+};
+use crate::ledger::sha256_file;
 use crate::packages::{DistroSpec, PackagesCatalog, Profile};
 use std::collections::HashSet;
 use std::fs;
@@ -324,6 +331,147 @@ fn ghostty_deb_suffix(probe: &ProbeReport) -> Option<String> {
     )
 }
 
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct GhosttyReleaseAsset {
+    pub(crate) name: String,
+    pub(crate) url: String,
+    pub(crate) sha256: Option<String>,
+    pub(crate) checksum_url: Option<String>,
+    pub(crate) checksum_is_single_file: bool,
+}
+
+pub(crate) fn validate_ghostty_deb_url(url: &str) -> Result<(), String> {
+    validate_http_url(url, false)?;
+    let rest = url
+        .strip_prefix("https://")
+        .ok_or_else(|| format!("refusing non-HTTPS Ghostty URL: {url}"))?;
+    let host = rest.split('/').next().unwrap_or("");
+    if host.contains('@') {
+        return Err(format!("refusing Ghostty URL with userinfo: {url}"));
+    }
+    let trusted = url.starts_with("https://github.com/mkasberg/ghostty-ubuntu/releases/download/")
+        || url.starts_with("https://objects.githubusercontent.com/");
+    if !trusted {
+        return Err(format!(
+            "refusing untrusted Ghostty download host/path: {url}"
+        ));
+    }
+    Ok(())
+}
+
+pub(crate) fn parse_github_asset_sha256(asset: &serde_json::Value) -> Result<Option<String>, String> {
+    let Some(raw) = asset.get("digest").and_then(|v| v.as_str()) else {
+        return Ok(None);
+    };
+    let trimmed = raw.trim();
+    if trimmed.is_empty() {
+        return Ok(None);
+    }
+    let hex_part = trimmed
+        .strip_prefix("sha256:")
+        .ok_or_else(|| format!("unsupported GitHub asset digest format: {raw:?}"))?;
+    Ok(Some(validate_sha256_hex(hex_part)?))
+}
+
+pub(crate) fn parse_sha256_manifest_for_file(
+    text: &str,
+    filename: &str,
+    single_file: bool,
+) -> Option<String> {
+    if single_file {
+        let token = text.split_whitespace().next()?;
+        return validate_sha256_hex(token).ok();
+    }
+    for line in text.lines() {
+        let trimmed = line.trim();
+        if trimmed.is_empty() || trimmed.starts_with('#') {
+            continue;
+        }
+        let mut parts = trimmed.split_whitespace();
+        let Some(digest) = parts.next() else {
+            continue;
+        };
+        let Some(file_col) = parts.next() else {
+            continue;
+        };
+        let clean_name = file_col.trim_start_matches('*');
+        let base_name = clean_name.rsplit('/').next().unwrap_or(clean_name);
+        if clean_name == filename || base_name == filename {
+            if let Ok(valid) = validate_sha256_hex(digest) {
+                return Some(valid);
+            }
+        }
+    }
+    None
+}
+
+pub(crate) fn find_ghostty_release_asset(
+    releases: &serde_json::Value,
+    suffix: &str,
+) -> Result<GhosttyReleaseAsset, String> {
+    let arr = releases
+        .as_array()
+        .ok_or_else(|| "ghostty-ubuntu releases JSON is not an array".to_string())?;
+    for rel in arr {
+        let Some(assets) = rel.get("assets").and_then(|v| v.as_array()) else {
+            continue;
+        };
+        for asset in assets {
+            let name = asset.get("name").and_then(|v| v.as_str()).unwrap_or("");
+            let url = asset
+                .get("browser_download_url")
+                .and_then(|v| v.as_str())
+                .unwrap_or("");
+            if !name.ends_with(suffix) || url.is_empty() {
+                continue;
+            }
+            validate_ghostty_deb_url(url)?;
+            let safe_name = sanitize_download_filename(name, "ghostty.deb")?;
+            let sha256 = parse_github_asset_sha256(asset)?;
+            let mut checksum_url = None;
+            let mut checksum_is_single_file = false;
+            if sha256.is_none() {
+                let sidecar_name = format!("{safe_name}.sha256");
+                for cand in assets {
+                    let cname = cand.get("name").and_then(|v| v.as_str()).unwrap_or("");
+                    let curl = cand
+                        .get("browser_download_url")
+                        .and_then(|v| v.as_str())
+                        .unwrap_or("");
+                    if curl.is_empty() || validate_ghostty_deb_url(curl).is_err() {
+                        continue;
+                    }
+                    if cname == sidecar_name {
+                        checksum_url = Some(curl.to_string());
+                        checksum_is_single_file = true;
+                        break;
+                    }
+                    let upper = cname.to_ascii_uppercase();
+                    if checksum_url.is_none()
+                        && (upper == "SHA256SUMS"
+                            || upper == "SHA256SUMS.TXT"
+                            || upper == "CHECKSUMS.TXT"
+                            || upper.ends_with(".SHA256SUMS"))
+                    {
+                        checksum_url = Some(curl.to_string());
+                        checksum_is_single_file = false;
+                    }
+                }
+            }
+            return Ok(GhosttyReleaseAsset {
+                name: safe_name,
+                url: url.to_string(),
+                sha256,
+                checksum_url,
+                checksum_is_single_file,
+            });
+        }
+    }
+    Err(format!(
+        "no matching Ghostty .deb ending in '{suffix}' found in mkasberg/ghostty-ubuntu"
+    ))
+}
+
 fn install_apt_ghostty(probe: &ProbeReport, download_dir: &Path) -> Result<(), String> {
     // Ubuntu 26.04+ includes ghostty directly in official repositories.
     if apt_package_available("ghostty") {
@@ -349,47 +497,67 @@ fn install_apt_ghostty(probe: &ProbeReport, download_dir: &Path) -> Result<(), S
     let releases: serde_json::Value = serde_json::from_slice(&api_bytes)
         .map_err(|e| format!("failed to parse ghostty-ubuntu releases JSON: {e}"))?;
 
-    let mut found: Option<(String, String)> = None;
-    if let Some(arr) = releases.as_array() {
-        'outer: for rel in arr {
-            if let Some(assets) = rel.get("assets").and_then(|v| v.as_array()) {
-                for asset in assets {
-                    let name = asset.get("name").and_then(|v| v.as_str()).unwrap_or("");
-                    let url = asset
-                        .get("browser_download_url")
-                        .and_then(|v| v.as_str())
-                        .unwrap_or("");
-                    if name.ends_with(&suffix) && !url.is_empty() {
-                        found = Some((name.to_string(), url.to_string()));
-                        break 'outer;
-                    }
-                }
+    let asset = find_ghostty_release_asset(&releases, &suffix)?;
+    let expected_sha = match asset.sha256 {
+        Some(sha) => sha,
+        None => {
+            if let Some(ref csum_url) = asset.checksum_url {
+                let csum_bytes = http_get_bytes(csum_url)?;
+                let csum_text = String::from_utf8_lossy(&csum_bytes);
+                parse_sha256_manifest_for_file(
+                    &csum_text,
+                    &asset.name,
+                    asset.checksum_is_single_file,
+                )
+                .ok_or_else(|| {
+                    format!(
+                        "Ghostty release checksum asset did not contain a valid SHA-256 for '{}'; refusing to install unverified .deb as root (install ghostty manually or from your distro repository)",
+                        asset.name
+                    )
+                })?
+            } else {
+                return Err(format!(
+                    "Ghostty release asset '{}' has no SHA-256 digest from GitHub API or release checksums; refusing to install unverified .deb as root (install ghostty manually or from your distro repository)",
+                    asset.name
+                ));
             }
+        }
+    };
+
+    let stage_dir = PrivateTempDir::new("lerp-ghostty")?;
+    let tmp_deb = stage_dir.path().join(&asset.name);
+    let cached_deb = download_dir.join(&asset.name);
+
+    // Reuse a cached .deb only if it is a regular non-symlink file matching the verified digest.
+    let mut staged_from_cache = false;
+    if is_regular_non_symlink_file(&cached_deb).unwrap_or(false)
+        && sha256_file(&cached_deb).ok().as_deref() == Some(expected_sha.as_str())
+    {
+        let (_, mut stage_file) = stage_dir.create_file(&asset.name, 0o600)?;
+        let bytes = fs::read(&cached_deb)
+            .map_err(|e| format!("failed to read {}: {e}", cached_deb.display()))?;
+        stage_file
+            .write_all(&bytes)
+            .and_then(|()| stage_file.sync_all())
+            .map_err(|e| format!("failed to stage {}: {e}", tmp_deb.display()))?;
+        drop(stage_file);
+        if verify_sha256(&tmp_deb, Some(&expected_sha)).is_ok() {
+            staged_from_cache = true;
+        } else {
+            let _ = fs::remove_file(&tmp_deb);
         }
     }
 
-    let (deb_name, deb_url) = found.ok_or_else(|| {
-        format!("no matching Ghostty .deb ending in '{suffix}' found in mkasberg/ghostty-ubuntu")
-    })?;
-    validate_http_url(&deb_url, false)?;
-    let safe_deb_name = sanitize_download_filename(&deb_name, "ghostty.deb")?;
-    fs::create_dir_all(download_dir)
-        .map_err(|e| format!("failed to create {}: {e}", download_dir.display()))?;
-    let deb_path = download_dir.join(&safe_deb_name);
-    if !deb_path.is_file() {
-        println!("Downloading {safe_deb_name} from mkasberg/ghostty-ubuntu...");
-        let deb_bytes = http_get_bytes(&deb_url)?;
-        atomic_write_file(&deb_path, &deb_bytes, Some(0o644))?;
+    if !staged_from_cache {
+        println!("Downloading {} from mkasberg/ghostty-ubuntu...", asset.name);
+        http_download_file(&asset.url, &tmp_deb, false)?;
+        verify_sha256(&tmp_deb, Some(&expected_sha))?;
+        // Best-effort cache of verified bytes for future runs.
+        if let Ok(bytes) = fs::read(&tmp_deb) {
+            let _ = atomic_write_file(&cached_deb, &bytes, Some(0o644));
+        }
     }
-    let stage_dir = PrivateTempDir::new("lerp-ghostty")?;
-    let (tmp_deb, mut stage_file) = stage_dir.create_file(&safe_deb_name, 0o600)?;
-    let deb_bytes = fs::read(&deb_path)
-        .map_err(|e| format!("failed to read {}: {e}", deb_path.display()))?;
-    stage_file
-        .write_all(&deb_bytes)
-        .and_then(|()| stage_file.sync_all())
-        .map_err(|e| format!("failed to stage {}: {e}", tmp_deb.display()))?;
-    drop(stage_file);
+
     let deb_str = tmp_deb.to_string_lossy();
     run_elevated_cmd(
         &probe.privilege_elevator,

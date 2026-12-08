@@ -12,11 +12,10 @@
 #   @cache@   ${XDG_CACHE_HOME:-$HOME/.cache}
 #   @core@    ${LERP_CORE_DIR:-../core}
 #   @shell@   ${LERP_MAC_DIR:-../mac}
-#   @plugin@  ${HYPRDECOR_DIR:-../hyprdecor}
 #
-# This is a dotfiles manifest, not a package manager. It installs files, backs
-# up what it replaces, and builds one local plugin. Distribution packages still
-# come from the user's package manager.
+# This is a dotfiles manifest, not a package manager. It installs files and
+# backs up what it replaces. Distribution packages still come from the user's
+# package manager.
 
 manifest_version = 1
 
@@ -398,10 +397,6 @@ mode = "755"
 [[components.entries]]
 source = "bin/lerp-reload"
 destination = "@bin@/lerp-reload"
-mode = "755"
-[[components.entries]]
-source = "bin/dock-app-click"
-destination = "@bin@/dock-app-click"
 mode = "755"
 [[components.entries]]
 source = "bin/hypr-titlebars"

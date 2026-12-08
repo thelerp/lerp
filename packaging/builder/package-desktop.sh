@@ -31,6 +31,10 @@ done
 
 # Hyprland Lua configs + helpers
 cp -a "$LERP_REPO/config/hypr/." "$STAGE/config/hypr/"
+if [ -f "$LERP_REPO/config/hypr/user/99-local.lua" ]; then
+    cp -a "$LERP_REPO/config/hypr/user/99-local.lua" "$STAGE/config/hypr/conf.d/99-local.lua"
+    rm -rf "$STAGE/config/hypr/user"
+fi
 [ -d "$LERP_REPO/config/hypr-lerp" ] && cp -a "$LERP_REPO/config/hypr-lerp" "$STAGE/config/hypr-lerp"
 [ -d "$LERP_REPO/config/themes" ] && cp -a "$LERP_REPO/config/themes/." "$STAGE/share/lerp/themes/"
 cp -a "$LERP_REPO/bin/." "$STAGE/bin/"

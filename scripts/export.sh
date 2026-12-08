@@ -238,7 +238,6 @@ HELPERS=(
     lerp-start
     lerp-scale-fix
     lerp-window-doctor
-    dock-app-click
     hypr-titlebars
     lerp-reload
     hyprdecor-apply

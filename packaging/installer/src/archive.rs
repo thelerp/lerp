@@ -1,5 +1,8 @@
-use crate::fs_ops::{atomic_replace_dir, random_hex_suffix, PrivateTempDir};
-use crate::ledger::sha256_file;
+use crate::distro::PrivilegeElevator;
+use crate::fs_ops::{
+    atomic_replace_dir, atomic_replace_dir_elevated, random_hex_suffix, PrivateTempDir,
+};
+use crate::ledger::{sha256_file, validate_version};
 use ruzstd::decoding::StreamingDecoder;
 use serde::Deserialize;
 use std::fs::{self, File, OpenOptions};
@@ -12,6 +15,10 @@ use tar::{Archive, EntryType};
 
 pub const MAX_HTTP_BYTES: u64 = 64 * 1024 * 1024;
 pub const MAX_DOWNLOAD_BYTES: u64 = 2 * 1024 * 1024 * 1024;
+pub const MAX_EXTRACTED_BYTES: u64 = 4 * 1024 * 1024 * 1024;
+pub const MAX_EXTRACTED_ENTRY_BYTES: u64 = 2 * 1024 * 1024 * 1024;
+pub const MAX_EXTRACTED_ENTRIES: usize = 200_000;
+const MAX_SYMLINK_HOPS: usize = 32;
 
 static HTTP_AGENT: OnceLock<ureq::Agent> = OnceLock::new();
 
@@ -219,19 +226,23 @@ pub fn load_manifest(
     source: &str,
     allow_insecure_http: bool,
 ) -> Result<(Manifest, Option<PathBuf>), String> {
-    if source.starts_with("http://") || source.starts_with("https://") {
+    let (manifest, base) = if source.starts_with("http://") || source.starts_with("https://") {
         let bytes = http_get_bytes_with_policy(source, allow_insecure_http)?;
         let manifest: Manifest = serde_json::from_slice(&bytes)
             .map_err(|e| format!("failed to parse manifest from {source}: {e}"))?;
-        Ok((manifest, None))
+        (manifest, None)
     } else {
         let p = Path::new(source);
         let raw = fs::read_to_string(p)
             .map_err(|e| format!("failed to read manifest {}: {e}", p.display()))?;
         let manifest: Manifest = serde_json::from_str(&raw)
             .map_err(|e| format!("failed to parse manifest {}: {e}", p.display()))?;
-        Ok((manifest, p.parent().map(Path::to_path_buf)))
+        (manifest, p.parent().map(Path::to_path_buf))
+    };
+    if let Some(ref version) = manifest.version {
+        validate_version(version)?;
     }
+    Ok((manifest, base))
 }
 
 fn resolve_local_sha(
@@ -332,16 +343,31 @@ pub fn verify_sha256(path: &Path, expected: Option<&str>) -> Result<String, Stri
     Ok(actual)
 }
 
+#[cfg(test)]
 pub fn unpack_archive_atomic(
     archive: &Path,
     final_dir: &Path,
     post_extract: Option<fn(&Path) -> Result<(), String>>,
 ) -> Result<(), String> {
+    unpack_archive_atomic_with_elevation(
+        archive,
+        final_dir,
+        post_extract,
+        false,
+        &PrivilegeElevator::None,
+    )
+}
+
+pub fn unpack_archive_atomic_with_elevation(
+    archive: &Path,
+    final_dir: &Path,
+    post_extract: Option<fn(&Path) -> Result<(), String>>,
+    elevated: bool,
+    elevator: &PrivilegeElevator,
+) -> Result<(), String> {
     let parent = final_dir
         .parent()
         .ok_or_else(|| format!("target dir has no parent: {}", final_dir.display()))?;
-    fs::create_dir_all(parent)
-        .map_err(|e| format!("failed to create {}: {e}", parent.display()))?;
 
     let prefix = format!(
         ".{}.tmp",
@@ -350,7 +376,13 @@ pub fn unpack_archive_atomic(
             .and_then(|n| n.to_str())
             .unwrap_or("extract")
     );
-    let tmp_dir = PrivateTempDir::new_in(parent, &prefix)?;
+    let tmp_dir = if elevated {
+        PrivateTempDir::new("lerp-extract")?
+    } else {
+        fs::create_dir_all(parent)
+            .map_err(|e| format!("failed to create {}: {e}", parent.display()))?;
+        PrivateTempDir::new_in(parent, &prefix)?
+    };
 
     extract_archive(archive, tmp_dir.path())?;
     if let Some(hook) = post_extract {
@@ -360,7 +392,11 @@ pub fn unpack_archive_atomic(
     // traversable so non-root users and the greeter account can run /opt/lerp.
     fs::set_permissions(tmp_dir.path(), fs::Permissions::from_mode(0o755))
         .map_err(|e| format!("failed to set mode on {}: {e}", tmp_dir.path().display()))?;
-    atomic_replace_dir(tmp_dir.path(), final_dir)
+    if elevated {
+        atomic_replace_dir_elevated(tmp_dir.path(), final_dir, elevator)
+    } else {
+        atomic_replace_dir(tmp_dir.path(), final_dir)
+    }
 }
 
 pub fn extract_archive(archive_path: &Path, dest_dir: &Path) -> Result<(), String> {
@@ -499,10 +535,138 @@ fn validate_symlink_target(
     Ok(())
 }
 
+fn validate_symlink_on_disk(
+    canonical_root: &Path,
+    rel_link_path: &Path,
+    target: &Path,
+    archive_path: &Path,
+) -> Result<(), String> {
+    let mut cur_rel_dir: Vec<std::ffi::OsString> = Vec::new();
+    if let Some(parent) = rel_link_path.parent() {
+        for comp in parent.components() {
+            if let Component::Normal(part) = comp {
+                cur_rel_dir.push(part.to_os_string());
+            }
+        }
+    }
+
+    let mut hops = 0usize;
+
+    // Walk segments on disk under canonical_root, allowing final-component symlink chains
+    // while rejecting any intermediate symlink traversal or root escape.
+    enum Seg {
+        Normal(std::ffi::OsString),
+        Parent,
+    }
+
+    let to_segs = |p: &Path| -> Result<Vec<Seg>, String> {
+        let mut out = Vec::new();
+        for c in p.components() {
+            match c {
+                Component::CurDir => {}
+                Component::Normal(part) => out.push(Seg::Normal(part.to_os_string())),
+                Component::ParentDir => out.push(Seg::Parent),
+                Component::RootDir | Component::Prefix(_) => {
+                    return Err(format!(
+                        "refusing absolute symlink target {} -> {} in {}",
+                        rel_link_path.display(),
+                        p.display(),
+                        archive_path.display()
+                    ));
+                }
+            }
+        }
+        Ok(out)
+    };
+
+    let mut segs = to_segs(target)?;
+    let mut idx = 0usize;
+    while idx < segs.len() {
+        let is_last = idx + 1 == segs.len();
+        match &segs[idx] {
+            Seg::Parent => {
+                if cur_rel_dir.pop().is_none() {
+                    return Err(format!(
+                        "refusing symlink escaping extraction root: {} -> {} in {}",
+                        rel_link_path.display(),
+                        target.display(),
+                        archive_path.display()
+                    ));
+                }
+                idx += 1;
+            }
+            Seg::Normal(part) => {
+                cur_rel_dir.push(part.clone());
+                let mut disk_path = canonical_root.to_path_buf();
+                for s in &cur_rel_dir {
+                    disk_path.push(s);
+                }
+                if let Ok(meta) = fs::symlink_metadata(&disk_path) {
+                    if meta.file_type().is_symlink() {
+                        if !is_last {
+                            return Err(format!(
+                                "refusing symlink traversing another symlink at {} (from {} -> {}) in {}",
+                                disk_path.display(),
+                                rel_link_path.display(),
+                                target.display(),
+                                archive_path.display()
+                            ));
+                        }
+                        hops += 1;
+                        if hops > MAX_SYMLINK_HOPS {
+                            return Err(format!(
+                                "refusing symlink loop or excessive symlink chain at {} in {}",
+                                rel_link_path.display(),
+                                archive_path.display()
+                            ));
+                        }
+                        let next_target = fs::read_link(&disk_path).map_err(|e| {
+                            format!("failed to read symlink {}: {e}", disk_path.display())
+                        })?;
+                        // Reset base to the parent of the symlink we are dereferencing.
+                        cur_rel_dir.pop();
+                        segs = to_segs(&next_target)?;
+                        idx = 0;
+                        continue;
+                    }
+                    if let Ok(canon) = fs::canonicalize(&disk_path) {
+                        if !canon.starts_with(canonical_root) {
+                            return Err(format!(
+                                "refusing symlink resolving outside extraction root: {} -> {} in {}",
+                                rel_link_path.display(),
+                                target.display(),
+                                archive_path.display()
+                            ));
+                        }
+                    }
+                }
+                idx += 1;
+            }
+        }
+    }
+    Ok(())
+}
+
 fn unpack_tar_reader<R: Read>(
     reader: R,
     dest_dir: &Path,
     archive_path: &Path,
+) -> Result<(), String> {
+    unpack_tar_reader_with_limits(
+        reader,
+        dest_dir,
+        archive_path,
+        MAX_EXTRACTED_BYTES,
+        MAX_EXTRACTED_ENTRY_BYTES,
+    )
+}
+
+fn unpack_tar_reader_with_limits<R: Read>(
+    reader: R,
+    dest_dir: &Path,
+    archive_path: &Path,
+    max_total_bytes: u64,
+    max_entry_bytes: u64,
 ) -> Result<(), String> {
     fs::create_dir_all(dest_dir)
         .map_err(|e| format!("failed to create {}: {e}", dest_dir.display()))?;
@@ -514,7 +678,18 @@ fn unpack_tar_reader<R: Read>(
         .entries()
         .map_err(|e| format!("failed reading entries in {}: {e}", archive_path.display()))?;
 
+    let mut total_bytes: u64 = 0;
+    let mut entry_count: usize = 0;
+    let mut created_symlinks: Vec<(PathBuf, PathBuf)> = Vec::new();
+
     for entry_res in entries {
+        entry_count += 1;
+        if entry_count > MAX_EXTRACTED_ENTRIES {
+            return Err(format!(
+                "archive {} exceeds maximum entry count ({MAX_EXTRACTED_ENTRIES})",
+                archive_path.display()
+            ));
+        }
         let mut entry = entry_res
             .map_err(|e| format!("failed reading tar entry in {}: {e}", archive_path.display()))?;
         let entry_type = entry.header().entry_type();
@@ -552,6 +727,20 @@ fn unpack_tar_reader<R: Read>(
                 if rel_path.as_os_str().is_empty() {
                     return Err(format!("empty regular file path in {}", archive_path.display()));
                 }
+                let declared_size = entry.size();
+                if declared_size > max_entry_bytes {
+                    return Err(format!(
+                        "entry {} in {} exceeds per-entry size limit ({declared_size} > {max_entry_bytes} bytes)",
+                        rel_path.display(),
+                        archive_path.display()
+                    ));
+                }
+                if total_bytes.saturating_add(declared_size) > max_total_bytes {
+                    return Err(format!(
+                        "archive {} exceeds total extracted size limit ({max_total_bytes} bytes)",
+                        archive_path.display()
+                    ));
+                }
                 ensure_no_symlink_ancestors(dest_dir, &rel_path, archive_path)?;
                 let target = dest_dir.join(&rel_path);
                 if let Some(parent) = target.parent() {
@@ -577,8 +766,28 @@ fn unpack_tar_reader<R: Read>(
                     .mode(safe_mode)
                     .open(&target)
                     .map_err(|e| format!("failed to create {}: {e}", target.display()))?;
-                std::io::copy(&mut entry, &mut out)
-                    .map_err(|e| format!("failed extracting {}: {e}", rel_path.display()))?;
+                let remaining = max_total_bytes
+                    .saturating_sub(total_bytes)
+                    .min(max_entry_bytes);
+                let mut limited = (&mut entry).take(remaining.saturating_add(1));
+                let copied = match std::io::copy(&mut limited, &mut out) {
+                    Ok(n) => n,
+                    Err(e) => {
+                        drop(out);
+                        let _ = fs::remove_file(&target);
+                        return Err(format!("failed extracting {}: {e}", rel_path.display()));
+                    }
+                };
+                if copied > remaining {
+                    drop(out);
+                    let _ = fs::remove_file(&target);
+                    return Err(format!(
+                        "archive {} exceeded extracted size limit while extracting {}",
+                        archive_path.display(),
+                        rel_path.display()
+                    ));
+                }
+                total_bytes = total_bytes.saturating_add(copied);
                 drop(out);
                 fs::set_permissions(&target, fs::Permissions::from_mode(safe_mode))
                     .map_err(|e| format!("failed to set mode on {}: {e}", target.display()))?;
@@ -600,6 +809,7 @@ fn unpack_tar_reader<R: Read>(
                     })?
                     .into_owned();
                 validate_symlink_target(&rel_path, &link_target, archive_path)?;
+                validate_symlink_on_disk(&canonical_root, &rel_path, &link_target, archive_path)?;
                 let target = dest_dir.join(&rel_path);
                 if let Some(parent) = target.parent() {
                     fs::create_dir_all(parent)
@@ -615,6 +825,7 @@ fn unpack_tar_reader<R: Read>(
                         link_target.display()
                     )
                 })?;
+                created_symlinks.push((rel_path, link_target));
             }
             EntryType::Link => {
                 if rel_path.as_os_str().is_empty() {
@@ -701,6 +912,10 @@ fn unpack_tar_reader<R: Read>(
                 ));
             }
         }
+    }
+    // Re-check all symlinks after extraction to catch reverse-order symlink chains.
+    for (rel_link, link_target) in &created_symlinks {
+        validate_symlink_on_disk(&canonical_root, rel_link, link_target, archive_path)?;
     }
     Ok(())
 }
@@ -997,5 +1212,140 @@ mod tests {
         let mode = fs::metadata(&final_dir).unwrap().permissions().mode() & 0o777;
         assert_eq!(mode, 0o755, "final extracted dir must be 0755, not 0700");
         assert!(final_dir.join("bin/app").is_file());
+    }
+
+    #[test]
+    fn tar_blocks_two_hop_symlink_escape_both_orders_and_allows_so_chain() {
+        let tmp = PrivateTempDir::new("lerp-archive-2hop").unwrap();
+
+        // Forward order: a/b/c -> ../.. then a/b/escape -> c/../../outside
+        let mut fwd = Vec::new();
+        {
+            let mut builder = tar::Builder::new(&mut fwd);
+            let mut l1 = tar::Header::new_gnu();
+            l1.set_entry_type(EntryType::Symlink);
+            l1.set_size(0);
+            builder.append_link(&mut l1, "a/b/c", "../..").unwrap();
+            let mut l2 = tar::Header::new_gnu();
+            l2.set_entry_type(EntryType::Symlink);
+            l2.set_size(0);
+            builder
+                .append_link(&mut l2, "a/b/escape", "c/../../outside")
+                .unwrap();
+            builder.finish().unwrap();
+        }
+        let err = unpack_tar_reader(fwd.as_slice(), &tmp.path().join("fwd"), Path::new("fwd.tar"))
+            .unwrap_err();
+        assert!(
+            err.contains("traversing another symlink"),
+            "expected symlink traversal rejection, got: {err}"
+        );
+
+        // Reverse order: escape symlink created before intermediate symlink
+        let mut rev = Vec::new();
+        {
+            let mut builder = tar::Builder::new(&mut rev);
+            let mut l2 = tar::Header::new_gnu();
+            l2.set_entry_type(EntryType::Symlink);
+            l2.set_size(0);
+            builder
+                .append_link(&mut l2, "a/b/escape", "c/../../outside")
+                .unwrap();
+            let mut l1 = tar::Header::new_gnu();
+            l1.set_entry_type(EntryType::Symlink);
+            l1.set_size(0);
+            builder.append_link(&mut l1, "a/b/c", "../..").unwrap();
+            builder.finish().unwrap();
+        }
+        let err = unpack_tar_reader(rev.as_slice(), &tmp.path().join("rev"), Path::new("rev.tar"))
+            .unwrap_err();
+        assert!(
+            err.contains("traversing another symlink"),
+            "expected reverse-order symlink traversal rejection, got: {err}"
+        );
+
+        // Valid final-component library symlink chain: libfoo.so -> libfoo.so.1 -> libfoo.so.1.0
+        let mut ok_chain = Vec::new();
+        {
+            let mut builder = tar::Builder::new(&mut ok_chain);
+            let mut f = tar::Header::new_gnu();
+            f.set_size(3);
+            f.set_mode(0o644);
+            f.set_cksum();
+            builder
+                .append_data(&mut f, "lib/libfoo.so.1.0", &b"elf"[..])
+                .unwrap();
+            let mut l1 = tar::Header::new_gnu();
+            l1.set_entry_type(EntryType::Symlink);
+            l1.set_size(0);
+            builder
+                .append_link(&mut l1, "lib/libfoo.so.1", "libfoo.so.1.0")
+                .unwrap();
+            let mut l2 = tar::Header::new_gnu();
+            l2.set_entry_type(EntryType::Symlink);
+            l2.set_size(0);
+            builder
+                .append_link(&mut l2, "lib/libfoo.so", "libfoo.so.1")
+                .unwrap();
+            builder.finish().unwrap();
+        }
+        unpack_tar_reader(
+            ok_chain.as_slice(),
+            &tmp.path().join("ok-chain"),
+            Path::new("ok.tar"),
+        )
+        .unwrap();
+    }
+
+    #[test]
+    fn tar_enforces_extracted_size_limits_and_manifest_version_validation() {
+        let tmp = PrivateTempDir::new("lerp-archive-limits").unwrap();
+        let mut big = Vec::new();
+        {
+            let mut builder = tar::Builder::new(&mut big);
+            let mut h1 = tar::Header::new_gnu();
+            h1.set_size(64);
+            h1.set_mode(0o644);
+            h1.set_cksum();
+            builder.append_data(&mut h1, "a.bin", &[b'a'; 64][..]).unwrap();
+            let mut h2 = tar::Header::new_gnu();
+            h2.set_size(64);
+            h2.set_mode(0o644);
+            h2.set_cksum();
+            builder.append_data(&mut h2, "b.bin", &[b'b'; 64][..]).unwrap();
+            builder.finish().unwrap();
+        }
+        // Per-entry limit fails
+        assert!(unpack_tar_reader_with_limits(
+            big.as_slice(),
+            &tmp.path().join("lim-entry"),
+            Path::new("big.tar"),
+            1024,
+            32,
+        )
+        .is_err());
+        // Total limit fails
+        assert!(unpack_tar_reader_with_limits(
+            big.as_slice(),
+            &tmp.path().join("lim-total"),
+            Path::new("big.tar"),
+            100,
+            64,
+        )
+        .is_err());
+        // Sufficient limits pass
+        unpack_tar_reader_with_limits(
+            big.as_slice(),
+            &tmp.path().join("lim-ok"),
+            Path::new("big.tar"),
+            128,
+            64,
+        )
+        .unwrap();
+
+        // Manifest with traversal version must fail load_manifest.
+        let bad_manifest = tmp.path().join("bad-manifest.json");
+        fs::write(&bad_manifest, r#"{"version":"../../etc"}"#).unwrap();
+        assert!(load_manifest(&bad_manifest.to_string_lossy(), false).is_err());
     }
 }

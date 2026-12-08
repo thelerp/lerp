@@ -1,10 +1,15 @@
-use super::lifecycle::flip_current_symlink;
+use super::lifecycle::flip_current_symlink_with_elevation;
 use super::{InstallPaths, ReleaseInputs};
-use crate::archive::{load_manifest, resolve_artifact, unpack_archive_atomic};
+use crate::archive::{load_manifest, resolve_artifact, unpack_archive_atomic_with_elevation};
 use crate::config_sync::sync_desktop_configs;
 use crate::distro::{find_cmd_in_path, PrivilegeElevator};
-use crate::fs_ops::{atomic_symlink, atomic_write_file, install_elevated_file};
-use crate::ledger::{sha256_bytes, sha256_file, utc_timestamp_compact, ConfigMode, InstalledFile};
+use crate::fs_ops::{
+    atomic_symlink, atomic_symlink_with_elevation, atomic_write_file, install_elevated_file,
+    is_regular_non_symlink_file,
+};
+use crate::ledger::{
+    sha256_bytes, sha256_file, utc_timestamp_compact, validate_version, ConfigMode, InstalledFile,
+};
 use crate::session::install_user_portal_wiring;
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -93,7 +98,7 @@ fn is_non_symlink_existing(path: &Path) -> bool {
 
 fn init_abi_shims(runtime_dir: &Path) -> Result<(), String> {
     let shim_init = runtime_dir.join("bin/lerp-init-abi-shims");
-    if shim_init.is_file() {
+    if is_regular_non_symlink_file(&shim_init)? {
         let status = Command::new(&shim_init)
             .status()
             .map_err(|e| format!("failed to run {}: {e}", shim_init.display()))?;
@@ -110,12 +115,14 @@ fn init_abi_shims(runtime_dir: &Path) -> Result<(), String> {
 pub(super) fn wire_runtime_links(
     prefix: &Path,
     data_home: &Path,
+    elevated_prefix: bool,
+    elevator: &PrivilegeElevator,
     installed_files: &mut Vec<InstalledFile>,
 ) -> Result<(), String> {
     let share_link = prefix.join("share");
     if !is_non_symlink_dir(&share_link) {
         let share_target = Path::new("current/share");
-        atomic_symlink(share_target, &share_link)?;
+        atomic_symlink_with_elevation(share_target, &share_link, elevated_prefix, elevator)?;
         record_installed_symlink(installed_files, share_link, share_target);
     }
 
@@ -142,13 +149,28 @@ pub(super) fn deploy_runtime_layer(
     rt_path: &Path,
     paths: &InstallPaths,
     version: &str,
+    elevated_prefix: bool,
+    elevator: &PrivilegeElevator,
     installed_files: &mut Vec<InstalledFile>,
 ) -> Result<(), String> {
+    validate_version(version)?;
     let rel_runtime = PathBuf::from("releases").join(version).join("runtime");
     let rt_dest = paths.prefix.join(&rel_runtime);
-    unpack_archive_atomic(rt_path, &rt_dest, Some(init_abi_shims))?;
-    flip_current_symlink(&paths.prefix, &rel_runtime)?;
-    wire_runtime_links(&paths.prefix, &paths.data_home, installed_files)
+    unpack_archive_atomic_with_elevation(
+        rt_path,
+        &rt_dest,
+        Some(init_abi_shims),
+        elevated_prefix,
+        elevator,
+    )?;
+    flip_current_symlink_with_elevation(&paths.prefix, &rel_runtime, elevated_prefix, elevator)?;
+    wire_runtime_links(
+        &paths.prefix,
+        &paths.data_home,
+        elevated_prefix,
+        elevator,
+        installed_files,
+    )
 }
 
 pub(super) fn wire_desktop_links(
@@ -252,40 +274,65 @@ pub(super) fn seed_default_wallpapers(dt_dest: &Path, wallpapers_dir: &Path) -> 
     Ok(())
 }
 
-pub(super) fn deploy_desktop_layer(
-    dt_path: &Path,
+pub(super) fn sync_and_record_desktop_configs(
+    desktop_dir: &Path,
     paths: &InstallPaths,
-    version: &str,
     config_mode: ConfigMode,
+    backup_prefix: &str,
     installed_files: &mut Vec<InstalledFile>,
 ) -> Result<Option<PathBuf>, String> {
-    let dt_dest = paths.prefix.join("releases").join(version).join("desktop");
-    unpack_archive_atomic(dt_path, &dt_dest, None)?;
-
-    let backup_root = paths
-        .state_dir
-        .join("backups")
-        .join(utc_timestamp_compact());
-    let synced_backup = sync_desktop_configs(
-        &dt_dest,
+    let backups_dir = paths.state_dir.join("backups");
+    let base_name = format!("{backup_prefix}{}", utc_timestamp_compact());
+    let mut backup_root = backups_dir.join(&base_name);
+    let mut suffix = 2usize;
+    while backup_root.exists() {
+        backup_root = backups_dir.join(format!("{base_name}-{suffix}"));
+        suffix += 1;
+    }
+    let sync_res = sync_desktop_configs(
+        desktop_dir,
         &paths.config_home,
         &paths.data_home,
         config_mode,
         &backup_root,
     )?;
+    for path in sync_res.synced_files {
+        let sha256 = sha256_file(&path).unwrap_or_else(|_| "config-file".to_string());
+        record_installed_file(installed_files, InstalledFile { path, sha256 });
+    }
+    Ok(sync_res.backed_up.then_some(backup_root))
+}
+
+pub(super) fn deploy_desktop_layer(
+    dt_path: &Path,
+    paths: &InstallPaths,
+    version: &str,
+    config_mode: ConfigMode,
+    elevated_prefix: bool,
+    elevator: &PrivilegeElevator,
+    installed_files: &mut Vec<InstalledFile>,
+) -> Result<Option<PathBuf>, String> {
+    validate_version(version)?;
+    let dt_dest = paths.prefix.join("releases").join(version).join("desktop");
+    unpack_archive_atomic_with_elevation(dt_path, &dt_dest, None, elevated_prefix, elevator)?;
+
+    let backup = sync_and_record_desktop_configs(&dt_dest, paths, config_mode, "", installed_files)?;
     wire_desktop_links(&dt_dest, paths, installed_files)?;
     seed_default_wallpapers(&dt_dest, &paths.wallpapers_dir)?;
-    Ok(synced_backup.then_some(backup_root))
+    Ok(backup)
 }
 
 pub(super) fn deploy_assets_layer(
     assets_path: &Path,
     paths: &InstallPaths,
     version: &str,
+    elevated_prefix: bool,
+    elevator: &PrivilegeElevator,
     installed_files: &mut Vec<InstalledFile>,
 ) -> Result<(), String> {
+    validate_version(version)?;
     let assets_dest = paths.prefix.join("releases").join(version).join("assets");
-    unpack_archive_atomic(assets_path, &assets_dest, None)?;
+    unpack_archive_atomic_with_elevation(assets_path, &assets_dest, None, elevated_prefix, elevator)?;
 
     let src_fonts = assets_dest.join("share/fonts");
     if src_fonts.is_dir() {

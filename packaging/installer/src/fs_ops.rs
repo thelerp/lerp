@@ -139,32 +139,85 @@ pub fn run_elevated_cmd(
     Ok(())
 }
 
-pub fn ensure_dir_writable(dir: &Path, elevator: &PrivilegeElevator) -> Result<(), String> {
-    if fs::create_dir_all(dir).is_ok() {
-        let probe_file = dir.join(format!(".lerp-write-test.{}", std::process::id()));
-        if File::create(&probe_file).is_ok() {
-            let _ = fs::remove_file(&probe_file);
-            return Ok(());
+/// Returns `Ok(true)` if `path` is a regular file (never following symlinks), `Ok(false)` if missing or not a file, or `Err` if `path` is a symlink.
+pub fn is_regular_non_symlink_file(path: &Path) -> Result<bool, String> {
+    match fs::symlink_metadata(path) {
+        Ok(meta) if meta.file_type().is_symlink() => {
+            Err(format!("refusing symlinked path: {}", path.display()))
         }
+        Ok(meta) => Ok(meta.is_file()),
+        Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(false),
+        Err(e) => Err(format!("failed to stat {}: {e}", path.display())),
+    }
+}
+
+/// Checks whether `dir` is writable by the current process without elevation.
+pub fn is_dir_writable(dir: &Path) -> bool {
+    if fs::create_dir_all(dir).is_ok() {
+        let probe_file = dir.join(format!(".lerp-write-test.{}", random_hex_suffix()));
+        if OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .mode(0o600)
+            .open(&probe_file)
+            .is_ok()
+        {
+            let _ = fs::remove_file(&probe_file);
+            return true;
+        }
+    }
+    false
+}
+
+/// Ensures `dir` exists without ever chowning a system-wide prefix to an unprivileged user.
+/// Returns `Ok(true)` when subsequent writes inside `dir` must use elevated root-owned operations.
+pub fn ensure_prefix_dir(
+    dir: &Path,
+    user_only: bool,
+    elevator: &PrivilegeElevator,
+) -> Result<bool, String> {
+    if user_only {
+        if is_dir_writable(dir) {
+            return Ok(false);
+        }
+        return Err(format!(
+            "prefix directory {} is not writable in --user-only mode",
+            dir.display()
+        ));
     }
     match elevator {
         PrivilegeElevator::Root => {
-            fs::create_dir_all(dir).map_err(|e| format!("failed to create {}: {e}", dir.display()))
+            fs::create_dir_all(dir)
+                .map_err(|e| format!("failed to create {}: {e}", dir.display()))?;
+            Ok(false)
         }
         PrivilegeElevator::Tool(_) => {
             let dir_str = dir.to_string_lossy();
-            run_elevated_cmd(elevator, "mkdir", &["-p", "--", &dir_str])?;
-            if let Some((real_uid, _)) = proc_uids() {
-                let uid_str = real_uid.to_string();
-                run_elevated_cmd(elevator, "chown", &["--", &uid_str, &dir_str])?;
-            }
-            Ok(())
+            run_elevated_cmd(elevator, "mkdir", &["-p", "-m", "0755", "--", &dir_str])?;
+            run_elevated_cmd(elevator, "chown", &["--", "0:0", &dir_str])?;
+            run_elevated_cmd(elevator, "chmod", &["--", "0755", &dir_str])?;
+            Ok(true)
         }
-        PrivilegeElevator::None => Err(format!(
-            "directory {} is not writable and no privilege elevator is available",
-            dir.display()
-        )),
+        PrivilegeElevator::None => {
+            if is_dir_writable(dir) {
+                Ok(false)
+            } else {
+                Err(format!(
+                    "directory {} is not writable and no privilege elevator is available",
+                    dir.display()
+                ))
+            }
+        }
     }
+}
+
+/// Returns true if a non-`--user-only` prefix should be mutated via root-owned elevated commands.
+pub fn prefix_needs_elevation(
+    dir: &Path,
+    user_only: bool,
+    elevator: &PrivilegeElevator,
+) -> bool {
+    !user_only && matches!(elevator, PrivilegeElevator::Tool(_)) && !is_dir_writable(dir)
 }
 
 fn temp_sibling<'a>(dest: &'a Path, fallback_name: &str) -> Result<(&'a Path, PathBuf), String> {
@@ -296,6 +349,100 @@ pub fn atomic_symlink(target: &Path, link_path: &Path) -> Result<(), String> {
             link_path.display()
         )
     })
+}
+
+pub fn atomic_symlink_with_elevation(
+    target: &Path,
+    link_path: &Path,
+    elevated: bool,
+    elevator: &PrivilegeElevator,
+) -> Result<(), String> {
+    if !elevated {
+        return atomic_symlink(target, link_path);
+    }
+    let (parent, tmp) = temp_sibling(link_path, "link")?;
+    let parent_str = parent.to_string_lossy();
+    let target_str = target.to_string_lossy();
+    let tmp_str = tmp.to_string_lossy();
+    let link_str = link_path.to_string_lossy();
+    run_elevated_cmd(elevator, "mkdir", &["-p", "-m", "0755", "--", &parent_str])?;
+    run_elevated_cmd(elevator, "ln", &["-sfn", "--", &target_str, &tmp_str])?;
+    run_elevated_cmd(elevator, "chown", &["-h", "--", "0:0", &tmp_str])?;
+    if let Err(e) = run_elevated_cmd(elevator, "mv", &["-Tf", "--", &tmp_str, &link_str]) {
+        let _ = run_elevated_cmd(elevator, "rm", &["-f", "--", &tmp_str]);
+        return Err(e);
+    }
+    Ok(())
+}
+
+pub fn atomic_replace_dir_elevated(
+    tmp_dir: &Path,
+    final_dir: &Path,
+    elevator: &PrivilegeElevator,
+) -> Result<(), String> {
+    let parent = final_dir
+        .parent()
+        .ok_or_else(|| format!("target dir has no parent: {}", final_dir.display()))?;
+    let name = final_dir
+        .file_name()
+        .and_then(|n| n.to_str())
+        .unwrap_or("dir");
+    let stage_dest = parent.join(format!(".{name}.stage.{}", random_hex_suffix()));
+    let backup_old = parent.join(format!(".{name}.old.{}", random_hex_suffix()));
+
+    let parent_str = parent.to_string_lossy();
+    let tmp_str = tmp_dir.to_string_lossy();
+    let stage_str = stage_dest.to_string_lossy();
+    let final_str = final_dir.to_string_lossy();
+    let backup_str = backup_old.to_string_lossy();
+
+    run_elevated_cmd(elevator, "mkdir", &["-p", "-m", "0755", "--", &parent_str])?;
+    let rm_stage = || {
+        let _ = run_elevated_cmd(elevator, "rm", &["-rf", "--", &stage_str]);
+    };
+    if let Err(e) = run_elevated_cmd(elevator, "cp", &["-a", "--", &tmp_str, &stage_str])
+        .and_then(|()| run_elevated_cmd(elevator, "chown", &["-R", "--", "0:0", &stage_str]))
+        .and_then(|()| run_elevated_cmd(elevator, "chmod", &["--", "0755", &stage_str]))
+    {
+        rm_stage();
+        return Err(e);
+    }
+
+    let mut moved_old = false;
+    match fs::symlink_metadata(final_dir) {
+        Ok(meta) if meta.file_type().is_symlink() => {
+            if let Err(e) = run_elevated_cmd(elevator, "rm", &["-f", "--", &final_str]) {
+                rm_stage();
+                return Err(e);
+            }
+        }
+        Ok(_) => {
+            if let Err(e) =
+                run_elevated_cmd(elevator, "mv", &["-T", "--", &final_str, &backup_str])
+            {
+                rm_stage();
+                return Err(e);
+            }
+            moved_old = true;
+        }
+        Err(e) if e.kind() == io::ErrorKind::NotFound => {}
+        Err(e) => {
+            rm_stage();
+            return Err(format!("failed to stat {}: {e}", final_dir.display()));
+        }
+    }
+
+    if let Err(e) = run_elevated_cmd(elevator, "mv", &["-T", "--", &stage_str, &final_str]) {
+        if moved_old {
+            let _ = run_elevated_cmd(elevator, "mv", &["-T", "--", &backup_str, &final_str]);
+        }
+        rm_stage();
+        return Err(e);
+    }
+    if moved_old {
+        let _ = run_elevated_cmd(elevator, "rm", &["-rf", "--", &backup_str]);
+    }
+    Ok(())
 }
 
 pub fn atomic_replace_dir(tmp_dir: &Path, final_dir: &Path) -> Result<(), String> {

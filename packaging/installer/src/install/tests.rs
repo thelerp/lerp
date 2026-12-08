@@ -1,4 +1,7 @@
-use super::host_pkgs::{compute_missing_packages, ghostty_deb_suffix_from_os_release};
+use super::host_pkgs::{
+    compute_missing_packages, find_ghostty_release_asset, ghostty_deb_suffix_from_os_release,
+    parse_github_asset_sha256, parse_sha256_manifest_for_file, validate_ghostty_deb_url,
+};
 use super::layers::{persist_self_binary, seed_default_wallpapers};
 use super::lifecycle::{
     run_rollback_with_context, run_uninstall_with_context, run_update_with_context,
@@ -882,4 +885,408 @@ fn immutable_os_fails_fast_with_layering_guidance() {
     assert!(err.contains("immutable OS detected"), "unexpected err: {err}");
     assert!(err.contains("rpm-ostree install"), "missing rpm-ostree guidance: {err}");
     assert!(err.contains("--skip-packages --user-only"), "missing re-run guidance: {err}");
+}
+
+#[test]
+fn update_preserves_original_backup_dir_and_records_synced_configs_for_uninstall() {
+    let tmp = TempDir::new("lerp-test-update-backup-preserve");
+    let root = tmp.path();
+    let prefix = root.join("opt/lerp");
+    let paths = InstallPaths::for_test(root, prefix.clone());
+    let catalog = PackagesCatalog::load_embedded().unwrap();
+    let probe = fake_probe(root);
+
+    let hypr_dir = paths.config_home.join("hypr");
+    fs::create_dir_all(&hypr_dir).unwrap();
+    fs::write(
+        hypr_dir.join("hyprland.lua"),
+        "-- pre-lerp original\n-- >>> Lerp user block >>>\nlocal mine = 1\n-- <<< Lerp user block <<<\n",
+    )
+    .unwrap();
+
+    let dt_v1 = root.join("artifacts/desktop-v1.tar");
+    make_tar_file(
+        &dt_v1,
+        &[(
+            "config/hypr/hyprland.lua",
+            "-- lerp v1\n-- >>> Lerp user block >>>\n-- default\n-- <<< Lerp user block <<<\n",
+            0o644,
+        )],
+    );
+    let opts = InstallOptions {
+        local_runtime: None,
+        local_desktop: Some(dt_v1),
+        local_assets: None,
+        local_apple_emoji: None,
+        manifest: None,
+        version: "1.0.0".to_string(),
+        prefix: Some(prefix),
+        user_only: true,
+        profile: Profile::Core,
+        config_mode: ConfigMode::Merge,
+        skip_packages: true,
+        skip_session: true,
+        codecs: false,
+        greeter: false,
+        dry_run: false,
+        allow_insecure_http: false,
+        yes: true,
+    };
+    run_install_with_context(&opts, &paths, &catalog, &probe).unwrap();
+    let ledger_v1 = InstallLedger::load(&paths.ledger_path).unwrap();
+    let original_backup = ledger_v1
+        .backup_dir
+        .clone()
+        .expect("initial install must record pre-Lerp backup_dir");
+
+    let dt_v2 = root.join("artifacts/desktop-v2.tar");
+    make_tar_file(
+        &dt_v2,
+        &[
+            (
+                "config/hypr/hyprland.lua",
+                "-- lerp v2\n-- >>> Lerp user block >>>\n-- default\n-- <<< Lerp user block <<<\n",
+                0o644,
+            ),
+            (
+                "config/fontconfig/conf.d/55-lerp-fonts.conf",
+                "<fontconfig/>\n",
+                0o644,
+            ),
+        ],
+    );
+    let upd = UpdateOptions {
+        local_runtime: None,
+        local_desktop: Some(dt_v2),
+        local_assets: None,
+        local_apple_emoji: None,
+        manifest: None,
+        version: Some("1.1.0".to_string()),
+        dry_run: false,
+        allow_insecure_http: false,
+        yes: true,
+    };
+    run_update_with_context(&upd, &paths, &PrivilegeElevator::Root).unwrap();
+    let ledger_v2 = InstallLedger::load(&paths.ledger_path).unwrap();
+    assert_eq!(
+        ledger_v2.backup_dir,
+        Some(original_backup),
+        "update must preserve original pre-Lerp backup_dir"
+    );
+    let new_fc = paths.config_home.join("fontconfig/conf.d/55-lerp-fonts.conf");
+    assert!(new_fc.is_file());
+    assert!(
+        ledger_v2.installed_files.iter().any(|f| f.path == new_fc),
+        "newly synced config must be recorded in installed_files"
+    );
+
+    run_uninstall_with_context(&paths, false, false, true, &PrivilegeElevator::Root).unwrap();
+    assert!(
+        !new_fc.exists(),
+        "uninstall must remove newly synced config files"
+    );
+    assert_eq!(
+        fs::read_to_string(hypr_dir.join("hyprland.lua")).unwrap(),
+        "-- pre-lerp original\n-- >>> Lerp user block >>>\nlocal mine = 1\n-- <<< Lerp user block <<<\n"
+    );
+}
+
+#[test]
+fn version_traversal_rejected_on_install_and_update() {
+    let tmp = TempDir::new("lerp-test-version-trav");
+    let root = tmp.path();
+    let prefix = root.join("opt/lerp");
+    let paths = InstallPaths::for_test(root, prefix.clone());
+    let catalog = PackagesCatalog::load_embedded().unwrap();
+    let probe = fake_probe(root);
+
+    let bad_opts = InstallOptions {
+        local_runtime: None,
+        local_desktop: None,
+        local_assets: None,
+        local_apple_emoji: None,
+        manifest: None,
+        version: "../../etc".to_string(),
+        prefix: Some(prefix.clone()),
+        user_only: true,
+        profile: Profile::Core,
+        config_mode: ConfigMode::Isolated,
+        skip_packages: true,
+        skip_session: true,
+        codecs: false,
+        greeter: false,
+        dry_run: true,
+        allow_insecure_http: false,
+        yes: true,
+    };
+    assert!(run_install_with_context(&bad_opts, &paths, &catalog, &probe).is_err());
+
+    let mut good_opts = bad_opts.clone();
+    good_opts.version = "1.0.0".to_string();
+    good_opts.dry_run = false;
+    run_install_with_context(&good_opts, &paths, &catalog, &probe).unwrap();
+
+    let bad_upd = UpdateOptions {
+        local_runtime: None,
+        local_desktop: None,
+        local_assets: None,
+        local_apple_emoji: None,
+        manifest: None,
+        version: Some("../pwn".to_string()),
+        dry_run: true,
+        allow_insecure_http: false,
+        yes: true,
+    };
+    assert!(run_update_with_context(&bad_upd, &paths, &PrivilegeElevator::Root).is_err());
+}
+
+#[test]
+fn ghostty_release_url_and_sha256_verification_rules() {
+    let trusted_url =
+        "https://github.com/mkasberg/ghostty-ubuntu/releases/download/1.2.3/ghostty_1.2.3_amd64_24.04.deb";
+    assert!(validate_ghostty_deb_url(trusted_url).is_ok());
+    assert!(
+        validate_ghostty_deb_url("https://objects.githubusercontent.com/github-production/x.deb")
+            .is_ok()
+    );
+    assert!(validate_ghostty_deb_url("https://evil.example.com/ghostty.deb").is_err());
+    assert!(
+        validate_ghostty_deb_url("https://github.com/other/repo/releases/download/v1/a.deb")
+            .is_err()
+    );
+    assert!(validate_ghostty_deb_url("http://github.com/mkasberg/ghostty-ubuntu/releases/download/1/a.deb").is_err());
+
+    let digest_hex = "a".repeat(64);
+    let rels_with_digest = serde_json::json!([{
+        "assets": [{
+            "name": "ghostty_1.2.3_amd64_24.04.deb",
+            "browser_download_url": trusted_url,
+            "digest": format!("sha256:{digest_hex}")
+        }]
+    }]);
+    let found = find_ghostty_release_asset(&rels_with_digest, "amd64_24.04.deb").unwrap();
+    assert_eq!(found.sha256.as_deref(), Some(digest_hex.as_str()));
+
+    let rels_no_digest = serde_json::json!([{
+        "assets": [{
+            "name": "ghostty_1.2.3_amd64_24.04.deb",
+            "browser_download_url": trusted_url
+        }]
+    }]);
+    let found_none = find_ghostty_release_asset(&rels_no_digest, "amd64_24.04.deb").unwrap();
+    assert!(found_none.sha256.is_none());
+    assert!(found_none.checksum_url.is_none());
+
+    let rels_evil_host = serde_json::json!([{
+        "assets": [{
+            "name": "ghostty_1.2.3_amd64_24.04.deb",
+            "browser_download_url": "https://attacker.invalid/ghostty_1.2.3_amd64_24.04.deb",
+            "digest": format!("sha256:{digest_hex}")
+        }]
+    }]);
+    assert!(find_ghostty_release_asset(&rels_evil_host, "amd64_24.04.deb").is_err());
+
+    let bad_alg = serde_json::json!({ "digest": "md5:1234" });
+    assert!(parse_github_asset_sha256(&bad_alg).is_err());
+
+    let sums = format!(
+        "{}  ghostty_1.2.3_amd64_24.04.deb\n{}  other.deb\n",
+        "b".repeat(64),
+        "c".repeat(64)
+    );
+    assert_eq!(
+        parse_sha256_manifest_for_file(&sums, "ghostty_1.2.3_amd64_24.04.deb", false).as_deref(),
+        Some("b".repeat(64).as_str())
+    );
+}
+
+#[test]
+fn system_prefix_never_chowns_to_unprivileged_uid() {
+    use std::os::unix::fs::PermissionsExt;
+
+    let tmp = TempDir::new("lerp-test-no-user-chown");
+    let log_file = tmp.path().join("elev.log");
+    let fake_sudo = tmp.path().join("fake-sudo");
+    fs::write(
+        &fake_sudo,
+        format!(
+            "#!/bin/sh\nprintf '%s\\n' \"$*\" >> \"{}\"\nexit 0\n",
+            log_file.display()
+        ),
+    )
+    .unwrap();
+    fs::set_permissions(&fake_sudo, fs::Permissions::from_mode(0o755)).unwrap();
+
+    let elev = PrivilegeElevator::Tool(fake_sudo.to_string_lossy().to_string());
+    let target = tmp.path().join("opt/lerp");
+    let use_elev = crate::fs_ops::ensure_prefix_dir(&target, false, &elev).unwrap();
+    assert!(use_elev, "non-user-only with Tool elevator must use elevated ops");
+
+    let logged = fs::read_to_string(&log_file).unwrap();
+    assert!(logged.contains("mkdir -p -m 0755 --"), "log: {logged}");
+    assert!(logged.contains("chown -- 0:0"), "must chown only to 0:0, log: {logged}");
+    if let Some((real_uid, _)) = crate::fs_ops::proc_uids() {
+        if real_uid != 0 {
+            assert!(
+                !logged.contains(&format!("chown -- {real_uid}")),
+                "must never chown system prefix to unprivileged uid {real_uid}: {logged}"
+            );
+        }
+    }
+}
+
+#[test]
+fn update_dry_run_remote_manifest_and_reuse_eisdir_and_same_version_prev() {
+    let tmp = TempDir::new("lerp-test-update-edge");
+    let root = tmp.path();
+    let prefix = root.join("opt/lerp");
+    let paths = InstallPaths::for_test(root, prefix.clone());
+    let catalog = PackagesCatalog::load_embedded().unwrap();
+    let probe = fake_probe(root);
+
+    let rt_tar = root.join("artifacts/runtime.tar");
+    make_tar_file(&rt_tar, &[("bin/Hyprland", "#!/bin/sh\necho v1\n", 0o755)]);
+    let dt_v1 = root.join("artifacts/desktop-v1.tar");
+    make_tar_file(&dt_v1, &[("config/lerp/settings.json", "{\"v\":1}\n", 0o644)]);
+
+    let install_opts = InstallOptions {
+        local_runtime: Some(rt_tar.clone()),
+        local_desktop: Some(dt_v1),
+        local_assets: None,
+        local_apple_emoji: None,
+        manifest: None,
+        version: "1.0.0".to_string(),
+        prefix: Some(prefix.clone()),
+        user_only: true,
+        profile: Profile::Core,
+        config_mode: ConfigMode::Isolated,
+        skip_packages: true,
+        skip_session: true,
+        codecs: false,
+        greeter: false,
+        dry_run: false,
+        allow_insecure_http: false,
+        yes: true,
+    };
+    run_install_with_context(&install_opts, &paths, &catalog, &probe).unwrap();
+    let rt_sha = InstallLedger::load(&paths.ledger_path)
+        .unwrap()
+        .runtime_sha256
+        .unwrap();
+
+    // Dry-run update with a remote manifest URL must not fail trying to open the undownloaded file.
+    let remote_manifest = root.join("artifacts/remote-manifest.json");
+    fs::write(
+        &remote_manifest,
+        format!(
+            "{{\"version\":\"2.0.0\",\"runtime\":{{\"url\":\"https://example.invalid/runtime-2.0.0.tar.zst\",\"sha256\":\"{rt_sha}\"}}}}\n"
+        ),
+    )
+    .unwrap();
+    let dry_upd = UpdateOptions {
+        local_runtime: None,
+        local_desktop: None,
+        local_assets: None,
+        local_apple_emoji: None,
+        manifest: Some(remote_manifest.to_string_lossy().to_string()),
+        version: None,
+        dry_run: true,
+        allow_insecure_http: false,
+        yes: true,
+    };
+    run_update_with_context(&dry_upd, &paths, &PrivilegeElevator::Root).unwrap();
+
+    // A pre-existing directory at releases/2.0.0/runtime must be replaced cleanly on runtime reuse.
+    let stale_rt_dir = prefix.join("releases/2.0.0/runtime");
+    fs::create_dir_all(&stale_rt_dir).unwrap();
+    fs::write(stale_rt_dir.join("stale-marker"), "old").unwrap();
+
+    let upd_v2 = UpdateOptions {
+        local_runtime: Some(rt_tar.clone()),
+        local_desktop: None,
+        local_assets: None,
+        local_apple_emoji: None,
+        manifest: None,
+        version: Some("2.0.0".to_string()),
+        dry_run: false,
+        allow_insecure_http: false,
+        yes: true,
+    };
+    run_update_with_context(&upd_v2, &paths, &PrivilegeElevator::Root).unwrap();
+    let ledger_v2 = InstallLedger::load(&paths.ledger_path).unwrap();
+    assert_eq!(ledger_v2.version, "2.0.0");
+    assert_eq!(ledger_v2.previous_version.as_deref(), Some("1.0.0"));
+    assert!(
+        fs::symlink_metadata(&stale_rt_dir)
+            .unwrap()
+            .file_type()
+            .is_symlink()
+    );
+
+    // Re-updating to the same version must preserve the existing previous_version.
+    let upd_same = UpdateOptions {
+        local_runtime: Some(rt_tar),
+        local_desktop: None,
+        local_assets: None,
+        local_apple_emoji: None,
+        manifest: None,
+        version: Some("2.0.0".to_string()),
+        dry_run: false,
+        allow_insecure_http: false,
+        yes: true,
+    };
+    run_update_with_context(&upd_same, &paths, &PrivilegeElevator::Root).unwrap();
+    let ledger_same = InstallLedger::load(&paths.ledger_path).unwrap();
+    assert_eq!(ledger_same.version, "2.0.0");
+    assert_eq!(
+        ledger_same.previous_version.as_deref(),
+        Some("1.0.0"),
+        "same-version update must preserve prior previous_version instead of setting previous_version == version"
+    );
+}
+
+#[test]
+fn partial_install_writes_ledger_checkpoint_for_uninstall() {
+    let tmp = TempDir::new("lerp-test-partial-ledger");
+    let root = tmp.path();
+    let prefix = root.join("opt/lerp");
+    let paths = InstallPaths::for_test(root, prefix.clone());
+    let catalog = PackagesCatalog::load_embedded().unwrap();
+    let probe = fake_probe(root);
+
+    let rt_tar = root.join("artifacts/runtime.tar");
+    make_tar_file(&rt_tar, &[("bin/Hyprland", "#!/bin/sh\necho ok\n", 0o755)]);
+    // Desktop tarball with wrong SHA-256 sidecar fails AFTER runtime has already deployed.
+    let dt_tar = root.join("artifacts/desktop-bad.tar");
+    make_tar_file(&dt_tar, &[("config/lerp/settings.json", "{}\n", 0o644)]);
+    fs::write(format!("{}.sha256", dt_tar.display()), format!("{}\n", "0".repeat(64))).unwrap();
+
+    let opts = InstallOptions {
+        local_runtime: Some(rt_tar),
+        local_desktop: Some(dt_tar),
+        local_assets: None,
+        local_apple_emoji: None,
+        manifest: None,
+        version: "1.0.0".to_string(),
+        prefix: Some(prefix.clone()),
+        user_only: true,
+        profile: Profile::Core,
+        config_mode: ConfigMode::Isolated,
+        skip_packages: true,
+        skip_session: true,
+        codecs: false,
+        greeter: false,
+        dry_run: false,
+        allow_insecure_http: false,
+        yes: true,
+    };
+    assert!(run_install_with_context(&opts, &paths, &catalog, &probe).is_err());
+    assert!(
+        paths.ledger_path.is_file(),
+        "partial install must persist checkpoint ledger.json so uninstall can clean up"
+    );
+
+    run_uninstall_with_context(&paths, true, false, true, &PrivilegeElevator::Root).unwrap();
+    assert!(!prefix.exists(), "uninstall must clean up partial install");
+    assert!(!paths.ledger_path.exists());
 }

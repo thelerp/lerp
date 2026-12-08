@@ -10,18 +10,43 @@ pub const USER_BLOCK_END: &str = "-- <<< Lerp user block <<<";
 enum HyprFileRole {
     None,
     HyprlandEntry,
-    UserLocal,
     Managed,
+}
+
+#[derive(Debug, Clone)]
+pub struct SyncResult {
+    pub backed_up: bool,
+    pub synced_files: Vec<PathBuf>,
 }
 
 fn hypr_file_role(hypr_rel: &Path) -> HyprFileRole {
     if hypr_rel == Path::new("hyprland.lua") {
         HyprFileRole::HyprlandEntry
-    } else if hypr_rel == Path::new("conf.d/99-local.lua") {
-        HyprFileRole::UserLocal
     } else {
         HyprFileRole::Managed
     }
+}
+
+fn is_only_if_missing_config(rel: &Path) -> bool {
+    matches!(
+        rel.to_str(),
+        Some(
+            "hypr/conf.d/99-local.lua"
+                | "hypr/hypridle.conf"
+                | "gtk-3.0/settings.ini"
+                | "gtk-4.0/settings.ini"
+        )
+    )
+}
+
+fn remove_if_symlink(path: &Path) -> Result<(), String> {
+    if let Ok(meta) = fs::symlink_metadata(path) {
+        if meta.file_type().is_symlink() {
+            fs::remove_file(path)
+                .map_err(|e| format!("failed to remove symlink {}: {e}", path.display()))?;
+        }
+    }
+    Ok(())
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -89,9 +114,10 @@ pub fn sync_desktop_configs(
     data_home: &Path,
     config_mode: ConfigMode,
     backup_root: &Path,
-) -> Result<bool, String> {
+) -> Result<SyncResult, String> {
     let mut records = Vec::new();
-    let mut files_to_sync: Vec<(PathBuf, PathBuf, HyprFileRole)> = Vec::new();
+    let mut synced_files = Vec::new();
+    let mut files_to_sync: Vec<(PathBuf, PathBuf, HyprFileRole, bool)> = Vec::new();
 
     for (src_sub, is_config) in [
         ("config", true),
@@ -108,6 +134,7 @@ pub fn sync_desktop_configs(
                 } else {
                     HyprFileRole::None
                 };
+                let only_if_missing = is_config && is_only_if_missing_config(rel);
                 let is_hypr = role != HyprFileRole::None;
                 let dest = if is_config {
                     if is_hypr && config_mode == ConfigMode::Isolated {
@@ -118,7 +145,7 @@ pub fn sync_desktop_configs(
                 } else {
                     data_home.join(rel)
                 };
-                files_to_sync.push((src_file.to_path_buf(), dest, role));
+                files_to_sync.push((src_file.to_path_buf(), dest, role, only_if_missing));
             })?;
         }
     }
@@ -133,29 +160,33 @@ pub fn sync_desktop_configs(
                     } else {
                         HyprFileRole::None
                     };
+                    let config_rel = Path::new(top).join(rel);
+                    let only_if_missing = is_only_if_missing_config(&config_rel);
                     let is_hypr = role != HyprFileRole::None;
                     let dest = if is_hypr && config_mode == ConfigMode::Isolated {
                         config_home.join("lerp/hypr").join(rel)
                     } else {
                         config_home.join(top).join(rel)
                     };
-                    files_to_sync.push((src_file.to_path_buf(), dest, role));
+                    files_to_sync.push((src_file.to_path_buf(), dest, role, only_if_missing));
                 })?;
             }
         }
     }
 
     let mut backup_idx = 0usize;
-    for (src, dest, role) in files_to_sync {
+    for (src, dest, role, only_if_missing) in files_to_sync {
         if let Some(parent) = dest.parent() {
             fs::create_dir_all(parent)
                 .map_err(|e| format!("failed to create {}: {e}", parent.display()))?;
         }
 
-        if dest.exists() {
-            if role == HyprFileRole::UserLocal {
-                continue;
-            }
+        let dest_exists = dest.exists();
+        if only_if_missing && (dest_exists || fs::symlink_metadata(&dest).is_ok()) {
+            continue;
+        }
+
+        if dest_exists {
             let rel_backup = if let Ok(r) = dest.strip_prefix(config_home) {
                 PathBuf::from("config").join(r)
             } else if let Ok(r) = dest.strip_prefix(data_home) {
@@ -181,40 +212,53 @@ pub fn sync_desktop_configs(
                 original_dest: dest.clone(),
             });
 
-            if role == HyprFileRole::HyprlandEntry && config_mode == ConfigMode::Merge {
+            if role == HyprFileRole::HyprlandEntry {
                 if let (Ok(existing_str), Ok(new_str)) =
                     (fs::read_to_string(&dest), fs::read_to_string(&src))
                 {
                     if let Some(merged) = merge_user_block(&existing_str, &new_str) {
-                        fs::write(&dest, merged).map_err(|e| {
-                            format!("failed to write merged {}: {e}", dest.display())
-                        })?;
-                    } else {
+                        remove_if_symlink(&dest)?;
+                        crate::fs_ops::atomic_write_file(&dest, merged.as_bytes(), None)
+                            .map_err(|e| format!("failed to write merged {}: {e}", dest.display()))?;
+                        synced_files.push(dest);
+                        continue;
+                    } else if config_mode == ConfigMode::Merge {
                         let new_path = PathBuf::from(format!("{}.new", dest.display()));
+                        remove_if_symlink(&new_path)?;
                         fs::copy(&src, &new_path).map_err(|e| {
                             format!("failed to write {}: {e}", new_path.display())
                         })?;
+                        synced_files.push(new_path);
+                        continue;
                     }
-                    continue;
                 }
             }
         }
 
+        remove_if_symlink(&dest)?;
         fs::copy(&src, &dest).map_err(|e| {
             format!("failed to copy {} -> {}: {e}", src.display(), dest.display())
         })?;
+        // Omit user-owned seed files from installed_files so non-purge uninstall preserves edits.
+        if !only_if_missing {
+            synced_files.push(dest);
+        }
     }
 
-    if !records.is_empty() {
+    let backed_up = if !records.is_empty() {
         let manifest = BackupManifest { records };
         let json = serde_json::to_string_pretty(&manifest)
             .map_err(|e| format!("failed to serialize backup manifest: {e}"))?;
         fs::write(backup_root.join("backup-manifest.json"), json)
             .map_err(|e| format!("failed to write backup-manifest.json: {e}"))?;
-        Ok(true)
+        true
     } else {
-        Ok(false)
-    }
+        false
+    };
+    Ok(SyncResult {
+        backed_up,
+        synced_files,
+    })
 }
 
 fn collect_files_recursive<F: FnMut(&Path, &Path)>(
@@ -256,6 +300,7 @@ pub fn restore_backup_snapshot(
                     fs::create_dir_all(p)
                         .map_err(|e| format!("failed to create {}: {e}", p.display()))?;
                 }
+                remove_if_symlink(&rec.original_dest)?;
                 fs::copy(&src, &rec.original_dest).map_err(|e| {
                     format!(
                         "failed to restore {} -> {}: {e}",
@@ -366,9 +411,9 @@ hl.monitor({ output = \"DP-1\", mode = \"preferred\", position = \"auto\", scale
         )
         .unwrap();
 
-        let backed_up =
+        let res =
             sync_desktop_configs(&desktop, &cfg, &data, ConfigMode::Merge, &backup).unwrap();
-        assert!(backed_up);
+        assert!(res.backed_up);
 
         let hyprland = fs::read_to_string(cfg.join("hypr/hyprland.lua")).unwrap();
         assert!(hyprland.contains("-- template v2"));
@@ -405,6 +450,138 @@ hl.monitor({ output = \"DP-1\", mode = \"preferred\", position = \"auto\", scale
         assert!(fs::read_to_string(cfg.join("hypr/hyprland.lua.new"))
             .unwrap()
             .contains("-- template v2"));
+
+        let _ = fs::remove_dir_all(&tmp);
+    }
+
+    #[test]
+    fn sync_desktop_configs_isolated_preserves_user_block_only_if_missing_and_replaces_symlinks() {
+        let tmp = std::env::temp_dir().join(format!(
+            "lerp-config-sync-isolated-test-{}",
+            std::process::id()
+        ));
+        let _ = fs::remove_dir_all(&tmp);
+        let desktop = tmp.join("desktop");
+        let cfg = tmp.join("config");
+        let data = tmp.join("data");
+        let backup = tmp.join("backup");
+        let dotfiles = tmp.join("dotfiles");
+
+        fs::create_dir_all(desktop.join("config/hypr/conf.d")).unwrap();
+        fs::create_dir_all(desktop.join("config/gtk-3.0")).unwrap();
+        fs::create_dir_all(desktop.join("config/gtk-4.0")).unwrap();
+        fs::write(
+            desktop.join("config/hypr/hyprland.lua"),
+            "-- template v2\n-- >>> Lerp user block >>>\n-- default\n-- <<< Lerp user block <<<\n",
+        )
+        .unwrap();
+        fs::write(
+            desktop.join("config/hypr/lerp.lua"),
+            "-- upstream lerp.lua v2\n",
+        )
+        .unwrap();
+        fs::write(
+            desktop.join("config/hypr/hypridle.conf"),
+            "general { lock_cmd = upstream }\n",
+        )
+        .unwrap();
+        fs::write(
+            desktop.join("config/hypr/conf.d/99-local.lua"),
+            "-- upstream 99-local\n",
+        )
+        .unwrap();
+        fs::write(
+            desktop.join("config/gtk-3.0/settings.ini"),
+            "[Settings]\nupstream=3\n",
+        )
+        .unwrap();
+        fs::write(
+            desktop.join("config/gtk-4.0/settings.ini"),
+            "[Settings]\nupstream=4\n",
+        )
+        .unwrap();
+
+        fs::create_dir_all(cfg.join("lerp/hypr/conf.d")).unwrap();
+        fs::create_dir_all(cfg.join("gtk-3.0")).unwrap();
+        fs::create_dir_all(cfg.join("gtk-4.0")).unwrap();
+        fs::create_dir_all(&dotfiles).unwrap();
+        fs::write(
+            cfg.join("lerp/hypr/hyprland.lua"),
+            "-- old v1\n-- >>> Lerp user block >>>\nlocal isolated_custom = 7\n-- <<< Lerp user block <<<\n",
+        )
+        .unwrap();
+        fs::write(
+            cfg.join("lerp/hypr/hypridle.conf"),
+            "general { lock_cmd = user }\n",
+        )
+        .unwrap();
+        fs::write(
+            cfg.join("lerp/hypr/conf.d/99-local.lua"),
+            "-- user isolated local\n",
+        )
+        .unwrap();
+        fs::write(
+            cfg.join("gtk-3.0/settings.ini"),
+            "[Settings]\nuser=3\n",
+        )
+        .unwrap();
+        fs::write(
+            cfg.join("gtk-4.0/settings.ini"),
+            "[Settings]\nuser=4\n",
+        )
+        .unwrap();
+
+        // Symlinked managed file must be unlinked before writing, never modifying the symlink target.
+        let dotfiles_target = dotfiles.join("lerp.lua");
+        fs::write(&dotfiles_target, "-- precious dotfiles repo copy\n").unwrap();
+        #[cfg(unix)]
+        std::os::unix::fs::symlink(&dotfiles_target, cfg.join("lerp/hypr/lerp.lua")).unwrap();
+
+        let res =
+            sync_desktop_configs(&desktop, &cfg, &data, ConfigMode::Isolated, &backup).unwrap();
+        assert!(res.backed_up);
+        assert!(res.synced_files.contains(&cfg.join("lerp/hypr/hyprland.lua")));
+        assert!(res.synced_files.contains(&cfg.join("lerp/hypr/lerp.lua")));
+        assert!(!res.synced_files.contains(&cfg.join("lerp/hypr/hypridle.conf")));
+        assert!(!res.synced_files.contains(&cfg.join("gtk-3.0/settings.ini")));
+
+        let hyprland = fs::read_to_string(cfg.join("lerp/hypr/hyprland.lua")).unwrap();
+        assert!(hyprland.contains("-- template v2"));
+        assert!(hyprland.contains("local isolated_custom = 7"));
+        assert!(!hyprland.contains("-- default"));
+
+        assert_eq!(
+            fs::read_to_string(cfg.join("lerp/hypr/hypridle.conf")).unwrap(),
+            "general { lock_cmd = user }\n"
+        );
+        assert_eq!(
+            fs::read_to_string(cfg.join("lerp/hypr/conf.d/99-local.lua")).unwrap(),
+            "-- user isolated local\n"
+        );
+        assert_eq!(
+            fs::read_to_string(cfg.join("gtk-3.0/settings.ini")).unwrap(),
+            "[Settings]\nuser=3\n"
+        );
+        assert_eq!(
+            fs::read_to_string(cfg.join("gtk-4.0/settings.ini")).unwrap(),
+            "[Settings]\nuser=4\n"
+        );
+
+        #[cfg(unix)]
+        {
+            assert!(!fs::symlink_metadata(cfg.join("lerp/hypr/lerp.lua"))
+                .unwrap()
+                .file_type()
+                .is_symlink());
+            assert_eq!(
+                fs::read_to_string(cfg.join("lerp/hypr/lerp.lua")).unwrap(),
+                "-- upstream lerp.lua v2\n"
+            );
+            assert_eq!(
+                fs::read_to_string(&dotfiles_target).unwrap(),
+                "-- precious dotfiles repo copy\n"
+            );
+        }
 
         let _ = fs::remove_dir_all(&tmp);
     }

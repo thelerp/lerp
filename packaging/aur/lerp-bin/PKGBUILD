@@ -27,6 +27,7 @@ depends=(
     'gnome-text-editor'
     'grim'
     'gvfs'
+    'hypridle'
     'iproute2'
     'jq'
     'libdrm'
