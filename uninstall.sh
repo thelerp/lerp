@@ -98,6 +98,19 @@ remove_trees() {
     remove_path "${paths[@]}"
 }
 
+remove_session_and_portals() {
+    remove_path \
+        "$CONFIG_HOME/systemd/user/lerp-session.target" \
+        "$CONFIG_HOME/systemd/user/lerp-portal-globalshortcuts.service" \
+        "$CONFIG_HOME/systemd/user/xdg-desktop-portal.service.d/lerp-portal.conf" \
+        "$DATA_HOME/dbus-1/services/org.freedesktop.impl.portal.desktop.lerp.service" \
+        "$DATA_HOME/lerp/portals"
+    local portals_conf="$CONFIG_HOME/xdg-desktop-portal/hyprland-portals.conf"
+    if [ -f "$portals_conf" ] && grep -Fq '=lerp' "$portals_conf" 2>/dev/null; then
+        remove_path "$portals_conf"
+    fi
+}
+
 remove_hypridle_hook() {
     local conf="$CONFIG_HOME/hypr/hypridle.conf"
     [ -f "$conf" ] || return 0
@@ -105,7 +118,11 @@ remove_hypridle_hook() {
         printf 'would remove hypridle hook from %s\n' "$conf"
         return 0
     fi
-    "$DEV_BIN" remove-hypridle-hook "$conf" "sh $CONFIG_HOME/quickshell/LerpLock/lock-via-ipc.sh"
+    "$DEV_BIN" remove-hypridle-hook "$conf" \
+        "sh $CONFIG_HOME/quickshell/LerpLock/lock-via-ipc.sh" \
+        'sh ${XDG_CONFIG_HOME:-$HOME/.config}/quickshell/LerpLock/lock-via-ipc.sh' \
+        'sh $HOME/.config/quickshell/LerpLock/lock-via-ipc.sh' \
+        'sh ~/.config/quickshell/LerpLock/lock-via-ipc.sh'
 }
 
 purge_hypr() {
@@ -195,6 +212,7 @@ main() {
     remove_manifest_files completions "$DATA_HOME"
     remove_manifest_files launchers "$DATA_HOME/applications"
     remove_manifest_files session "$DATA_HOME/wayland-sessions"
+    remove_session_and_portals
     remove_hypridle_hook
 
     if ((PURGE_HYPR)); then

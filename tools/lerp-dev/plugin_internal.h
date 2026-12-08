@@ -35,7 +35,7 @@ QStringList folderSymlinks(const QString &path);
 QList<Descriptor> scan();
 QString manifestId(const Descriptor &descriptor);
 QStringList validateDir(const QString &path, bool builtin, bool checkDuplicate,
-                        bool checkIpcDuplicate);
+                        bool checkIpcDuplicate, const QString &ignoreDir = {});
 QList<QJsonObject> lintPluginDir(const QString &directory, bool builtin,
                                  QJsonObject *info = nullptr);
 

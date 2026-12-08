@@ -6,6 +6,7 @@
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
+#include <QSaveFile>
 #include <QSet>
 #include <QRegularExpression>
 #include <QTextStream>
@@ -564,17 +565,32 @@ int mergeUserBlockMain(const QStringList &arguments)
 
 int removeHypridleHookMain(const QStringList &arguments)
 {
-    if (arguments.size() != 2) {
-        err() << "usage: remove-hypridle-hook FILE HOOK\n";
+    if (arguments.size() < 2) {
+        err() << "usage: remove-hypridle-hook FILE HOOK [HOOK...]\n";
         return 2;
     }
     const QString path = arguments.at(0);
-    const QString hook = arguments.at(1);
+    const QStringList rawHooks = arguments.mid(1);
+    QStringList hooks;
+    for (const QString &h : rawHooks) {
+        if (h.isEmpty())
+            continue;
+        hooks << h;
+        // Also match single- or double-quoted path forms (e.g. `sh "/path/lock.sh" --wait`).
+        if (h.startsWith(QLatin1String("sh ")) && h.size() > 3) {
+            const QString rest = h.mid(3).trimmed();
+            if (!rest.isEmpty() && !rest.startsWith(QLatin1Char('"'))
+                && !rest.startsWith(QLatin1Char('\''))) {
+                hooks << QStringLiteral("sh \"") + rest + QLatin1Char('"');
+                hooks << QStringLiteral("sh '") + rest + QLatin1Char('\'');
+            }
+        }
+    }
     bool ok = false;
     const QString text = readText(path, &ok);
     if (!ok)
         return 0;
-    auto matchesHook = [](const QString &trimmed, const QString &candidate) {
+    auto matchesCandidate = [](const QString &trimmed, const QString &candidate) {
         if (candidate.isEmpty())
             return false;
         if (trimmed == candidate)
@@ -583,6 +599,13 @@ int removeHypridleHookMain(const QStringList &arguments)
             return false;
         const QChar next = trimmed.at(candidate.size());
         return next == QLatin1Char(' ') || next == QLatin1Char('\t');
+    };
+    auto matchesAnyHook = [&](const QString &trimmed) {
+        for (const QString &candidate : hooks) {
+            if (matchesCandidate(trimmed, candidate))
+                return true;
+        }
+        return false;
     };
     static const QRegularExpression beforeSleep(
         QStringLiteral("^(\\s*before_sleep_cmd\\s*=\\s*)(.*)$"));
@@ -599,7 +622,7 @@ int removeHypridleHookMain(const QStringList &arguments)
         QStringList kept;
         for (const QString &part : match.captured(2).split(QLatin1Char(';'))) {
             const QString trimmed = part.trimmed();
-            if (trimmed.isEmpty() || matchesHook(trimmed, hook))
+            if (trimmed.isEmpty() || matchesAnyHook(trimmed))
                 continue;
             kept << trimmed;
         }
@@ -631,12 +654,21 @@ int enableSleepLockMain(const QStringList &arguments)
     if (!readable)
         current.clear();
     const QString original = current;
+    // Auto-heal hooks previously corrupted with --wait placed inside quotes.
+    static const QRegularExpression corruptedWait(
+        QStringLiteral("(lock-via-ipc\\.sh)(?:\\s+--wait)+([\"'])(?:\\s+--wait)*"));
+    current.replace(corruptedWait, QStringLiteral("\\1\\2 --wait"));
+    static const QRegularExpression dupWait(
+        QStringLiteral("(lock-via-ipc\\.sh[\"']?)(\\s+--wait){2,}"));
+    current.replace(dupWait, QStringLiteral("\\1 --wait"));
     static const QRegularExpression missingWait(
-        QStringLiteral("(lock-via-ipc\\.sh)(?!\\s+--wait)"));
+        QStringLiteral("(lock-via-ipc\\.sh(?:[\"']|(?![A-Za-z0-9_./\"'-])))(?!\\s+--wait)"));
     current.replace(missingWait, QStringLiteral("\\1 --wait"));
 
+    static const QRegularExpression hasWait(
+        QStringLiteral("lock-via-ipc\\.sh[\"']?\\s+--wait"));
     QString changed;
-    if (current.contains(QLatin1String("lock-via-ipc.sh --wait"))) {
+    if (hasWait.match(current).hasMatch()) {
         changed = current;
     } else {
         QStringList lines = current.split(QLatin1Char('\n'));
@@ -713,15 +745,17 @@ int enableSleepLockMain(const QStringList &arguments)
         if (backup.open(QIODevice::WriteOnly))
             backup.write(original.toUtf8());
     }
-    const QString temp = QFileInfo(path).absolutePath() + QStringLiteral("/.hypridle.")
-        + QString::number(QCoreApplication::applicationPid());
-    if (!writeText(temp, changed)) {
+    if (!QDir().mkpath(QFileInfo(path).absolutePath())) {
         err() << "cannot write " << path << '\n';
         return 1;
     }
-    QFile::remove(path);
-    if (!QFile::rename(temp, path)) {
-        QFile::remove(temp);
+    QSaveFile save(path);
+    if (!save.open(QIODevice::WriteOnly)) {
+        err() << "cannot write " << path << '\n';
+        return 1;
+    }
+    save.write(changed.toUtf8());
+    if (!save.commit()) {
         err() << "cannot write " << path << '\n';
         return 1;
     }

@@ -189,16 +189,6 @@ int cmdDoctor()
     const QString dataDir = dataHome();
     if (commandExists(QStringLiteral("pkg-config")) && !hyprVersion().isEmpty()) {
         ok(QStringLiteral("Hyprland headers"), hyprVersion());
-        const QString stamp = read(dataDir + QStringLiteral("/hyprdecor/built-for"));
-        if (stamp.isEmpty())
-            warn(QStringLiteral("window plugin has not been built"), QStringLiteral("run build-hyprdecor"));
-        else if (stamp.split(QLatin1Char(' ')).first() != hyprVersion())
-            warn(QStringLiteral("window plugin stamp differs from Hyprland"),
-                 QStringLiteral("%1 != %2").arg(stamp.split(QLatin1Char(' ')).first(), hyprVersion()));
-        else
-            ok(QStringLiteral("window plugin stamp matches Hyprland"));
-    } else {
-        warn(QStringLiteral("Hyprland headers not found"), QStringLiteral("the window plugin cannot build"));
     }
 
     if (commandExists(QStringLiteral("g++")))

@@ -53,6 +53,8 @@ bool underPath(const QString &path, const QString &root)
 {
     const QString absolute = QFileInfo(path).canonicalFilePath();
     const QString base = QFileInfo(root).canonicalFilePath();
+    if (absolute.isEmpty() || base.isEmpty())
+        return false;
     return absolute == base || absolute.startsWith(base + QLatin1Char('/'));
 }
 

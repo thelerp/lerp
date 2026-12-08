@@ -216,6 +216,51 @@ QString usage()
         "  from-wallpaper [PATH] [--dry-run] [--name NAME] [--no-shell] [--no-apps]");
 }
 
+struct ParsedThemeArgs {
+    QString positional;
+    QString optValue;
+    bool json = false;
+    bool dryRun = false;
+    bool noShell = false;
+    bool noApps = false;
+};
+
+bool parseThemeArgs(const QString &command, const QStringList &rest, bool allowJson,
+                    bool allowApplyFlags, const QString &valueOpt, const QString &valueLabel,
+                    ParsedThemeArgs *parsed)
+{
+    const QString valuePrefix = valueOpt.isEmpty() ? QString() : valueOpt + QLatin1Char('=');
+    bool endOfFlags = false;
+    for (int i = 0; i < rest.size(); ++i) {
+        const QString &arg = rest.at(i);
+        if (!endOfFlags && arg == QLatin1String("--")) {
+            endOfFlags = true;
+        } else if (!endOfFlags && allowJson && arg == QLatin1String("--json")) {
+            parsed->json = true;
+        } else if (!endOfFlags && allowApplyFlags && arg == QLatin1String("--dry-run")) {
+            parsed->dryRun = true;
+        } else if (!endOfFlags && allowApplyFlags && arg == QLatin1String("--no-shell")) {
+            parsed->noShell = true;
+        } else if (!endOfFlags && allowApplyFlags && arg == QLatin1String("--no-apps")) {
+            parsed->noApps = true;
+        } else if (!endOfFlags && !valueOpt.isEmpty() && arg == valueOpt) {
+            if (i + 1 >= rest.size()) {
+                err() << programName() << ": error: " << valueOpt << " requires a " << valueLabel << '\n';
+                return false;
+            }
+            parsed->optValue = rest.at(++i);
+        } else if (!endOfFlags && !valuePrefix.isEmpty() && arg.startsWith(valuePrefix)) {
+            parsed->optValue = arg.mid(valuePrefix.size());
+        } else if (!endOfFlags && arg.startsWith(QLatin1Char('-'))) {
+            err() << programName() << ": error: unknown option for " << command << ": " << arg << '\n';
+            return false;
+        } else if (parsed->positional.isEmpty()) {
+            parsed->positional = arg;
+        }
+    }
+    return true;
+}
+
 } // namespace
 
 int themeMain(const QStringList &arguments)
@@ -236,43 +281,40 @@ int themeMain(const QStringList &arguments)
         if (command == QLatin1String("current"))
             return cmdCurrent(rest.contains(QStringLiteral("--json")));
         if (command == QLatin1String("show")) {
-            const QStringList filenames = rest.filter(QRegularExpression(QStringLiteral("^[^-]")));
-            if (filenames.isEmpty()) {
+            ParsedThemeArgs parsed;
+            if (!parseThemeArgs(command, rest, true, false, {}, {}, &parsed))
+                return 2;
+            if (parsed.positional.isEmpty()) {
                 err() << programName() << ": error: show needs a theme name\n";
                 return 2;
             }
-            return cmdShow(filenames.first(), rest.contains(QStringLiteral("--json")));
+            return cmdShow(parsed.positional, parsed.json);
         }
         if (command == QLatin1String("validate")) {
-            const QStringList names = rest.filter(QRegularExpression(QStringLiteral("^[^-]")));
-            return cmdValidate(names.isEmpty() ? QString() : names.first());
+            ParsedThemeArgs parsed;
+            if (!parseThemeArgs(command, rest, false, false, {}, {}, &parsed))
+                return 2;
+            return cmdValidate(parsed.positional);
         }
         if (command == QLatin1String("apply")) {
-            const QStringList names = rest.filter(QRegularExpression(QStringLiteral("^[^-]")));
-            if (names.isEmpty()) {
+            ParsedThemeArgs parsed;
+            if (!parseThemeArgs(command, rest, false, true, QStringLiteral("--wallpaper"),
+                                QStringLiteral("path"), &parsed))
+                return 2;
+            if (parsed.positional.isEmpty()) {
                 err() << programName() << ": error: apply needs a theme name\n";
                 return 2;
             }
-            QString wallpaper;
-            for (int i = 0; i < rest.size(); ++i)
-                if (rest.at(i) == QLatin1String("--wallpaper") && i + 1 < rest.size())
-                    wallpaper = rest.at(++i);
-            return cmdApply(names.first(), rest.contains(QStringLiteral("--dry-run")),
-                            rest.contains(QStringLiteral("--no-shell")),
-                            rest.contains(QStringLiteral("--no-apps")), wallpaper);
+            return cmdApply(parsed.positional, parsed.dryRun, parsed.noShell, parsed.noApps,
+                            parsed.optValue);
         }
         if (command == QLatin1String("from-wallpaper")) {
-            QString path;
-            QString name;
-            const QStringList positional = rest.filter(QRegularExpression(QStringLiteral("^[^-]")));
-            if (!positional.isEmpty())
-                path = positional.first();
-            for (int i = 0; i < rest.size(); ++i)
-                if (rest.at(i) == QLatin1String("--name") && i + 1 < rest.size())
-                    name = rest.at(++i);
-            return cmdFromWallpaper(path, name, rest.contains(QStringLiteral("--dry-run")),
-                                    rest.contains(QStringLiteral("--no-shell")),
-                                    rest.contains(QStringLiteral("--no-apps")));
+            ParsedThemeArgs parsed;
+            if (!parseThemeArgs(command, rest, false, true, QStringLiteral("--name"),
+                                QStringLiteral("value"), &parsed))
+                return 2;
+            return cmdFromWallpaper(parsed.positional, parsed.optValue, parsed.dryRun,
+                                    parsed.noShell, parsed.noApps);
         }
         err() << programName() << ": error: unknown command: " << command << '\n';
         err() << usage() << '\n';

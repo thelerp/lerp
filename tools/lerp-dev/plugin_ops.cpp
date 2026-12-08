@@ -336,9 +336,15 @@ int pluginRemove(const QString &id)
     QString error;
     const QJsonObject manifest = readManifest(directory, &raw, &error);
     const bool isGitRepo = QFileInfo(directory + QStringLiteral("/.git")).isDir();
-    const bool allowRestore = !isGitRepo || isTrustedClone(id);
+    const QString manifestPluginId = manifest.value(QStringLiteral("id")).toString();
+    const bool allowRestore = !isGitRepo || isTrustedClone(id)
+        || (!manifestPluginId.isEmpty() && isTrustedClone(manifestPluginId));
     setEnabledState(id, false);
     removeTrustedClone(id);
+    if (!manifestPluginId.isEmpty() && manifestPluginId != id) {
+        setEnabledState(manifestPluginId, false);
+        removeTrustedClone(manifestPluginId);
+    }
     if (allowRestore
         && manifest.value(QStringLiteral("clonedFrom")).isString()
         && manifest.value(QStringLiteral("cloneRestoresSource")).toBool()) {
@@ -451,20 +457,34 @@ int pluginUpdate(const QString &id, const QString &rev)
             code = 1;
             continue;
         }
-        const QString before = gitHead(descriptor.dir);
+        // Stage git updates in a temp copy so live plugins are never mutated before validation.
+        QTemporaryDir staging(userDir() + QStringLiteral("/.staging-update-XXXXXX"));
+        if (!staging.isValid()) {
+            out() << pluginId << ": cannot create staging directory: " << staging.errorString() << '\n';
+            code = 1;
+            continue;
+        }
+        const QString staged = staging.filePath(QStringLiteral("repo"));
+        QString copyError;
+        if (!copyTree(descriptor.dir, staged, &copyError)) {
+            out() << pluginId << ": staging copy failed: " << copyError << '\n';
+            code = 1;
+            continue;
+        }
+
         QProcess update;
         update.setProcessEnvironment(gitEnv());
         if (!rev.isEmpty()) {
             update.start(QStringLiteral("git"),
                          gitSafeArgs(true)
-                             + QStringList{QStringLiteral("-C"), descriptor.dir,
+                             + QStringList{QStringLiteral("-C"), staged,
                                            QStringLiteral("fetch"), QStringLiteral("origin"),
                                            QStringLiteral("--"), rev});
             update.waitForFinished(-1);
             if (update.exitCode() == 0) {
                 update.start(QStringLiteral("git"),
                              gitSafeArgs(true)
-                                 + QStringList{QStringLiteral("-C"), descriptor.dir,
+                                 + QStringList{QStringLiteral("-C"), staged,
                                                QStringLiteral("checkout"), QStringLiteral("--detach"),
                                                QStringLiteral("FETCH_HEAD")});
                 update.waitForFinished(-1);
@@ -472,7 +492,7 @@ int pluginUpdate(const QString &id, const QString &rev)
         } else {
             update.start(QStringLiteral("git"),
                          gitSafeArgs(true)
-                             + QStringList{QStringLiteral("-C"), descriptor.dir,
+                             + QStringList{QStringLiteral("-C"), staged,
                                            QStringLiteral("pull"), QStringLiteral("--ff-only")});
             update.waitForFinished(-1);
         }
@@ -481,38 +501,48 @@ int pluginUpdate(const QString &id, const QString &rev)
             code = 1;
             continue;
         }
-        stripGitHooks(descriptor.dir);
-        QStringList errors = validateDir(descriptor.dir, false, false, false);
-        for (const QString &link : gitSymlinkEntries(descriptor.dir))
+        stripGitHooks(staged);
+        QStringList errors = validateDir(staged, false, true, true, descriptor.dir);
+        for (const QString &link : gitSymlinkEntries(staged))
             errors << QStringLiteral("symlink in plugin folder: ") + link;
         QJsonValue updatedRaw;
         QString updatedErr;
-        const QJsonObject updatedManifest = readManifest(descriptor.dir, &updatedRaw, &updatedErr);
-        if (updatedErr.isEmpty()
-            && (updatedManifest.contains(QStringLiteral("clonedFrom"))
-                || updatedManifest.contains(QStringLiteral("cloneRestoresSource")))) {
-            errors << QStringLiteral("remote plugin declares reserved clone provenance fields");
-        }
-        errors += lintErrorMessages(descriptor.dir);
-        if (!errors.isEmpty()) {
-            if (validGitRev(before)) {
-                QProcess reset;
-                reset.setProcessEnvironment(gitEnv());
-                reset.start(QStringLiteral("git"),
-                            gitSafeArgs(true)
-                                + QStringList{QStringLiteral("-C"), descriptor.dir,
-                                              QStringLiteral("reset"), QStringLiteral("--hard"),
-                                              before, QStringLiteral("--")});
-                reset.waitForFinished(-1);
+        const QJsonObject updatedManifest = readManifest(staged, &updatedRaw, &updatedErr);
+        if (updatedErr.isEmpty()) {
+            const QString updatedId = updatedManifest.value(QStringLiteral("id")).toString();
+            if (updatedId != pluginId) {
+                errors << QStringLiteral("manifest id changed during update (expected %1, got %2)")
+                              .arg(pluginId, updatedId);
             }
-            out() << pluginId << ": rolled back (" << errors.join(QStringLiteral("; ")) << ")\n";
+            if (updatedManifest.contains(QStringLiteral("clonedFrom"))
+                || updatedManifest.contains(QStringLiteral("cloneRestoresSource"))) {
+                errors << QStringLiteral("remote plugin declares reserved clone provenance fields");
+            }
+        }
+        errors += lintErrorMessages(staged);
+        if (!errors.isEmpty()) {
+            out() << pluginId << ": update rejected (" << errors.join(QStringLiteral("; ")) << ")\n";
             code = 1;
             continue;
         }
+
         const QJsonObject pin = installedPin(descriptor.dir);
-        const QString head = gitHead(descriptor.dir);
-        writePin(descriptor.dir, pin.value(QStringLiteral("url")).toString(),
+        const QString head = gitHead(staged);
+        writePin(staged, pin.value(QStringLiteral("url")).toString(),
                  rev.isEmpty() ? head : rev);
+
+        const QString backupDir = staging.filePath(QStringLiteral("old"));
+        if (!QDir().rename(descriptor.dir, backupDir)) {
+            out() << pluginId << ": cannot move aside live plugin directory\n";
+            code = 1;
+            continue;
+        }
+        if (!QDir().rename(staged, descriptor.dir)) {
+            QDir().rename(backupDir, descriptor.dir);
+            out() << pluginId << ": cannot swap staged update into place\n";
+            code = 1;
+            continue;
+        }
         out() << "updated " << pluginId;
         if (!head.isEmpty())
             out() << " @" << (rev.isEmpty() ? head : rev).left(12);
@@ -923,10 +953,15 @@ int pluginRestore(const QString &lockPathArg, bool prune, bool assumeYes, bool a
                 code = 1;
         } else {
             const QString cur = gitHead(installed.value(id).dir);
+            bool ok = true;
             if (cur != rev) {
-                if (pluginUpdate(id, rev) != 0)
+                if (pluginUpdate(id, rev) != 0) {
                     code = 1;
+                    ok = false;
+                }
             }
+            if (ok)
+                setEnabledState(id, enable);
         }
     }
 
@@ -936,7 +971,8 @@ int pluginRestore(const QString &lockPathArg, bool prune, bool assumeYes, bool a
                 continue;
             if (!QFileInfo(it.value().dir + QStringLiteral("/.git")).isDir())
                 continue;
-            if (pluginRemove(it.key()) != 0)
+            const QString dirName = QFileInfo(it.value().dir).fileName();
+            if (pluginRemove(dirName) != 0)
                 code = 1;
         }
     }

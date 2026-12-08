@@ -23,7 +23,7 @@ namespace {
 const QStringList kTokens = {
     QStringLiteral("@home@"), QStringLiteral("@config@"), QStringLiteral("@data@"),
     QStringLiteral("@state@"), QStringLiteral("@bin@"), QStringLiteral("@cache@"),
-    QStringLiteral("@core@"), QStringLiteral("@shell@"), QStringLiteral("@plugin@"),
+    QStringLiteral("@core@"), QStringLiteral("@shell@"),
 };
 
 bool truthy(const QJsonValue &value)
@@ -198,7 +198,6 @@ QString Manifest::expand(const QString &value) const
         expanded.replace(it.key(), it.value().toString());
     expanded.replace(QStringLiteral("@core@"), repoRoot(QStringLiteral("core")));
     expanded.replace(QStringLiteral("@shell@"), repoRoot(QStringLiteral("mac")));
-    expanded.replace(QStringLiteral("@plugin@"), repoRoot(QStringLiteral("hyprdecor")));
     return expanded;
 }
 

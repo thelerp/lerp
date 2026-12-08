@@ -11,6 +11,13 @@
 
 namespace {
 
+constexpr int kMaxImageDim = 32768;
+
+bool validDims(int width, int height)
+{
+    return width > 0 && height > 0 && width <= kMaxImageDim && height <= kMaxImageDim;
+}
+
 bool takeValue(const QStringList &arguments, int *index, QString *value)
 {
     if (*index + 1 >= arguments.size())
@@ -31,31 +38,40 @@ int compareImages(const QString &goldenPath, const QString &shotPath, const QStr
         err() << label << ": cannot read images\n";
         return readErrorCode;
     }
-    golden = golden.convertToFormat(QImage::Format_RGB888);
-    shot = shot.convertToFormat(QImage::Format_RGB888);
+    const int width = golden.width();
+    const int height = golden.height();
+    if (!validDims(width, height) || !validDims(shot.width(), shot.height())) {
+        err() << label << ": invalid or oversized image dimensions\n";
+        return readErrorCode;
+    }
     if (golden.size() != shot.size()) {
         err() << label << QStringLiteral(": FAIL size mismatch: golden %1x%2, shot %3x%4\n")
                               .arg(golden.width()).arg(golden.height())
                               .arg(shot.width()).arg(shot.height());
         return 1;
     }
-    int bad = 0;
-    const int width = golden.width();
-    const int height = golden.height();
+    golden = golden.convertToFormat(QImage::Format_RGB888);
+    shot = shot.convertToFormat(QImage::Format_RGB888);
+    if (golden.isNull() || shot.isNull()) {
+        err() << label << ": cannot convert images to RGB888\n";
+        return readErrorCode;
+    }
+    qint64 bad = 0;
+    const qint64 totalPixels = qint64(width) * qint64(height);
     for (int y = 0; y < height; ++y) {
         const uchar *left = golden.constScanLine(y);
         const uchar *right = shot.constScanLine(y);
         for (int x = 0; x < width; ++x) {
-            const int offset = x * 3;
+            const qsizetype offset = qsizetype(x) * 3;
             if (std::abs(int(left[offset]) - int(right[offset])) > pixelThreshold
                 || std::abs(int(left[offset + 1]) - int(right[offset + 1])) > pixelThreshold
                 || std::abs(int(left[offset + 2]) - int(right[offset + 2])) > pixelThreshold)
                 ++bad;
         }
     }
-    const double percent = double(bad) / (width * height) * 100.0;
+    const double percent = double(bad) / double(totalPixels) * 100.0;
     out() << label << QStringLiteral(": %1/%2 pixels differ beyond %3/255 (%4%; tolerance %5%)\n")
-                          .arg(bad).arg(width * height).arg(pixelThreshold)
+                          .arg(bad).arg(totalPixels).arg(pixelThreshold)
                           .arg(percent, 0, 'f', 3).arg(tolerance, 0, 'f', 3);
     if (percent > tolerance) {
         err() << label << ": FAIL (" << failHint << ")\n";
@@ -145,27 +161,36 @@ int imageCropMain(const QStringList &arguments)
             return 2;
         }
     }
-    if (shotPath.isEmpty() || width <= 0 || height <= 0) {
+    if (shotPath.isEmpty() || !validDims(width, height)) {
         err() << "usage: lerp-dev image-crop --shot FILE --x X --y Y --width W --height H "
                  "[--monitor-x X] [--monitor-y Y] [--scale S] [--inset N]\n";
         return 2;
     }
-    if (inset < 0 || inset * 2 >= width || inset * 2 >= height || scale <= 0) {
+    if (inset < 0 || qint64(inset) * 2 >= width || qint64(inset) * 2 >= height
+        || !std::isfinite(scale) || scale <= 0 || scale > 64.0) {
         err() << "image-crop: invalid inset or scale\n";
         return 2;
     }
     QImage image(shotPath);
-    if (image.isNull()) {
+    if (image.isNull() || !validDims(image.width(), image.height())) {
         err() << "image-crop: cannot read " << shotPath << '\n';
         return 2;
     }
-    const int px = int(std::nearbyint((x - monitorX) * scale));
-    const int py = int(std::nearbyint((y - monitorY) * scale));
-    const int pw = int(std::nearbyint(width * scale));
-    const int ph = int(std::nearbyint(height * scale));
-    const int ix = int(std::nearbyint(inset * scale));
-    const int iy = int(std::nearbyint(inset * scale));
-    const QRect crop(px + ix, py + iy, pw - 2 * ix, ph - 2 * iy);
+    const qint64 px = qint64(std::nearbyint(double(qint64(x) - qint64(monitorX)) * scale));
+    const qint64 py = qint64(std::nearbyint(double(qint64(y) - qint64(monitorY)) * scale));
+    const qint64 pw = qint64(std::nearbyint(double(width) * scale));
+    const qint64 ph = qint64(std::nearbyint(double(height) * scale));
+    const qint64 scaledInset = qint64(std::nearbyint(double(inset) * scale));
+    const qint64 cx = px + scaledInset;
+    const qint64 cy = py + scaledInset;
+    const qint64 cw = pw - 2 * scaledInset;
+    const qint64 ch = ph - 2 * scaledInset;
+    if (cw <= 0 || ch <= 0 || cx < 0 || cy < 0 || cx + cw > image.width()
+        || cy + ch > image.height()) {
+        err() << "image-crop: crop is outside the screenshot\n";
+        return 2;
+    }
+    const QRect crop{int(cx), int(cy), int(cw), int(ch)};
     const QImage cropped = image.copy(crop);
     if (cropped.isNull()) {
         err() << "image-crop: crop is outside the screenshot\n";

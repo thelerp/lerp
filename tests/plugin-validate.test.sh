@@ -205,4 +205,48 @@ expect_err "$p" 'desktopWidget\.resizable must be a boolean' 'desktopWidget bad 
 expect_err "$p" 'desktopWidget\.draggable must be a boolean' 'desktopWidget bad draggable'
 expect_err "$p" 'desktopWidget\.sizes entries must be one of 1x1, 2x1, 2x2' 'desktopWidget bad sizes entry'
 
+# 7. plugin-lint with a nonexistent --builtin-dir still enforces third-party checks.
+p="$TMP/nonbuiltin-lint"
+mkdir -p "$p"
+printf 'import QtQuick\nWindow { visible: true }\n' >"$p/Widget.qml"
+cat >"$p/manifest.json" <<'JSON'
+{
+  "schemaVersion": 1,
+  "apiVersion": 1,
+  "id": "org.example.raw-win",
+  "name": "Raw Window Test",
+  "version": "1.0.0",
+  "kinds": ["bar-widget"],
+  "entryPoints": { "barWidget": "Widget.qml" }
+}
+JSON
+if lint_out=$("$DEV" plugin-lint --builtin-dir "$TMP/does-not-exist" --json "$p" 2>&1); then
+    fail "plugin-lint bypassed non-builtin checks when --builtin-dir did not exist: $lint_out"
+fi
+printf '%s\n' "$lint_out" | grep -q '"code": "raw-window"' \
+    || fail "plugin-lint missing raw-window error with nonexistent --builtin-dir: $lint_out"
+printf '%s\n' "$lint_out" | grep -q '"builtin": false' \
+    || fail "plugin-lint wrongly marked plugin builtin=true with nonexistent --builtin-dir: $lint_out"
+
+# 8. JS regex literals containing quotes (e.g. /"/g) must not hide subsequent QML from plugin-lint.
+p="$TMP/regex-mask-lint"
+mkdir -p "$p"
+printf 'import QtQuick\nItem {\n  function esc(s) { return s.replace(/"/g, "\\\""); }\n  Window { visible: true }\n}\n' >"$p/Widget.qml"
+cat >"$p/manifest.json" <<'JSON'
+{
+  "schemaVersion": 1,
+  "apiVersion": 1,
+  "id": "org.example.regex-mask",
+  "name": "Regex Mask Test",
+  "version": "1.0.0",
+  "kinds": ["bar-widget"],
+  "entryPoints": { "barWidget": "Widget.qml" }
+}
+JSON
+if lint_out=$("$DEV" plugin-lint --json "$p" 2>&1); then
+    fail "plugin-lint failed to flag raw-window after regex literal containing quote: $lint_out"
+fi
+printf '%s\n' "$lint_out" | grep -q '"code": "raw-window"' \
+    || fail "plugin-lint missing raw-window error after regex literal: $lint_out"
+
 echo "plugin-validate: ok"

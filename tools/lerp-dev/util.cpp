@@ -103,6 +103,52 @@ QString findSchemaDefaults(const QString &repoRoot)
     return candidates.first();
 }
 
+namespace {
+
+bool isIdentChar(QChar c)
+{
+    return c.isLetterOrNumber() || c == QLatin1Char('_') || c == QLatin1Char('$');
+}
+
+bool isLineBreak(QChar c)
+{
+    return c == QLatin1Char('\n') || c == QLatin1Char('\r');
+}
+
+bool regexCanFollow(const QString &text, int slashPos)
+{
+    int p = slashPos - 1;
+    while (p >= 0 && text.at(p).isSpace())
+        --p;
+    if (p < 0)
+        return true;
+
+    const QChar c = text.at(p);
+    if (c == QLatin1Char(')') || c == QLatin1Char(']') || c == QLatin1Char('}')
+        || c == QLatin1Char('"') || c == QLatin1Char('\'') || c == QLatin1Char('`'))
+        return false;
+
+    if (isIdentChar(c)) {
+        int start = p;
+        while (start > 0 && isIdentChar(text.at(start - 1)))
+            --start;
+        const QStringView word = QStringView(text).mid(start, p - start + 1);
+        static const QStringView kPrefixKeywords[] = {
+            u"return", u"case", u"throw", u"in", u"of", u"typeof",
+            u"void", u"delete", u"new", u"else", u"do", u"yield", u"await",
+        };
+        for (const QStringView kw : kPrefixKeywords) {
+            if (word == kw)
+                return true;
+        }
+        return false;
+    }
+
+    return true;
+}
+
+} // namespace
+
 QString maskQml(const QString &text)
 {
     QString masked = text;
@@ -123,6 +169,35 @@ QString maskQml(const QString &text)
             if (i < n) {
                 masked[i] = masked[i + 1] = QLatin1Char(' ');
                 i += 2;
+            }
+        } else if (text.at(i) == QLatin1Char('/') && regexCanFollow(text, i)) {
+            int j = i + 1;
+            bool inClass = false;
+            bool closed = false;
+            while (j < n && !isLineBreak(text.at(j))) {
+                const QChar ch = text.at(j);
+                if (ch == QLatin1Char('\\')) {
+                    j += (j + 1 < n && !isLineBreak(text.at(j + 1))) ? 2 : 1;
+                    continue;
+                }
+                if (ch == QLatin1Char('[')) {
+                    inClass = true;
+                } else if (ch == QLatin1Char(']')) {
+                    inClass = false;
+                } else if (ch == QLatin1Char('/') && !inClass) {
+                    closed = true;
+                    break;
+                }
+                ++j;
+            }
+            if (closed) {
+                for (int k = i + 1; k < j; ++k)
+                    masked[k] = QLatin1Char(' ');
+                i = j + 1;
+                while (i < n && text.at(i).isLetter())
+                    ++i;
+            } else {
+                ++i;
             }
         } else if (text.at(i) == QLatin1Char('"') || text.at(i) == QLatin1Char('\'')
                    || text.at(i) == QLatin1Char('`')) {

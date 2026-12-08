@@ -77,8 +77,12 @@ struct Table {
     void insert(const QString &key, const Node &node) { items.append({key, node}); }
 };
 
-QJsonValue toJson(const Node &node)
+constexpr int kMaxTomlDepth = 128;
+
+QJsonValue toJson(const Node &node, int depth = 0)
 {
+    if (depth > kMaxTomlDepth)
+        return QJsonValue();
     switch (node.kind) {
     case Node::String:
         return QJsonValue(node.string);
@@ -89,14 +93,14 @@ QJsonValue toJson(const Node &node)
     case Node::Array: {
         QJsonArray array;
         for (const Node &item : node.array)
-            array.append(toJson(item));
+            array.append(toJson(item, depth + 1));
         return array;
     }
     case Node::TableValue: {
         QJsonObject object;
         if (node.table) {
             for (const auto &item : node.table->items)
-                object.insert(item.first, toJson(item.second));
+                object.insert(item.first, toJson(item.second, depth + 1));
         }
         return object;
     }
@@ -270,6 +274,8 @@ private:
             ++m_pos;
         }
 
+        if (path.size() > kMaxTomlDepth)
+            fail(QStringLiteral("maximum nesting depth exceeded"));
         if (array)
             appendTable(path);
         else
@@ -456,6 +462,14 @@ private:
 
     Node readArray()
     {
+        if (m_depth >= kMaxTomlDepth)
+            fail(QStringLiteral("maximum nesting depth exceeded"));
+        struct DepthGuard {
+            int &d;
+            explicit DepthGuard(int &depth) : d(depth) { ++d; }
+            ~DepthGuard() { --d; }
+        } guard(m_depth);
+
         ++m_pos;   // '['
         Node array = Node::makeArray();
         for (;;) {
@@ -485,6 +499,7 @@ private:
     QString m_text;
     QString m_file;
     int m_pos = 0;
+    int m_depth = 0;
     std::shared_ptr<Table> m_root;
     Table *m_current = nullptr;
 };

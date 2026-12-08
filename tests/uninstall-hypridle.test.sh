@@ -93,4 +93,51 @@ EOF
 grep -qx "    before_sleep_cmd = sh $XDG_CONFIG_HOME/quickshell/LerpLock/lock-via-ipc.sh-custom" "$conf" \
     || { cat "$conf" >&2; fail 'uninstall.sh mishandled tab or non-whitespace suffix'; }
 
+# Quoted ${XDG_CONFIG_HOME:-$HOME/.config} template hook (standalone and combined) and
+# quoted $CONFIG_HOME hook are removed cleanly, while suffixed custom hooks stay.
+cat >"$conf" <<'EOF'
+general {
+    before_sleep_cmd = sh "${XDG_CONFIG_HOME:-$HOME/.config}/quickshell/LerpLock/lock-via-ipc.sh" --wait
+    after_sleep_cmd = hyprctl dispatch dpms on
+}
+EOF
+"$ROOT/uninstall.sh" >"$TMP/u3b.log" 2>&1 \
+    || { cat "$TMP/u3b.log" >&2; fail 'uninstall.sh failed on quoted XDG_CONFIG_HOME template hook'; }
+if grep -q 'before_sleep_cmd' "$conf"; then
+    cat "$conf" >&2
+    fail 'uninstall.sh left quoted XDG_CONFIG_HOME template hook behind'
+fi
+grep -q 'after_sleep_cmd = hyprctl dispatch dpms on' "$conf" \
+    || fail 'uninstall.sh removed after_sleep_cmd'
+
+cat >"$conf" <<EOF
+general {
+    before_sleep_cmd = loginctl lock-session; sh "\${XDG_CONFIG_HOME:-\$HOME/.config}/quickshell/LerpLock/lock-via-ipc.sh" --wait; sh "$XDG_CONFIG_HOME/quickshell/LerpLock/lock-via-ipc.sh" --wait; sh "\${XDG_CONFIG_HOME:-\$HOME/.config}/quickshell/LerpLock/lock-via-ipc.sh-custom"
+}
+EOF
+"$ROOT/uninstall.sh" >"$TMP/u3c.log" 2>&1 \
+    || { cat "$TMP/u3c.log" >&2; fail 'uninstall.sh failed on combined quoted hooks'; }
+grep -qxF '    before_sleep_cmd = loginctl lock-session; sh "${XDG_CONFIG_HOME:-$HOME/.config}/quickshell/LerpLock/lock-via-ipc.sh-custom"' "$conf" \
+    || { cat "$conf" >&2; fail 'uninstall.sh mishandled combined quoted hooks'; }
+
+# Systemd user units, D-Bus service, and portal dir created by install.sh are removed.
+mkdir -p "$XDG_CONFIG_HOME/systemd/user/xdg-desktop-portal.service.d" \
+    "$XDG_DATA_HOME/dbus-1/services" \
+    "$XDG_DATA_HOME/lerp/portals"
+: >"$XDG_CONFIG_HOME/systemd/user/lerp-session.target"
+: >"$XDG_CONFIG_HOME/systemd/user/lerp-portal-globalshortcuts.service"
+: >"$XDG_CONFIG_HOME/systemd/user/xdg-desktop-portal.service.d/lerp-portal.conf"
+: >"$XDG_DATA_HOME/dbus-1/services/org.freedesktop.impl.portal.desktop.lerp.service"
+: >"$XDG_DATA_HOME/lerp/portals/lerp.portal"
+"$ROOT/uninstall.sh" >"$TMP/u4.log" 2>&1 \
+    || { cat "$TMP/u4.log" >&2; fail 'uninstall.sh failed removing portal/systemd units'; }
+for p in \
+    "$XDG_CONFIG_HOME/systemd/user/lerp-session.target" \
+    "$XDG_CONFIG_HOME/systemd/user/lerp-portal-globalshortcuts.service" \
+    "$XDG_CONFIG_HOME/systemd/user/xdg-desktop-portal.service.d/lerp-portal.conf" \
+    "$XDG_DATA_HOME/dbus-1/services/org.freedesktop.impl.portal.desktop.lerp.service" \
+    "$XDG_DATA_HOME/lerp/portals"; do
+    [ ! -e "$p" ] && [ ! -L "$p" ] || fail "uninstall.sh left $p behind"
+done
+
 echo "uninstall-hypridle: ok"

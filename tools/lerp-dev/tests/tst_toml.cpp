@@ -22,6 +22,7 @@ private slots:
     void rejectedConstructs();
     void validateReportsMissingSources();
     void tomlGetLookupAndFallbacks();
+    void rejectsExcessiveArrayNesting();
 
 private:
     static QString fixture(const QString &name);
@@ -201,6 +202,21 @@ void TestToml::tomlGetLookupAndFallbacks()
     QVERIFY(!lookupTomlScalar(root, {QStringLiteral("items")}, &value));
     QVERIFY(!lookupTomlScalar(root, {QStringLiteral("theme")}, &value));
     QVERIFY(!lookupTomlScalar(root, {QStringLiteral("missing"), QStringLiteral("theme.missing")}, &value));
+}
+
+void TestToml::rejectsExcessiveArrayNesting()
+{
+    const QString okText = QStringLiteral("a = ") + QString(16, QLatin1Char('['))
+        + QStringLiteral("1") + QString(16, QLatin1Char(']')) + QLatin1Char('\n');
+    TomlError error;
+    QJsonObject root;
+    QVERIFY2(parse(okText, &root, &error), qPrintable(error.message));
+
+    const QString tooDeep = QStringLiteral("a = ") + QString(256, QLatin1Char('['))
+        + QString(256, QLatin1Char(']')) + QLatin1Char('\n');
+    QVERIFY(!parse(tooDeep, &root, &error));
+    QCOMPARE(error.message, QStringLiteral("maximum nesting depth exceeded"));
+    QCOMPARE(error.line, 1);
 }
 
 QTEST_GUILESS_MAIN(TestToml)

@@ -8,13 +8,16 @@
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
+#include <QHash>
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QProcess>
 #include <QRegularExpression>
+#include <QSaveFile>
 #include <QStandardPaths>
 #include <QTemporaryDir>
+#include <QTemporaryFile>
 #include <QUrl>
 
 namespace plugin_detail {
@@ -108,9 +111,9 @@ Window {
     property string pluginDir: __LERP_LOOK_DIR__
     property string pluginId: __LERP_LOOK_ID__
     property string lookKind: __LERP_LOOK_KIND__
-    property var manifestObj: __LERP_LOOK_MANIFEST__
-    property var settingsData: __LERP_LOOK_SETTINGS__
-    property var trData: __LERP_LOOK_TR__
+    property var manifestObj: JSON.parse(__LERP_LOOK_MANIFEST__)
+    property var settingsData: JSON.parse(__LERP_LOOK_SETTINGS__)
+    property var trData: JSON.parse(__LERP_LOOK_TR__)
     property bool darkMode: __LERP_LOOK_DARK__
 
     QtObject {
@@ -377,10 +380,24 @@ int pluginLook(const QStringList &arguments)
         }
     }
 
+    struct TempFileGuard {
+        QString path;
+        bool active = false;
+        ~TempFileGuard() { if (active) QFile::remove(path); }
+    } tempOutGuard;
     if (outPath.isEmpty()) {
         QString safeId = id;
         safeId.replace(QRegularExpression(QStringLiteral("[^A-Za-z0-9._-]")), QStringLiteral("_"));
-        outPath = QDir::temp().filePath(QStringLiteral("lerp-plugin-look-") + safeId + QStringLiteral(".png"));
+        QTemporaryFile tmpOut(QDir::temp().filePath(
+            QStringLiteral("lerp-plugin-look-") + safeId + QStringLiteral("-XXXXXX.png")));
+        tmpOut.setAutoRemove(false);
+        if (!tmpOut.open()) {
+            err() << "lerp-plugin look: cannot create temporary output file\n";
+            return 1;
+        }
+        outPath = tmpOut.fileName();
+        tmpOut.close();
+        tempOutGuard = {outPath, true};
     } else {
         outPath = QFileInfo(outPath).absoluteFilePath();
     }
@@ -404,34 +421,54 @@ int pluginLook(const QStringList &arguments)
     }
 
     const QString importDir = workDir.filePath(QStringLiteral("imports"));
+    const QString sandboxOutDir = workDir.filePath(QStringLiteral("out"));
+    const QString sandboxOutPath = sandboxOutDir + QStringLiteral("/preview.png");
     QDir().mkpath(importDir);
+    QDir().mkpath(sandboxOutDir);
     const QString uiDir = findUiDir();
     if (!uiDir.isEmpty())
         QFile::link(uiDir, importDir + QStringLiteral("/UI"));
 
-    auto jsonLit = [](const QJsonValue &v) {
-        return QString::fromUtf8(QJsonDocument(v.isObject() ? QJsonDocument(v.toObject())
-                                                            : QJsonDocument(QJsonArray{v}))
-                                     .toJson(QJsonDocument::Compact));
-    };
     auto strLit = [](const QString &s) {
         const QByteArray arr = QJsonDocument(QJsonArray{s}).toJson(QJsonDocument::Compact);
-        return QString::fromUtf8(arr.mid(1, arr.size() - 2));
+        QString lit = QString::fromUtf8(arr.mid(1, arr.size() - 2));
+        lit.replace(QChar(0x2028), QStringLiteral("\\u2028"));
+        lit.replace(QChar(0x2029), QStringLiteral("\\u2029"));
+        return lit;
+    };
+    auto jsonStrLit = [&strLit](const QJsonObject &obj) {
+        return strLit(QString::fromUtf8(QJsonDocument(obj).toJson(QJsonDocument::Compact)));
     };
 
-    QString qml = harnessQmlSource();
-    qml.replace(QStringLiteral("__LERP_LOOK_WIDTH__"), QString::number(width));
-    qml.replace(QStringLiteral("__LERP_LOOK_HEIGHT__"), QString::number(height));
-    qml.replace(QStringLiteral("__LERP_LOOK_BG__"), strLit(dark ? QStringLiteral("#1c1c1e") : QStringLiteral("#f2f2f7")));
-    qml.replace(QStringLiteral("__LERP_LOOK_OUT__"), strLit(outPath));
-    qml.replace(QStringLiteral("__LERP_LOOK_DIR__"), strLit(pluginDir));
-    qml.replace(QStringLiteral("__LERP_LOOK_ID__"), strLit(id));
-    qml.replace(QStringLiteral("__LERP_LOOK_KIND__"), strLit(kind));
-    qml.replace(QStringLiteral("__LERP_LOOK_MANIFEST__"), jsonLit(manifest));
-    qml.replace(QStringLiteral("__LERP_LOOK_SETTINGS__"), jsonLit(settingsObj));
-    qml.replace(QStringLiteral("__LERP_LOOK_TR__"), jsonLit(trObj));
-    qml.replace(QStringLiteral("__LERP_LOOK_DARK__"), dark ? QStringLiteral("true") : QStringLiteral("false"));
-    qml.replace(QStringLiteral("__LERP_LOOK_ENTRY__"), strLit(QUrl::fromLocalFile(entryAbs).toString()));
+    const QHash<QString, QString> subs = {
+        {QStringLiteral("__LERP_LOOK_WIDTH__"), QString::number(width)},
+        {QStringLiteral("__LERP_LOOK_HEIGHT__"), QString::number(height)},
+        {QStringLiteral("__LERP_LOOK_BG__"), strLit(dark ? QStringLiteral("#1c1c1e") : QStringLiteral("#f2f2f7"))},
+        {QStringLiteral("__LERP_LOOK_OUT__"), strLit(sandboxOutPath)},
+        {QStringLiteral("__LERP_LOOK_DIR__"), strLit(pluginDir)},
+        {QStringLiteral("__LERP_LOOK_ID__"), strLit(id)},
+        {QStringLiteral("__LERP_LOOK_KIND__"), strLit(kind)},
+        {QStringLiteral("__LERP_LOOK_MANIFEST__"), jsonStrLit(manifest)},
+        {QStringLiteral("__LERP_LOOK_SETTINGS__"), jsonStrLit(settingsObj)},
+        {QStringLiteral("__LERP_LOOK_TR__"), jsonStrLit(trObj)},
+        {QStringLiteral("__LERP_LOOK_DARK__"), dark ? QStringLiteral("true") : QStringLiteral("false")},
+        {QStringLiteral("__LERP_LOOK_ENTRY__"), strLit(QUrl::fromLocalFile(entryAbs).toString())},
+    };
+    // Single-pass substitution prevents manifest/settings values from matching later placeholders.
+    const QString tmpl = harnessQmlSource();
+    static const QRegularExpression tokenRe(QStringLiteral("__LERP_LOOK_[A-Z_]+__"));
+    QString qml;
+    qml.reserve(tmpl.size() + 2048);
+    int lastPos = 0;
+    auto it = tokenRe.globalMatch(tmpl);
+    while (it.hasNext()) {
+        const QRegularExpressionMatch m = it.next();
+        qml.append(tmpl.mid(lastPos, m.capturedStart() - lastPos));
+        const QString key = m.captured(0);
+        qml.append(subs.contains(key) ? subs.value(key) : key);
+        lastPos = m.capturedEnd();
+    }
+    qml.append(tmpl.mid(lastPos));
 
     const QString harnessPath = workDir.filePath(QStringLiteral("LookHarness.qml"));
     QFile hf(harnessPath);
@@ -475,7 +512,7 @@ int pluginLook(const QStringList &arguments)
         procArgs << QStringLiteral("-I") << imp;
     procArgs << harnessPath;
 
-    // Prefer bubblewrap (--unshare-net + isolated $HOME) when available and permitted.
+    // Require bubblewrap sandbox (isolated net, /tmp, $HOME, writable sandboxOutDir) unless --unsafe.
     QString execBin = qmlBin;
     QStringList execArgs = procArgs;
     bool sandboxed = false;
@@ -486,8 +523,6 @@ int pluginLook(const QStringList &arguments)
                                QStringLiteral("/"), QStringLiteral("/"), QStringLiteral("true")});
         if (probe.waitForFinished(3000) && probe.exitCode() == 0) {
             sandboxed = true;
-            const QString outDir = QFileInfo(outPath).absolutePath();
-            QDir().mkpath(outDir);
             QStringList bwArgs = {
                 QStringLiteral("--unshare-net"),
                 QStringLiteral("--die-with-parent"),
@@ -503,7 +538,7 @@ int pluginLook(const QStringList &arguments)
                 QStringLiteral("--tmpfs"), homeDir(),
                 QStringLiteral("--ro-bind"), pluginDir, pluginDir,
                 QStringLiteral("--ro-bind"), workDir.path(), workDir.path(),
-                QStringLiteral("--bind"), outDir, outDir,
+                QStringLiteral("--bind"), sandboxOutDir, sandboxOutDir,
             };
             if (!uiDir.isEmpty())
                 bwArgs << QStringLiteral("--ro-bind") << uiDir << uiDir;
@@ -516,6 +551,11 @@ int pluginLook(const QStringList &arguments)
             execBin = bwrapBin;
             execArgs = bwArgs;
         }
+    }
+    if (!sandboxed && !unsafe) {
+        err() << "lerp-plugin look: bubblewrap (bwrap) sandbox is unavailable or blocked; "
+                 "install bubblewrap or pass --unsafe to run unsandboxed\n";
+        return 1;
     }
 
     QProcess proc;
@@ -560,6 +600,25 @@ int pluginLook(const QStringList &arguments)
         }
     }
 
+    bool copiedOut = false;
+    const QFileInfo sandboxOutInfo(sandboxOutPath);
+    if (saved && sandboxOutInfo.isFile() && !sandboxOutInfo.isSymLink()) {
+        QFile inFile(sandboxOutPath);
+        if (inFile.open(QIODevice::ReadOnly)) {
+            const QByteArray pngBytes = inFile.readAll();
+            inFile.close();
+            QDir().mkpath(QFileInfo(outPath).absolutePath());
+            QSaveFile outFile(outPath);
+            if (outFile.open(QIODevice::WriteOnly)
+                && outFile.write(pngBytes) == pngBytes.size()
+                && outFile.commit()) {
+                copiedOut = true;
+            }
+        }
+    }
+    if (copiedOut)
+        tempOutGuard.active = false;
+
     const QString status = metrics.value(QStringLiteral("status")).toString(QStringLiteral("unknown"));
     const double iw = metrics.value(QStringLiteral("implicitWidth")).toDouble(0);
     const double ih = metrics.value(QStringLiteral("implicitHeight")).toDouble(0);
@@ -568,7 +627,7 @@ int pluginLook(const QStringList &arguments)
 
     if (status != QLatin1String("ready"))
         qmlErrors << QStringLiteral("plugin entry did not reach Loader.Ready (status=%1)").arg(status);
-    if (!saved || !QFileInfo(outPath).isFile())
+    if (!saved || !copiedOut || !QFileInfo(outPath).isFile())
         qmlErrors << QStringLiteral("screenshot was not saved to ") + outPath;
     if (kind == QLatin1String("bar-widget") && (iw <= 0 || ih <= 0))
         qmlErrors << QStringLiteral("bar-widget has non-positive implicit size (%1x%2); set implicitWidth and implicitHeight")

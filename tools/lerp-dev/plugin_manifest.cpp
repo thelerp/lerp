@@ -521,7 +521,7 @@ QString manifestId(const Descriptor &descriptor)
 }
 
 QStringList validateDir(const QString &path, bool builtin, bool checkDuplicate,
-                        bool checkIpcDuplicate)
+                        bool checkIpcDuplicate, const QString &ignoreDir)
 {
     QJsonValue raw;
     QString error;
@@ -552,10 +552,12 @@ QStringList validateDir(const QString &path, bool builtin, bool checkDuplicate,
         for (const QJsonValue &value : ipcDetails)
             mine.insert(value.toObject().value(QStringLiteral("target")).toString());
         const QString here = QFileInfo(path).canonicalFilePath();
+        const QString ignored = ignoreDir.isEmpty() ? QString() : QFileInfo(ignoreDir).canonicalFilePath();
         const QString id = manifest.value(QStringLiteral("id")).toString();
         const bool hasId = manifest.value(QStringLiteral("id")).isString();
         for (const Descriptor &other : scan()) {
-            if (QFileInfo(other.dir).canonicalFilePath() == here)
+            const QString otherCanon = QFileInfo(other.dir).canonicalFilePath();
+            if (otherCanon == here || (!ignored.isEmpty() && otherCanon == ignored))
                 continue;
             if (checkIpcDuplicate) {
                 QSet<QString> theirs;
