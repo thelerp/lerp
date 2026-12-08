@@ -21,6 +21,7 @@ private slots:
     void rejectedConstructs_data();
     void rejectedConstructs();
     void validateReportsMissingSources();
+    void tomlGetLookupAndFallbacks();
 
 private:
     static QString fixture(const QString &name);
@@ -168,6 +169,38 @@ void TestToml::validateReportsMissingSources()
     QCOMPARE(rows.size(), 1);
     QCOMPARE(rows.first().at(1), QStringLiteral("tree"));
     QVERIFY(!rows.first().at(3).contains(QStringLiteral("@config@")));
+}
+
+void TestToml::tomlGetLookupAndFallbacks()
+{
+    const QString text = QStringLiteral(
+        "name = \"Nord \\\"Dusk\\\" #1\" # inline comment\n"
+        "count = 42\n"
+        "enabled = true\n"
+        "items = [\"a\", \"b\"]\n"
+        "[theme]\n"
+        "accent = \"#88c0d0\"\n"
+        "description = \"Arctic dark\"\n");
+    TomlError error;
+    QJsonObject root;
+    QVERIFY(parse(text, &root, &error));
+
+    QString value;
+    QVERIFY(lookupTomlScalar(root, {QStringLiteral("name"), QStringLiteral("theme.name")}, &value));
+    QCOMPARE(value, QStringLiteral("Nord \"Dusk\" #1"));
+
+    QVERIFY(lookupTomlScalar(root, {QStringLiteral("accent"), QStringLiteral("theme.accent")}, &value));
+    QCOMPARE(value, QStringLiteral("#88c0d0"));
+
+    QVERIFY(lookupTomlScalar(root, {QStringLiteral("count")}, &value));
+    QCOMPARE(value, QStringLiteral("42"));
+
+    QVERIFY(lookupTomlScalar(root, {QStringLiteral("enabled")}, &value));
+    QCOMPARE(value, QStringLiteral("true"));
+
+    QVERIFY(!lookupTomlScalar(root, {QStringLiteral("items")}, &value));
+    QVERIFY(!lookupTomlScalar(root, {QStringLiteral("theme")}, &value));
+    QVERIFY(!lookupTomlScalar(root, {QStringLiteral("missing"), QStringLiteral("theme.missing")}, &value));
 }
 
 QTEST_GUILESS_MAIN(TestToml)

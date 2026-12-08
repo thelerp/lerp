@@ -11,6 +11,7 @@
 #include "sounds.h"
 #include "socket.h"
 #include "theme.h"
+#include "toml.h"
 #include "tone.h"
 #include "uivisual.h"
 
@@ -44,6 +45,7 @@ constexpr CommandEntry kCommands[] = {
     {"tone", toneMain},
     {"keybinds", keybindsMain},
     {"theme", themeMain},
+    {"toml-get", tomlGetMain},
     {"sounds", soundsMain},
     {"ui-visual", uiVisualMain},
     {"image-compare", imageCompareMain},

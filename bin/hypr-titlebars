@@ -6,7 +6,7 @@ state_dir=${XDG_STATE_HOME:-${HOME:-}/.local/state}
 bin_dir=${XDG_BIN_HOME:-${HOME:-}/.local/bin}
 
 # Anything other than literal "true" counts as hidden, so toggle to shown.
-bars=$(hyprctl getoption plugin:hyprdecor:bars 2>/dev/null |
+bars=$(hyprctl getoption decoration:lerp_titlebars:enabled 2>/dev/null |
     awk '$1 == "bool:" { print $2; exit }') || exit $?
 
 if [ "$bars" = true ]; then

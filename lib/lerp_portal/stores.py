@@ -7,11 +7,18 @@ import json
 import os
 import shutil
 import socket
-import subprocess
 import sys
 import uuid
+from collections import deque
+from collections.abc import Callable
 from pathlib import Path
 from typing import Any
+
+import gi
+
+gi.require_version("Gio", "2.0")
+gi.require_version("GLib", "2.0")
+from gi.repository import Gio, GLib  # noqa: E402
 
 
 def log(msg: str) -> None:
@@ -38,24 +45,62 @@ def shell_socket_path() -> Path:
     return runtime_dir() / "lerp-globalshortcuts.sock"
 
 
-def spawn_quiet(argv: list[str]) -> None:
-    subprocess.Popen(argv, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-
-
-def run_quiet(argv: list[str], timeout: float = 2.0) -> int:
+def run_async(
+    argv: list[str],
+    timeout_ms: int = 2000,
+    on_done: Callable[[int], None] | None = None,
+) -> None:
+    flags = Gio.SubprocessFlags.STDOUT_SILENCE | Gio.SubprocessFlags.STDERR_SILENCE
     try:
-        res = subprocess.run(
-            argv,
-            stdin=subprocess.DEVNULL,
-            stdout=subprocess.DEVNULL,
-            stderr=subprocess.DEVNULL,
-            timeout=timeout,
-            check=False,
-        )
-        return res.returncode
+        proc = Gio.Subprocess.new(argv, flags)
     except Exception as exc:
-        log(f"{argv[0]} failed: {exc}")
-        return 1
+        log(f"{argv[0]} failed to spawn: {exc}")
+        if on_done is not None:
+            on_done(1)
+        return
+
+    done = False
+    timer_id = 0
+
+    def finish(rc: int) -> None:
+        nonlocal done, timer_id
+        if done:
+            return
+        done = True
+        if timer_id:
+            GLib.source_remove(timer_id)
+            timer_id = 0
+        if on_done is not None:
+            try:
+                on_done(rc)
+            except Exception as exc:
+                log(f"{argv[0]} callback error: {exc}")
+
+    def on_wait(source: Gio.Subprocess, res: Gio.AsyncResult) -> None:
+        try:
+            source.wait_finish(res)
+            rc = source.get_exit_status() if source.get_if_exited() else 1
+        except Exception as exc:
+            log(f"{argv[0]} wait error: {exc}")
+            rc = 1
+        finish(rc)
+
+    def on_timeout() -> bool:
+        nonlocal timer_id
+        timer_id = 0
+        if not done:
+            log(f"{argv[0]} timed out after {timeout_ms}ms")
+            proc.force_exit()
+            finish(124)
+        return False
+
+    if timeout_ms > 0:
+        timer_id = GLib.timeout_add(timeout_ms, on_timeout)
+    proc.wait_async(None, on_wait)
+
+
+def spawn_quiet(argv: list[str]) -> None:
+    run_async(argv, timeout_ms=0)
 
 
 def write_json_atomic(path: Path, data: dict[str, Any]) -> None:
@@ -132,6 +177,25 @@ def hypr_request(cmd: str) -> str:
         return ""
 
 
+_wtype_queue: deque[list[str]] = deque(maxlen=64)
+_wtype_busy: bool = False
+
+
+def _drain_wtype() -> None:
+    global _wtype_busy
+    if _wtype_busy or not _wtype_queue:
+        return
+    _wtype_busy = True
+    argv = _wtype_queue.popleft()
+
+    def _after(_rc: int) -> None:
+        global _wtype_busy
+        _wtype_busy = False
+        _drain_wtype()
+
+    run_async(argv, timeout_ms=1500, on_done=_after)
+
+
 def wtype_inject(held_mods: set[str], xkb_key: str | None = None, text: str | None = None) -> None:
     if not shutil.which("wtype"):
         log("wtype not installed; skipping RemoteDesktop key event")
@@ -148,7 +212,8 @@ def wtype_inject(held_mods: set[str], xkb_key: str | None = None, text: str | No
         return
     for m in reversed(mods):
         argv.extend(["-m", m])
-    run_quiet(argv, timeout=1.5)
+    _wtype_queue.append(argv)
+    _drain_wtype()
 
 
 class ShortcutStore:

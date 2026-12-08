@@ -9,6 +9,7 @@
 #include <QFile>
 #include <QFileInfo>
 #include <QJsonArray>
+#include <QJsonDocument>
 #include <QProcess>
 #include <QSaveFile>
 #include <QStandardPaths>
@@ -130,35 +131,32 @@ int syncShell(const QJsonObject &theme)
         warn(QStringLiteral("Lerp is not running or IPC is unavailable; app themes were written"));
         return 0;
     }
-    const QString mode = theme.value(QStringLiteral("dark")).toBool() ? QStringLiteral("dark")
-                                                                     : QStringLiteral("light");
+    const bool dark = theme.value(QStringLiteral("dark")).toBool();
+    const QString mode = dark ? QStringLiteral("dark") : QStringLiteral("light");
     const QString accent = theme.value(QStringLiteral("accent")).toString();
-    const QList<QStringList> calls = {
-        {QStringLiteral("bar"), QStringLiteral("accent"), accent},
-        {QStringLiteral("bar"), QStringLiteral("appearanceMode"), mode},
-        {QStringLiteral("bar"), QStringLiteral("darkMode"), theme.value(QStringLiteral("dark")).toBool() ? QStringLiteral("true") : QStringLiteral("false")},
-        {QStringLiteral("dock"), QStringLiteral("accent"), accent},
-        {QStringLiteral("dock"), QStringLiteral("appearanceMode"), mode},
-        {QStringLiteral("dock"), QStringLiteral("darkMode"), theme.value(QStringLiteral("dark")).toBool() ? QStringLiteral("true") : QStringLiteral("false")},
-    };
-    for (const QStringList &call : calls) {
-        QProcess process;
-        QStringList arguments = {QStringLiteral("-c"), QStringLiteral("Lerp"),
-                                 QStringLiteral("ipc"), QStringLiteral("call"),
-                                 QStringLiteral("config"), QStringLiteral("set")};
-        arguments += call;
-        process.start(qs, arguments);
-        if (!process.waitForFinished(4000)) {
-            process.kill();
-            warn(QStringLiteral("Lerp IPC failed; app themes were written"));
-            return 0;
-        }
-        const QString reply = QString::fromUtf8(process.readAllStandardOutput()).trimmed();
-        if (process.exitCode() != 0 || reply.toLower() == QLatin1String("false")) {
-            warn(QStringLiteral("Lerp rejected config set %1 %2; app themes were written")
-                     .arg(call.at(0), call.at(1)));
-            return 0;
-        }
+    QJsonObject barPatch;
+    barPatch.insert(QStringLiteral("accent"), accent);
+    barPatch.insert(QStringLiteral("appearanceMode"), mode);
+    barPatch.insert(QStringLiteral("darkMode"), dark);
+    QJsonObject batch;
+    batch.insert(QStringLiteral("bar"), barPatch);
+    const QString batchJson =
+        QString::fromUtf8(QJsonDocument(batch).toJson(QJsonDocument::Compact));
+
+    QProcess process;
+    process.start(qs, {QStringLiteral("-c"), QStringLiteral("Lerp"),
+                       QStringLiteral("ipc"), QStringLiteral("call"),
+                       QStringLiteral("config"), QStringLiteral("patchBatch"),
+                       batchJson});
+    if (!process.waitForFinished(4000)) {
+        process.kill();
+        warn(QStringLiteral("Lerp IPC failed; app themes were written"));
+        return 0;
+    }
+    const QString reply = QString::fromUtf8(process.readAllStandardOutput()).trimmed();
+    if (process.exitCode() != 0 || reply.toLower() == QLatin1String("false")) {
+        warn(QStringLiteral("Lerp rejected config patchBatch; app themes were written"));
+        return 0;
     }
     out() << programName() << ": shell accent synced over IPC (" << accent << ", " << mode << ")\n";
     return 0;

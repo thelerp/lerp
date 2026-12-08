@@ -30,9 +30,9 @@ int luaCheckMain(const QStringList &arguments)
 
     QString program;
     QStringList prefix;
-    for (const QString &name : {QStringLiteral("luac"), QStringLiteral("luac5.4"),
-                                QStringLiteral("luac5.3"), QStringLiteral("luac5.2"),
-                                QStringLiteral("luac5.1")}) {
+    for (const QString &name : {QStringLiteral("luac"), QStringLiteral("luac5.5"),
+                                QStringLiteral("luac5.4"), QStringLiteral("luac5.3"),
+                                QStringLiteral("luac5.2"), QStringLiteral("luac5.1")}) {
         const QString path = QStandardPaths::findExecutable(name);
         if (!path.isEmpty()) {
             program = path;
@@ -41,9 +41,10 @@ int luaCheckMain(const QStringList &arguments)
         }
     }
     if (program.isEmpty()) {
-        for (const QString &name : {QStringLiteral("lua"), QStringLiteral("lua5.4"),
-                                    QStringLiteral("lua5.3"), QStringLiteral("lua5.2"),
-                                    QStringLiteral("lua5.1"), QStringLiteral("luajit")}) {
+        for (const QString &name : {QStringLiteral("lua"), QStringLiteral("lua5.5"),
+                                    QStringLiteral("lua5.4"), QStringLiteral("lua5.3"),
+                                    QStringLiteral("lua5.2"), QStringLiteral("lua5.1"),
+                                    QStringLiteral("luajit")}) {
             const QString path = QStandardPaths::findExecutable(name);
             if (!path.isEmpty()) {
                 program = path;
@@ -55,7 +56,7 @@ int luaCheckMain(const QStringList &arguments)
         }
     }
     if (program.isEmpty()) {
-        err() << "lua-check: no Lua interpreter (install lua5.4 or luajit)\n";
+        err() << "lua-check: no Lua interpreter (install lua5.5 or luajit)\n";
         return 2;
     }
 

@@ -33,6 +33,10 @@ timezone=""
 theme=""
 wallpaper=""
 
+require_val() {
+    [ -n "${2:-}" ] || { printf 'lerp-setup: %s requires a value\n' "$1" >&2; exit 1; }
+}
+
 while [ "$#" -gt 0 ]; do
     case "$1" in
         --dry-run)        dry_run=1 ;;
@@ -41,46 +45,15 @@ while [ "$#" -gt 0 ]; do
         --skip-bootstrap) skip_bootstrap=1 ;;
         --skip-theme)     skip_theme=1 ;;
         --no-start)       no_start=1 ;;
-        --keyboard)
-            [ "$#" -ge 2 ] && [ -n "$2" ] || { printf 'lerp-setup: --keyboard requires a value\n' >&2; exit 1; }
-            keyboard=$2
-            shift
-            ;;
-        --keyboard=*)
-            keyboard=${1#--keyboard=}
-            [ -n "$keyboard" ] || { printf 'lerp-setup: --keyboard requires a value\n' >&2; exit 1; }
-            ;;
-        --timezone)
-            [ "$#" -ge 2 ] && [ -n "$2" ] || { printf 'lerp-setup: --timezone requires a value\n' >&2; exit 1; }
-            timezone=$2
-            shift
-            ;;
-        --timezone=*)
-            timezone=${1#--timezone=}
-            [ -n "$timezone" ] || { printf 'lerp-setup: --timezone requires a value\n' >&2; exit 1; }
-            ;;
-        --theme)
-            [ "$#" -ge 2 ] && [ -n "$2" ] || { printf 'lerp-setup: --theme requires a value\n' >&2; exit 1; }
-            theme=$2
-            shift
-            ;;
-        --theme=*)
-            theme=${1#--theme=}
-            [ -n "$theme" ] || { printf 'lerp-setup: --theme requires a value\n' >&2; exit 1; }
-            ;;
-        --wallpaper)
-            [ "$#" -ge 2 ] && [ -n "$2" ] || { printf 'lerp-setup: --wallpaper requires a value\n' >&2; exit 1; }
-            wallpaper=$2
-            shift
-            ;;
-        --wallpaper=*)
-            wallpaper=${1#--wallpaper=}
-            [ -n "$wallpaper" ] || { printf 'lerp-setup: --wallpaper requires a value\n' >&2; exit 1; }
-            ;;
-        -h|--help)
-            usage
-            exit 0
-            ;;
+        --keyboard)       require_val "$1" "${2:-}"; keyboard=$2; shift ;;
+        --keyboard=*)     keyboard=${1#--keyboard=}; require_val --keyboard "$keyboard" ;;
+        --timezone)       require_val "$1" "${2:-}"; timezone=$2; shift ;;
+        --timezone=*)     timezone=${1#--timezone=}; require_val --timezone "$timezone" ;;
+        --theme)          require_val "$1" "${2:-}"; theme=$2; shift ;;
+        --theme=*)        theme=${1#--theme=}; require_val --theme "$theme" ;;
+        --wallpaper)      require_val "$1" "${2:-}"; wallpaper=$2; shift ;;
+        --wallpaper=*)    wallpaper=${1#--wallpaper=}; require_val --wallpaper "$wallpaper" ;;
+        -h|--help)        usage; exit 0 ;;
         *)
             printf 'lerp-setup: unknown option: %s\n' "$1" >&2
             usage >&2
@@ -152,6 +125,16 @@ else
     theme_bin=$(command -v lerp-theme 2>/dev/null || true)
 fi
 
+theme_action() {
+    if [ -n "$theme" ] && [ -n "$wallpaper" ]; then
+        printf '%s apply %s --wallpaper %s' "$theme_bin" "$theme" "$wallpaper"
+    elif [ -n "$theme" ]; then
+        printf '%s apply %s' "$theme_bin" "$theme"
+    else
+        printf '%s from-wallpaper %s' "$theme_bin" "$wallpaper"
+    fi
+}
+
 sudo_prefix=""
 if [ "$(id -u)" -ne 0 ]; then
     sudo_prefix="sudo "
@@ -174,19 +157,11 @@ elif [ -z "$theme" ] && [ -z "$wallpaper" ]; then
     printf '  - Theme: skipped (none requested)\n'
 elif [ -z "$theme_bin" ]; then
     printf '  - Theme: skipped (lerp-theme not found)\n'
-elif [ -n "$theme" ] && [ -n "$wallpaper" ]; then
-    printf '  - Theme: %s apply %s --wallpaper %s\n' "$theme_bin" "$theme" "$wallpaper"
-elif [ -n "$theme" ]; then
-    printf '  - Theme: %s apply %s\n' "$theme_bin" "$theme"
 else
-    printf '  - Theme: %s from-wallpaper %s\n' "$theme_bin" "$wallpaper"
+    printf '  - Theme: %s\n' "$(theme_action)"
 fi
-if [ -n "$keyboard" ]; then
-    printf '  - Keyboard: %slocalectl set-x11-keymap %s\n' "$sudo_prefix" "$keyboard"
-fi
-if [ -n "$timezone" ]; then
-    printf '  - Timezone: %stimedatectl set-timezone %s\n' "$sudo_prefix" "$timezone"
-fi
+[ -z "$keyboard" ] || printf '  - Keyboard: %slocalectl set-x11-keymap %s\n' "$sudo_prefix" "$keyboard"
+[ -z "$timezone" ] || printf '  - Timezone: %stimedatectl set-timezone %s\n' "$sudo_prefix" "$timezone"
 
 if [ "$interactive" -eq 1 ]; then
     printf 'Proceed? [Y/n] '
@@ -204,11 +179,7 @@ if [ "$skip_install" -eq 1 ]; then
 elif [ "$dry_run" -eq 1 ]; then
     printf 'would: %s/install.sh --no-start\n' "$ROOT"
 else
-    if [ -x "$ROOT/install.sh" ]; then
-        "$ROOT/install.sh" --no-start
-    else
-        sh "$ROOT/install.sh" --no-start
-    fi
+    bash "$ROOT/install.sh" --no-start
 fi
 
 if [ "$skip_bootstrap" -eq 1 ]; then
@@ -226,27 +197,17 @@ elif [ -z "$theme" ] && [ -z "$wallpaper" ]; then
     printf 'Theme: skipped (no --theme or --wallpaper given)\n'
 elif [ -z "$theme_bin" ]; then
     printf 'Theme: skipped (lerp-theme engine not found)\n'
+elif [ "$dry_run" -eq 1 ]; then
+    printf 'would: %s\n' "$(theme_action)"
 elif [ -n "$theme" ] && [ -n "$wallpaper" ]; then
-    if [ "$dry_run" -eq 1 ]; then
-        printf 'would: %s apply %s --wallpaper %s\n' "$theme_bin" "$theme" "$wallpaper"
-    else
-        "$theme_bin" apply "$theme" --wallpaper "$wallpaper" || \
-            printf 'lerp-setup: warning: lerp-theme apply failed\n' >&2
-    fi
+    "$theme_bin" apply "$theme" --wallpaper "$wallpaper" || \
+        printf 'lerp-setup: warning: lerp-theme apply failed\n' >&2
 elif [ -n "$theme" ]; then
-    if [ "$dry_run" -eq 1 ]; then
-        printf 'would: %s apply %s\n' "$theme_bin" "$theme"
-    else
-        "$theme_bin" apply "$theme" || \
-            printf 'lerp-setup: warning: lerp-theme apply failed\n' >&2
-    fi
+    "$theme_bin" apply "$theme" || \
+        printf 'lerp-setup: warning: lerp-theme apply failed\n' >&2
 else
-    if [ "$dry_run" -eq 1 ]; then
-        printf 'would: %s from-wallpaper %s\n' "$theme_bin" "$wallpaper"
-    else
-        "$theme_bin" from-wallpaper "$wallpaper" || \
-            printf 'lerp-setup: warning: lerp-theme from-wallpaper failed\n' >&2
-    fi
+    "$theme_bin" from-wallpaper "$wallpaper" || \
+        printf 'lerp-setup: warning: lerp-theme from-wallpaper failed\n' >&2
 fi
 
 run_root_cmd() {
@@ -285,11 +246,9 @@ if [ -n "$keyboard" ]; then
         "${XDG_CONFIG_HOME:-$HOME/.config}"
 fi
 
-if [ -n "$timezone" ]; then
-    run_root_cmd timedatectl set-timezone "$timezone"
-fi
+[ -z "$timezone" ] || run_root_cmd timedatectl set-timezone "$timezone"
 
-if [ "$no_start" -eq 0 ] && [ "$dry_run" -eq 0 ] && [ "$yes" -eq 0 ] && [ -t 0 ] && \
+if [ "$no_start" -eq 0 ] && [ "$interactive" -eq 1 ] && \
    command -v qs >/dev/null 2>&1 && [ -n "${HYPRLAND_INSTANCE_SIGNATURE:-}" ]; then
     printf 'Start Lerp shell now? [y/N] '
     IFS= read -r ans || ans=""

@@ -13,7 +13,40 @@ gi.require_version("GLib", "2.0")
 from gi.repository import Gio, GLib  # noqa: E402
 
 from .dbus_xml import SS_XML
-from .stores import config_dir, log, run_quiet, spawn_quiet
+from .stores import config_dir, hypr_request, log, runtime_dir, spawn_quiet
+
+
+def _is_lock_active() -> bool:
+    status = hypr_request("locked")
+    if status == "true":
+        return True
+    if status == "false":
+        return False
+    if (runtime_dir() / "lerp-lock" / "locked").exists():
+        return True
+    uid = os.getuid()
+    try:
+        entries = os.scandir("/proc")
+    except OSError:
+        return False
+    with entries:
+        for entry in entries:
+            if not entry.name.isdigit():
+                continue
+            try:
+                if entry.stat().st_uid != uid:
+                    continue
+                with open(f"/proc/{entry.name}/cmdline", "rb") as f:
+                    raw = f.read()
+            except OSError:
+                continue
+            args = [a.decode("utf-8", errors="ignore") for a in raw.split(b"\0") if a]
+            if not args or "LerpLock" not in args:
+                continue
+            exe = os.path.basename(args[0])
+            if exe in ("qs", "quickshell"):
+                return True
+    return False
 
 
 class ScreenSaverService:
@@ -80,6 +113,8 @@ class ScreenSaverService:
                 pass
 
     def _trigger_lock(self) -> None:
+        if hypr_request("dispatch locksession") == "ok":
+            return
         script = config_dir() / "quickshell" / "LerpLock" / "lock-via-ipc.sh"
         if script.is_file():
             spawn_quiet(["sh", str(script)])
@@ -107,7 +142,7 @@ class ScreenSaverService:
                     self._release_cookie(cookie)
                 inv.return_value(None)
             elif method == "GetActive":
-                inv.return_value(GLib.Variant("(b)", (run_quiet(["pgrep", "-f", "qs -c LerpLock"]) == 0,)))
+                inv.return_value(GLib.Variant("(b)", (_is_lock_active(),)))
             elif method == "GetActiveTime":
                 inv.return_value(GLib.Variant("(u)", (0,)))
             elif method == "SetActive":

@@ -12,7 +12,7 @@ gi.require_version("Gio", "2.0")
 gi.require_version("GLib", "2.0")
 from gi.repository import GLib  # noqa: E402
 
-from .stores import log, run_quiet, spawn_quiet
+from .stores import log, run_async, spawn_quiet
 
 
 class WallpaperMixin:
@@ -30,13 +30,20 @@ class WallpaperMixin:
             if not img_path or not os.path.isfile(img_path):
                 inv.return_value(GLib.Variant("(u)", (2,)))
                 return
-            ok = shutil.which("awww") is not None and run_quiet(
+            if shutil.which("awww") is None:
+                inv.return_value(GLib.Variant("(u)", (2,)))
+                return
+
+            def _on_awww_done(rc: int) -> None:
+                if shutil.which("qs"):
+                    spawn_quiet(["qs", "-c", "Lerp", "ipc", "call", "wallpapers", "set", "--", img_path])
+                inv.return_value(GLib.Variant("(u)", (0 if rc == 0 else 2,)))
+
+            run_async(
                 ["awww", "img", "--transition-type", "fade", "--transition-duration", "0.5", "--", img_path],
-                timeout=5.0,
-            ) == 0
-            if shutil.which("qs"):
-                spawn_quiet(["qs", "-c", "Lerp", "ipc", "call", "wallpapers", "set", "--", img_path])
-            inv.return_value(GLib.Variant("(u)", (0 if ok else 2,)))
+                timeout_ms=5000,
+                on_done=_on_awww_done,
+            )
         except Exception as exc:
             log(f"Wallpaper.SetWallpaperURI error: {exc}")
             inv.return_value(GLib.Variant("(u)", (2,)))

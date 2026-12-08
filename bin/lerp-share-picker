@@ -71,7 +71,7 @@ def main() -> int:
     if not os.path.exists(sock_path):
         return fallback_picker()
 
-    allow_restore = "-r" in sys.argv[1:] or "--allow-restore" in sys.argv[1:] or True
+    allow_restore = "-r" in sys.argv[1:] or "--allow-restore" in sys.argv[1:]
     windows = parse_windows(os.environ.get("XDPH_WINDOW_SHARING_LIST", ""))
     monitors = query_monitors()
     req_id = str(uuid.uuid4())

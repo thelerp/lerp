@@ -298,6 +298,21 @@ emit_config_pairs() {
     ' "$file"
 }
 
+build_config_batch() {
+    file=$1
+    command -v jq >/dev/null 2>&1 || die "config apply requires jq"
+    jq -cer '
+        if type != "object" then error("expected top-level JSON object") else . end
+        | with_entries(
+            select((.key | startswith("_") | not) and (.value | type == "object"))
+            | .value |= with_entries(select(.value != null))
+            | select((.value | length) > 0)
+          )
+        | [([.[][]] | length), .]
+        | "\(.[0])\t\(.[1] | tojson)"
+    ' "$file"
+}
+
 cmd_config_apply() {
     dry_run=0
     in_file=''
@@ -317,37 +332,37 @@ cmd_config_apply() {
     [ -n "$in_file" ] || { usage_config >&2; exit 2; }
     [ -f "$in_file" ] && [ -r "$in_file" ] || die "config apply: cannot read file: $in_file"
 
-    rows_file=$(mktemp "${TMPDIR:-/tmp}/lerp-apply.XXXXXX")
-    trap 'rm -f "$rows_file"' EXIT HUP INT TERM
-    emit_config_pairs "$in_file" >"$rows_file" || die "config apply: failed to parse $in_file"
-
-    cfg_bin=''
-    if [ "$dry_run" = 0 ]; then
-        cfg_bin=$(find_helper lerp-config) || die "'lerp-config' not found on PATH or in $BIN_DIR" 127
-    fi
-
-    tab=$(printf '\t')
-    count=0
-    while IFS= read -r row; do
-        [ -n "$row" ] || continue
-        section=${row%%"$tab"*}
-        rest=${row#*"$tab"}
-        key=${rest%%"$tab"*}
-        val=${rest#*"$tab"}
-        if [ "$dry_run" = 1 ]; then
-            printf 'dry-run: set %s.%s = %s\n' "$section" "$key" "$val"
-        else
-            "$cfg_bin" set "$section" "$key" "$val"
-        fi
-        count=$((count + 1))
-    done <"$rows_file"
-
-    rm -f "$rows_file"
-    trap - EXIT HUP INT TERM
-
     if [ "$dry_run" = 1 ]; then
+        rows_file=$(mktemp "${TMPDIR:-/tmp}/lerp-apply.XXXXXX")
+        trap 'rm -f "$rows_file"' EXIT HUP INT TERM
+        emit_config_pairs "$in_file" >"$rows_file" || die "config apply: failed to parse $in_file"
+
+        tab=$(printf '\t')
+        count=0
+        while IFS= read -r row; do
+            [ -n "$row" ] || continue
+            section=${row%%"$tab"*}
+            rest=${row#*"$tab"}
+            key=${rest%%"$tab"*}
+            val=${rest#*"$tab"}
+            printf 'dry-run: set %s.%s = %s\n' "$section" "$key" "$val"
+            count=$((count + 1))
+        done <"$rows_file"
+
+        rm -f "$rows_file"
+        trap - EXIT HUP INT TERM
         printf 'dry-run: %d setting(s) would be applied\n' "$count"
         return 0
+    fi
+
+    batch_row=$(build_config_batch "$in_file") || die "config apply: failed to parse $in_file"
+    tab=$(printf '\t')
+    count=${batch_row%%"$tab"*}
+    batch_json=${batch_row#*"$tab"}
+
+    if [ "$count" -gt 0 ]; then
+        cfg_bin=$(find_helper lerp-config) || die "'lerp-config' not found on PATH or in $BIN_DIR" 127
+        "$cfg_bin" patch-batch "$batch_json"
     fi
 
     if command -v qs >/dev/null 2>&1 && qs -c "$SHELL_NAME" ipc show >/dev/null 2>&1; then
@@ -361,7 +376,7 @@ cmd_config() {
     sub=$1
     shift
     case "$sub" in
-        get|set|reset|list|schema|open)
+        get|set|patch-batch|patchBatch|reset|list|schema|open)
             delegate lerp-config "$sub" "$@"
             ;;
         export)
@@ -425,10 +440,10 @@ is_valid_appearance() {
 apply_theme_appearance() {
     mode=$1
     cfg_bin=$(find_helper lerp-config) || die "'lerp-config' not found on PATH or in $BIN_DIR" 127
-    "$cfg_bin" set bar appearanceMode "$mode"
     case "$mode" in
-        dark) "$cfg_bin" set bar darkMode true ;;
-        light) "$cfg_bin" set bar darkMode false ;;
+        dark) "$cfg_bin" patch-batch '{"bar":{"appearanceMode":"dark","darkMode":true}}' ;;
+        light) "$cfg_bin" patch-batch '{"bar":{"appearanceMode":"light","darkMode":false}}' ;;
+        *) "$cfg_bin" patch-batch "{\"bar\":{\"appearanceMode\":\"$mode\"}}" ;;
     esac
     if command -v qs >/dev/null 2>&1 && qs -c "$SHELL_NAME" ipc show >/dev/null 2>&1; then
         qs -c "$SHELL_NAME" ipc call appearance set "$mode" >/dev/null 2>&1 || true

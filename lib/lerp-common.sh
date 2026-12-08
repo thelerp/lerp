@@ -34,8 +34,8 @@ lerp_find_dev() {
     return 1
 }
 
-# Read a scalar key from a simple TOML file, optionally scoped to [want_section]
-# or root + [default_section].
+# Read a scalar key from a TOML file, optionally scoped to [want_section]
+# or root + [default_section]. Uses lerp-dev when available.
 # Usage: lerp_toml_get <file> <key> [want_section] [default_section]
 lerp_toml_get() {
     _file=$1
@@ -43,6 +43,17 @@ lerp_toml_get() {
     _want=${3:-}
     _def=${4:-}
     [ -f "$_file" ] || return 1
+    _dev=$(lerp_find_dev "${REPO_ROOT:-}" 0 0 2>/dev/null || true)
+    if [ -n "$_dev" ]; then
+        if [ -n "$_want" ]; then
+            "$_dev" toml-get "$_file" "$_want.$_key" && return 0
+        elif [ -n "$_def" ]; then
+            "$_dev" toml-get "$_file" "$_key" "$_def.$_key" && return 0
+        else
+            "$_dev" toml-get "$_file" "$_key" && return 0
+        fi
+        return 1
+    fi
     awk -v key="$_key" -v want="$_want" -v def="$_def" '
         BEGIN { section = "" }
         {
@@ -115,6 +126,66 @@ lerp_start_detached() {
         setsid "$@" </dev/null >/dev/null 2>&1 &
     else
         nohup "$@" </dev/null >/dev/null 2>&1 &
+    fi
+}
+
+# Print PIDs owned by <uid> matching an ERE; empty output when none match.
+lerp_match_pids() {
+    command -v pgrep >/dev/null 2>&1 || return 0
+    pgrep -u "$1" -f "$2" 2>/dev/null || :
+}
+
+# Poll until no process owned by <uid> matches <ere>; <max_tenths> is 0.1 s waits.
+lerp_wait_pids_gone() {
+    _lwp_uid=$1
+    _lwp_re=$2
+    _lwp_max=${3:-30}
+    _lwp_waits=0
+    while [ -n "$(lerp_match_pids "$_lwp_uid" "$_lwp_re")" ]; do
+        [ "$_lwp_waits" -lt "$_lwp_max" ] || return 1
+        sleep 0.1
+        _lwp_waits=$((_lwp_waits + 1))
+    done
+    return 0
+}
+
+# Stop processes matching <ere> with SIGTERM, escalating to SIGKILL if needed.
+lerp_stop_matching() {
+    _lsm_uid=$1
+    _lsm_re=$2
+    _lsm_term=${3:-30}
+    _lsm_kill=${4:-10}
+    _lsm_pids=$(lerp_match_pids "$_lsm_uid" "$_lsm_re")
+    [ -n "$_lsm_pids" ] || return 0
+    for _lsm_pid in $_lsm_pids; do
+        kill -TERM "$_lsm_pid" 2>/dev/null || :
+    done
+    lerp_wait_pids_gone "$_lsm_uid" "$_lsm_re" "$_lsm_term" && return 0
+    _lsm_pids=$(lerp_match_pids "$_lsm_uid" "$_lsm_re")
+    [ -n "$_lsm_pids" ] || return 0
+    for _lsm_pid in $_lsm_pids; do
+        kill -KILL "$_lsm_pid" 2>/dev/null || :
+    done
+    lerp_wait_pids_gone "$_lsm_uid" "$_lsm_re" "$_lsm_kill"
+}
+
+# Stop the supervisor and shell safely, then relaunch via lerp-start.
+lerp_restart_shell() {
+    _lrs_name=${1:-${LERP_NAME:-Lerp}}
+    _lrs_bin=${2:-${XDG_BIN_HOME:-${HOME:-}/.local/bin}}
+    _lrs_uid=$(id -u)
+    _lrs_sup_re='(^|/)lerp-start( |$)'
+    _lrs_shell_re="(^|/)(qs|quickshell)( .*)? (-c|--config) $_lrs_name( |\$)"
+
+    lerp_stop_matching "$_lrs_uid" "$_lrs_sup_re" 30 10 || :
+    lerp_stop_matching "$_lrs_uid" "$_lrs_shell_re" 30 10 || return 1
+
+    _lrs_launcher=$_lrs_bin/lerp-start
+    if [ ! -f "$_lrs_launcher" ]; then
+        _lrs_launcher=$(command -v lerp-start 2>/dev/null || true)
+    fi
+    if [ -n "$_lrs_launcher" ] && [ -f "$_lrs_launcher" ]; then
+        lerp_start_detached sh "$_lrs_launcher" "$_lrs_name"
     fi
 }
 

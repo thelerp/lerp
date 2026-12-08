@@ -4,6 +4,15 @@
 # -> lerp; Secret -> gnome-keyring).
 set -eu
 
+NO_SYSTEMD=0
+KEEP_CONF=0
+for arg in "$@"; do
+    case "$arg" in
+        --no-systemd) NO_SYSTEMD=1 ;;
+        --keep-conf) KEEP_CONF=1 ;;
+    esac
+done
+
 XDG_CONFIG_HOME=${XDG_CONFIG_HOME:-"$HOME/.config"}
 XDG_DATA_HOME=${XDG_DATA_HOME:-"$HOME/.local/share"}
 
@@ -21,7 +30,8 @@ UseIn=Hyprland;hyprlerp;wlroots
 EOF
 
 mkdir -p "$XDG_CONFIG_HOME/xdg-desktop-portal"
-cat > "$XDG_CONFIG_HOME/xdg-desktop-portal/hyprland-portals.conf" <<'EOF'
+if [ "$KEEP_CONF" = 0 ] || [ ! -e "$XDG_CONFIG_HOME/xdg-desktop-portal/hyprland-portals.conf" ]; then
+    cat > "$XDG_CONFIG_HOME/xdg-desktop-portal/hyprland-portals.conf" <<'EOF'
 [preferred]
 default=hyprland;gtk
 org.freedesktop.impl.portal.ScreenCast=hyprland
@@ -33,6 +43,7 @@ org.freedesktop.impl.portal.Background=lerp
 org.freedesktop.impl.portal.AppChooser=lerp
 org.freedesktop.impl.portal.Secret=gnome-keyring
 EOF
+fi
 ln -sf "$XDG_CONFIG_HOME/xdg-desktop-portal/hyprland-portals.conf" "$pdir/hyprland-portals.conf"
 
 mkdir -p \
@@ -68,7 +79,7 @@ cat > "$XDG_CONFIG_HOME/systemd/user/xdg-desktop-portal.service.d/lerp-portal.co
 Environment=XDG_DESKTOP_PORTAL_DIR=%h/.local/share/lerp/portals
 EOF
 
-if command -v systemctl >/dev/null 2>&1; then
+if [ "$NO_SYSTEMD" = 0 ] && command -v systemctl >/dev/null 2>&1; then
     systemctl --user daemon-reload 2>/dev/null || true
     systemctl --user enable --now lerp-portal-globalshortcuts.service 2>/dev/null || true
     systemctl --user restart xdg-desktop-portal.service 2>/dev/null || true

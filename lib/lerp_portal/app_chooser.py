@@ -12,7 +12,7 @@ gi.require_version("Gio", "2.0")
 gi.require_version("GLib", "2.0")
 from gi.repository import GLib  # noqa: E402
 
-from .stores import log, resolve_app_info, run_quiet
+from .stores import log, resolve_app_info, run_async
 
 
 class AppChooserMixin:
@@ -81,7 +81,7 @@ class AppChooserMixin:
         ctype = str(pend.get("content_type", "")).strip()
         if remember and ctype and shutil.which("xdg-mime"):
             desktop = chosen if chosen.endswith(".desktop") else f"{chosen}.desktop"
-            run_quiet(["xdg-mime", "default", desktop, ctype], timeout=3.0)
+            run_async(["xdg-mime", "default", desktop, ctype], timeout_ms=3000)
         pend["invocation"].return_value(
             GLib.Variant("(ua{sv})", (0, {"choice": GLib.Variant("s", chosen)}))
         )

@@ -351,7 +351,7 @@ const QSet<QString> &clearKeys()
         QStringLiteral("wallpaperVideo"), QStringLiteral("wpRestorePath"),
         QStringLiteral("wpPairLight"), QStringLiteral("wpPairDark"),
         QStringLiteral("barCustomLogoPath"), QStringLiteral("screenshotDir"),
-        QStringLiteral("monitor"), QStringLiteral("cityName"),
+        QStringLiteral("recordDir"), QStringLiteral("monitor"), QStringLiteral("cityName"),
     };
     return keys;
 }

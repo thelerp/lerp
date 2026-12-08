@@ -49,10 +49,18 @@ run_one() {
             fi
         fi
     fi
-    if command -v timeout >/dev/null 2>&1; then
-        printf '%s\n' "$payload" | timeout "$timeout_sec" sh "$hook" "$event" "$payload" >/dev/null 2>&1
+    if [ -x "$hook" ]; then
+        if command -v timeout >/dev/null 2>&1; then
+            printf '%s\n' "$payload" | timeout "$timeout_sec" "$hook" "$event" "$payload" >/dev/null 2>&1
+        else
+            printf '%s\n' "$payload" | "$hook" "$event" "$payload" >/dev/null 2>&1
+        fi
     else
-        printf '%s\n' "$payload" | sh "$hook" "$event" "$payload" >/dev/null 2>&1
+        if command -v timeout >/dev/null 2>&1; then
+            printf '%s\n' "$payload" | timeout "$timeout_sec" sh "$hook" "$event" "$payload" >/dev/null 2>&1
+        else
+            printf '%s\n' "$payload" | sh "$hook" "$event" "$payload" >/dev/null 2>&1
+        fi
     fi || printf 'lerp-hook: hook failed (%s): %s\n' "$event" "$hook" >&2
 }
 

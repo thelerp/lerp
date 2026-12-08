@@ -2,6 +2,7 @@
 
 #include <QJsonObject>
 #include <QString>
+#include <QStringList>
 
 // A deliberately small TOML reader for manifest.toml.
 //
@@ -16,3 +17,5 @@ struct TomlError {
 };
 
 bool parseToml(const QString &text, const QString &fileName, QJsonObject *out, TomlError *error);
+bool lookupTomlScalar(const QJsonObject &root, const QStringList &paths, QString *out);
+int tomlGetMain(const QStringList &arguments);

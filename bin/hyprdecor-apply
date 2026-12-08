@@ -13,15 +13,28 @@ if [ -f "$state/hypr-titlebars" ] && [ -r "$state/hypr-titlebars" ]; then
 fi
 
 buttons=0
-if [ -f "$cfg/lerp/config.json" ] && \
-   grep -Eq '"trafficLights"[[:space:]]*:[[:space:]]*"flat"' "$cfg/lerp/config.json"; then
-    buttons=1
-fi
-
 bar_color="rgba(1c1c1cff)"
-if [ -f "$cfg/lerp/config.json" ] && \
-   grep -Eq '"darkMode"[[:space:]]*:[[:space:]]*false' "$cfg/lerp/config.json"; then
-    bar_color="rgba(f5f5f5ff)"
+cfg_file="$cfg/lerp/config.json"
+if [ -f "$cfg_file" ]; then
+    if command -v jq >/dev/null 2>&1; then
+        if parsed=$(jq -r '
+            [
+                (if .appearance.trafficLights == "flat" then "1" else "0" end),
+                (if .bar.darkMode == false then "rgba(f5f5f5ff)" else "rgba(1c1c1cff)" end)
+            ] | @tsv
+        ' "$cfg_file" 2>/dev/null); then
+            tab=$(printf '\t')
+            buttons=${parsed%%"$tab"*}
+            bar_color=${parsed#*"$tab"}
+        fi
+    else
+        if grep -Eq '"trafficLights"[[:space:]]*:[[:space:]]*"flat"' "$cfg_file"; then
+            buttons=1
+        fi
+        if grep -Eq '"darkMode"[[:space:]]*:[[:space:]]*false' "$cfg_file"; then
+            bar_color="rgba(f5f5f5ff)"
+        fi
+    fi
 fi
 
 read_list() {
@@ -39,9 +52,7 @@ read_list() {
     printf '%s\n' "$_out" | sed 's/\\/\\\\/g; s/"/\\"/g'
 }
 
-hidden=$(read_list "$cfg/lerp/titlebars-hidden")
-forced=$(read_list "$cfg/lerp/titlebars-forced")
+hidden=$(read_list "$state/lerp/titlebars-hidden")
+forced=$(read_list "$state/lerp/titlebars-forced")
 
-hyprctl eval "hl.config({ plugin = { hyprdecor = { bars = $bars, always = true, height = 28, font_family = \"Inter\", font_size = 13, font_weight = 600, bar_color = \"$bar_color\", dark_text = \"rgba(ffffffff)\", light_text = \"rgba(000000ff)\", buttons_style = $buttons } } })" >/dev/null 2>&1 || exit 1
-hyprctl eval "hl.plugin.hyprdecor.hidden_for(\"$hidden\")" >/dev/null 2>&1 || exit 1
-hyprctl eval "hl.plugin.hyprdecor.forced_for(\"$forced\")" >/dev/null 2>&1 || exit 1
+hyprctl eval "hl.config({ decoration = { lerp_titlebars = { enabled = $bars, always = true, height = 28, font_family = \"Inter\", font_size = 13, font_weight = 600, bar_color = \"$bar_color\", dark_text = \"rgba(ffffffff)\", light_text = \"rgba(000000ff)\", buttons_style = $buttons } } }); hl.lerp.decor.hidden_for(\"$hidden\"); hl.lerp.decor.forced_for(\"$forced\")" >/dev/null 2>&1 || exit 1

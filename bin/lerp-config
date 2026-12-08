@@ -25,6 +25,7 @@ validation, type coercion, debouncing and atomic writes stay in one place.
 
   lerp-config get bar accent        # live value from the running store
   lerp-config set bar accent '#0a84ff'
+  lerp-config patch-batch '<json>'  # atomically patch multiple sections
   lerp-config reset dock
   lerp-config list dock             # embedded schema defaults, not live state
   lerp-config schema                # top-level section/key roster only
@@ -69,6 +70,13 @@ case "$cmd" in
         result=$(ipc config set "$section" "$key" "$value") || exit 1
         [ "$result" != false ] ||
             die "$section.$key was rejected (unknown key, wrong type or out of range)"
+        ;;
+    patch-batch|patchBatch)
+        [ $# -eq 1 ] || { usage; exit 2; }
+        need_shell
+        result=$(ipc config patchBatch "$1") || exit 1
+        [ "$result" != false ] ||
+            die "patch-batch was rejected (invalid JSON, unknown key, wrong type or out of range)"
         ;;
     reset)
         [ $# -eq 1 ] || { usage; exit 2; }

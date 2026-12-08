@@ -1,8 +1,10 @@
 #include "io.h"
 #include "toml.h"
 
+#include <QFile>
 #include <QJsonArray>
 #include <QJsonValue>
+#include <QtMath>
 
 #include <memory>
 
@@ -493,4 +495,65 @@ bool parseToml(const QString &text, const QString &fileName, QJsonObject *out, T
 {
     Parser parser(text, fileName);
     return parser.parse(out, error);
+}
+
+bool lookupTomlScalar(const QJsonObject &root, const QStringList &paths, QString *outValue)
+{
+    for (const QString &rawPath : paths) {
+        const QStringList parts = rawPath.split(QLatin1Char('.'));
+        if (parts.isEmpty() || parts.contains(QString()))
+            continue;
+        QJsonValue cur = root;
+        bool ok = true;
+        for (const QString &part : parts) {
+            if (!cur.isObject()) {
+                ok = false;
+                break;
+            }
+            const QJsonObject obj = cur.toObject();
+            if (!obj.contains(part)) {
+                ok = false;
+                break;
+            }
+            cur = obj.value(part);
+        }
+        if (!ok)
+            continue;
+        if (cur.isString()) {
+            *outValue = cur.toString();
+            return true;
+        }
+        if (cur.isBool()) {
+            *outValue = cur.toBool() ? QStringLiteral("true") : QStringLiteral("false");
+            return true;
+        }
+        if (cur.isDouble()) {
+            *outValue = QString::number(qRound64(cur.toDouble()));
+            return true;
+        }
+    }
+    return false;
+}
+
+int tomlGetMain(const QStringList &arguments)
+{
+    if (arguments.size() < 2) {
+        err() << "usage: lerp-dev toml-get <file> <key-path> [fallback-path...]\n";
+        return 2;
+    }
+    const QString path = arguments.at(0);
+    QFile file(path);
+    if (!file.open(QIODevice::ReadOnly))
+        return 1;
+    QJsonObject root;
+    TomlError error;
+    if (!parseToml(QString::fromUtf8(file.readAll()), path, &root, &error)) {
+        err() << "toml-get: " << path << ':' << error.line << ": " << error.message << '\n';
+        return 1;
+    }
+    QString value;
+    if (!lookupTomlScalar(root, arguments.mid(1), &value))
+        return 1;
+    out() << value << '\n';
+    return 0;
 }

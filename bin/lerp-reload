@@ -36,8 +36,9 @@ case "$0" in
     *) _self_dir=$PWD ;;
 esac
 for _c in \
+    "$(CDPATH='' cd -- "$_self_dir/.." 2>/dev/null && pwd)/lib/lerp-common.sh" \
     "$data_home/lerp/lib/lerp-common.sh" \
-    "$(CDPATH='' cd -- "$_self_dir/.." 2>/dev/null && pwd)/lib/lerp-common.sh"; do
+    "/opt/lerp/current/share/lerp/lib/lerp-common.sh"; do
     if [ -r "$_c" ]; then
         # shellcheck source=/dev/null
         . "$_c"
@@ -70,22 +71,12 @@ uid=$(id -u)
 shell_re="(^|/)(qs|quickshell)( .*)? (-c|--config) $name( |\$)"
 supervisor_re='(^|/)lerp-start( |$)'
 
-# Print the pids matching an ERE; empty output when none match.
 match_pids() {
-    pgrep -u "$uid" -f "$1" 2>/dev/null || :
+    lerp_match_pids "$uid" "$1"
 }
 
-# Poll until no process matches $1; $2 is the number of 0.1 s waits allowed.
 wait_pids_gone() {
-    waits=0
-    while [ -n "$(match_pids "$1")" ]; do
-        if [ "$waits" -ge "$2" ]; then
-            return 1
-        fi
-        sleep 0.1
-        waits=$((waits + 1))
-    done
-    return 0
+    lerp_wait_pids_gone "$uid" "$1" "$2"
 }
 
 stop_matching() {
