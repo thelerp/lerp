@@ -90,7 +90,7 @@ jobs:
       - uses: actions/checkout@v7
         with:
           repository: thelerp/hyprlerp
-          ref: hyprlerp
+          ref: main
           submodules: recursive
           path: src/hyprlerp
       - uses: actions/checkout@v7
