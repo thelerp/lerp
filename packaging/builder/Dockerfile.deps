@@ -113,6 +113,7 @@ ARG HYPRCURSOR_REV=2dda8586322cfc7c03532687de248ee851a49738
 ARG HYPRGRAPHICS_REV=ade4ef0a887d2740efb9c9af2ddb175633365e1b
 ARG HYPRWIRE_REV=a546e42d45e161682f729ebf52375bd4800d7041
 ARG AQUAMARINE_REV=9887f39574f2afeae3aeb6687db6cd0c030ccf94
+ARG HYPRTOOLKIT_REV=d603fd13d0540e64a3d8833fde499aed5e12f912
 
 RUN set -eux; \
     build_hypr_cmake() { \
@@ -135,7 +136,8 @@ RUN set -eux; \
     build_hypr_cmake hyprcursor hyprwm/hyprcursor "${HYPRCURSOR_REV}"; \
     build_hypr_cmake hyprgraphics hyprwm/hyprgraphics "${HYPRGRAPHICS_REV}"; \
     build_hypr_cmake hyprwire hyprwm/hyprwire "${HYPRWIRE_REV}"; \
-    build_hypr_cmake aquamarine hyprwm/aquamarine "${AQUAMARINE_REV}"
+    build_hypr_cmake aquamarine hyprwm/aquamarine "${AQUAMARINE_REV}"; \
+    build_hypr_cmake hyprtoolkit hyprwm/hyprtoolkit "${HYPRTOOLKIT_REV}"
 
 RUN apt-get update -qq && apt-get install -y --no-install-recommends glslang-tools libiniparser-dev libopengl-dev && rm -rf /var/lib/apt/lists/*
 

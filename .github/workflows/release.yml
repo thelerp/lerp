@@ -140,6 +140,7 @@ jobs:
               "hyprgraphics",
               "hyprwire",
               "aquamarine",
+              "hyprtoolkit",
           ):
               rev = nodes[name]["locked"]["rev"]
               key = name.upper().replace("-", "_") + "_REV"
@@ -164,6 +165,7 @@ jobs:
             HYPRGRAPHICS_REV=${{ steps.hyprdeps.outputs.HYPRGRAPHICS_REV }}
             HYPRWIRE_REV=${{ steps.hyprdeps.outputs.HYPRWIRE_REV }}
             AQUAMARINE_REV=${{ steps.hyprdeps.outputs.AQUAMARINE_REV }}
+            HYPRTOOLKIT_REV=${{ steps.hyprdeps.outputs.HYPRTOOLKIT_REV }}
           load: true
           cache-from: type=gha,scope=lerp-builder-deps
           cache-to: type=gha,scope=lerp-builder-deps,mode=min
