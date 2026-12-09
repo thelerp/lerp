@@ -20,7 +20,20 @@ local windows_disabled = os.getenv("HYPRDECOR_DISABLE") == "1"
     or read_file(Paths.state("hyprdecor-disabled")) ~= nil
 
 if not windows_disabled then
-    hl.config({ decoration = { lerp_titlebars = { enabled = true } } })
+    hl.config({
+        decoration = {
+            lerp_titlebars = {
+                enabled = true,
+                always = true,
+                height = 28,
+                font_family = "Inter",
+                font_size = 13,
+                font_weight = 600,
+                dark_text = "rgba(ffffffff)",
+                light_text = "rgba(000000ff)",
+            },
+        },
+    })
 end
 
 require(hypr_dir .. "/lerp.lua")
