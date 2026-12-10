@@ -67,13 +67,6 @@ QString luaStr(const QString &s)
     return out;
 }
 
-QString shSingleQuote(const QString &s)
-{
-    QString out = s;
-    out.replace(QLatin1Char('\''), QStringLiteral("'\\''"));
-    return QLatin1Char('\'') + out + QLatin1Char('\'');
-}
-
 QString luaUnbind(const QString &chord)
 {
     return QStringLiteral("pcall(hl.unbind, %1)").arg(luaStr(chord));
@@ -96,27 +89,6 @@ QString cfgSh(const QString &rel, const QString &args = QString())
     const QString tail = args.isEmpty() ? QString() : (QLatin1Char(' ') + args);
     return QStringLiteral("hl.dsp.exec_cmd(\"sh '\" .. %1 .. \"/%2'%3\")")
         .arg(kXdgCfg, rel, tail);
-}
-
-QString assetSh(const QString &name, const QString &args = QString())
-{
-    static const QString kXdgData = QStringLiteral(
-        "(os.getenv(\"XDG_DATA_HOME\") or ((os.getenv(\"HOME\") or \"\") .. \"/.local/share\"))");
-    const QString tail = args.isEmpty() ? QString() : (QLatin1Char(' ') + args);
-
-    const QString here = qEnvironmentVariable("LERP_ASSETS_DIR");
-    const QString installedAssets = dataHome() + QStringLiteral("/lerp/qml/LerpCore/assets");
-    if (!here.isEmpty()) {
-        const QString cand = here + QLatin1Char('/') + name;
-        if (QFileInfo(cand).isFile()) {
-            const QString canonHere = QFileInfo(here).canonicalFilePath();
-            const QString canonInst = QFileInfo(installedAssets).canonicalFilePath();
-            if (canonHere.isEmpty() || canonHere != canonInst)
-                return luaExecCmd(QStringLiteral("sh ") + shSingleQuote(cand) + tail);
-        }
-    }
-    return QStringLiteral("hl.dsp.exec_cmd(\"sh '\" .. %1 .. \"/lerp/qml/LerpCore/assets/%2'%3\")")
-        .arg(kXdgData, name, tail);
 }
 
 QList<BuiltinShortcut> buildBuiltins()
@@ -203,14 +175,31 @@ QList<BuiltinShortcut> buildBuiltins()
     add("shell.emoji", "Spotlight", "Show Emoji & Symbols", "SUPER + period",
         QStringLiteral("hl.dsp.global(\"lerp:emoji\")"));
 
+    auto luaZoomStep = [](double delta) {
+        return QStringLiteral(
+                   "function() local z = math.max(1.0, math.min(8.0, "
+                   "(tonumber(hl.get_config(\"cursor.zoom_factor\")) or 1.0) + (%1))); "
+                   "hl.config({ cursor = { zoom_factor = z } }) end")
+            .arg(QString::number(delta, 'g', 4));
+    };
+    static const QString kLuaInvertToggle = QStringLiteral(
+        "function() local d = os.getenv(\"LERP_ASSETS_DIR\") or "
+        "((os.getenv(\"XDG_DATA_HOME\") or ((os.getenv(\"HOME\") or \"\") .. \"/.local/share\")) .. "
+        "\"/lerp/qml/LerpCore/assets\"); local cur = tostring(hl.get_config(\"decoration.screen_shader\") or \"\"); "
+        "local on = (cur ~= \"\" and cur ~= \"[[EMPTY]]\"); "
+        "hl.config({ decoration = { screen_shader = on and \"\" or (d .. \"/a11y-invert-smart.glsl\") } }) end");
+    static const QString kLuaZoomToggle = QStringLiteral(
+        "function() local z = tonumber(hl.get_config(\"cursor.zoom_factor\")) or 1.0; "
+        "hl.config({ cursor = { zoom_factor = z > 1.05 and 1.0 or 2.0 } }) end");
+
     add("a11y.invert", "Accessibility", "Invert colours", "CTRL + ALT + SUPER + 8",
-        assetSh(QStringLiteral("a11y-hypr.sh"), QStringLiteral("invert-toggle")), false);
+        kLuaInvertToggle, false);
     add("a11y.zoom_toggle", "Accessibility", "Turn zoom on or off", "ALT + SUPER + 8",
-        assetSh(QStringLiteral("a11y-hypr.sh"), QStringLiteral("zoom-toggle")), false);
+        kLuaZoomToggle, false);
     add("a11y.zoom_in", "Accessibility", "Zoom in", "ALT + SUPER + equal",
-        assetSh(QStringLiteral("a11y-hypr.sh"), QStringLiteral("zoom-step 0.5")), false);
+        luaZoomStep(0.5), false);
     add("a11y.zoom_out", "Accessibility", "Zoom out", "ALT + SUPER + minus",
-        assetSh(QStringLiteral("a11y-hypr.sh"), QStringLiteral("zoom-step -0.5")), false);
+        luaZoomStep(-0.5), false);
 
     return list;
 }
