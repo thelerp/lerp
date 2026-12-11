@@ -1,0 +1,5 @@
+usr/share/lerp/defaults/config/quickshell
+usr/share/lerp/greeter
+usr/bin/lerp-greeter-run
+usr/bin/lerp-greeter-session
+usr/bin/lerp-greeter-sync

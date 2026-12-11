@@ -1,0 +1,157 @@
+Source: lerp
+Section: x11
+Priority: optional
+Maintainer: Lerp Project <maintainers@thelerp.org>
+Build-Depends: debhelper-compat (= 13),
+               cargo,
+               cmake,
+               g++,
+               git,
+               meson,
+               ninja-build,
+               pkgconf,
+               python3,
+               rustc,
+               libabsl-dev,
+               libcairo2-dev,
+               libcli11-dev,
+               libmagic-dev,
+               libglaze-dev,
+               libglib2.0-dev,
+               glslang-tools,
+               glslang-dev,
+               hwdata,
+               libiniparser-dev,
+               libjemalloc-dev,
+               liblcms2-dev,
+               libcanberra-dev,
+               libdisplay-info-dev,
+               libdrm-dev,
+               libei-dev,
+               libeis-dev,
+               libgbm-dev,
+               libglvnd-dev,
+               libheif-dev,
+               libinput-dev,
+               libjpeg-turbo8-dev,
+               libjxl-dev,
+               libliftoff-dev,
+               libpng-dev,
+               librsvg2-dev,
+               libseat-dev,
+               libspng-dev,
+               uuid-dev,
+               libwebp-dev,
+               libxcursor-dev,
+               libxcb1-dev,
+               libxkbcommon-dev,
+               libzip-dev,
+               liblua5.5-dev,
+               libegl-dev,
+               libgles-dev,
+               libmuparser-dev,
+               libpam0g-dev,
+               libpango1.0-dev,
+               libpipewire-0.3-dev,
+               libpixman-1-dev,
+               libpolkit-agent-1-dev,
+               libpolkit-gobject-1-dev,
+               libpugixml-dev,
+               libre2-dev,
+               libreadline-dev,
+               libsdbus-c++-dev,
+               libsystemd-dev,
+               libtomlplusplus-dev,
+               libvulkan-dev,
+               libwayland-dev,
+               wayland-protocols,
+               libxcb-util0-dev,
+               libxcb-errors-dev,
+               libxcb-image0-dev,
+               libxcb-render-util0-dev,
+               libxcb-icccm4-dev,
+               libxcb-composite0-dev,
+               libxcb-ewmh-dev,
+               libxcb-res0-dev,
+               libxcb-xfixes0-dev,
+               qt6-base-dev,
+               qt6-base-private-dev,
+               qt6-declarative-dev,
+               qt6-declarative-private-dev,
+               qt6-multimedia-dev,
+               qt6-shadertools-dev,
+               qt6-svg-dev,
+               qt6-wayland-dev,
+               qt6-wayland-private-dev
+Standards-Version: 4.7.0
+Homepage: https://github.com/thelerp/lerp
+
+Package: hyprlerp
+Architecture: amd64
+Depends: ${shlibs:Depends}, ${misc:Depends}, hwdata, xwayland
+Description: Private Hyprland compositor fork for the Lerp desktop
+ Hyprland fork with Lerp compositor patches and private protocol libraries
+ installed under /usr/lib/hyprlerp so it can coexist with stock Hyprland.
+
+Package: quicklerp
+Architecture: amd64
+Depends: ${shlibs:Depends}, ${misc:Depends},
+         qml6-module-qtquick-controls,
+         qml6-module-qtquick-layouts,
+         qml6-module-qtquick-shapes,
+         qml6-module-qtquick-effects,
+         qml6-module-qtmultimedia
+Description: Private Quickshell fork for the Lerp desktop
+ Quickshell fork built against system Qt 6 and installed under /usr/lib/quicklerp.
+
+Package: greetlerp
+Architecture: amd64
+Depends: ${shlibs:Depends}, ${misc:Depends}
+Description: Private greetd fork for the Lerp desktop
+ Greeter daemon and agreety installed under /usr/lib/greetlerp.
+
+Package: lerp-core
+Architecture: amd64
+Depends: ${shlibs:Depends}, ${misc:Depends}
+Description: Core C++/QML libraries and syshelper for the Lerp desktop
+ SettingsCore, LerpFiles, LerpPlugins, LerpSystem, LerpSettingsBackend,
+ lerp-syshelper, lerp-dev, and shared LerpCore QML modules.
+
+Package: lerp-shell
+Architecture: all
+Depends: ${misc:Depends},
+         lerp-core (= ${binary:Version}),
+         quicklerp (= ${binary:Version}),
+         bluez,
+         ffmpeg,
+         gnome-keyring,
+         grim,
+         gvfs,
+         iproute2,
+         jq,
+         network-manager,
+         pipewire,
+         pipewire-pulse,
+         power-profiles-daemon,
+         slurp,
+         upower,
+         wf-recorder,
+         wireplumber,
+         wl-clipboard,
+         xdg-desktop-portal,
+         xdg-desktop-portal-gtk,
+         xdg-user-dirs
+Description: QML shell, settings, lockscreen, and greeter UI for Lerp
+
+Package: lerp
+Architecture: amd64
+Depends: ${misc:Depends},
+         lerp-core (= ${binary:Version}),
+         lerp-shell (= ${binary:Version}),
+         hyprlerp (= ${binary:Version}),
+         quicklerp (= ${binary:Version}),
+         greetlerp (= ${binary:Version}),
+         dbus,
+         libnotify-bin,
+         xwayland
+Description: macOS-inspired Wayland desktop environment built on hyprlerp and quicklerp

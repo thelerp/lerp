@@ -1,0 +1,14 @@
+usr/lib/lerp/qml
+usr/libexec/lerp
+usr/libexec/lerp-syshelper
+usr/share/dbus-1/system.d/org.lerp.SysHelper.conf
+usr/share/dbus-1/system-services/org.lerp.SysHelper.service
+usr/share/polkit-1/actions/org.lerp.syshelper.policy
+usr/share/lerp/qml/LerpCore
+usr/bin/lerp-appearance
+usr/bin/lerp-keybinds
+usr/bin/lerp-monitor
+usr/bin/lerp-plugin
+usr/bin/lerp-share
+usr/bin/lerp-window
+usr/bin/lerp-workspace

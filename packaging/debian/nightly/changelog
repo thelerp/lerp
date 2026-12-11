@@ -1,0 +1,5 @@
+lerp (0.1.0~nightly-1) resolute; urgency=medium
+
+  * Lerp native Debian/Ubuntu package (nightly channel).
+
+ -- Lerp Project <maintainers@thelerp.org>  Fri, 11 Dec 2026 20:30:00 +0000

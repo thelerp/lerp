@@ -1,0 +1,194 @@
+#!/usr/bin/make -f
+export DH_VERBOSE = 1
+export DEB_BUILD_OPTIONS += nocheck noddebs
+export PATH := $(CURDIR)/_hyprdeps/bin:$(PATH)
+
+SRC_TREE := $(CURDIR)/src-tree
+STAGE := $(CURDIR)/debian/tmp
+NPROC := $(shell nproc)
+
+%:
+	dh $@
+
+override_dh_auto_clean:
+	rm -rf $(CURDIR)/_hyprdeps $(CURDIR)/build-hyprlerp $(CURDIR)/build-quicklerp \
+	       $(CURDIR)/build-settings-core $(CURDIR)/build-lerp-dev $(STAGE)
+
+override_dh_auto_configure:
+	@true
+
+override_dh_auto_build:
+	bash "$(SRC_TREE)/lerp/packaging/native/build-hyprlerp-deps.sh" \
+		--hyprlerp-src "$(SRC_TREE)/hyprlerp" \
+		--prefix "$(CURDIR)/_hyprdeps" \
+		--jobs "$(NPROC)"
+
+	PKG_CONFIG_PATH="$(CURDIR)/_hyprdeps/lib/pkgconfig:$(CURDIR)/_hyprdeps/share/pkgconfig" \
+	CMAKE_PREFIX_PATH="$(CURDIR)/_hyprdeps" \
+	cmake -S "$(SRC_TREE)/hyprlerp" -B "$(CURDIR)/build-hyprlerp" -G Ninja \
+		-DCMAKE_BUILD_TYPE=Release \
+		-DCMAKE_INSTALL_PREFIX=/usr/lib/hyprlerp \
+		-DCMAKE_INSTALL_LIBDIR=/usr/lib/hyprlerp/lib \
+		-DCMAKE_INSTALL_RPATH='$$ORIGIN/../lib' \
+		-DCMAKE_BUILD_WITH_INSTALL_RPATH=ON \
+		-DNO_HYPRPM=ON \
+		-DNO_UWSM=ON
+	cmake --build "$(CURDIR)/build-hyprlerp" -j"$(NPROC)"
+
+	cmake -S "$(SRC_TREE)/quicklerp" -B "$(CURDIR)/build-quicklerp" -G Ninja \
+		-DCMAKE_BUILD_TYPE=Release \
+		-DCMAKE_INSTALL_PREFIX=/usr/lib/quicklerp \
+		-DCMAKE_INSTALL_LIBDIR=lib \
+		-DDISTRIBUTOR="Lerp Native (Ubuntu)" \
+		-DDISTRIBUTOR_DEBUGINFO_AVAILABLE=NO \
+		-DINSTALL_QML_PREFIX=qml \
+		-DX11=OFF \
+		-DI3=OFF \
+		-DCRASH_HANDLER=OFF \
+		-DBUILD_TESTING=OFF
+	cmake --build "$(CURDIR)/build-quicklerp" -j"$(NPROC)"
+
+	cd "$(SRC_TREE)/greetlerp" && cargo build --release --locked -p greetd -p agreety
+
+	cmake -S "$(SRC_TREE)/core/settings-core" -B "$(CURDIR)/build-settings-core" -G Ninja \
+		-DCMAKE_BUILD_TYPE=Release \
+		-DCMAKE_INSTALL_PREFIX=/usr \
+		-DCMAKE_INSTALL_LIBDIR=lib \
+		-DCMAKE_INSTALL_LIBEXECDIR=libexec \
+		-DSETTINGSCORE_QML_INSTALL_DIR=/usr/lib/lerp/qml \
+		-DSETTINGSCORE_INSTALL_SYSHELPER=ON \
+		-DSETTINGSCORE_BUILD_TESTS=OFF \
+		-DSETTINGSCORE_SCHEMA_DIR="$(SRC_TREE)/core/qml/LerpCore/settings/schema"
+	cmake --build "$(CURDIR)/build-settings-core" -j"$(NPROC)"
+
+	cmake -S "$(SRC_TREE)/lerp/tools/lerp-dev" -B "$(CURDIR)/build-lerp-dev" -G Ninja \
+		-DCMAKE_BUILD_TYPE=Release \
+		-DCMAKE_INSTALL_PREFIX=/usr \
+		-DCMAKE_INSTALL_LIBEXECDIR=libexec \
+		-DLERPDEV_BUILD_TESTS=OFF
+	cmake --build "$(CURDIR)/build-lerp-dev" -j"$(NPROC)"
+
+override_dh_auto_test:
+	@true
+
+override_dh_auto_install:
+	# hyprlerp
+	DESTDIR="$(STAGE)" cmake --install "$(CURDIR)/build-hyprlerp"
+	rm -f "$(STAGE)/usr/lib/hyprlerp/share/hypr/"wall*.png
+	install -d "$(STAGE)/usr/lib/hyprlerp/lib"
+	cp -a "$(CURDIR)/_hyprdeps/lib/"lib*.so* "$(STAGE)/usr/lib/hyprlerp/lib/"
+
+	# quicklerp
+	DESTDIR="$(STAGE)" cmake --install "$(CURDIR)/build-quicklerp"
+	if [ -e "$(STAGE)/usr/lib/quicklerp/bin/quickshell" ] && [ ! -e "$(STAGE)/usr/lib/quicklerp/bin/qs" ]; then \
+		ln -sfn quickshell "$(STAGE)/usr/lib/quicklerp/bin/qs"; \
+	fi
+
+	# greetlerp
+	install -Dm755 "$(SRC_TREE)/greetlerp/target/release/greetd" "$(STAGE)/usr/lib/greetlerp/bin/greetd"
+	install -Dm755 "$(SRC_TREE)/greetlerp/target/release/agreety" "$(STAGE)/usr/lib/greetlerp/bin/agreety"
+	install -d "$(STAGE)/usr/lib/systemd/system" "$(STAGE)/usr/lib/sysusers.d"
+	printf '%s\n' \
+		'[Unit]' \
+		'Description=Greeter daemon (greetlerp)' \
+		'After=systemd-user-sessions.service plymouth-quit-wait.service' \
+		'After=getty@tty1.service kmsconvt@tty1.service' \
+		'Conflicts=greetd.service gdm.service sddm.service getty@tty1.service kmsconvt@tty1.service' \
+		'' \
+		'[Service]' \
+		'Type=simple' \
+		'ExecStart=/usr/lib/greetlerp/bin/greetd' \
+		'IgnoreSIGPIPE=no' \
+		'SendSIGHUP=yes' \
+		'TimeoutStopSec=30s' \
+		'KeyringMode=shared' \
+		'Restart=always' \
+		'RestartSec=1' \
+		'StartLimitBurst=5' \
+		'StartLimitInterval=30' \
+		'' \
+		'[Install]' \
+		'Alias=display-manager.service' \
+		> "$(STAGE)/usr/lib/systemd/system/greetlerp.service"
+	printf '%s\n' \
+		'u greeter - "Lerp greeter user" - -' \
+		'm greeter video' \
+		'm greeter render' \
+		'm greeter input' \
+		> "$(STAGE)/usr/lib/sysusers.d/greetlerp.conf"
+
+	# lerp-core
+	DESTDIR="$(STAGE)" cmake --install "$(CURDIR)/build-settings-core"
+	DESTDIR="$(STAGE)" cmake --install "$(CURDIR)/build-lerp-dev"
+	install -d "$(STAGE)/usr/share/lerp/qml" "$(STAGE)/usr/bin"
+	cp -a "$(SRC_TREE)/core/qml/LerpCore" "$(STAGE)/usr/share/lerp/qml/"
+	for f in "$(SRC_TREE)/core/bin/"*; do \
+		[ -f "$$f" ] && install -Dm755 "$$f" "$(STAGE)/usr/bin/$$(basename -- "$$f")"; \
+	done
+
+	# lerp-shell
+	install -d "$(STAGE)/usr/share/lerp/defaults/config/quickshell" "$(STAGE)/usr/share/lerp/greeter"
+	for shell in Mac LerpSettings LerpLock LerpGreeter LerpSurfaceKit; do \
+		if [ -d "$(SRC_TREE)/mac/config/quickshell/$$shell" ]; then \
+			cp -a "$(SRC_TREE)/mac/config/quickshell/$$shell" "$(STAGE)/usr/share/lerp/defaults/config/quickshell/"; \
+		fi; \
+	done
+	for sub in qml config bin scripts; do \
+		if [ -d "$(SRC_TREE)/greeter/$$sub" ]; then \
+			cp -a "$(SRC_TREE)/greeter/$$sub" "$(STAGE)/usr/share/lerp/greeter/"; \
+		fi; \
+	done
+	for f in "$(SRC_TREE)/greeter/bin/"*; do \
+		[ -f "$$f" ] && install -Dm755 "$$f" "$(STAGE)/usr/bin/$$(basename -- "$$f")"; \
+	done
+
+	# lerp
+	install -d "$(STAGE)/usr/share/lerp/lib" \
+	           "$(STAGE)/usr/share/lerp/themes" \
+	           "$(STAGE)/usr/share/lerp/defaults/config/hypr/conf.d" \
+	           "$(STAGE)/usr/share/lerp/defaults/share/applications" \
+	           "$(STAGE)/usr/share/applications" \
+	           "$(STAGE)/usr/share/wayland-sessions" \
+	           "$(STAGE)/etc/pam.d"
+	for f in "$(SRC_TREE)/lerp/bin/"*; do \
+		[ -f "$$f" ] && install -Dm755 "$$f" "$(STAGE)/usr/bin/$$(basename -- "$$f")"; \
+	done
+	install -Dm755 "$(SRC_TREE)/lerp/compositor/hyprlerp-session" "$(STAGE)/usr/bin/hyprlerp-session"
+	install -Dm644 "$(SRC_TREE)/lerp/lib/lerp-common.sh" "$(STAGE)/usr/share/lerp/lib/lerp-common.sh"
+	cp -a "$(SRC_TREE)/lerp/config/hypr/." "$(STAGE)/usr/share/lerp/defaults/config/hypr/"
+	if [ -f "$(STAGE)/usr/share/lerp/defaults/config/hypr/user/99-local.lua" ]; then \
+		cp -a "$(STAGE)/usr/share/lerp/defaults/config/hypr/user/99-local.lua" "$(STAGE)/usr/share/lerp/defaults/config/hypr/conf.d/99-local.lua"; \
+		rm -rf "$(STAGE)/usr/share/lerp/defaults/config/hypr/user"; \
+	fi
+	if [ -d "$(SRC_TREE)/lerp/config/hypr-lerp" ]; then \
+		cp -a "$(SRC_TREE)/lerp/config/hypr-lerp" "$(STAGE)/usr/share/lerp/defaults/config/hypr-lerp"; \
+	fi
+	if [ -d "$(SRC_TREE)/lerp/config/themes" ]; then \
+		cp -a "$(SRC_TREE)/lerp/config/themes/." "$(STAGE)/usr/share/lerp/themes/"; \
+	fi
+	install -Dm644 "$(SRC_TREE)/lerp/applications/org.lerp.Settings.desktop" "$(STAGE)/usr/share/applications/org.lerp.Settings.desktop"
+	install -Dm644 "$(SRC_TREE)/lerp/applications/mimeapps.list" "$(STAGE)/usr/share/lerp/defaults/share/applications/mimeapps.list"
+	install -Dm644 "$(SRC_TREE)/lerp/applications/xdg-terminals.list" "$(STAGE)/usr/share/lerp/defaults/share/xdg-terminals.list"
+	printf '%s\n' \
+		'[Desktop Entry]' \
+		'Name=Lerp' \
+		'Comment=Lerp desktop session (hyprlerp)' \
+		'Exec=/usr/bin/hyprlerp-session' \
+		'Type=Application' \
+		'DesktopNames=Hyprland' \
+		> "$(STAGE)/usr/share/wayland-sessions/lerp.desktop"
+	printf '%s\n' \
+		'#%PAM-1.0' \
+		'# Lerp lockscreen PAM configuration (managed by lerp)' \
+		'auth        include     common-auth' \
+		> "$(STAGE)/etc/pam.d/lerp-lock"
+	dpkg-parsechangelog -S Version > "$(STAGE)/usr/share/lerp/.version"
+
+override_dh_makeshlibs:
+	dh_makeshlibs -n
+
+override_dh_shlibdeps:
+	dh_shlibdeps -l$(STAGE)/usr/lib/hyprlerp/lib
+
+override_dh_dwz:
+	@true
