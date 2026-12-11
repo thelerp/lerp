@@ -44,7 +44,7 @@ Lerp installs into an existing user session. It is not sandboxed and does not
 try to be.
 
 - **Installer.** `install.sh`/`uninstall.sh` run as the user and never use root. They
-  copy files, build one compositor plugin and keep backups. They do not install
+  copy files and keep backups. They do not install
   packages, enable services or write outside the configured XDG roots (plus the
   documented `$HOME` fallbacks).
 - **Runtime shell.** Lerp is one long-lived Quickshell process with the user's full
@@ -53,10 +53,6 @@ try to be.
 - **Plugins.** Plugin QML runs in-process and unsandboxed. Manifest *capabilities* are a
   review aid, not a sandbox. Review a plugin before enabling it, exactly as you would
   review any script you run. See `mac/config/quickshell/Mac/docs/TRUST.md`.
-- **Window plugin.** `hyprdecor` is a native C++ plugin loaded into the compositor.
-  A bug there has compositor privileges. It is built from source (`hyprdecor`); the
-  installer does not download a prebuilt binary. It is ABI-fragile: rebuild after every
-  Hyprland update, as `build-hyprdecor` does.
 - **Network.** The installer and the lifecycle helpers do not call the network
   themselves, with two deliberate exceptions: `bin/lerp-update` runs
   `git fetch`/`git pull` against the configured remote, and

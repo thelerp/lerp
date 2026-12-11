@@ -12,4 +12,4 @@ installer and manifest (`install.sh`, `uninstall.sh`, `manifest.toml`), and proj
 Licensed under the GNU General Public License v3.0 or later (`GPL-3.0-or-later`,
 [`LICENSE`](LICENSE)). Because this repository's installer (`manifest.toml`) installs the full
 Lerp stack, [`LICENSES/`](LICENSES/) and [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md) also
-record upstream notices for sibling repositories (`mac`, `core`, `hyprdecor`).
+record upstream notices for sibling repositories (`mac`, `core`, `hyprlerp`).

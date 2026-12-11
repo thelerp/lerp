@@ -13,8 +13,8 @@ Helpers default to `${XDG_BIN_HOME:-~/.local/bin}`; the default layout is the be
 ## 0. Quick interactive install (recommended)
 
 For a fresh machine, [`setup.sh`](../setup.sh) guides you through Arch package setup, cloning
-sibling repositories (`core`, `mac`, `hyprdecor`, and optionally `hyprlerp`), building the
-compositor and plugins, running `install.sh` with backups, and enabling desktop services:
+sibling repositories (`core`, `mac`, and optionally `hyprlerp`), building the
+compositor, running `install.sh` with backups, and enabling desktop services:
 
 ```sh
 bash <(curl -fsSL https://raw.githubusercontent.com/thelerp/lerp/main/setup.sh)
@@ -100,7 +100,6 @@ mkdir -p ~/lerp && cd ~/lerp
 git clone https://github.com/thelerp/lerp.git
 git clone https://github.com/thelerp/core.git
 git clone https://github.com/thelerp/mac.git
-git clone https://github.com/thelerp/hyprdecor.git
 cd lerp
 ./install.sh --dry-run --skip-deps
 ```
@@ -138,10 +137,8 @@ Nothing is written. The action list comes from `manifest.toml` (26 components);
    `lerp-a11y`, the hardware helpers and the native `lerp-dev` tool the CLI
    wrappers call). Desktop launchers go to `$XDG_DATA_HOME/applications`.
    `bin/lerp-repo` stays in the checkout.
-5. **Plugin source** (`hyprdecor`) → `$XDG_DATA_HOME/lerp/hyprdecor/`.
-6. **Build.** `settings-core/build.sh` stages `SettingsCore`. The Hyprland `build.sh` writes
-   `hyprdecor.so` to `$XDG_DATA_HOME/hyprdecor/lerp/` and the `built-for` stamp that `hyprland.lua`
-   reads.
+5. **Build.** `settings-core/build.sh` stages `SettingsCore`. Title bars are native to `hyprlerp`,
+   so there is no separate window plugin to build.
 
 Install is idempotent: identical files are skipped, user files in a destination are kept, and
 a second run makes no duplicate backups. `~/.config/lerp/config.json` is preserved.
@@ -198,16 +195,14 @@ capture sources, and a live screencopy surface can lose the Wayland connection
 
 ```sh
 qs -c Lerp ipc call bar toggle                             # shell answers IPC
-hyprctl plugin list | grep '^Plugin hyprdecor'             # window plugin loaded
-cat "${XDG_DATA_HOME:-$HOME/.local/share}/hyprdecor/lerp/built-for"
-pkg-config --modversion hyprland                           # compare with built-for
+hyprctl getoption decoration:lerp_titlebars:enabled        # native title bars (hyprlerp)
 ../mac/config/quickshell/Mac/tools/verify-live.sh          # read-only smoke test
 ./bin/lerp-repo doctor
 ./bin/lerp-repo status
 ```
 
-If the plugin is missing, run `~/.local/bin/build-hyprdecor`. Rebuild after every `hyprlerp`
-update; `hyprland.lua` also runs `build-hyprdecor --if-stale` at login.
+If that option is missing, the session is not running `hyprlerp`; rebuild it with
+`compositor/build.sh` and log in again.
 
 ## 6. Updating
 
@@ -220,7 +215,7 @@ Updating, rollback and exporting a live machine are in [`release.md`](release.md
 ./uninstall.sh
 ```
 
-The default removes the Quickshell configs, helpers, launchers, plugin source, `hyprdecor.so`,
+The default removes the Quickshell configs, helpers, launchers, any legacy `hyprdecor` plugin files,
 `hypr-lerp`, the installed themes and the Wayland session entry
 under `$XDG_DATA_HOME/wayland-sessions`. It keeps `$XDG_CONFIG_HOME/lerp` (your settings),
 `$XDG_CONFIG_HOME/hypr` (`--purge-hypr` removes it) and the backups in
@@ -239,6 +234,5 @@ never removed automatically. `--keep-helpers` leaves `~/.local/bin` untouched.
 | `qs: command not found` | Install Quickshell; re-run without `--skip-deps`. |
 | `module "UI" is not installed` | Re-run `./install.sh`, or `bin/lerp-start`, which repairs the link. |
 | `SettingsCore QML module missing` | Re-run `./install.sh`, or use the `settings-core/build.sh` command above. |
-| `plugin was built against a different Hyprland` | `build-hyprdecor` after every Hyprland update. |
 | Shell starts then exits | `$XDG_STATE_HOME/lerp/Lerp.log`, then `bin/lerp-repo doctor`. |
 | Blurry text at 1.5× | Check `$XDG_STATE_HOME/lerp/scale-fix.log`. |

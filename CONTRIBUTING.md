@@ -8,7 +8,7 @@ XDG-aware, and free of machine-specific state.
 
 ## Repositories and sibling layout
 
-Check out the seven repositories side by side so cross-repo scripts and integration tests find each
+Check out the sibling repositories side by side so cross-repo scripts and integration tests find each
 other without extra setup:
 
 ```text
@@ -17,12 +17,11 @@ lerp-workspace/
 ├── core/       # Shared LerpCore QML module, settings schema, built-in plugins, SettingsCore C++ plugin
 ├── mac/        # Mac shell (`Mac`), standalone LerpSettings, LerpLock, shaders, UI kit
 ├── greeter/    # greetd Wayland greeter backend and PAM keyring setup
-├── hyprdecor/  # C++ Hyprland window plugin
 ├── hyprlerp/   # Hyprland fork
 └── quicklerp/  # Quickshell fork
 ```
 
-Environment variables (`LERP_DIR`, `LERP_CORE_DIR`, `LERP_MAC_DIR`, `HYPRDECOR_DIR`,
+Environment variables (`LERP_DIR`, `LERP_CORE_DIR`, `LERP_MAC_DIR`,
 `HYPRLERP_DIR`, `LERP_DEV`) override the default `../<repo>` sibling lookup.
 
 ## Ground rules
@@ -45,7 +44,7 @@ Environment variables (`LERP_DIR`, `LERP_CORE_DIR`, `LERP_MAC_DIR`, `HYPRDECOR_D
 5. **Keep docs accurate and links valid.** Relative Markdown links in `lerp` must point to files
    inside `lerp`; refer to paths in sibling repos with inline code spans naming the repo
    (for example, `` `mac/config/quickshell/Mac/docs/UI-KIT.md` `` or
-   `` `hyprdecor/build.sh` ``).
+   `` `compositor/build.sh` ``).
 
 ## Adding a component
 
@@ -62,8 +61,7 @@ destination = "@bin@/my-helper"
 mode = "755"
 ```
 
-Components sourced from a sibling repository declare `repo = "core"`, `repo = "mac"`, or
-`repo = "hyprdecor"`. Validate with `build/tools/lerp-dev manifest validate` and
+Components sourced from a sibling repository declare `repo = "core"` or `repo = "mac"`. Validate with `build/tools/lerp-dev manifest validate` and
 `./install.sh --dry-run --skip-deps --skip-build --no-start`.
 
 ## Workflow and style
@@ -76,8 +74,7 @@ commit with a small, coherent message.
 - **Lua:** four spaces, `hl.*` APIs, one bind or rule per line with a brief comment.
 - **QML (`core`, `mac`):** four spaces, UI tokens, not raw colours or durations
   (`mac/config/quickshell/Mac/docs/UI-KIT.md`).
-- **C++ (`tools/lerp-dev/`):** Qt 6 Core/Gui/Network/Test, CMake + Ninja; follow `hyprdecor` /
-  `core/settings-core` conventions for sibling C++ code, and test compositor changes against
+- **C++ (`tools/lerp-dev/`):** Qt 6 Core/Gui/Network/Test, CMake + Ninja; follow `core/settings-core` conventions for sibling C++ code, and test compositor changes against
   a live or nested session before claiming a fix.
 - **Markdown:** one sentence per line where practical, fenced commands, valid relative links.
 - **Commits:** `area: short message` (e.g. `install:`, `hypr:`, `bin:`, `tools:`, `docs:`,
@@ -107,7 +104,7 @@ sh tests/docs-claims.test.sh
 ./scripts/export.sh --check
 ```
 
-Sibling repositories (`LERP_CORE_DIR`, `LERP_MAC_DIR`, `HYPRDECOR_DIR`, `HYPRLERP_DIR`) are
+Sibling repositories (`LERP_CORE_DIR`, `LERP_MAC_DIR`, `HYPRLERP_DIR`) are
 optional for standalone checks; when present, cross-repo assertions run automatically.
 
 Sibling test suites:
@@ -118,9 +115,6 @@ cd ../core && sh settings-core/build.sh --test
 
 # mac
 cd ../mac && sh tests/run.sh
-
-# hyprdecor
-cd ../hyprdecor && sh tests/run.sh
 
 # hyprlerp
 cd ../hyprlerp && cmake -S . -B build-test -G Ninja -DCMAKE_BUILD_TYPE=Debug && \

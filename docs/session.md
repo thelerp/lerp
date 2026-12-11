@@ -157,7 +157,7 @@ Logs: `$XDG_STATE_HOME/lerp/Lerp.log`.
 | Logged in, no bar or Dock | `bin/lerp-start` output and `Lerp.log`; see UI in [`install.md`](install.md). |
 | UWSM installed, session fails | Test `uwsm start -e -D Hyprland hyprland.desktop` from a TTY; if the entry is missing, use `Exec=Hyprland` in a local copy. |
 | Portals fail or apps are blurry | `bin/lerp-bootstrap --check`, then log in again; portals need a new session after install. |
-| Worked before a Hyprland update | Run `~/.local/bin/build-hyprdecor`, or log out and back in. |
+| Worked before a Hyprland update | Re-run `compositor/build.sh` to rebuild `hyprlerp`, or log out and back in. |
 | Lerp session fails | The build may be missing or have a stale shared library under `$HYPRLERP_PREFIX`; the launcher falls back to the system Hyprland (re-run `compositor/build.sh` to relink). |
 
 ## Related

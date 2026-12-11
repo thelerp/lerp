@@ -3,8 +3,7 @@
 The desktop is five cooperating layers:
 
 ```text
-Hyprland (compositor, Lua config)
-├── hyprdecor (C++ plugin)        title bars, genie minimize, drag
+Hyprland / hyprlerp (compositor, Lua config, native title bars & genie minimize)
 ├── layer surfaces (Wayland)         lerp-bar / lerp-bar-bg / lerp-dock / lerp-spotlight / lerp-screenshot / lerp-widgets
 ├── qs -c Lerp                       one long-lived shell process
 │   ├── bar, Dock, desktop, widgets, apps
@@ -19,17 +18,16 @@ processes.
 
 ## Platform topology
 
-The platform is split across **seven** sibling repositories (`lerp-shell` is reserved for the future
+The platform is split across sibling repositories (`lerp-shell` is reserved for the future
 original Lerp design language):
 
 | Repository | Responsibility | Installed root(s) |
 | --- | --- | --- |
 | **`lerp`** | Hyprland Lua config, themes, session helpers, XDG portal backends, manifest/installer, `lerp-dev`, docs | `@config@/hypr`, `@config@/hypr-lerp`, `@bin@`, `@data@/lerp/themes` |
-| **`core`** | Shared `LerpCore` QML module (services, settings schema, migrations, plugin host & built-ins), C++ `SettingsCore`/`LerpFiles`/`LerpPlugins`/`LerpSystem` QML plugins, core CLI helpers | `@data@/lerp/qml/LerpCore`, `@data@/lerp/qml/{SettingsCore,LerpFiles,LerpPlugins,LerpSystem}`, `@bin@` |
+| **`core`** | Shared `LerpCore` QML module (services, settings schema, migrations, plugin host & built-ins), C++ `SettingsCore`/`LerpFiles`/`LerpPlugins`/`LerpSystem`/`LerpSettingsBackend` QML plugins, core CLI helpers | `@data@/lerp/qml/LerpCore`, `@data@/lerp/qml/{SettingsCore,LerpFiles,LerpPlugins,LerpSystem,LerpSettingsBackend}`, `@bin@` |
 | **`mac`** | macOS-style shell presentation (`Mac`), standalone `LerpSettings`, `LerpLock`, `LerpGreeter`, `LerpSurfaceKit`, shaders and UI kit | `@config@/quickshell/{Mac,LerpSettings,LerpLock}`, `@data@/lerp/qml/LerpSurfaceKit` |
 | **`greeter`** | Presentation-agnostic `greetd` display manager backend (`LerpGreeterBackend`), system installer, and user-state sync | `/usr/share/lerp-greeter`, `@bin@/lerp-greeter-sync` |
-| **`hyprdecor`** | C++ Hyprland window decoration plugin (title bars, genie minimize, drag) | `@data@/hyprdecor/lerp/hyprdecor.so`, `@data@/lerp/hyprdecor` |
-| **`hyprlerp`** | Hyprland fork (`compositor/hyprlerp.lock`) | System compositor binary + Wayland session |
+| **`hyprlerp`** | Hyprland fork (`compositor/hyprlerp.lock`) with native title bars, genie minimize, stacking, and Liquid Glass | System compositor binary + Wayland session |
 | **`quicklerp`** | Quickshell fork with shared RHI rendering, memory trimming, and runtime fixes | System shell runtime (`qs` / `quickshell`) |
 
 `install.sh`, `lerp-start`, and `lerp-shell-select` manage the active shell symlink
@@ -45,7 +43,7 @@ honest window state). Stock Hyprland marks every toplevel maximized and
 tiled and forces server-side decorations. The fork sends true `xdg_toplevel` states, honours each
 client's decoration choice (no compositor chrome on client-decorated windows), and draws one
 uniform Lerp frame around those windows (always: there is no option for the app's native frame).
-Interactive resize waits for the client's ack and commit. `hyprdecor` targets `hyprlerp` directly and relies on these native compositor features.
+Interactive resize waits for the client's ack and commit. Native title bars and window management live directly in `hyprlerp`.
 
 ## Variants
 
@@ -218,10 +216,9 @@ and do not write the Hyprland config. They resolve from `$LERP_BIN`, the shell's
    `misc.disable_autoreload = true`); `60-input` (`us,ara`, Alt+Shift, flat pointer, touchpad,
    gestures); `70-binds`; `80-window-rules` (`float-by-default`, XWayland drag fix, `hyprland-run`
    placement); `85-accessibility`; `85-nvim-help` (floating help popup).
-2. On **Hyprland 0.57+**, a `hyprland.start` hook runs `build-hyprdecor --if-stale`: rebuild when
-   the stamp differs, load `hyprdecor.so` when missing, then `hyprdecor-apply` re-applies options
-   after the asynchronous load. On 0.55/0.56 no compositor-side plugin loads. `HYPRDECOR_DISABLE=1`
-   or `$XDG_STATE_HOME/hyprdecor-disabled` skips it for recovery.
+2. Configures native `decoration.lerp_titlebars` directly and runs `lerp-titlebars` to apply
+   per-app hidden/forced lists and appearance options. `LERP_TITLEBARS_DISABLE=1`
+   or `$XDG_STATE_HOME/lerp-titlebars-disabled` skips it for recovery.
 3. Requires `lerp.lua`: autostart, Lerp's GlobalShortcut keybinds, hardware keys, LerpLock bind.
 4. Applies machine settings: locale, title-bar state, focus-on-activate, cursor warps, layer rules.
 5. Keeps autoreload disabled: a reload replaces output capture sources, so use `lerp-reload`.
@@ -245,7 +242,7 @@ can then get an invalid output and kill the Wayland connection. Therefore:
 - `misc.disable_autoreload = true` in `50-look-and-feel.lua`;
 - `lerp-reload` stops `Lerp`, runs `hyprctl reload config-only` (or `--full`), then starts it
   again. A failed reload still attempts the restart and returns an error. `--dry-run` shows the plan;
-- `hypr-titlebars` re-applies through `hyprdecor-apply` and falls back to `lerp-reload`. With no
+- `hypr-titlebars` re-applies through `lerp-titlebars` and falls back to `lerp-reload`. With no
   wrapper it refuses; it never runs a bare `hyprctl reload`;
 - applications are untouched; `lerp-start` waits for the Wayland socket and errors rather than loops.
 
@@ -259,8 +256,8 @@ Title bars are compositor decorations:
 
 - floating: above the window, reserving space; tiled/fullscreen: reserves nothing, revealed at the top edge;
 - buttons: close, minimize, zoom, floating/tiled; the bar samples the app's top colour;
-- `plugin:hyprdecor:bars` toggles them; `plugin:hyprdecor:always` keeps tiled bars out;
-- `appearance.trafficLights` (`liquid` | `flat`) is passed as `plugin:hyprdecor:buttons_style`;
+- `decoration:lerp_titlebars:enabled` toggles them; `decoration:lerp_titlebars:always` keeps tiled bars out;
+- `appearance.trafficLights` (`liquid` | `flat`) is passed as `decoration:lerp_titlebars:buttons_style`;
 - `Super + Shift + W` runs `hypr-titlebars` (persists state; fallback `lerp-reload`).
 
 The plugin also implements:
@@ -275,7 +272,7 @@ The plugin also implements:
 - **stacking**: native Hyprland order is used; the old custom order is disabled because drawing and
   hit-testing could disagree.
 
-`hyprdecor` targets `hyprlerp` directly; minimize, per-window maximize, stacking, and placement live natively in `hyprlerp` (`hl.dsp.window.minimize` and floating layout rules).
+Minimize, per-window maximize, stacking, and placement live natively in `hyprlerp` (`hl.dsp.window.minimize` and floating layout rules).
 Minimize is orthogonal to a floating maximize: the window comes back maximized. Fullscreen and tiled maximize are
 still left on minimize, so those windows come back as plain windows.
 Placement is `general:floating_placement`: "center" by default, "smart" when Settings → Desktop & Dock → Center new
@@ -309,8 +306,7 @@ not live app state, and never executes theme files.
 
 ```text
 Hyprland starts
-  -> hyprland.lua: conf.d modules
-  -> hyprland.start (0.57+): build-hyprdecor --if-stale
+  -> hyprland.lua: conf.d modules, decoration.lerp_titlebars, lerp-titlebars
   -> lerp.lua: on hyprland.start
        lerp-scale-fix, awww-daemon, fcitx5 -d (if present),
        LerpLock enable-sleep-lock.sh, lerp-start
@@ -347,12 +343,10 @@ This table is the configuration-ownership reference.
 | `$XDG_CONFIG_HOME/lerp/lock/settings.json` | Lock-screen media slot. |
 | `$XDG_CACHE_HOME/lerp/` (with `bar/`, `lock/`) | Clipboard images, lyrics/Canvas cache, notifications and glass cache (disposable). |
 | `$XDG_STATE_HOME/lerp/` | Logs, scale-fix log, crash fallbacks. |
-| `$XDG_STATE_HOME/hyprdecor/` | Per-app placement memory. |
 | `$XDG_STATE_HOME/hypr-titlebars` | Title-bar on/off state. |
 | `$XDG_STATE_HOME/lerp/backups/` | Installer backups. |
-| `$XDG_DATA_HOME/hyprdecor/hyprdecor.so`, `built-for` | Built plugin + stamp. |
 | `$XDG_DATA_HOME/lerp/qml/LerpCore/` | Shared `LerpCore` QML services, schema, migrations and built-in plugins (`core`). |
-| `$XDG_DATA_HOME/lerp/qml/SettingsCore/` | C++ settings QML module (plus `LerpFiles`, `LerpPlugins`, `LerpSystem`, built from `core/settings-core`). |
+| `$XDG_DATA_HOME/lerp/qml/SettingsCore/` | C++ settings QML module (plus `LerpFiles`, `LerpPlugins`, `LerpSystem`, `LerpSettingsBackend`, built from `core/settings-core`). |
 | `$XDG_DATA_HOME/lerp/qml/UI` | Symlink to `$XDG_CONFIG_HOME/quickshell/Lerp/ui`. |
 | `$XDG_DATA_HOME/lerp/licenses/` | Installed third-party notices and license texts. |
 | `$XDG_DATA_HOME/lerp/` | Installed plugin source (this repo). |

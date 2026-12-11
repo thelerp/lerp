@@ -2,7 +2,7 @@
 
 A Wayland desktop built on **Hyprland** (`hyprlerp`) and **Quickshell** (`quicklerp`).
 
-Includes a menu bar, dock, Control Center, Spotlight, notifications, desktop icons, a standalone Settings app, an isolated lock screen (`LerpLock`), a `greetd` greeter, compositor-side title bars and genie minimize (`hyprdecor`), and Liquid Glass (`hyprlerp`).
+Includes a menu bar, dock, Control Center, Spotlight, notifications, desktop icons, a standalone Settings app, an isolated lock screen (`LerpLock`), a `greetd` greeter, and compositor-side title bars, genie minimize, and Liquid Glass (`hyprlerp`).
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/assets/desktop-mac-dark.webp">
@@ -40,7 +40,7 @@ For manual non-root setup or local clones, see [`docs/install.md`](docs/install.
 
 ## Repositories
 
-Lerp is split across seven repos under [github.com/thelerp](https://github.com/thelerp):
+Lerp is split across sibling repos under [github.com/thelerp](https://github.com/thelerp):
 
 | Repo | Role |
 | --- | --- |
@@ -48,15 +48,14 @@ Lerp is split across seven repos under [github.com/thelerp](https://github.com/t
 | [**`core`**](https://github.com/thelerp/core) | Shared `LerpCore` QML services, C++ `SettingsCore` modules, plugin runtime |
 | [**`mac`**](https://github.com/thelerp/mac) | Desktop shell, Settings app, `LerpLock`, `LerpGreeter` |
 | [**`greeter`**](https://github.com/thelerp/greeter) | `greetd` Wayland greeter backend and PAM keyring setup |
-| [**`hyprdecor`**](https://github.com/thelerp/hyprdecor) | C++ Hyprland plugin for title bars, tinting, and genie minimize |
-| [**`hyprlerp`**](https://github.com/thelerp/hyprlerp) | Hyprland fork with native floating window management and Liquid Glass |
+| [**`hyprlerp`**](https://github.com/thelerp/hyprlerp) | Hyprland fork with native floating window management, title bars, genie minimize, and Liquid Glass |
 | [**`quicklerp`**](https://github.com/thelerp/quicklerp) | Quickshell fork with shared RHI rendering, memory trimming, and runtime fixes |
 
 `core` is shared across swappable shell frontends (`mac` ships today; `shell` is planned).
 
 ## Highlights
 
-- Liquid Glass refraction in `hyprlerp` and per-app title-bar tinting + genie minimize in `hyprdecor` (`lerp-profile lite` falls back to flat frost)
+- Liquid Glass refraction, per-app title-bar tinting, and genie minimize in `hyprlerp` (`lerp-profile lite` falls back to flat frost)
 - Standalone Settings app backed by C++ `SettingsCore` (typed schema, atomic writes) and `lerp-config`
 - Isolated lock screen (`LerpLock`) running as its own process, plus a native `greetd` greeter with automatic `gnome-keyring` unlock
 - Wallpaper-aware theming (`lerp-theme`) for GTK 3/4, terminals, and Qt, default `mimeapps.list` and `xdg-terminals.list` under `XDG_DATA_HOME`, and 10 built-in plugins
@@ -76,7 +75,7 @@ lerp restore --latest      # restore previous config backup
 ## Docs & tests
 
 - Docs index: [`docs/README.md`](docs/README.md) ([install](docs/install.md), [architecture](docs/architecture.md), [keybinds](docs/keybinds.md), [session](docs/session.md), [release](docs/release.md))
-- Offline tests in any repo: `sh tests/run.sh` (`bash tests/run.sh` in `hyprdecor`)
+- Offline tests in any repo: `sh tests/run.sh`
 
 ## License
 
