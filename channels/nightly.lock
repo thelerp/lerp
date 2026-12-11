@@ -1,0 +1,45 @@
+# Rolling nightly snapshot of Lerp (all 7 repositories).
+# Updated automatically by .github/workflows/nightly.yml after all gates pass.
+channel = "nightly"
+lerp_release = "nightly"
+
+[toolchain]
+qt_min = "6.6.0"
+bundled_qt = "6.12.1"
+
+[repos.lerp]
+branch = "main"
+commit = "394ec957d7b35e9e882e647aa4ecb5731f74951b"
+
+[repos.core]
+branch = "main"
+commit = "e44cf903f1a3377eb801cc8154f061e9d351fec4"
+
+[repos.mac]
+branch = "main"
+commit = "af4df687b9197bde8e1fc49e5fffaa00b9cd56d8"
+
+[repos.greeter]
+branch = "main"
+commit = "4fc51101d1d3fa45b9aa97713ec5e6346e0c9dbd"
+
+[packages.hyprlerp]
+branch = "main"
+commit = "2545a08a2e4ad9896df70bbd6eecf0abb2f2b44b"
+upstream_repo = "https://github.com/hyprwm/Hyprland"
+upstream_branch = "main"
+upstream_commit = "fca078ad89be1ae58bd02b8d10353223eca8b18c"
+
+[packages.quicklerp]
+branch = "quicklerp"
+commit = "f7f0f2cf944162274f3b58f64b61e3dfa73bf12d"
+upstream_repo = "https://github.com/quickshell-mirror/quickshell"
+upstream_branch = "master"
+upstream_commit = "9b0f339b19057f4731bf3b48293307d7ef241671"
+
+[packages.greetlerp]
+branch = "greetlerp"
+commit = "b4e4af2568ae4937a0e9a29900948e45fda551ed"
+upstream_repo = "https://git.sr.ht/~kennylevinsen/greetd"
+upstream_branch = "master"
+upstream_commit = "9cba565136c05c553374ca1466a17e0886107386"
