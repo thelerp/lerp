@@ -40,7 +40,7 @@ is_host_abi_lib() {
 }
 
 step "1. Staging binaries, plugins, QML, and share assets"
-for bin in Hyprland start-hyprland hyprctl quickshell lerp-dev lerp-portal awww awww-daemon cliphist lua luac; do
+for bin in Hyprland start-hyprland hyprctl quickshell lerp-dev lerp-portal awww awww-daemon cliphist lua luac greetd agreety; do
     [ -e "$SRC_PREFIX/bin/$bin" ] && cp -a "$SRC_PREFIX/bin/$bin" "$STAGE/bin/"
 done
 [ -e "$STAGE/bin/quickshell" ] && ln -sfn quickshell "$STAGE/bin/qs"
@@ -213,6 +213,7 @@ unset LD_LIBRARY_PATH
 missing=0
 for bin in "$STAGE/bin/Hyprland" "$STAGE/bin/start-hyprland" "$STAGE/bin/hyprctl" \
            "$STAGE/bin/qs" "$STAGE/bin/lerp-dev" "$STAGE/bin/lerp-portal" "$STAGE/bin/awww" "$STAGE/bin/cliphist" \
+           "$STAGE/bin/greetd" "$STAGE/bin/agreety" \
            "$STAGE/libexec/xdg-desktop-portal-hyprland" \
            "$STAGE/qml/SettingsCore/libsettingscoreplugin.so" \
            "$STAGE/qml/LerpFiles/liblerpfilesplugin.so" \

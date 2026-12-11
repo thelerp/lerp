@@ -7,6 +7,63 @@ use std::io::{self, Read};
 use std::path::{Path, PathBuf};
 use std::time::{SystemTime, UNIX_EPOCH};
 
+pub const DEFAULT_RELEASE_REPO: &str = "thelerp/lerp";
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize, clap::ValueEnum)]
+#[serde(rename_all = "lowercase")]
+pub enum ReleaseChannel {
+    #[default]
+    Stable,
+    Nightly,
+}
+
+impl std::fmt::Display for ReleaseChannel {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            ReleaseChannel::Stable => f.write_str("stable"),
+            ReleaseChannel::Nightly => f.write_str("nightly"),
+        }
+    }
+}
+
+impl ReleaseChannel {
+    pub fn default_manifest_url(self, repo: &str) -> String {
+        match self {
+            ReleaseChannel::Stable => {
+                format!("https://github.com/{repo}/releases/latest/download/release-manifest.json")
+            }
+            ReleaseChannel::Nightly => {
+                format!("https://github.com/{repo}/releases/download/nightly/release-manifest.json")
+            }
+        }
+    }
+
+    pub fn infer_from_manifest_url(url: &str) -> Option<Self> {
+        if url.contains("/releases/download/nightly/") {
+            Some(ReleaseChannel::Nightly)
+        } else if url.contains("/releases/latest/download/") || url.contains("/releases/download/v") {
+            Some(ReleaseChannel::Stable)
+        } else {
+            None
+        }
+    }
+
+    /// Rewrites a GitHub releases manifest URL to target `self`, preserving custom repo if matched.
+    pub fn rewrite_manifest_url(self, existing: Option<&str>, default_repo: &str) -> Option<String> {
+        let Some(url) = existing else {
+            return Some(self.default_manifest_url(default_repo));
+        };
+        if let Some(rest) = url.strip_prefix("https://github.com/") {
+            if let Some((repo, tail)) = rest.split_once("/releases/") {
+                if tail.ends_with("/release-manifest.json") && !repo.is_empty() {
+                    return Some(self.default_manifest_url(repo));
+                }
+            }
+        }
+        None
+    }
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, clap::ValueEnum)]
 #[serde(rename_all = "lowercase")]
 pub enum ConfigMode {
@@ -52,6 +109,8 @@ pub struct InstallLedger {
     pub assets_sha256: Option<String>,
     #[serde(default)]
     pub greeter_installed: bool,
+    #[serde(default)]
+    pub channel: ReleaseChannel,
     #[serde(default)]
     pub manifest_url: Option<String>,
     #[serde(default)]
@@ -263,6 +322,7 @@ mod tests {
             desktop_sha256: Some("bbb".to_string()),
             assets_sha256: Some("ccc".to_string()),
             greeter_installed: true,
+            channel: ReleaseChannel::Stable,
             manifest_url: Some("https://example.invalid/release-manifest.json".to_string()),
             updated_at: "2026-12-02T12:00:00Z".to_string(),
         };
@@ -329,6 +389,58 @@ mod tests {
         )
         .unwrap();
         assert!(InstallLedger::load(&bad_ledger).is_err());
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn legacy_ledger_defaults_to_stable_and_channel_url_helpers() {
+        let dir = std::env::temp_dir().join(format!("lerp-up-ledger-ch-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(&dir).unwrap();
+        let legacy_path = dir.join("ledger.json");
+        fs::write(
+            &legacy_path,
+            r#"{"version":"0.1.0","previous_version":null,"prefix":"/opt/lerp","config_mode":"isolated","profile":"core","distro":"arch"}"#,
+        )
+        .unwrap();
+        let loaded = InstallLedger::load(&legacy_path).unwrap();
+        assert_eq!(loaded.channel, ReleaseChannel::Stable);
+
+        assert_eq!(
+            ReleaseChannel::Nightly.default_manifest_url(DEFAULT_RELEASE_REPO),
+            "https://github.com/thelerp/lerp/releases/download/nightly/release-manifest.json"
+        );
+        assert_eq!(
+            ReleaseChannel::Stable.default_manifest_url(DEFAULT_RELEASE_REPO),
+            "https://github.com/thelerp/lerp/releases/latest/download/release-manifest.json"
+        );
+        assert_eq!(
+            ReleaseChannel::infer_from_manifest_url(
+                "https://github.com/thelerp/lerp/releases/download/nightly/release-manifest.json"
+            ),
+            Some(ReleaseChannel::Nightly)
+        );
+        assert_eq!(
+            ReleaseChannel::infer_from_manifest_url(
+                "https://github.com/thelerp/lerp/releases/latest/download/release-manifest.json"
+            ),
+            Some(ReleaseChannel::Stable)
+        );
+        assert_eq!(
+            ReleaseChannel::Nightly.rewrite_manifest_url(
+                Some("https://github.com/fork/lerp/releases/latest/download/release-manifest.json"),
+                DEFAULT_RELEASE_REPO
+            ),
+            Some("https://github.com/fork/lerp/releases/download/nightly/release-manifest.json".to_string())
+        );
+        assert_eq!(
+            ReleaseChannel::Nightly.rewrite_manifest_url(
+                Some("https://mirror.example.invalid/custom-manifest.json"),
+                DEFAULT_RELEASE_REPO
+            ),
+            None
+        );
+
         let _ = fs::remove_dir_all(&dir);
     }
 }

@@ -127,7 +127,7 @@ pub(super) fn wire_runtime_links(
     }
 
     let qml_dest_root = data_home.join("lerp/qml");
-    for mod_name in ["SettingsCore", "LerpFiles", "LerpPlugins", "LerpSystem"] {
+    for mod_name in ["SettingsCore", "LerpFiles", "LerpPlugins", "LerpSystem", "LerpSettingsBackend"] {
         let src = prefix.join("current/qml").join(mod_name);
         if src.exists() {
             let dest = qml_dest_root.join(mod_name);

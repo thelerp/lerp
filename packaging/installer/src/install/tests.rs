@@ -4,13 +4,14 @@ use super::host_pkgs::{
 };
 use super::layers::{persist_self_binary, seed_default_wallpapers};
 use super::lifecycle::{
-    run_rollback_with_context, run_uninstall_with_context, run_update_with_context,
+    run_channel_get_at, run_channel_set_at, run_rollback_with_context, run_uninstall_with_context,
+    run_update_with_context,
 };
 use super::{run_install_with_context, InstallOptions, InstallPaths, UpdateOptions};
 use crate::distro::{
     ImmutableStatus, InitSystem, OsRelease, PrivilegeElevator, ProbeReport, SelinuxMode,
 };
-use crate::ledger::{ConfigMode, InstallLedger};
+use crate::ledger::{ConfigMode, InstallLedger, ReleaseChannel};
 use crate::packages::{PackagesCatalog, Profile, Tier};
 use std::fs::{self, File};
 use std::path::{Path, PathBuf};
@@ -138,6 +139,7 @@ fn install_dry_run_and_lifecycle_update_rollback_uninstall() {
         local_assets: None,
         local_apple_emoji: None,
         manifest: None,
+        channel: None,
         version: "0.1.0".to_string(),
         prefix: Some(prefix.clone()),
         user_only: false,
@@ -187,6 +189,7 @@ fn install_dry_run_and_lifecycle_update_rollback_uninstall() {
         local_assets: None,
         local_apple_emoji: None,
         manifest: None,
+        channel: None,
         version: Some("0.2.0".to_string()),
         dry_run: false,
         allow_insecure_http: false,
@@ -278,6 +281,7 @@ fn merge_mode_creates_backup_and_new_fallback() {
         local_assets: None,
         local_apple_emoji: None,
         manifest: None,
+        channel: None,
         version: "0.1.0".to_string(),
         prefix: Some(prefix),
         user_only: true,
@@ -391,6 +395,7 @@ fn local_assets_apple_emoji_user_wiring_and_portal_cleanup() {
         local_assets: Some(assets_tar),
         local_apple_emoji: Some(emoji_src),
         manifest: None,
+        channel: None,
         version: "1.0.0".to_string(),
         prefix: Some(prefix.clone()),
         user_only: true,
@@ -532,6 +537,7 @@ fn user_portal_wiring_creates_and_cleans_default_portals_conf() {
         local_assets: None,
         local_apple_emoji: None,
         manifest: None,
+        channel: None,
         version: "1.0.0".to_string(),
         prefix: Some(prefix),
         user_only: true,
@@ -785,6 +791,7 @@ fn persist_self_binary_and_manifest_url_update_fallback() {
         local_assets: None,
         local_apple_emoji: None,
         manifest: Some(manifest_path.to_string_lossy().to_string()),
+        channel: None,
         version: "dev".to_string(),
         prefix: Some(prefix.clone()),
         user_only: true,
@@ -821,6 +828,7 @@ fn persist_self_binary_and_manifest_url_update_fallback() {
         local_assets: None,
         local_apple_emoji: None,
         manifest: None,
+        channel: None,
         version: None,
         dry_run: false,
         allow_insecure_http: false,
@@ -868,6 +876,7 @@ fn immutable_os_fails_fast_with_layering_guidance() {
         local_assets: None,
         local_apple_emoji: None,
         manifest: None,
+        channel: None,
         version: "1.0.0".to_string(),
         prefix: Some(prefix),
         user_only: false,
@@ -919,6 +928,7 @@ fn update_preserves_original_backup_dir_and_records_synced_configs_for_uninstall
         local_assets: None,
         local_apple_emoji: None,
         manifest: None,
+        channel: None,
         version: "1.0.0".to_string(),
         prefix: Some(prefix),
         user_only: true,
@@ -961,6 +971,7 @@ fn update_preserves_original_backup_dir_and_records_synced_configs_for_uninstall
         local_assets: None,
         local_apple_emoji: None,
         manifest: None,
+        channel: None,
         version: Some("1.1.0".to_string()),
         dry_run: false,
         allow_insecure_http: false,
@@ -1006,6 +1017,7 @@ fn version_traversal_rejected_on_install_and_update() {
         local_assets: None,
         local_apple_emoji: None,
         manifest: None,
+        channel: None,
         version: "../../etc".to_string(),
         prefix: Some(prefix.clone()),
         user_only: true,
@@ -1032,6 +1044,7 @@ fn version_traversal_rejected_on_install_and_update() {
         local_assets: None,
         local_apple_emoji: None,
         manifest: None,
+        channel: None,
         version: Some("../pwn".to_string()),
         dry_run: true,
         allow_insecure_http: false,
@@ -1155,6 +1168,7 @@ fn update_dry_run_remote_manifest_and_reuse_eisdir_and_same_version_prev() {
         local_assets: None,
         local_apple_emoji: None,
         manifest: None,
+        channel: None,
         version: "1.0.0".to_string(),
         prefix: Some(prefix.clone()),
         user_only: true,
@@ -1189,6 +1203,7 @@ fn update_dry_run_remote_manifest_and_reuse_eisdir_and_same_version_prev() {
         local_assets: None,
         local_apple_emoji: None,
         manifest: Some(remote_manifest.to_string_lossy().to_string()),
+        channel: None,
         version: None,
         dry_run: true,
         allow_insecure_http: false,
@@ -1207,6 +1222,7 @@ fn update_dry_run_remote_manifest_and_reuse_eisdir_and_same_version_prev() {
         local_assets: None,
         local_apple_emoji: None,
         manifest: None,
+        channel: None,
         version: Some("2.0.0".to_string()),
         dry_run: false,
         allow_insecure_http: false,
@@ -1230,6 +1246,7 @@ fn update_dry_run_remote_manifest_and_reuse_eisdir_and_same_version_prev() {
         local_assets: None,
         local_apple_emoji: None,
         manifest: None,
+        channel: None,
         version: Some("2.0.0".to_string()),
         dry_run: false,
         allow_insecure_http: false,
@@ -1267,6 +1284,7 @@ fn partial_install_writes_ledger_checkpoint_for_uninstall() {
         local_assets: None,
         local_apple_emoji: None,
         manifest: None,
+        channel: None,
         version: "1.0.0".to_string(),
         prefix: Some(prefix.clone()),
         user_only: true,
@@ -1289,4 +1307,136 @@ fn partial_install_writes_ledger_checkpoint_for_uninstall() {
     run_uninstall_with_context(&paths, true, false, true, &PrivilegeElevator::Root).unwrap();
     assert!(!prefix.exists(), "uninstall must clean up partial install");
     assert!(!paths.ledger_path.exists());
+}
+
+#[test]
+fn channel_get_and_set_persists_and_switches_manifest_url() {
+    let tmp = TempDir::new("lerp-test-channel-getset");
+    let root = tmp.path();
+    let prefix = root.join("opt/lerp");
+    let paths = InstallPaths::for_test(root, prefix.clone());
+    let catalog = PackagesCatalog::load_embedded().unwrap();
+    let probe = fake_probe(root);
+
+    let rt_tar = root.join("artifacts/rt.tar");
+    make_tar_file(&rt_tar, &[("bin/Hyprland", "#!/bin/sh\necho ok\n", 0o755)]);
+
+    let opts = InstallOptions {
+        local_runtime: Some(rt_tar),
+        local_desktop: None,
+        local_assets: None,
+        local_apple_emoji: None,
+        manifest: None,
+        channel: None,
+        version: "0.1.0".to_string(),
+        prefix: Some(prefix),
+        user_only: true,
+        profile: Profile::Core,
+        config_mode: ConfigMode::Isolated,
+        skip_packages: true,
+        skip_session: true,
+        codecs: false,
+        greeter: false,
+        dry_run: false,
+        allow_insecure_http: false,
+        yes: true,
+    };
+    run_install_with_context(&opts, &paths, &catalog, &probe).unwrap();
+    assert_eq!(run_channel_get_at(&paths.ledger_path).unwrap(), ReleaseChannel::Stable);
+
+    let switched = run_channel_set_at(&paths.ledger_path, ReleaseChannel::Nightly).unwrap();
+    assert_eq!(switched.channel, ReleaseChannel::Nightly);
+    assert_eq!(
+        switched.manifest_url.as_deref(),
+        Some("https://github.com/thelerp/lerp/releases/download/nightly/release-manifest.json")
+    );
+    assert_eq!(run_channel_get_at(&paths.ledger_path).unwrap(), ReleaseChannel::Nightly);
+
+    let back = run_channel_set_at(&paths.ledger_path, ReleaseChannel::Stable).unwrap();
+    assert_eq!(back.channel, ReleaseChannel::Stable);
+    assert_eq!(
+        back.manifest_url.as_deref(),
+        Some("https://github.com/thelerp/lerp/releases/latest/download/release-manifest.json")
+    );
+}
+
+#[test]
+fn install_update_channel_switch_and_rollback_with_manifest_channel() {
+    let tmp = TempDir::new("lerp-test-channel-switch");
+    let root = tmp.path();
+    let prefix = root.join("opt/lerp");
+    let paths = InstallPaths::for_test(root, prefix.clone());
+    let catalog = PackagesCatalog::load_embedded().unwrap();
+    let probe = fake_probe(root);
+
+    let rt_v1 = root.join("artifacts/rt-v1.tar");
+    make_tar_file(&rt_v1, &[("bin/Hyprland", "#!/bin/sh\necho stable\n", 0o755)]);
+    let rt_nightly = root.join("artifacts/rt-nightly.tar");
+    make_tar_file(&rt_nightly, &[("bin/Hyprland", "#!/bin/sh\necho nightly\n", 0o755)]);
+
+    let stable_manifest = root.join("artifacts/stable-manifest.json");
+    fs::write(
+        &stable_manifest,
+        format!(
+            r#"{{"version":"0.1.0","channel":"stable","runtime":{{"url":"{}"}}}}"#,
+            rt_v1.display()
+        ),
+    )
+    .unwrap();
+    let nightly_manifest = root.join("artifacts/nightly-manifest.json");
+    fs::write(
+        &nightly_manifest,
+        format!(
+            r#"{{"version":"nightly","channel":"nightly","runtime":{{"url":"{}"}}}}"#,
+            rt_nightly.display()
+        ),
+    )
+    .unwrap();
+
+    let install_opts = InstallOptions {
+        local_runtime: None,
+        local_desktop: None,
+        local_assets: None,
+        local_apple_emoji: None,
+        manifest: Some(stable_manifest.to_string_lossy().to_string()),
+        channel: None,
+        version: "dev".to_string(),
+        prefix: Some(prefix),
+        user_only: true,
+        profile: Profile::Core,
+        config_mode: ConfigMode::Isolated,
+        skip_packages: true,
+        skip_session: true,
+        codecs: false,
+        greeter: false,
+        dry_run: false,
+        allow_insecure_http: false,
+        yes: true,
+    };
+    run_install_with_context(&install_opts, &paths, &catalog, &probe).unwrap();
+    let l1 = InstallLedger::load(&paths.ledger_path).unwrap();
+    assert_eq!(l1.version, "0.1.0");
+    assert_eq!(l1.channel, ReleaseChannel::Stable);
+
+    let upd_nightly = UpdateOptions {
+        local_runtime: None,
+        local_desktop: None,
+        local_assets: None,
+        local_apple_emoji: None,
+        manifest: Some(nightly_manifest.to_string_lossy().to_string()),
+        channel: Some(ReleaseChannel::Nightly),
+        version: None,
+        dry_run: false,
+        allow_insecure_http: false,
+        yes: true,
+    };
+    run_update_with_context(&upd_nightly, &paths, &PrivilegeElevator::Root).unwrap();
+    let l2 = InstallLedger::load(&paths.ledger_path).unwrap();
+    assert_eq!(l2.version, "nightly");
+    assert_eq!(l2.previous_version.as_deref(), Some("0.1.0"));
+    assert_eq!(l2.channel, ReleaseChannel::Nightly);
+
+    run_rollback_with_context(&paths, false, true).unwrap();
+    let l3 = InstallLedger::load(&paths.ledger_path).unwrap();
+    assert_eq!(l3.version, "0.1.0");
 }

@@ -14,7 +14,10 @@ use crate::fs_ops::{
     atomic_symlink_with_elevation, ensure_prefix_dir, prefix_needs_elevation,
     remove_dir_with_elevation, remove_path_with_elevation, run_elevated_cmd,
 };
-use crate::ledger::{sha256_file, utc_timestamp_iso, validate_version, InstallLedger};
+use crate::ledger::{
+    sha256_file, utc_timestamp_iso, validate_version, InstallLedger, ReleaseChannel,
+    DEFAULT_RELEASE_REPO,
+};
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -51,6 +54,47 @@ fn restore_ledger_backup(ledger: &InstallLedger, paths: &InstallPaths) -> Result
     Ok(())
 }
 
+pub fn run_channel_get() -> Result<ReleaseChannel, String> {
+    let ledger_path = InstallLedger::default_path()?;
+    run_channel_get_at(&ledger_path)
+}
+
+pub fn run_channel_get_at(ledger_path: &Path) -> Result<ReleaseChannel, String> {
+    let ledger = InstallLedger::load(ledger_path).map_err(|_| {
+        format!(
+            "no existing installation ledger found at {} (run `lerp-up install` first)",
+            ledger_path.display()
+        )
+    })?;
+    Ok(ledger.channel)
+}
+
+pub fn run_channel_set(channel: ReleaseChannel) -> Result<InstallLedger, String> {
+    let ledger_path = InstallLedger::default_path()?;
+    run_channel_set_at(&ledger_path, channel)
+}
+
+pub fn run_channel_set_at(
+    ledger_path: &Path,
+    channel: ReleaseChannel,
+) -> Result<InstallLedger, String> {
+    let mut ledger = InstallLedger::load(ledger_path).map_err(|_| {
+        format!(
+            "no existing installation ledger found at {} (run `lerp-up install` first)",
+            ledger_path.display()
+        )
+    })?;
+    ledger.channel = channel;
+    if let Some(new_url) =
+        channel.rewrite_manifest_url(ledger.manifest_url.as_deref(), DEFAULT_RELEASE_REPO)
+    {
+        ledger.manifest_url = Some(new_url);
+    }
+    ledger.updated_at = utc_timestamp_iso();
+    ledger.save_atomic(ledger_path)?;
+    Ok(ledger)
+}
+
 pub fn run_update(opts: UpdateOptions) -> Result<(), String> {
     let ledger_path = InstallLedger::default_path()?;
     let ledger = InstallLedger::load(&ledger_path).map_err(|_| {
@@ -73,13 +117,19 @@ pub fn run_update_with_context(
     let has_local_input = opts.local_runtime.is_some()
         || opts.local_desktop.is_some()
         || opts.local_assets.is_some();
-    let effective_manifest = opts.manifest.as_deref().or_else(|| {
-        if has_local_input {
-            None
-        } else {
-            old_ledger.manifest_url.as_deref()
-        }
-    });
+    let target_channel = opts.channel.unwrap_or(old_ledger.channel);
+    let resolved_manifest = if let Some(ref m) = opts.manifest {
+        Some(m.clone())
+    } else if has_local_input {
+        None
+    } else if opts.channel.is_some() && opts.channel != Some(old_ledger.channel) {
+        target_channel
+            .rewrite_manifest_url(old_ledger.manifest_url.as_deref(), DEFAULT_RELEASE_REPO)
+            .or_else(|| Some(target_channel.default_manifest_url(DEFAULT_RELEASE_REPO)))
+    } else {
+        old_ledger.manifest_url.clone()
+    };
+    let effective_manifest = resolved_manifest.as_deref();
     if effective_manifest.is_none() && !has_local_input && opts.local_apple_emoji.is_none() {
         return Err(
             "no update source specified and no manifest_url recorded in ledger.json; pass --manifest <url> or --local-runtime/--local-desktop"
@@ -143,10 +193,16 @@ pub fn run_update_with_context(
         reuse_runtime = true;
     }
 
+    let new_channel = opts
+        .channel
+        .or_else(|| inputs.manifest.as_ref().and_then(|m| m.channel))
+        .unwrap_or(target_channel);
+
     if opts.dry_run {
         print_update_plan(
             &old_ledger,
             &new_version,
+            new_channel,
             paths,
             reuse_runtime,
             &inputs,
@@ -285,6 +341,7 @@ pub fn run_update_with_context(
         desktop_sha256: new_desktop_sha,
         assets_sha256: new_assets_sha,
         greeter_installed: old_ledger.greeter_installed,
+        channel: new_channel,
         manifest_url,
         updated_at: utc_timestamp_iso(),
     };

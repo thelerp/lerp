@@ -7,7 +7,7 @@ mod tests;
 mod ui;
 
 pub use lifecycle::{
-    run_rollback, run_uninstall, run_update,
+    run_channel_get, run_channel_set, run_rollback, run_uninstall, run_update,
 };
 
 use crate::archive::{verify_sha256, Manifest};
@@ -16,7 +16,7 @@ use crate::distro::{detect_vm, is_usr_read_only, probe_system, ProbeReport, Seli
 use crate::fs_ops::{ensure_prefix_dir, is_regular_non_symlink_file};
 use crate::ledger::{
     home_dir, utc_timestamp_iso, validate_version, xdg_config_home, xdg_data_home, xdg_state_home,
-    ConfigMode, InstallLedger,
+    ConfigMode, InstallLedger, ReleaseChannel, DEFAULT_RELEASE_REPO,
 };
 use crate::packages::{DistroSpec, PackagesCatalog, Profile};
 use crate::session::{
@@ -122,6 +122,10 @@ pub struct InstallOptions {
     #[arg(long)]
     pub manifest: Option<String>,
 
+    /// Release channel (stable or nightly)
+    #[arg(long, value_enum)]
+    pub channel: Option<ReleaseChannel>,
+
     /// Release version label
     #[arg(long, default_value = "dev")]
     pub version: String,
@@ -193,6 +197,10 @@ pub struct UpdateOptions {
     #[arg(long)]
     pub manifest: Option<String>,
 
+    /// Release channel override (stable or nightly)
+    #[arg(long, value_enum)]
+    pub channel: Option<ReleaseChannel>,
+
     /// Target release version label
     #[arg(long)]
     pub version: Option<String>,
@@ -226,6 +234,7 @@ pub(super) struct InstallPlan<'a> {
     pub(super) distro_spec: &'a DistroSpec,
     pub(super) probe: &'a ProbeReport,
     pub(super) version: &'a str,
+    pub(super) channel: ReleaseChannel,
     pub(super) missing_packages: &'a [String],
     pub(super) codec_action: CodecAction,
     pub(super) runtime_input: Option<&'a ResolvedArtifact>,
@@ -268,8 +277,20 @@ pub fn run_install_with_context(
         .distro(distro_key)
         .ok_or_else(|| format!("missing distro spec for {distro_key}"))?;
 
+    let has_local_tarballs = opts.local_runtime.is_some()
+        || opts.local_desktop.is_some()
+        || opts.local_assets.is_some();
+    let effective_manifest = opts.manifest.clone().or_else(|| {
+        if has_local_tarballs {
+            None
+        } else {
+            opts.channel
+                .map(|ch| ch.default_manifest_url(DEFAULT_RELEASE_REPO))
+        }
+    });
+
     let inputs = resolve_release_inputs(
-        opts.manifest.as_deref(),
+        effective_manifest.as_deref(),
         opts.local_runtime.as_deref(),
         opts.local_desktop.as_deref(),
         opts.local_assets.as_deref(),
@@ -277,6 +298,16 @@ pub fn run_install_with_context(
         opts.dry_run,
         opts.allow_insecure_http,
     )?;
+
+    let effective_channel = opts
+        .channel
+        .or_else(|| inputs.manifest.as_ref().and_then(|m| m.channel))
+        .or_else(|| {
+            effective_manifest
+                .as_deref()
+                .and_then(ReleaseChannel::infer_from_manifest_url)
+        })
+        .unwrap_or_default();
 
     if let Some(ref emoji_path) = opts.local_apple_emoji {
         if !emoji_path.is_file() {
@@ -319,6 +350,7 @@ pub fn run_install_with_context(
             distro_spec,
             probe,
             version: &version,
+            channel: effective_channel,
             missing_packages: &missing_packages,
             codec_action,
             runtime_input: inputs.runtime.as_ref(),
@@ -398,7 +430,8 @@ pub fn run_install_with_context(
         desktop_sha256: None,
         assets_sha256: None,
         greeter_installed: false,
-        manifest_url: opts.manifest.clone(),
+        channel: effective_channel,
+        manifest_url: effective_manifest,
         updated_at: utc_timestamp_iso(),
     };
 
@@ -575,6 +608,7 @@ pub fn run_install_with_context(
         };
         if want_greeter {
             install_bundled_greeter(
+                &paths.prefix,
                 &greeter_script,
                 &greeter_theme,
                 distro_spec,

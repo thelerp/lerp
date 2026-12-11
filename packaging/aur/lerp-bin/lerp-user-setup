@@ -1,11 +1,9 @@
 #!/bin/sh
-# Initialize or refresh per-user Lerp desktop configs from /opt/lerp (AUR package).
+# Initialize or refresh per-user Lerp desktop configs from native (/usr/share/lerp/defaults)
+# or bundled (/opt/lerp/desktop) assets.
 # Called automatically on first login by hyprlerp-session, or manually via `lerp-user-setup [--force]`.
 set -eu
 
-PREFIX="${HYPRLERP_ROOT:-/opt/lerp}"
-RUNTIME="$PREFIX/current"
-DESKTOP="$PREFIX/desktop"
 CFG="${XDG_CONFIG_HOME:-$HOME/.config}"
 DATA="${XDG_DATA_HOME:-$HOME/.local/share}"
 STATE="${XDG_STATE_HOME:-$HOME/.local/state}/lerp"
@@ -25,14 +23,94 @@ for arg in "$@"; do
     esac
 done
 
-[ -d "$DESKTOP" ] || { printf 'lerp-user-setup: missing %s\n' "$DESKTOP" >&2; exit 1; }
+DESKTOP=""
+for cand in \
+    "${LERP_DESKTOP_DIR:-}" \
+    "${HYPRLERP_ROOT:+$HYPRLERP_ROOT/desktop}" \
+    "/usr/share/lerp/defaults" \
+    "/opt/lerp/desktop"; do
+    if [ -n "$cand" ] && [ -d "$cand" ]; then
+        DESKTOP="$cand"
+        break
+    fi
+done
+[ -n "$DESKTOP" ] || { printf 'lerp-user-setup: missing desktop root (/usr/share/lerp/defaults or /opt/lerp/desktop)\n' >&2; exit 1; }
+
+RUNTIME_QML=""
+for cand in \
+    "${LERP_RUNTIME_PREFIX:+$LERP_RUNTIME_PREFIX/qml}" \
+    "/usr/lib/lerp/qml" \
+    "/opt/lerp/current/qml"; do
+    if [ -n "$cand" ] && [ -d "$cand" ]; then
+        RUNTIME_QML="$cand"
+        break
+    fi
+done
+
+SHARE_LERP=""
+for cand in \
+    "$DESKTOP/share/lerp" \
+    "/usr/share/lerp"; do
+    if [ -d "$cand" ]; then
+        SHARE_LERP="$cand"
+        break
+    fi
+done
+
+find_lerp_dev() {
+    if [ -n "${LERP_DEV:-}" ] && [ -x "$LERP_DEV" ]; then
+        printf '%s\n' "$LERP_DEV"
+        return 0
+    fi
+    for cand in \
+        "${LERP_RUNTIME_PREFIX:+$LERP_RUNTIME_PREFIX/bin/lerp-dev}" \
+        "/usr/libexec/lerp/lerp-dev" \
+        "/usr/lib/lerp/lerp-dev" \
+        "/opt/lerp/current/bin/lerp-dev"; do
+        if [ -n "$cand" ] && [ -x "$cand" ]; then
+            printf '%s\n' "$cand"
+            return 0
+        fi
+    done
+    command -v lerp-dev 2>/dev/null || return 1
+}
+
+find_xdph() {
+    for cand in \
+        "${LERP_RUNTIME_PREFIX:+$LERP_RUNTIME_PREFIX/libexec/xdg-desktop-portal-hyprland}" \
+        "/usr/lib/xdg-desktop-portal-hyprland" \
+        "/usr/libexec/xdg-desktop-portal-hyprland" \
+        "/opt/lerp/current/libexec/xdg-desktop-portal-hyprland"; do
+        if [ -n "$cand" ] && [ -x "$cand" ]; then
+            printf '%s\n' "$cand"
+            return 0
+        fi
+    done
+    return 1
+}
 
 PKG_VER="unknown"
-[ -f "$PREFIX/.aur-version" ] && PKG_VER=$(cat "$PREFIX/.aur-version")
-STAMP="$STATE/aur-synced-version"
+for vfile in \
+    "/usr/share/lerp/.version" \
+    "${HYPRLERP_ROOT:-/opt/lerp}/.aur-version" \
+    "${HYPRLERP_ROOT:-/opt/lerp}/.version"; do
+    if [ -f "$vfile" ]; then
+        PKG_VER=$(cat "$vfile")
+        break
+    fi
+done
 
-if [ "$AUTO" = "1" ] && [ "$FORCE" = "0" ] && [ -f "$STAMP" ] && [ "$(cat "$STAMP" 2>/dev/null || true)" = "$PKG_VER" ]; then
-    exit 0
+STAMP="$STATE/synced-version"
+LEGACY_STAMP="$STATE/aur-synced-version"
+if [ "$AUTO" = "1" ] && [ "$FORCE" = "0" ]; then
+    if [ -f "$STAMP" ] && [ "$(cat "$STAMP" 2>/dev/null || true)" = "$PKG_VER" ]; then
+        exit 0
+    fi
+    if [ -f "$LEGACY_STAMP" ] && [ "$(cat "$LEGACY_STAMP" 2>/dev/null || true)" = "$PKG_VER" ]; then
+        mkdir -p "$STATE"
+        printf '%s\n' "$PKG_VER" > "$STAMP"
+        exit 0
+    fi
 fi
 
 mkdir -p "$CFG" "$CFG/lerp/hypr" "$CFG/quickshell" "$CFG/fontconfig/conf.d" \
@@ -70,12 +148,7 @@ merge_hyprland_lua() {
         sync_hypr_file "$src" "$dest"
         return 0
     fi
-    lerp_dev_bin=""
-    if [ -x "$RUNTIME/bin/lerp-dev" ]; then
-        lerp_dev_bin="$RUNTIME/bin/lerp-dev"
-    elif command -v lerp-dev >/dev/null 2>&1; then
-        lerp_dev_bin=$(command -v lerp-dev)
-    fi
+    lerp_dev_bin=$(find_lerp_dev || true)
     if [ -n "$lerp_dev_bin" ]; then
         tmp_hl=$(mktemp "$CFG/lerp/hypr/.hyprland.lua.XXXXXX")
         rc=0
@@ -157,19 +230,21 @@ for gtk in gtk-3.0 gtk-4.0; do
 done
 
 # Data files: LerpCore, themes, lib, greeter assets, and QML module links
-if [ -d "$DESKTOP/share/lerp/qml/LerpCore" ]; then
-    rm -rf "$DATA/lerp/qml/LerpCore"
-    cp -a "$DESKTOP/share/lerp/qml/LerpCore" "$DATA/lerp/qml/LerpCore"
-fi
-if [ -d "$DESKTOP/share/lerp/themes" ]; then
-    cp -a "$DESKTOP/share/lerp/themes/." "$DATA/lerp/themes/"
-fi
-if [ -d "$DESKTOP/share/lerp/lib" ]; then
-    cp -a "$DESKTOP/share/lerp/lib/." "$DATA/lerp/lib/"
-fi
-if [ -d "$DESKTOP/share/lerp/greeter" ]; then
-    rm -rf "$DATA/lerp/greeter"
-    cp -a "$DESKTOP/share/lerp/greeter" "$DATA/lerp/greeter"
+if [ -n "$SHARE_LERP" ]; then
+    if [ -d "$SHARE_LERP/qml/LerpCore" ]; then
+        rm -rf "$DATA/lerp/qml/LerpCore"
+        cp -a "$SHARE_LERP/qml/LerpCore" "$DATA/lerp/qml/LerpCore"
+    fi
+    if [ -d "$SHARE_LERP/themes" ]; then
+        cp -a "$SHARE_LERP/themes/." "$DATA/lerp/themes/"
+    fi
+    if [ -d "$SHARE_LERP/lib" ]; then
+        cp -a "$SHARE_LERP/lib/." "$DATA/lerp/lib/"
+    fi
+    if [ -d "$SHARE_LERP/greeter" ]; then
+        rm -rf "$DATA/lerp/greeter"
+        cp -a "$SHARE_LERP/greeter" "$DATA/lerp/greeter"
+    fi
 fi
 if [ -f "$DESKTOP/share/applications/mimeapps.list" ]; then
     mkdir -p "$DATA/applications"
@@ -179,11 +254,13 @@ if [ -f "$DESKTOP/share/xdg-terminals.list" ]; then
     cp -a "$DESKTOP/share/xdg-terminals.list" "$DATA/xdg-terminals.list"
 fi
 
-for mod in SettingsCore LerpFiles LerpPlugins LerpSystem; do
-    if [ -d "$RUNTIME/qml/$mod" ] && { [ ! -e "$DATA/lerp/qml/$mod" ] || [ -L "$DATA/lerp/qml/$mod" ]; }; then
-        ln -sfn "$RUNTIME/qml/$mod" "$DATA/lerp/qml/$mod"
-    fi
-done
+if [ -n "$RUNTIME_QML" ]; then
+    for mod in SettingsCore LerpFiles LerpPlugins LerpSystem LerpSettingsBackend; do
+        if [ -d "$RUNTIME_QML/$mod" ] && { [ ! -e "$DATA/lerp/qml/$mod" ] || [ -L "$DATA/lerp/qml/$mod" ]; }; then
+            ln -sfn "$RUNTIME_QML/$mod" "$DATA/lerp/qml/$mod"
+        fi
+    done
+fi
 if [ -f "$CFG/quickshell/Lerp/ui/qmldir" ] && { [ ! -e "$DATA/lerp/qml/UI" ] || [ -L "$DATA/lerp/qml/UI" ]; }; then
     ln -sfn "$CFG/quickshell/Lerp/ui" "$DATA/lerp/qml/UI"
 fi
@@ -191,7 +268,7 @@ if [ -f "$CFG/quickshell/LerpSurfaceKit/qmldir" ] && { [ ! -e "$DATA/lerp/qml/Le
     ln -sfn "$CFG/quickshell/LerpSurfaceKit" "$DATA/lerp/qml/LerpSurfaceKit"
 fi
 
-# Helper symlinks in ~/.local/bin
+# Helper symlinks in ~/.local/bin (bundled /opt/lerp installs ship scripts under $DESKTOP/bin)
 if [ -d "$DESKTOP/bin" ]; then
     for f in "$DESKTOP/bin"/*; do
         [ -f "$f" ] || [ -L "$f" ] || continue
@@ -211,8 +288,8 @@ Wants=graphical-session-pre.target
 After=graphical-session-pre.target
 EOF
 
-XDPH="$RUNTIME/libexec/xdg-desktop-portal-hyprland"
-if [ -x "$XDPH" ]; then
+XDPH=$(find_xdph || true)
+if [ -n "$XDPH" ] && [ -x "$XDPH" ]; then
     cat > "$DATA/dbus-1/services/org.freedesktop.impl.portal.desktop.hyprland.service" <<EOF
 [D-BUS Service]
 Name=org.freedesktop.impl.portal.desktop.hyprland
@@ -251,9 +328,17 @@ fi
 
 if [ -f "$CFG/xdg-desktop-portal/hyprland-portals.conf" ] \
    && grep -Eq '=lerp[[:space:]]*$' "$CFG/xdg-desktop-portal/hyprland-portals.conf" 2>/dev/null; then
-    if [ -f "$DESKTOP/bin/lerp-portal-setup" ]; then
+    portal_setup=""
+    for cand in "$DESKTOP/bin/lerp-portal-setup" "/usr/bin/lerp-portal-setup"; do
+        if [ -f "$cand" ]; then
+            portal_setup="$cand"
+            break
+        fi
+    done
+    [ -n "$portal_setup" ] || portal_setup=$(command -v lerp-portal-setup 2>/dev/null || true)
+    if [ -n "$portal_setup" ]; then
         XDG_CONFIG_HOME="$CFG" XDG_DATA_HOME="$DATA" \
-            sh "$DESKTOP/bin/lerp-portal-setup" --no-systemd --keep-conf
+            sh "$portal_setup" --no-systemd --keep-conf
     fi
 fi
 

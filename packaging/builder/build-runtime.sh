@@ -101,7 +101,7 @@ if [ "${SKIP_SETTINGSCORE:-0}" != 1 ]; then
         -DSETTINGSCORE_BUILD_TESTS=OFF \
         -DSETTINGSCORE_SCHEMA_DIR="$SRC_ROOT/core/qml/LerpCore/settings/schema"
     cmake --build "$WORK/settings-core-build" -j"$JOBS"
-    for mod in SettingsCore LerpFiles LerpPlugins LerpSystem; do
+    for mod in SettingsCore LerpFiles LerpPlugins LerpSystem LerpSettingsBackend; do
         rm -rf "$PREFIX/qml/$mod"
         cp -a "$WORK/settings-core-build/qml/$mod" "$PREFIX/qml/$mod"
     done
@@ -162,6 +162,26 @@ if [ "${SKIP_TOOLS:-0}" != 1 ]; then
     fi
     install -Dm755 "$WORK/bin-cache/awww" "$PREFIX/bin/awww"
     install -Dm755 "$WORK/bin-cache/awww-daemon" "$PREFIX/bin/awww-daemon"
+fi
+
+# 7. greetlerp (Lerp greetd fork with 2-VT KD_GRAPHICS seamless handover)
+if [ "${SKIP_GREETLERP:-0}" != 1 ]; then
+    step "Building greetlerp (greetd + agreety)"
+    if [ -d "$SRC_ROOT/greetlerp" ]; then
+        rm -rf "$WORK/greetlerp-src"
+        mkdir -p "$WORK/greetlerp-src"
+        tar -C "$SRC_ROOT/greetlerp" --exclude=.git --exclude='./target*' -cf - . \
+            | tar -C "$WORK/greetlerp-src" -xf -
+    else
+        clone_pinned https://github.com/thelerp/greetlerp.git \
+            "$WORK/greetlerp-src" greetlerp
+    fi
+    (
+        cd "$WORK/greetlerp-src"
+        RUSTFLAGS="-C target-cpu=x86-64-v2" cargo build --release --locked -p greetd -p agreety
+    )
+    install -Dm755 "$WORK/greetlerp-src/target/release/greetd" "$PREFIX/bin/greetd"
+    install -Dm755 "$WORK/greetlerp-src/target/release/agreety" "$PREFIX/bin/agreety"
 fi
 
 step "All runtime components built into $PREFIX"

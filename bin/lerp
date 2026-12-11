@@ -26,6 +26,9 @@ STATE_HOME=${XDG_STATE_HOME:-$HOME/.local/state}
 for _c in \
     "${REPO_ROOT:+$REPO_ROOT/lib/lerp-common.sh}" \
     "$DATA_HOME/lerp/lib/lerp-common.sh" \
+    "${LERP_DESKTOP_DIR:+$LERP_DESKTOP_DIR/share/lerp/lib/lerp-common.sh}" \
+    "/usr/share/lerp/lib/lerp-common.sh" \
+    "/opt/lerp/desktop/share/lerp/lib/lerp-common.sh" \
     "/opt/lerp/current/share/lerp/lib/lerp-common.sh"; do
     if [ -n "$_c" ] && [ -r "$_c" ]; then
         # shellcheck source=/dev/null
@@ -1092,6 +1095,8 @@ cmd_doctor() {
         if command -v pgrep >/dev/null 2>&1 && pgrep -f "$portal" >/dev/null 2>&1; then
             printf '  %-28s running\n' "$portal:"
         elif command -v "$portal" >/dev/null 2>&1 \
+            || [ -x "/usr/libexec/lerp/$portal" ] \
+            || [ -x "/usr/lib/lerp/$portal" ] \
             || [ -x "/usr/lib/$portal" ] \
             || [ -x "/usr/libexec/$portal" ] \
             || [ -x "/opt/lerp/current/libexec/$portal" ]; then

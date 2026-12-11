@@ -1,21 +1,36 @@
 #!/bin/sh
-# Start a Lerp session on hyprlerp, the pinned build in
-# compositor/hyprlerp.lock, instead of the system Hyprland.
+# Start a Lerp session on hyprlerp instead of the system Hyprland.
 #
-# GDM runs this from the "Lerp" session entry. The stock "Hyprland"
+# GDM/greetd runs this from the "Lerp" session entry. The stock "Hyprland"
 # entry stays untouched, so logging out and picking it is always the way back.
 #
-# HYPRLERP_PREFIX  install prefix (default: $XDG_DATA_HOME/lerp/hyprlerp)
+# Discovery order: HYPRLERP_PREFIX > $XDG_DATA_HOME/lerp/hyprlerp > /usr/lib/hyprlerp > /opt/lerp/current > /usr/bin/start-hyprland
 set -eu
 
-prefix=${HYPRLERP_PREFIX:-${XDG_DATA_HOME:-$HOME/.local/share}/lerp/hyprlerp}
+explicit_prefix=${HYPRLERP_PREFIX:-}
+prefix=""
+if [ -n "$explicit_prefix" ]; then
+    prefix=$explicit_prefix
+else
+    for cand in \
+        "${XDG_DATA_HOME:-$HOME/.local/share}/lerp/hyprlerp" \
+        "/usr/lib/hyprlerp" \
+        "/opt/lerp/current"; do
+        if [ -x "$cand/bin/Hyprland" ]; then
+            prefix=$cand
+            break
+        fi
+    done
+    [ -n "$prefix" ] || prefix="${XDG_DATA_HOME:-$HOME/.local/share}/lerp/hyprlerp"
+fi
+
 bin_home=${XDG_BIN_HOME:-$HOME/.local/bin}
 case ":${PATH:-}:" in
     *":$bin_home:"*) ;;
     *) export PATH="$bin_home:$PATH" ;;
 esac
 
-if [ ! -x "$prefix/bin/Hyprland" ] || [ ! -x "$prefix/bin/start-hyprland" ]; then
+if [ ! -x "$prefix/bin/Hyprland" ] || { [ -z "$explicit_prefix" ] && [ "$prefix" = "${XDG_DATA_HOME:-$HOME/.local/share}/lerp/hyprlerp" ] && [ ! -x "$prefix/bin/start-hyprland" ]; }; then
     # Never leave the user at a blank screen: fall back to the system build.
     echo "hyprlerp-session: no build at $prefix, starting the system Hyprland" >&2
     exec /usr/bin/start-hyprland "$@"
@@ -28,10 +43,30 @@ if command -v ldd >/dev/null 2>&1 && env -u LD_LIBRARY_PATH ldd "$prefix/bin/Hyp
     exec /usr/bin/start-hyprland "$@"
 fi
 
+if [ -z "$explicit_prefix" ] && { [ "$prefix" = "/usr/lib/hyprlerp" ] || [ "$prefix" = "/opt/lerp/current" ]; }; then
+    if [ -x /usr/bin/lerp-user-setup ]; then
+        /usr/bin/lerp-user-setup --auto || true
+    elif command -v lerp-user-setup >/dev/null 2>&1; then
+        lerp-user-setup --auto || true
+    fi
+fi
+
 export LERP_COMPOSITOR=hyprlerp
-# hyprctl and hyprpm from the same build as this compositor.
-export PATH="$prefix/bin:$PATH"
+# hyprctl and hyprpm from the same build as this compositor, plus quicklerp when native.
+if [ -d /usr/lib/quicklerp/bin ] && [ "$prefix" = "/usr/lib/hyprlerp" ]; then
+    export PATH="$prefix/bin:/usr/lib/quicklerp/bin:$PATH"
+else
+    export PATH="$prefix/bin:$PATH"
+fi
 export PKG_CONFIG_PATH="$prefix/share/pkgconfig${PKG_CONFIG_PATH:+:$PKG_CONFIG_PATH}"
+if [ -z "$explicit_prefix" ] && { [ "$prefix" = "/usr/lib/hyprlerp" ] || [ "$prefix" = "/opt/lerp/current" ]; }; then
+    export XDG_DATA_DIRS="$prefix/share:${XDG_DATA_DIRS:-/usr/local/share:/usr/share}"
+    _qml_add="${XDG_DATA_HOME:-$HOME/.local/share}/lerp/qml"
+    for _qd in /usr/lib/lerp/qml /usr/share/lerp/qml /opt/lerp/current/qml; do
+        [ -d "$_qd" ] && _qml_add="$_qml_add:$_qd"
+    done
+    export QML_IMPORT_PATH="$_qml_add${QML_IMPORT_PATH:+:$QML_IMPORT_PATH}"
+fi
 export XDG_SESSION_TYPE="${XDG_SESSION_TYPE:-wayland}"
 export XDG_CURRENT_DESKTOP="${XDG_CURRENT_DESKTOP:-Hyprland}"
 export XDG_SESSION_DESKTOP="${XDG_SESSION_DESKTOP:-Hyprland}"
@@ -58,6 +93,20 @@ if [ -d /sys/module/nvidia_drm ] || [ -e /dev/nvidia0 ]; then
     export __GLX_VENDOR_LIBRARY_NAME=nvidia
     export LIBVA_DRIVER_NAME=nvidia
     export NVD_BACKEND=direct
+fi
+
+if [ -n "${LERP_HYPR_CONFIG_DIR:-}" ] || { [ -z "$explicit_prefix" ] && { [ "$prefix" = "/usr/lib/hyprlerp" ] || [ "$prefix" = "/opt/lerp/current" ]; }; }; then
+    export LERP_HYPR_CONFIG_DIR="${LERP_HYPR_CONFIG_DIR:-${XDG_CONFIG_HOME:-$HOME/.config}/lerp/hypr}"
+    if [ -x "$prefix/bin/start-hyprland" ]; then
+        if [ -f "$LERP_HYPR_CONFIG_DIR/hyprland.lua" ]; then
+            exec "$prefix/bin/start-hyprland" --no-nixgl --path "$prefix/bin/Hyprland" -- -c "$LERP_HYPR_CONFIG_DIR/hyprland.lua" "$@"
+        fi
+        exec "$prefix/bin/start-hyprland" --no-nixgl --path "$prefix/bin/Hyprland" "$@"
+    elif [ -f "$LERP_HYPR_CONFIG_DIR/hyprland.lua" ]; then
+        exec "$prefix/bin/Hyprland" -c "$LERP_HYPR_CONFIG_DIR/hyprland.lua" "$@"
+    else
+        exec "$prefix/bin/Hyprland" "$@"
+    fi
 fi
 
 exec "$prefix/bin/start-hyprland" --no-nixgl --path "$prefix/bin/Hyprland" "$@"

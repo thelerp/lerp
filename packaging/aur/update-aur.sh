@@ -21,6 +21,10 @@ esac
 
 SCRIPT_DIR=$(CDPATH='' cd -- "$(dirname -- "$0")" && pwd)
 PKG_DIR="$SCRIPT_DIR/lerp-bin"
+SHARED_USER_SETUP="$SCRIPT_DIR/../../bin/lerp-user-setup"
+if [ -f "$SHARED_USER_SETUP" ]; then
+    install -m 755 "$SHARED_USER_SETUP" "$PKG_DIR/lerp-user-setup"
+fi
 REPO="${LERP_REPO:-thelerp/lerp}"
 BASE_URL="https://github.com/${REPO}/releases/download/${TAG}"
 

@@ -20,7 +20,11 @@ fi
 export LERP_COMPOSITOR=hyprlerp
 export PATH="$prefix/bin:$HOME/.local/bin:$PATH"
 export XDG_DATA_DIRS="$prefix/share:${XDG_DATA_DIRS:-/usr/local/share:/usr/share}"
-export QML_IMPORT_PATH="${XDG_DATA_HOME:-$HOME/.local/share}/lerp/qml:$prefix/qml${QML_IMPORT_PATH:+:$QML_IMPORT_PATH}"
+_qml_add="${XDG_DATA_HOME:-$HOME/.local/share}/lerp/qml:$prefix/qml"
+for _qd in /usr/lib/lerp/qml /usr/share/lerp/qml; do
+    [ -d "$_qd" ] && _qml_add="$_qml_add:$_qd"
+done
+export QML_IMPORT_PATH="$_qml_add${QML_IMPORT_PATH:+:$QML_IMPORT_PATH}"
 export XDG_SESSION_TYPE=wayland
 export XDG_CURRENT_DESKTOP=Hyprland
 export XDG_SESSION_DESKTOP=Hyprland

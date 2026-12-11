@@ -105,6 +105,16 @@ rm -rf /tmp/lua /tmp/lua.tar.gz
 SCRIPT
 
 # 5. Hypr* ecosystem (pinned from hyprlerp/flake.lock via CI build-args)
+# Ubuntu 24.04's libiniparser-dev (4.1) lacks iniparser.pc required by hyprtoolkit.
+RUN set -eux; \
+    apt-get update -qq && apt-get install -y --no-install-recommends glslang-tools libopengl-dev && rm -rf /var/lib/apt/lists/*; \
+    git clone --depth 1 --branch v4.2.6 https://github.com/ndevilla/iniparser.git /tmp/iniparser; \
+    cmake -S /tmp/iniparser -B /tmp/iniparser/build -G Ninja \
+        -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX=/opt/lerp -DCMAKE_INSTALL_LIBDIR=lib \
+        -DBUILD_DOCS=OFF -DBUILD_TESTING=OFF; \
+    cmake --build /tmp/iniparser/build -j"$(nproc)" && cmake --install /tmp/iniparser/build; \
+    rm -rf /tmp/iniparser
+
 ARG HYPRUTILS_REV=7e1f69209cd910615d0573a93fa970408f643539
 ARG HYPRWAYLAND_SCANNER_REV=62e62c1ca23da17612c6890d4ad2064f575643db
 ARG HYPRLAND_PROTOCOLS_REV=cd1aba6bd78775825eb230b3a4274c48b6705eb7
@@ -114,6 +124,7 @@ ARG HYPRGRAPHICS_REV=ade4ef0a887d2740efb9c9af2ddb175633365e1b
 ARG HYPRWIRE_REV=a546e42d45e161682f729ebf52375bd4800d7041
 ARG AQUAMARINE_REV=9887f39574f2afeae3aeb6687db6cd0c030ccf94
 ARG HYPRTOOLKIT_REV=d603fd13d0540e64a3d8833fde499aed5e12f912
+ARG HYPRTOOLKIT_LUA_REV=63cf20c105177df162cd7bab506b8b6aafe6f70d
 
 RUN set -eux; \
     build_hypr_cmake() { \
@@ -137,8 +148,7 @@ RUN set -eux; \
     build_hypr_cmake hyprgraphics hyprwm/hyprgraphics "${HYPRGRAPHICS_REV}"; \
     build_hypr_cmake hyprwire hyprwm/hyprwire "${HYPRWIRE_REV}"; \
     build_hypr_cmake aquamarine hyprwm/aquamarine "${AQUAMARINE_REV}"; \
-    build_hypr_cmake hyprtoolkit hyprwm/hyprtoolkit "${HYPRTOOLKIT_REV}"
-
-RUN apt-get update -qq && apt-get install -y --no-install-recommends glslang-tools libiniparser-dev libopengl-dev && rm -rf /var/lib/apt/lists/*
+    build_hypr_cmake hyprtoolkit hyprwm/hyprtoolkit "${HYPRTOOLKIT_REV}"; \
+    build_hypr_cmake hyprtoolkit-lua hyprwm/hyprtoolkit-lua "${HYPRTOOLKIT_LUA_REV}" -DBUILD_TESTING=OFF
 
 WORKDIR /build

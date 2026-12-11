@@ -13,8 +13,10 @@ use clap::{Parser, Subcommand};
 use distro::probe_system;
 use doctor::run_doctor;
 use install::{
-    run_install, run_rollback, run_uninstall, run_update, InstallOptions, UpdateOptions,
+    run_channel_get, run_channel_set, run_install, run_rollback, run_uninstall, run_update,
+    InstallOptions, UpdateOptions,
 };
+use ledger::ReleaseChannel;
 use packages::PackagesCatalog;
 use std::path::PathBuf;
 use std::process::ExitCode;
@@ -77,6 +79,25 @@ enum Commands {
         #[arg(long)]
         prefix: Option<PathBuf>,
     },
+
+    /// Inspect or switch the active release channel (stable or nightly)
+    Channel {
+        #[command(subcommand)]
+        action: ChannelAction,
+    },
+}
+
+#[derive(Subcommand)]
+enum ChannelAction {
+    /// Print the active release channel recorded in ledger.json
+    Get,
+
+    /// Switch the active release channel recorded in ledger.json
+    Set {
+        /// Target release channel
+        #[arg(value_enum)]
+        channel: ReleaseChannel,
+    },
 }
 
 fn main() -> ExitCode {
@@ -133,5 +154,17 @@ fn dispatch(cmd: Commands) -> Result<ExitCode, String> {
                 Ok(ExitCode::from(1))
             }
         }
+        Commands::Channel { action } => match action {
+            ChannelAction::Get => {
+                let channel = run_channel_get()?;
+                println!("{channel}");
+                Ok(ExitCode::SUCCESS)
+            }
+            ChannelAction::Set { channel } => {
+                run_channel_set(channel)?;
+                println!("Channel set to {channel}. Run `lerp-up update` to apply.");
+                Ok(ExitCode::SUCCESS)
+            }
+        },
     }
 }

@@ -21,6 +21,19 @@ lerp_find_dev() {
         printf '%s' "$_found"
         return 0
     fi
+    if [ -n "${LERP_RUNTIME_PREFIX:-}" ] && [ -x "$LERP_RUNTIME_PREFIX/bin/lerp-dev" ]; then
+        printf '%s' "$LERP_RUNTIME_PREFIX/bin/lerp-dev"
+        return 0
+    fi
+    for _cand in \
+        "/usr/libexec/lerp/lerp-dev" \
+        "/usr/lib/lerp/lerp-dev" \
+        "/opt/lerp/current/bin/lerp-dev"; do
+        if [ -x "$_cand" ]; then
+            printf '%s' "$_cand"
+            return 0
+        fi
+    done
     if [ -n "$_root" ] && [ -x "$_root/build/tools/lerp-dev" ]; then
         printf '%s' "$_root/build/tools/lerp-dev"
         return 0
@@ -273,4 +286,13 @@ lerp_find_hyprlerp() {
     else
         printf '%s' "$HOME/git/lerp/hyprlerp"
     fi
+}
+
+# Append <dir> to PATH/QML_IMPORT_PATH when <dir> exists and is not already listed.
+lerp_append_existing_qml() {
+    [ -n "${1:-}" ] && [ -d "$1" ] || return 0
+    case ":${QML_IMPORT_PATH:-}:" in
+        *":$1:"*) ;;
+        *) QML_IMPORT_PATH="${QML_IMPORT_PATH:+$QML_IMPORT_PATH:}$1" ;;
+    esac
 }

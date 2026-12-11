@@ -1,18 +1,30 @@
 use super::host_pkgs::install_host_packages;
-use crate::distro::{find_cmd_in_path, PrivilegeElevator};
+use crate::distro::{find_cmd_in_path, is_executable, PrivilegeElevator};
 use crate::fs_ops::is_regular_non_symlink_file;
 use crate::ledger::validate_version;
 use crate::packages::DistroSpec;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::process::Command;
 
-pub(super) fn has_greetd_binary() -> bool {
-    find_cmd_in_path("greetd").is_some()
-        || Path::new("/usr/sbin/greetd").is_file()
-        || Path::new("/sbin/greetd").is_file()
+pub(super) fn bundled_greetd_path(prefix: &Path) -> Option<PathBuf> {
+    let cand = prefix.join("current/bin/greetd");
+    if is_executable(&cand) {
+        Some(cand)
+    } else {
+        None
+    }
+}
+
+pub(super) fn has_greetd_binary(prefix: &Path) -> bool {
+    bundled_greetd_path(prefix).is_some()
+        || is_executable(Path::new("/usr/lib/greetlerp/bin/greetd"))
+        || find_cmd_in_path("greetd").is_some()
+        || is_executable(Path::new("/usr/sbin/greetd"))
+        || is_executable(Path::new("/sbin/greetd"))
 }
 
 pub(super) fn install_bundled_greeter(
+    prefix: &Path,
     script_path: &Path,
     theme_dir: &Path,
     distro_spec: &DistroSpec,
@@ -26,14 +38,15 @@ pub(super) fn install_bundled_greeter(
             script_path.display()
         ));
     }
-    if !has_greetd_binary() && !skip_packages {
+    if !has_greetd_binary(prefix) && !skip_packages {
         let pkg = vec!["greetd".to_string()];
         install_host_packages(distro_spec, &pkg, elevator)?;
         installed_packages.push("greetd".to_string());
     }
 
     let mut cmd = Command::new("bash");
-    cmd.arg(script_path);
+    cmd.arg(script_path)
+        .env("LERP_RUNTIME_PREFIX", prefix.join("current"));
     if is_regular_non_symlink_file(&theme_dir.join("shell.qml")).unwrap_or(false) {
         cmd.arg("--theme").arg(theme_dir);
     }
@@ -80,5 +93,27 @@ pub(super) fn uninstall_bundled_greeter(prefix: &Path, version: &str) {
         }
         Ok(false) => {}
         Err(e) => eprintln!("Warning: skipping greeter uninstall ({e})"),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::fs;
+    use std::os::unix::fs::PermissionsExt;
+
+    #[test]
+    fn bundled_greetd_is_detected_under_prefix() {
+        let dir = std::env::temp_dir().join(format!("lerp-up-greetd-test-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        let bin = dir.join("current/bin/greetd");
+        fs::create_dir_all(bin.parent().unwrap()).unwrap();
+        fs::write(&bin, "#!/bin/sh\nexit 0\n").unwrap();
+        fs::set_permissions(&bin, fs::Permissions::from_mode(0o755)).unwrap();
+
+        assert_eq!(bundled_greetd_path(&dir), Some(bin.clone()));
+        assert!(has_greetd_binary(&dir));
+
+        let _ = fs::remove_dir_all(&dir);
     }
 }

@@ -9,11 +9,20 @@ if [ -n "${HOME:-}" ]; then
         *) PATH="$_bin_home:${PATH:-/usr/local/bin:/usr/bin:/bin}"; export PATH ;;
     esac
 fi
-if [ -d "/opt/lerp/current/bin" ]; then
-    case ":${PATH:-}:" in
-        *":/opt/lerp/current/bin:"*) ;;
-        *) PATH="/opt/lerp/current/bin:${PATH:-/usr/local/bin:/usr/bin:/bin}"; export PATH ;;
-    esac
+_rt_path=""
+for _rt_bin in \
+    "${LERP_RUNTIME_PREFIX:+$LERP_RUNTIME_PREFIX/bin}" \
+    /usr/lib/quicklerp/bin \
+    /opt/lerp/current/bin; do
+    [ -n "$_rt_bin" ] && [ -d "$_rt_bin" ] && _rt_path="${_rt_path:+$_rt_path:}$_rt_bin"
+done
+if [ -n "$_rt_path" ]; then
+    if [ -n "${HOME:-}" ]; then
+        PATH="$_bin_home:${_rt_path}:${PATH:-/usr/local/bin:/usr/bin:/bin}"
+    else
+        PATH="${_rt_path}:${PATH:-/usr/local/bin:/usr/bin:/bin}"
+    fi
+    export PATH
 fi
 
 QSG_DISTANCEFIELD_ANTIALIASING=${QSG_DISTANCEFIELD_ANTIALIASING:-gray}
@@ -85,8 +94,11 @@ esac
 for _c in \
     "$(CDPATH='' cd -- "$_self_dir/.." 2>/dev/null && pwd)/lib/lerp-common.sh" \
     "$DATA/lerp/lib/lerp-common.sh" \
+    "${LERP_DESKTOP_DIR:+$LERP_DESKTOP_DIR/share/lerp/lib/lerp-common.sh}" \
+    "/usr/share/lerp/lib/lerp-common.sh" \
+    "/opt/lerp/desktop/share/lerp/lib/lerp-common.sh" \
     "/opt/lerp/current/share/lerp/lib/lerp-common.sh"; do
-    if [ -r "$_c" ]; then
+    if [ -n "$_c" ] && [ -r "$_c" ]; then
         # shellcheck source=/dev/null
         . "$_c"
         break
@@ -131,12 +143,17 @@ fi
 
 lerp_link_ui "$CONF/quickshell/Lerp/ui" "$DATA/lerp/qml" 0 2>/dev/null || true
 QML_IMPORT_PATH="$DATA/lerp/qml${QML_IMPORT_PATH:+:$QML_IMPORT_PATH}"
-if [ -d "/opt/lerp/current/qml" ]; then
+for _qml_dir in \
+    "${LERP_RUNTIME_PREFIX:+$LERP_RUNTIME_PREFIX/qml}" \
+    /usr/lib/lerp/qml \
+    /usr/share/lerp/qml \
+    /opt/lerp/current/qml; do
+    [ -n "$_qml_dir" ] && [ -d "$_qml_dir" ] || continue
     case ":$QML_IMPORT_PATH:" in
-        *":/opt/lerp/current/qml:"*) ;;
-        *) QML_IMPORT_PATH="${QML_IMPORT_PATH}:/opt/lerp/current/qml" ;;
+        *":$_qml_dir:"*) ;;
+        *) QML_IMPORT_PATH="${QML_IMPORT_PATH}:$_qml_dir" ;;
     esac
-fi
+done
 export QML_IMPORT_PATH
 LERP_SETTINGS_READ_ONLY=1
 export LERP_SETTINGS_READ_ONLY

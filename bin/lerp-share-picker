@@ -13,10 +13,13 @@ find_dev() {
     for cand in \
         "$SELF_DIR/lerp-dev" \
         "$SELF_DIR/../build/tools/lerp-dev" \
-        "/opt/lerp/current/bin/lerp-dev" \
-        "${XDG_BIN_HOME:-$HOME/.local/bin}/lerp-dev"
+        "${LERP_RUNTIME_PREFIX:+$LERP_RUNTIME_PREFIX/bin/lerp-dev}" \
+        "${XDG_BIN_HOME:-$HOME/.local/bin}/lerp-dev" \
+        "/usr/libexec/lerp/lerp-dev" \
+        "/usr/lib/lerp/lerp-dev" \
+        "/opt/lerp/current/bin/lerp-dev"
     do
-        if [ -x "$cand" ]; then
+        if [ -n "$cand" ] && [ -x "$cand" ]; then
             printf '%s\n' "$cand"
             return 0
         fi

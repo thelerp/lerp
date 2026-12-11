@@ -139,6 +139,9 @@ discover_root() {
         "${_self_dir:+$(CDPATH='' cd -- "$_self_dir/.." 2>/dev/null && pwd)/lib/lerp-common.sh}" \
         "${LERP_ROOT:+$LERP_ROOT/lib/lerp-common.sh}" \
         "$DATA_HOME/lerp/lib/lerp-common.sh" \
+        "${LERP_DESKTOP_DIR:+$LERP_DESKTOP_DIR/share/lerp/lib/lerp-common.sh}" \
+        "/usr/share/lerp/lib/lerp-common.sh" \
+        "/opt/lerp/desktop/share/lerp/lib/lerp-common.sh" \
         "/opt/lerp/current/share/lerp/lib/lerp-common.sh"; do
         if [ -n "$_c" ] && [ -r "$_c" ]; then
             # shellcheck source=/dev/null

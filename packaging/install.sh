@@ -9,19 +9,8 @@ set -eu
 
 REPO="${LERP_REPO:-thelerp/lerp}"
 DEFAULT_TAG=""
-EXPLICIT_BASE=0
-if [ -n "${LERP_RELEASE_BASE:-}" ]; then
-    RELEASE_BASE="$LERP_RELEASE_BASE"
-    EXPLICIT_BASE=1
-elif [ -n "${LERP_TAG:-}" ]; then
-    RELEASE_BASE="https://github.com/${REPO}/releases/download/${LERP_TAG}"
-    EXPLICIT_BASE=1
-elif [ -n "$DEFAULT_TAG" ]; then
-    RELEASE_BASE="https://github.com/${REPO}/releases/download/${DEFAULT_TAG}"
-    EXPLICIT_BASE=1
-else
-    RELEASE_BASE="https://github.com/${REPO}/releases/latest/download"
-fi
+DEFAULT_CHANNEL=""
+CHANNEL="${LERP_CHANNEL:-$DEFAULT_CHANNEL}"
 LOCAL_DIR=""
 
 while [ "$#" -gt 0 ]; do
@@ -30,13 +19,21 @@ while [ "$#" -gt 0 ]; do
             LOCAL_DIR="${2:?--local-dir requires a path}"
             shift 2
             ;;
+        --channel)
+            CHANNEL="${2:?--channel requires stable or nightly}"
+            shift 2
+            ;;
+        --channel=*)
+            CHANNEL="${1#--channel=}"
+            shift
+            ;;
         --)
             shift
             break
             ;;
         -h|--help)
             cat <<'EOF'
-Usage: install.sh [--local-dir <dir>] [-- <lerp-up install args...>]
+Usage: install.sh [--channel <stable|nightly>] [--local-dir <dir>] [-- <lerp-up install args...>]
 
 Downloads and verifies the static `lerp-up` binary for this architecture,
 then runs `lerp-up install` (forwarding any extra arguments).
@@ -48,6 +45,34 @@ EOF
             ;;
     esac
 done
+
+case "$CHANNEL" in
+    ""|stable|nightly) ;;
+    *)
+        printf 'error: invalid channel %s (expected stable or nightly)\n' "$CHANNEL" >&2
+        exit 2
+        ;;
+esac
+
+EXPLICIT_BASE=0
+if [ -n "${LERP_RELEASE_BASE:-}" ]; then
+    RELEASE_BASE="$LERP_RELEASE_BASE"
+    EXPLICIT_BASE=1
+elif [ -n "${LERP_TAG:-}" ]; then
+    RELEASE_BASE="https://github.com/${REPO}/releases/download/${LERP_TAG}"
+    EXPLICIT_BASE=1
+elif [ "$CHANNEL" = "nightly" ]; then
+    RELEASE_BASE="https://github.com/${REPO}/releases/download/nightly"
+    EXPLICIT_BASE=1
+elif [ "$CHANNEL" = "stable" ]; then
+    RELEASE_BASE="https://github.com/${REPO}/releases/latest/download"
+    EXPLICIT_BASE=1
+elif [ -n "$DEFAULT_TAG" ]; then
+    RELEASE_BASE="https://github.com/${REPO}/releases/download/${DEFAULT_TAG}"
+    EXPLICIT_BASE=1
+else
+    RELEASE_BASE="https://github.com/${REPO}/releases/latest/download"
+fi
 
 arch="$(uname -m)"
 case "$arch" in
@@ -125,11 +150,14 @@ chmod 755 "$bin_path"
 
 # Default to the remote release manifest when invoked as a bare one-liner.
 has_source=0
+has_channel=0
 for arg in "$@"; do
     case "$arg" in
         --manifest|--manifest=*|--local-runtime|--local-runtime=*|--local-desktop|--local-desktop=*)
             has_source=1
-            break
+            ;;
+        --channel|--channel=*)
+            has_channel=1
             ;;
     esac
 done
@@ -141,6 +169,10 @@ run_installer() {
         "$bin_path" install "$@"
     fi
 }
+
+if [ -n "$CHANNEL" ] && [ "$has_channel" -eq 0 ]; then
+    set -- --channel "$CHANNEL" "$@"
+fi
 
 if [ "$has_source" -eq 0 ]; then
     if [ -z "$LOCAL_DIR" ]; then

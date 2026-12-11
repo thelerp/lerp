@@ -2,7 +2,7 @@ use crate::distro::PrivilegeElevator;
 use crate::fs_ops::{
     atomic_replace_dir, atomic_replace_dir_elevated, random_hex_suffix, PrivateTempDir,
 };
-use crate::ledger::{sha256_file, validate_version};
+use crate::ledger::{sha256_file, validate_version, ReleaseChannel};
 use ruzstd::decoding::StreamingDecoder;
 use serde::Deserialize;
 use std::fs::{self, File, OpenOptions};
@@ -25,6 +25,8 @@ static HTTP_AGENT: OnceLock<ureq::Agent> = OnceLock::new();
 #[derive(Debug, Clone, Deserialize)]
 pub struct Manifest {
     pub version: Option<String>,
+    #[serde(default)]
+    pub channel: Option<ReleaseChannel>,
     pub runtime: Option<ManifestArtifact>,
     pub desktop: Option<ManifestArtifact>,
     pub assets: Option<ManifestArtifact>,
@@ -1347,5 +1349,25 @@ mod tests {
         let bad_manifest = tmp.path().join("bad-manifest.json");
         fs::write(&bad_manifest, r#"{"version":"../../etc"}"#).unwrap();
         assert!(load_manifest(&bad_manifest.to_string_lossy(), false).is_err());
+
+        // Manifest channel parsing (stable, nightly, omitted, and invalid).
+        let stable_m = tmp.path().join("stable-manifest.json");
+        fs::write(&stable_m, r#"{"version":"0.1.0","channel":"stable"}"#).unwrap();
+        let (parsed_stable, _) = load_manifest(&stable_m.to_string_lossy(), false).unwrap();
+        assert_eq!(parsed_stable.channel, Some(ReleaseChannel::Stable));
+
+        let nightly_m = tmp.path().join("nightly-manifest.json");
+        fs::write(&nightly_m, r#"{"version":"nightly","channel":"nightly"}"#).unwrap();
+        let (parsed_nightly, _) = load_manifest(&nightly_m.to_string_lossy(), false).unwrap();
+        assert_eq!(parsed_nightly.channel, Some(ReleaseChannel::Nightly));
+
+        let omitted_m = tmp.path().join("omitted-manifest.json");
+        fs::write(&omitted_m, r#"{"version":"0.1.0"}"#).unwrap();
+        let (parsed_omitted, _) = load_manifest(&omitted_m.to_string_lossy(), false).unwrap();
+        assert_eq!(parsed_omitted.channel, None);
+
+        let bad_ch_m = tmp.path().join("bad-channel-manifest.json");
+        fs::write(&bad_ch_m, r#"{"version":"0.1.0","channel":"canary"}"#).unwrap();
+        assert!(load_manifest(&bad_ch_m.to_string_lossy(), false).is_err());
     }
 }
