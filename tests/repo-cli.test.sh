@@ -36,7 +36,8 @@ out="$TMP/status.out"
 "$ROOT/bin/lerp-repo" status >"$out" 2>&1 || { cat "$out" >&2; echo "status failed" >&2; exit 1; }
 grep -q '^lerp-repo ' "$out" || { echo "status has no version line" >&2; exit 1; }
 grep -q 'shell dir:.*missing' "$out" || { echo "status did not report the missing shell tree" >&2; exit 1; }
-grep -q 'plugin so:.*missing' "$out" || { echo "status did not report the missing plugin" >&2; exit 1; }
+grep -q 'hypr entry:.*missing' "$out" || { echo "status did not report the missing hypr entry" >&2; exit 1; }
+! grep -qi 'hyprdecor' "$out" || { echo "status unexpectedly mentioned hyprdecor" >&2; exit 1; }
 
 # Seed an installed schema defaults file newer than the 2000-01-01 qmldir so the
 # staleness check triggers deterministically even without a sibling core checkout.
@@ -53,5 +54,6 @@ grep -q '^\[ok\]   manifest.toml validates' "$out" || { echo "doctor did not val
 grep -q '^\[ok\]   SettingsCore QML module' "$out" || { echo "doctor did not see SettingsCore" >&2; exit 1; }
 grep -q '^\[warn\] SettingsCore module is stale' "$out" || { echo "doctor did not warn about a stale module" >&2; exit 1; }
 grep -q '^\[warn\] Lerp is not running' "$out" || { echo "doctor did not warn about the stopped shell" >&2; exit 1; }
+! grep -qi 'hyprdecor' "$out" || { echo "doctor unexpectedly mentioned hyprdecor" >&2; exit 1; }
 
 echo "repo-cli: ok"

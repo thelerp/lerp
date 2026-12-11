@@ -170,8 +170,6 @@ QString Manifest::repoRoot(const QString &repoName, const QString &sessionRoot)
         env = qEnvironmentVariable("LERP_CORE_DIR");
     } else if (repoName == QLatin1String("mac")) {
         env = qEnvironmentVariable("LERP_MAC_DIR");
-    } else if (repoName == QLatin1String("hyprdecor")) {
-        env = qEnvironmentVariable("HYPRDECOR_DIR");
     } else if (repoName == QLatin1String("hyprlerp")) {
         env = qEnvironmentVariable("HYPRLERP_DIR");
         if (env.isEmpty())

@@ -302,7 +302,6 @@ clone_repos() {
     fi
     clone_one core
     clone_one mac
-    clone_one hyprdecor
     if [ "$COMPOSITOR" = hyprlerp ]; then
         clone_one hyprlerp
     fi
@@ -330,7 +329,6 @@ apply_desktop() {
     run env \
         LERP_CORE_DIR="$WORKSPACE/core" \
         LERP_MAC_DIR="$WORKSPACE/mac" \
-        HYPRDECOR_DIR="$WORKSPACE/hyprdecor" \
         HYPRLERP_DIR="$WORKSPACE/hyprlerp" \
         PKG_CONFIG_PATH="$pkg_path" \
         bash "$WORKSPACE/lerp/install.sh" "${flags[@]}"
@@ -368,7 +366,7 @@ main() {
 
     gather_choices
 
-    local repos="lerp, core, mac, hyprdecor"
+    local repos="lerp, core, mac"
     [ "$COMPOSITOR" = hyprlerp ] && repos="$repos, hyprlerp"
     printf '\n%splan%s\n' "$B" "$Z"
     printf '  %-12s %s\n' "workspace" "$WORKSPACE"

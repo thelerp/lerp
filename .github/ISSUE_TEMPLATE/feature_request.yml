@@ -10,7 +10,7 @@ body:
       options:
         - label: I searched existing issues and this has not already been requested.
           required: true
-        - label: This belongs in `thelerp/lerp` (not `mac`, `core`, `greeter`, or `hyprdecor`).
+        - label: This belongs in `thelerp/lerp` (not `mac`, `core`, `greeter`, or `hyprlerp`).
           required: true
 
   - type: textarea

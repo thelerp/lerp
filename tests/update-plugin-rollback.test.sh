@@ -1,12 +1,11 @@
 #!/bin/sh
-# Offline test for bin/lerp-update and the window plugin:
+# Offline test for bin/lerp-update rollback handling:
 #
 #   sh tests/update-plugin-rollback.test.sh
 #
-# A failed post-update window-plugin rebuild must not leave the checkout at the
-# new revision with a broken plugin. The updater restores the previous
-# hyprdecor.so/built-for, resets the checkout to the pre-update HEAD and
-# reinstalls, then exits non-zero. --check stays inert.
+# A failed post-update install must not leave the checkout at the new revision.
+# The updater resets the checkout to the pre-update HEAD and reinstalls, then
+# exits non-zero. --check stays inert.
 #
 # Everything runs in a temporary HOME/XDG tree with a fake `git` and fake
 # install/build scripts. No network, no sudo, no real installer, no ~/.config.
@@ -140,47 +139,26 @@ GIT_STATE="$TMP/gitstate"
 mkdir -p "$GIT_STATE"
 export LERP_FAKE_GIT_STATE="$GIT_STATE"
 
-PLUGIN="$XDG_DATA_HOME/hyprdecor"
-
-# A checkout with the two files the updater requires and fake install/build
-# scripts. The build writes partial artifacts and exits 1 for
-# LERP_TEST_BAD_REV, which is the half-updated state the updater must undo.
+# A checkout with the two files the updater requires and a fake install
+# script. The installer exits 1 for LERP_TEST_BAD_REV, which is the
+# half-updated state the updater must undo.
 write_checkout() { # directory
     c_dir=$1
-    mkdir -p "$c_dir/hyprdecor"
+    mkdir -p "$c_dir"
     printf 'version = "0.0.0"\n\n[project]\nversion = "0.0.0"\n' > "$c_dir/manifest.toml"
     cat > "$c_dir/install.sh" <<'EOS'
 #!/bin/sh
-printf 'install %s rev=%s\n' "$*" "$(cat "$LERP_TEST_REPO/REVISION")" \
+rev=$(cat "$LERP_TEST_REPO/REVISION")
+printf 'install %s rev=%s\n' "$*" "$rev" \
     >> "${LERP_TEST_CALLS:-/dev/null}"
-if sh "$LERP_TEST_REPO/hyprdecor/build.sh"; then
-    exit 0
-fi
-# Match the real installer's wording so the updater can name the component.
-printf 'error: window-plugin-build build failed; fix the toolchain/dependencies above\n' >&2
-exit 1
-EOS
-    chmod 755 "$c_dir/install.sh"
-    cat > "$c_dir/hyprdecor/build.sh" <<'EOS'
-#!/bin/sh
-set -eu
-repo=${LERP_TEST_REPO:?}
-rev=$(cat "$repo/REVISION")
-printf 'build rev=%s\n' "$rev" >> "${LERP_TEST_CALLS:-/dev/null}"
-dest="${XDG_DATA_HOME:?}/hyprdecor"
-mkdir -p "$dest"
 if [ "$rev" = "${LERP_TEST_BAD_REV:-}" ] ||
     [ "${LERP_TEST_FAIL_ALL:-0}" = 1 ]; then
-    # Simulate a rebuild that already replaced the installed files and then
-    # failed. The updater must put the previous binary and stamp back.
-    printf 'broken-plugin-%s\n' "$rev" > "$dest/hyprdecor.so"
-    printf 'broken-stamp-%s\n' "$rev" > "$dest/built-for"
+    printf 'error: simulated install failure at %s\n' "$rev" >&2
     exit 1
 fi
-printf 'plugin-%s\n' "$rev" > "$dest/hyprdecor.so"
-printf 'stamp-%s\n' "$rev" > "$dest/built-for"
+exit 0
 EOS
-    chmod 755 "$c_dir/hyprdecor/build.sh"
+    chmod 755 "$c_dir/install.sh"
 }
 
 scenario() { # repo old new
@@ -191,13 +169,6 @@ scenario() { # repo old new
     export LERP_ROOT="$s_repo"
     export LERP_TEST_REPO="$s_repo"
     export LERP_FAKE_REVISION="$s_repo/REVISION"
-}
-
-reset_plugin() { # label
-    rm -rf "$PLUGIN"
-    mkdir -p "$PLUGIN"
-    printf 'plugin-%s\n' "$1" > "$PLUGIN/hyprdecor.so"
-    printf 'stamp-%s\n' "$1" > "$PLUGIN/built-for"
 }
 
 run_update() { # description [args...]
@@ -233,17 +204,13 @@ OLD=1111111111111111111111111111111111111111
 NEW=2222222222222222222222222222222222222222
 write_checkout "$CHECK_REPO"
 scenario "$CHECK_REPO" "$OLD" "$NEW"
-reset_plugin prior-check
 rm -f "$XDG_STATE_HOME/lerp/update-state"
 
 run_update_ok "update --check succeeds with a remote and upstream" --check
 check_contains "check reports the upstream" "origin/main"
 check_absent "check does not run install.sh" "install " "$CALLS"
-check_absent "check does not build the plugin" "build rev=" "$CALLS"
 check_file "check leaves the checkout revision unchanged" \
     "${LERP_FAKE_REVISION}" "$OLD"
-check_file "check leaves hyprdecor.so unchanged" "$PLUGIN/hyprdecor.so" "plugin-prior-check"
-check_file "check leaves built-for unchanged" "$PLUGIN/built-for" "stamp-prior-check"
 if [ -e "$XDG_STATE_HOME/lerp/update-state" ]; then
     not_ok "check writes no update state"
 else
@@ -258,15 +225,11 @@ fi
 # ── success path ────────────────────────────────────────────────────────────
 
 scenario "$CHECK_REPO" "$OLD" "$NEW"
-reset_plugin prior-ok
 rm -f "$XDG_STATE_HOME/lerp/update-state"
-run_update_ok "update succeeds when the plugin rebuild succeeds" --no-restart --yes
+run_update_ok "update succeeds when install succeeds" --no-restart --yes
 check_contains "success installs the new revision" "install --skip-deps --no-start rev=$NEW" "$CALLS"
-check_contains "success builds the plugin at the new revision" "build rev=$NEW" "$CALLS"
 check_file "success moves the checkout to the new revision" \
     "${LERP_FAKE_REVISION}" "$NEW"
-check_file "success installs the new hyprdecor.so" "$PLUGIN/hyprdecor.so" "plugin-$NEW"
-check_file "success installs the new built-for" "$PLUGIN/built-for" "stamp-$NEW"
 check_contains "success records the pre-update HEAD" "prev_head=$OLD" \
     "$XDG_STATE_HOME/lerp/update-state"
 check_contains "success records the update reference" "ref=origin/main" \
@@ -281,7 +244,6 @@ OLD_BAD=3333333333333333333333333333333333333333
 BAD=4444444444444444444444444444444444444444
 write_checkout "$BAD_REPO"
 scenario "$BAD_REPO" "$OLD_BAD" "$BAD"
-reset_plugin prior-good
 export LERP_TEST_BAD_REV="$BAD"
 # A previous update record that must survive the failed update.
 mkdir -p "$XDG_STATE_HOME/lerp"
@@ -289,36 +251,31 @@ printf 'prev_head=%s\nprev_branch=main\nstamp=earlier\nref=origin/main\n' \
     "0000000000000000000000000000000000000000" > "$XDG_STATE_HOME/lerp/update-state"
 state_before=$(cat "$XDG_STATE_HOME/lerp/update-state")
 
-run_update "update fails when the plugin rebuild fails" --no-restart --yes
-check_contains "failure names the plugin rebuild" "window plugin rebuild failed"
-check_contains "failure announces the rollback" "rolling the checkout and the window plugin back"
+run_update "update fails when install fails" --no-restart --yes
+check_contains "failure names install failure" "install.sh failed after moving"
+check_contains "failure announces the rollback" "rolling the checkout back to"
 check_contains "failure stops before migrating or restarting" "rolled back to $OLD_BAD"
 check_contains "failure retries install at the previous revision" \
     "install --skip-deps --no-start rev=$OLD_BAD" "$CALLS"
-check_file "failure restores the previous hyprdecor.so" "$PLUGIN/hyprdecor.so" "plugin-prior-good"
-check_file "failure restores the previous built-for" "$PLUGIN/built-for" "stamp-prior-good"
 check_file "failure restores the pre-update checkout revision" \
     "${LERP_FAKE_REVISION}" "$OLD_BAD"
 check_file "failure preserves the earlier update record" \
     "$XDG_STATE_HOME/lerp/update-state" "$state_before"
 unset LERP_TEST_BAD_REV
 
-# Both attempts fail (for example the old sources no longer compile either):
-# the checkout and plugin are still restored, and the failure is explicit.
+# Both attempts fail: the checkout is still restored, and the failure is explicit.
 export LERP_TEST_FAIL_ALL=1
-run_update "update fails safely when the rollback rebuild also fails" --no-restart --yes
+run_update "update fails safely when the rollback reinstall also fails" --no-restart --yes
 check_contains "double failure reports the failed rollback install" \
     "rollback reinstall also failed"
-check_file "double failure still restores hyprdecor.so" "$PLUGIN/hyprdecor.so" "plugin-prior-good"
-check_file "double failure still restores built-for" "$PLUGIN/built-for" "stamp-prior-good"
 check_file "double failure still restores the checkout revision" \
     "${LERP_FAKE_REVISION}" "$OLD_BAD"
 check_file "double failure keeps the earlier update record" \
     "$XDG_STATE_HOME/lerp/update-state" "$state_before"
 unset LERP_TEST_FAIL_ALL
 
-# --allow-dirty must never be punished with reset --hard: the plugin is
-# restored, the checkout is left alone and --rollback stays available.
+# --allow-dirty must never be punished with reset --hard: the checkout is left
+# alone and --rollback stays available.
 export LERP_TEST_FAIL_ALL=1
 export LERP_FAKE_DIRTY=1
 run_update "dirty update fails without resetting the tree" \
@@ -327,8 +284,6 @@ check_contains "dirty failure refuses to reset" "refusing to reset the checkout"
 check_contains "dirty failure points at --rollback" "run 'lerp-update --rollback'"
 check_file "dirty failure leaves the new revision checked out" \
     "${LERP_FAKE_REVISION}" "$BAD"
-check_file "dirty failure still restores hyprdecor.so" "$PLUGIN/hyprdecor.so" "plugin-prior-good"
-check_file "dirty failure still restores built-for" "$PLUGIN/built-for" "stamp-prior-good"
 check_contains "dirty failure records the rollback target" "prev_head=$OLD_BAD" \
     "$XDG_STATE_HOME/lerp/update-state"
 unset LERP_FAKE_DIRTY

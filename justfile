@@ -83,7 +83,7 @@ export-dry:
     ./scripts/export.sh --dry-run
 
 update:
-    ./bin/lerp-repo update
+    ./bin/lerp-repo export
 
 fmt:
     #!/usr/bin/env bash

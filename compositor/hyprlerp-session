@@ -29,8 +29,7 @@ if command -v ldd >/dev/null 2>&1 && env -u LD_LIBRARY_PATH ldd "$prefix/bin/Hyp
 fi
 
 export LERP_COMPOSITOR=hyprlerp
-# hyprctl and hyprpm from the same build; pkg-config finds its headers, so the
-# window plugin is built against this compositor (hyprdecor/build.sh).
+# hyprctl and hyprpm from the same build as this compositor.
 export PATH="$prefix/bin:$PATH"
 export PKG_CONFIG_PATH="$prefix/share/pkgconfig${PKG_CONFIG_PATH:+:$PKG_CONFIG_PATH}"
 export XDG_SESSION_TYPE="${XDG_SESSION_TYPE:-wayland}"

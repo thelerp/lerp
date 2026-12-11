@@ -7,7 +7,6 @@
 #   compositor/bump-upstream.sh v0.58.0 --verify-only [--no-test] [--no-lock]
 #
 # HYPRLERP_DIR      fork checkout (default: ../hyprlerp, fallback ~/git/lerp/hyprlerp)
-# HYPRDECOR_DIR  optional hyprdecor checkout (default: ../hyprdecor)
 # UPSTREAM_URL      upstream remote URL if missing (default: https://github.com/hyprwm/Hyprland.git)
 set -eu
 
@@ -20,7 +19,6 @@ lock_file=${HYPRLERP_LOCK:-$here/hyprlerp.lock}
 . "$lock_file"
 
 src=$(lerp_find_hyprlerp "$here")
-win_dir=${HYPRDECOR_DIR:-$here/../../hyprdecor}
 upstream_url=${UPSTREAM_URL:-https://github.com/hyprwm/Hyprland.git}
 
 usage() {
@@ -35,7 +33,7 @@ Options:
   --dry-run      Print the planned rebase and lockfile update without mutating anything
   --verify-only  Skip branch creation/rebase (use after resolving conflicts manually)
   --no-fetch     Do not fetch tags from the upstream remote
-  --no-test      Skip CTest, hyprtester --regress, and hyprdecor unit checks
+  --no-test      Skip CTest and hyprtester --regress
   --no-lock      Do not update compositor/hyprlerp.lock
   -h, --help     Show this help
 EOF
@@ -121,11 +119,6 @@ run_verification() {
         printf '==> running compositor/test.sh --regress\n'
         HYPRLERP_DIR="$src" sh "$here/test.sh" --regress
     fi
-
-    if [ -f "$win_dir/tests/run.sh" ]; then
-        printf '==> running hyprdecor unit tests\n'
-        (cd "$win_dir" && bash tests/run.sh)
-    fi
 }
 
 if [ "$mode" = check ]; then
@@ -172,7 +165,7 @@ if [ "$mode" = bump ]; then
         printf 'dry-run: enable git rerere in %s\n' "$src"
         printf 'dry-run: create branch %s from %s\n' "$stage_branch" "$fork_branch"
         printf 'dry-run: git -C %s rebase --onto %s %s\n' "$src" "$target_tag" "$base_commit"
-        [ "$do_test" = 1 ] && printf 'dry-run: run hyprland_gtests, compositor/test.sh --regress, hyprdecor tests\n'
+        [ "$do_test" = 1 ] && printf 'dry-run: run hyprland_gtests, compositor/test.sh --regress\n'
         [ "$do_lock" = 1 ] && printf 'dry-run: update %s -> upstream_tag=%s upstream_commit=%s\n' "$lock_file" "$target_tag" "$target_commit"
         exit 0
     fi
@@ -223,5 +216,4 @@ Next steps when satisfied:
   1. Test interactively in a nested session: compositor/run-nested.sh
   2. Advance '$fork_branch': git -C "$src" branch -f $fork_branch HEAD && git -C "$src" checkout $fork_branch
   3. Install into private prefix: compositor/build.sh
-  4. Rebuild hyprdecor against the new headers: $win_dir/build.sh
 EOF

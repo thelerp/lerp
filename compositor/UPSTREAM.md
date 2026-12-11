@@ -30,7 +30,7 @@ compositor/bump-upstream.sh v0.58.0
 
 `bump-upstream.sh` enables `git config rerere.enabled true`, creates `hyprlerp-<tag>`,
 rebases `--onto <tag>`, builds and runs `hyprland_gtests`, runs `compositor/test.sh --regress`,
-runs `hyprdecor` unit tests, and updates `compositor/hyprlerp.lock`.
+and updates `compositor/hyprlerp.lock`.
 
 ## 3. Resolving conflicts
 
@@ -51,16 +51,12 @@ git -C ../hyprlerp rebase --continue
 compositor/bump-upstream.sh v0.58.0 --verify-only
 ```
 
-## 4. Verify nested, install, and rebuild `hyprdecor`
-
-Hyprland plugin headers change across minor releases, so always rebuild `hyprdecor`
-after installing the bumped compositor:
+## 4. Verify nested and install
 
 ```sh
 compositor/run-nested.sh
 git -C ../hyprlerp branch -f hyprlerp hyprlerp-v0.58.0 && git -C ../hyprlerp checkout hyprlerp
 compositor/build.sh
-../hyprdecor/build.sh
 ```
 
 The live session keeps running on its old binaries until your next login.

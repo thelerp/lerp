@@ -77,25 +77,6 @@ QString hyprVersion()
         : QString();
 }
 
-bool pluginLoaded()
-{
-    if (!commandExists(QStringLiteral("hyprctl")))
-        return false;
-    QProcess process;
-    process.start(QStringLiteral("hyprctl"),
-                  {QStringLiteral("plugin"), QStringLiteral("list")});
-    if (!process.waitForFinished(5000)) {
-        process.kill();
-        return false;
-    }
-    for (const QString &line : QString::fromUtf8(process.readAllStandardOutput())
-                                   .split(QLatin1Char('\n'))) {
-        if (line.startsWith(QLatin1String("Plugin hyprdecor ")))
-            return true;
-    }
-    return false;
-}
-
 QString manifestVersion()
 {
     QString error;
@@ -112,7 +93,6 @@ int cmdStatus()
     const QString config = configHome();
     const QString dataDir = dataHome();
     const QString state = stateHome();
-    const QString pluginStamp = read(dataDir + QStringLiteral("/hyprdecor/built-for"));
     QProcess git;
     git.setWorkingDirectory(root);
     git.start(QStringLiteral("git"), {QStringLiteral("-C"), root, QStringLiteral("rev-parse"),
@@ -132,7 +112,6 @@ int cmdStatus()
     out() << "shell dir:   " << config << "/quickshell/Lerp " << present(config + QStringLiteral("/quickshell/Lerp")) << '\n';
     out() << "lock dir:    " << config << "/quickshell/LerpLock " << present(config + QStringLiteral("/quickshell/LerpLock")) << '\n';
     out() << "hypr entry:  " << config << "/hypr/hyprland.lua " << present(config + QStringLiteral("/hypr/hyprland.lua")) << '\n';
-    out() << "plugin so:   " << dataDir << "/hyprdecor/hyprdecor.so " << present(dataDir + QStringLiteral("/hyprdecor/hyprdecor.so")) << '\n';
     const QString settingsDir = dataDir + QStringLiteral("/lerp/qml/SettingsCore");
     out() << "settings so: " << settingsDir << ' ' << present(settingsDir + QStringLiteral("/qmldir")) << '\n';
     const QString schema = findSchemaDefaults(root);
@@ -144,12 +123,10 @@ int cmdStatus()
         out() << "settings schema: " << (stale ? QStringLiteral("STALE (rebuild settings-core)")
                                               : QStringLiteral("current")) << '\n';
     }
-    out() << "built-for:   " << (pluginStamp.isEmpty() ? QStringLiteral("(none)") : pluginStamp) << '\n';
     out() << "hyprland:    " << (hyprVersion().isEmpty() ? QStringLiteral("(pkg-config unavailable)")
                                                         : hyprVersion()) << '\n';
     out() << "shell pid:   " << (pgrep(QStringLiteral("(^|/)(qs|quickshell)( .*)? (-c|--config) Lerp( |$)"))
                                     ? QStringLiteral("running") : QStringLiteral("not running")) << '\n';
-    out() << "plugin:      " << (pluginLoaded() ? QStringLiteral("loaded") : QStringLiteral("not loaded")) << '\n';
     return 0;
 }
 
@@ -228,11 +205,6 @@ int cmdDoctor()
     else
         warn(QStringLiteral("qsb missing"), QStringLiteral("the shell falls back to cached shaders or Normal Blur"));
 
-    if (pluginLoaded())
-        ok(QStringLiteral("hyprdecor is loaded in the running Hyprland"));
-    else if (commandExists(QStringLiteral("hyprctl")))
-        warn(QStringLiteral("hyprdecor is not loaded"), QStringLiteral("reload with lerp-reload or log in again"));
-
     if (pgrep(QStringLiteral("(^|/)(qs|quickshell)( .*)? (-c|--config) Lerp( |$)")))
         ok(QStringLiteral("Lerp process is running"));
     else
@@ -272,9 +244,8 @@ QString helpText()
         "install.sh/uninstall.sh/scripts/export.sh, and offers read-only diagnostics.\n\n"
         "    lerp-repo install [install.sh flags]\n"
         "    lerp-repo uninstall [uninstall.sh flags]\n"
-        "    lerp-repo update [--dry-run]     sync live machine -> repo (export.sh)\n"
-        "    lerp-repo export [--dry-run]     alias for update\n"
-        "    lerp-repo doctor                 dependency / install / plugin checks\n"
+        "    lerp-repo export [--dry-run]     sync live machine -> repo (export.sh)\n"
+        "    lerp-repo doctor                 dependency / install checks\n"
         "    lerp-repo status                 version, paths, running state\n"
         "    lerp-repo list                   components from manifest.toml\n"
         "    lerp-repo version");
@@ -297,8 +268,7 @@ int repoMain(const QStringList &arguments)
         return execScript(root + QStringLiteral("/install.sh"), rest);
     if (command == QLatin1String("uninstall"))
         return execScript(root + QStringLiteral("/uninstall.sh"), rest);
-    if (command == QLatin1String("update") || command == QLatin1String("export")
-        || command == QLatin1String("sync"))
+    if (command == QLatin1String("export") || command == QLatin1String("sync"))
         return execScript(root + QStringLiteral("/scripts/export.sh"), rest);
     if (command == QLatin1String("list") || command == QLatin1String("components"))
         return manifestMain({QStringLiteral("list")});

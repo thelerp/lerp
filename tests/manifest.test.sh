@@ -201,28 +201,28 @@ source = "config/quickshell/Mac"
 destination = "@config@/quickshell/Mac"
 
 [[components]]
-id = "sibling-plugin"
+id = "sibling-hyprlerp"
 type = "tree"
-repo = "hyprdecor"
+repo = "hyprlerp"
 source = "src"
-destination = "@data@/lerp/hyprdecor"
+destination = "@data@/lerp/hyprlerp"
 EOF
 LERP_CORE_DIR="$TMP/absent-core" \
 LERP_MAC_DIR="$TMP/absent-mac" \
-HYPRDECOR_DIR="$TMP/absent-plugin" \
+HYPRLERP_DIR="$TMP/absent-hyprlerp" \
     manifest validate >"$TMP/out" 2>"$TMP/err" ||
     fail 'absent sibling repos were fatal'
 grep -q "sibling repo 'core' not found" "$TMP/err" ||
     fail 'absent core warning missing'
 grep -q "sibling repo 'mac' not found" "$TMP/err" ||
     fail 'absent mac warning missing'
-grep -q "sibling repo 'hyprdecor' not found" "$TMP/err" ||
-    fail 'absent hyprdecor warning missing'
+grep -q "sibling repo 'hyprlerp' not found" "$TMP/err" ||
+    fail 'absent hyprlerp warning missing'
 
-mkdir -p "$TMP/present-core" "$TMP/present-mac" "$TMP/present-plugin"
+mkdir -p "$TMP/present-core" "$TMP/present-mac" "$TMP/present-hyprlerp"
 if LERP_CORE_DIR="$TMP/present-core" \
    LERP_MAC_DIR="$TMP/present-mac" \
-   HYPRDECOR_DIR="$TMP/present-plugin" \
+   HYPRLERP_DIR="$TMP/present-hyprlerp" \
    manifest validate >"$TMP/out" 2>"$TMP/err"; then
     fail 'present sibling repos with missing sources passed'
 fi
@@ -230,15 +230,15 @@ grep -q 'sibling-core: source missing: qml/LerpCore' "$TMP/err" ||
     fail 'present core missing-source error text changed'
 grep -q 'sibling-mac: source missing: config/quickshell/Mac' "$TMP/err" ||
     fail 'present mac missing-source error text changed'
-grep -q 'sibling-plugin: source missing: src' "$TMP/err" ||
-    fail 'present hyprdecor missing-source error text changed'
+grep -q 'sibling-hyprlerp: source missing: src' "$TMP/err" ||
+    fail 'present hyprlerp missing-source error text changed'
 
 mkdir -p "$TMP/present-core/qml/LerpCore" \
          "$TMP/present-mac/config/quickshell/Mac" \
-         "$TMP/present-plugin/src"
+         "$TMP/present-hyprlerp/src"
 LERP_CORE_DIR="$TMP/present-core" \
 LERP_MAC_DIR="$TMP/present-mac" \
-HYPRDECOR_DIR="$TMP/present-plugin" \
+HYPRLERP_DIR="$TMP/present-hyprlerp" \
     manifest validate >"$TMP/out" 2>"$TMP/err" ||
     fail 'present sibling repos with valid sources failed'
 

@@ -83,7 +83,6 @@ remove_trees() {
         "$CONFIG_HOME/quickshell/LerpLock"
         "$CONFIG_HOME/quickshell/LerpSurfaceKit"
         "$CONFIG_HOME/hypr-lerp"
-        "$DATA_HOME/hyprdecor"
         "$DATA_HOME/lerp/qml/LerpCore"
         "$DATA_HOME/lerp/qml/LerpSurfaceKit"
         "$DATA_HOME/lerp/qml/SettingsCore"
@@ -91,7 +90,6 @@ remove_trees() {
         "$DATA_HOME/lerp/qml/LerpPlugins"
         "$DATA_HOME/lerp/qml/LerpSystem"
         "$DATA_HOME/lerp/qml/UI"
-        "$DATA_HOME/lerp/hyprdecor"
         "$DATA_HOME/lerp/themes"
         "$DATA_HOME/lerp/licenses"
     )

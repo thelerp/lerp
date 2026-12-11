@@ -71,20 +71,6 @@ int licenseCheckMain(const QStringList &arguments)
         }
     }
 
-    QString pluginBase;
-    if (isSessionRepo) {
-        const QString sibling = Manifest::repoRoot(QStringLiteral("hyprdecor"), root);
-        if (QFileInfo(sibling).isDir()) {
-            pluginBase = sibling;
-            required.append({
-                {QStringLiteral("window plugin LICENSE"), pluginBase, QStringLiteral("LICENSE")},
-                {QStringLiteral("Hugeicons MIT (hyprdecor)"), pluginBase, QStringLiteral("LICENSES/MIT-Hugeicons.txt")},
-            });
-        } else {
-            out() << "license check: note: hyprdecor not present, skipping plugin license/source scan\n";
-        }
-    }
-
     const QStringList noticeTokens = {
         QStringLiteral("Quickshell"), QStringLiteral("Hyprland"),
     };
@@ -173,9 +159,6 @@ int licenseCheckMain(const QStringList &arguments)
             scanTargets.append({coreBase, rel});
         }
     }
-    if (!pluginBase.isEmpty())
-        scanTargets.append({pluginBase, QStringLiteral("src")});
-
     int scanned = 0;
     for (const auto &target : scanTargets) {
         const QDir directory(QDir(target.first).filePath(target.second));

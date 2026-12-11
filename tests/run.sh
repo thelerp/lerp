@@ -1,7 +1,7 @@
 #!/bin/sh
 # One-command offline verification suite for lerp.
 # Safe to run standalone (zero sibling repos required) or alongside sibling
-# checkouts (LERP_CORE_DIR, LERP_MAC_DIR, HYPRDECOR_DIR, HYPRLERP_DIR).
+# checkouts (LERP_CORE_DIR, LERP_MAC_DIR, HYPRLERP_DIR).
 # Never touches real $HOME, real XDG directories, or any live session.
 set -eu
 

@@ -49,8 +49,8 @@ case "$out" in
     *) fail "dry-run missing mac clone: $out" ;;
 esac
 case "$out" in
-    *"git clone https://github.com/thelerp/hyprdecor.git"*) ok ;;
-    *) fail "dry-run missing hyprdecor clone: $out" ;;
+    *"hyprdecor.git"*) fail "dry-run unexpectedly cloned hyprdecor: $out" ;;
+    *) ok ;;
 esac
 case "$out" in
     *"git clone https://github.com/thelerp/hyprlerp.git"*) ok ;;

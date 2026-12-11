@@ -9,9 +9,6 @@ contact_links:
   - name: Login Greeter Backend / greetd (thelerp/greeter)
     url: https://github.com/thelerp/greeter/issues/new/choose
     about: Report greetd PAM authentication, session launch, or greeter install script issues.
-  - name: Window Titlebars / hyprdecor Plugin (thelerp/hyprdecor)
-    url: https://github.com/thelerp/hyprdecor/issues/new/choose
-    about: Report C++ titlebar rendering, traffic lights, or plugin build issues.
   - name: Security Vulnerability (Private Advisory)
     url: https://github.com/thelerp/lerp/security/advisories/new
     about: Report security issues privately instead of opening a public issue.

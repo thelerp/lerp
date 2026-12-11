@@ -34,7 +34,7 @@ Update the Lerp checkout from git: back up the live config, fast-forward the
 checkout, re-run install.sh, and reload Lerp.
 
 This is the updater for an installed machine. It is not the maintainer export:
-bin/lerp-repo update writes this machine into the checkout instead.
+bin/lerp-repo export writes this machine into the checkout instead.
 
 There is no package, release channel or server. The channel is git: the
 upstream branch, --branch NAME or --ref REF. The version is informational.
@@ -126,7 +126,6 @@ init_paths() {
     STATE_DIR=$STATE_HOME/lerp
     STATE_FILE=$STATE_DIR/update-state
     BACKUPS_DIR=$STATE_DIR/backups
-    PLUGIN_DIR=$DATA_HOME/hyprdecor
 }
 
 discover_root() {
@@ -335,33 +334,8 @@ snapshot_file() {
 take_snapshot() {
     WORK=$(mktemp -d "$TMP_BASE/lerp-update.XXXXXX") ||
         die "cannot create a work directory in $TMP_BASE"
-    HAVE_SO=0
-    HAVE_STAMP=0
     HAVE_STATE=0
-    if snapshot_file "$PLUGIN_DIR/hyprdecor.so" hyprdecor.so; then HAVE_SO=1; fi
-    if snapshot_file "$PLUGIN_DIR/built-for" built-for; then HAVE_STAMP=1; fi
     if snapshot_file "$STATE_FILE" update-state; then HAVE_STATE=1; fi
-}
-
-# Restore snapshotted plugin files; remove any file that did not exist before.
-restore_plugin() {
-    rc=0
-    mkdir -p "$PLUGIN_DIR" || rc=1
-    if [ "$HAVE_SO" = 1 ]; then
-        install -Dm755 "$WORK/hyprdecor.so" "$PLUGIN_DIR/hyprdecor.so.new" &&
-            mv -f "$PLUGIN_DIR/hyprdecor.so.new" "$PLUGIN_DIR/hyprdecor.so" || rc=1
-    else
-        rm -f "$PLUGIN_DIR/hyprdecor.so" || rc=1
-    fi
-    if [ "$HAVE_STAMP" = 1 ]; then
-        cp -p "$WORK/built-for" "$PLUGIN_DIR/built-for" || rc=1
-    else
-        rm -f "$PLUGIN_DIR/built-for" || rc=1
-    fi
-    if [ "$rc" -ne 0 ]; then
-        warn "could not restore the previous window plugin from $WORK"
-    fi
-    return "$rc"
 }
 
 restore_state() {
@@ -456,13 +430,9 @@ recover_failed_update() {
     old=$1
     new=$2
     reason="install.sh failed"
-    if grep -q 'window-plugin-build build failed' "$WORK/install.log"; then
-        reason="the window plugin rebuild failed"
-    fi
     printf '\n' >&2
     warn "$reason after moving $old -> $new"
-    warn "rolling the checkout and the window plugin back to $old"
-    restore_plugin || true
+    warn "rolling the checkout back to $old"
     if [ "$DIRTY" = 1 ]; then
         warn "refusing to reset the checkout: tracked changes were present before the update"
         warn "run 'lerp-update --rollback' to return to $old after saving the changes (--force discards them)"
@@ -476,23 +446,13 @@ recover_failed_update() {
     restore_state
     say "Re-applying $old after the rollback"
     if install_captured; then
-        plugin_note="no previous window plugin to restore"
-        if [ "$HAVE_SO" = 1 ] || [ "$HAVE_STAMP" = 1 ]; then
-            if restore_plugin; then
-                plugin_note="previous binary and stamp restored"
-            else
-                plugin_note="restore failed; see the warnings above"
-            fi
-        fi
         reload_lerp
         say ""
         say "Update failed and was rolled back to $old."
-        info "Window plugin: $plugin_note"
         info "Config backup: $CFG_BACKUP"
         exit 1
     fi
-    restore_plugin || true
-    warn "the rollback reinstall also failed; the checkout is at $old and the previous window plugin was restored, but installed files may be mixed"
+    warn "the rollback reinstall also failed; the checkout is at $old, but installed files may be mixed"
     warn "config backups are in $BACKUPS_DIR"
     die "update failed and the automatic rollback could not reinstall $old"
 }

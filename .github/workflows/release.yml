@@ -85,10 +85,6 @@ jobs:
           path: src/mac
       - uses: actions/checkout@v7
         with:
-          repository: thelerp/hyprdecor
-          path: src/hyprdecor
-      - uses: actions/checkout@v7
-        with:
           repository: thelerp/hyprlerp
           ref: main
           submodules: recursive
@@ -202,7 +198,7 @@ jobs:
       - name: Record component commit SHAs
         run: |
           {
-            for r in lerp core mac hyprdecor hyprlerp greeter quicklerp; do
+            for r in lerp core mac hyprlerp greeter quicklerp; do
               printf '%s=%s\n' "$r" "$(git -C "src/$r" rev-parse --short HEAD)"
             done
           } | tee out/VERSIONS.txt
