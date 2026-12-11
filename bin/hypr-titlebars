@@ -1,5 +1,5 @@
 #!/bin/sh
-# Toggle window-plugin title bars and persist the requested state.
+# Toggle native compositor title bars and persist the requested state.
 set -u
 
 state_dir=${XDG_STATE_HOME:-${HOME:-}/.local/state}
@@ -21,7 +21,7 @@ fi
 mkdir -p "$state_dir" || exit $?
 printf '%s\n' "$value" >"$state_dir/hypr-titlebars" || exit $?
 
-if ! "$bin_dir/hyprdecor-apply" >/dev/null 2>&1; then
+if ! "$bin_dir/lerp-titlebars" >/dev/null 2>&1; then
     if [ -x "$bin_dir/lerp-reload" ]; then
         "$bin_dir/lerp-reload" >/dev/null 2>&1 || :
     else

@@ -226,8 +226,8 @@ if ! stop_matching "$shell_re" shell; then
     exit 1
 fi
 reload_hyprland
-if [ -f "$bin_home/hyprdecor-apply" ]; then
-    sh "$bin_home/hyprdecor-apply" >/dev/null 2>&1 || :
+if [ -f "$bin_home/lerp-titlebars" ]; then
+    sh "$bin_home/lerp-titlebars" >/dev/null 2>&1 || :
 fi
 sleep 0.5
 launch_shell

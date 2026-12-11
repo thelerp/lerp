@@ -330,9 +330,9 @@
           "source": "bin/hypr-titlebars"
         },
         {
-          "destination": "@bin@/hyprdecor-apply",
+          "destination": "@bin@/lerp-titlebars",
           "mode": "755",
-          "source": "bin/hyprdecor-apply"
+          "source": "bin/lerp-titlebars"
         },
         {
           "destination": "@bin@/nvim-help",

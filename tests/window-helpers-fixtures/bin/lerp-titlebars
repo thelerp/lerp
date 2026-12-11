@@ -1,16 +1,16 @@
 #!/bin/sh
-# Fake hyprdecor-apply. Logs argv, optionally records the title-bar state
+# Fake lerp-titlebars. Logs argv, optionally records the title-bar state
 # file exactly as it is at call time, then exits with B4_APPLY_STATUS.
 set -u
 : "${B4_LOG:?B4_LOG must point at the harness log directory}"
 
 {
-    printf 'hyprdecor-apply'
+    printf 'lerp-titlebars'
     for _b4_arg in "$@"; do printf '\t%s' "$_b4_arg"; done
     printf '\n'
-} >>"$B4_LOG/hyprdecor-apply.calls"
+} >>"$B4_LOG/lerp-titlebars.calls"
 {
-    printf 'hyprdecor-apply'
+    printf 'lerp-titlebars'
     for _b4_arg in "$@"; do printf '\t%s' "$_b4_arg"; done
     printf '\n'
 } >>"$B4_LOG/events"

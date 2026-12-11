@@ -403,8 +403,8 @@ source = "bin/hypr-titlebars"
 destination = "@bin@/hypr-titlebars"
 mode = "755"
 [[components.entries]]
-source = "bin/hyprdecor-apply"
-destination = "@bin@/hyprdecor-apply"
+source = "bin/lerp-titlebars"
+destination = "@bin@/lerp-titlebars"
 mode = "755"
 [[components.entries]]
 source = "bin/nvim-help"

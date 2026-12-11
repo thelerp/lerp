@@ -366,7 +366,7 @@ fn local_assets_apple_emoji_user_wiring_and_portal_cleanup() {
             ("config/hypr/hyprland.lua", "-- isolated\n", 0o644),
             ("config/quickshell/Mac/ui/qmldir", "module UI\n", 0o644),
             ("bin/lerp-start", "#!/bin/sh\necho start\n", 0o755),
-            ("bin/hyprdecor-apply", "#!/bin/sh\necho decor\n", 0o755),
+            ("bin/lerp-titlebars", "#!/bin/sh\necho decor\n", 0o755),
         ],
     );
 
@@ -428,8 +428,8 @@ fn local_assets_apple_emoji_user_wiring_and_portal_cleanup() {
         prefix.join("releases/1.0.0/desktop/bin/lerp-start")
     );
     assert_eq!(
-        fs::read_link(paths.local_bin_dir.join("hyprdecor-apply")).unwrap(),
-        prefix.join("releases/1.0.0/desktop/bin/hyprdecor-apply")
+        fs::read_link(paths.local_bin_dir.join("lerp-titlebars")).unwrap(),
+        prefix.join("releases/1.0.0/desktop/bin/lerp-titlebars")
     );
     assert_eq!(
         fs::read_link(paths.config_home.join("quickshell/Lerp")).unwrap(),

@@ -15,9 +15,9 @@ local function read_file(path)
     return text
 end
 
--- Recovery switch: HYPRDECOR_DISABLE=1 or flag file turns window titlebars off.
-local windows_disabled = os.getenv("HYPRDECOR_DISABLE") == "1"
-    or read_file(Paths.state("hyprdecor-disabled")) ~= nil
+-- Recovery switch: LERP_TITLEBARS_DISABLE=1 or flag file turns window titlebars off.
+local windows_disabled = os.getenv("LERP_TITLEBARS_DISABLE") == "1"
+    or read_file(Paths.state("lerp-titlebars-disabled")) ~= nil
 
 if not windows_disabled then
     hl.config({
@@ -49,7 +49,7 @@ end
 hl.exec_cmd("gsettings set org.gnome.desktop.wm.preferences button-layout ':minimize,maximize,close'")
 
 if not windows_disabled then
-    hl.exec_cmd("sh '" .. Paths.bin("hyprdecor-apply"):gsub("'", "'\\''") .. "'")
+    hl.exec_cmd("sh '" .. Paths.bin("lerp-titlebars"):gsub("'", "'\\''") .. "'")
 end
 
 hl.bind("SUPER + SHIFT + W", hl.dsp.exec_cmd("sh '" .. Paths.bin("hypr-titlebars"):gsub("'", "'\\''") .. "'"))

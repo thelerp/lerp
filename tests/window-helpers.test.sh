@@ -1,7 +1,7 @@
 #!/bin/sh
 # Behavioural harness for bin/hypr-titlebars.
 #
-# Fake hyprctl / hyprdecor-apply / lerp-reload / notify-send / pgrep run from
+# Fake hyprctl / lerp-titlebars / lerp-reload / notify-send / pgrep run from
 # a private PATH shim and log every argv. Fixtures and every write live under
 # /tmp/lerp-window-helpers.*. No real compositor, shell, session, state file
 # or notification is touched. Asserts argv, bytes and statuses, never source.
@@ -56,7 +56,7 @@ b4_reset_knobs() {
 }
 
 b4_clear_logs() {
-    for _b4_tool in hyprctl hyprdecor-apply lerp-reload notify-send pgrep events; do
+    for _b4_tool in hyprctl lerp-titlebars lerp-reload notify-send pgrep events; do
         : >"$B4_LOG/$_b4_tool.calls"
     done
 }
@@ -109,15 +109,15 @@ b4_seed_bars "bool: true"
 b4_do_titlebars
 b4_assert_zero "T2 hide: exit status" "$B4_STATUS"
 b4_assert_state "T2 hide: state is exactly 0 newline" "$B4_CASE/xdg-state/hypr-titlebars" 0
-b4_assert_call_count "T2 hide: apply once" "$B4_LOG/hyprdecor-apply.calls" 1
-b4_assert_call "T2 hide: apply has no argv" "$B4_LOG/hyprdecor-apply.calls" 1 hyprdecor-apply
+b4_assert_call_count "T2 hide: apply once" "$B4_LOG/lerp-titlebars.calls" 1
+b4_assert_call "T2 hide: apply has no argv" "$B4_LOG/lerp-titlebars.calls" 1 lerp-titlebars
 b4_assert_no_calls "T2 hide: no lerp-reload" "$B4_LOG/lerp-reload.calls"
 b4_assert_call_count "T2 hide: notify once" "$B4_LOG/notify-send.calls" 1
 b4_assert_call "T2 hide: exact notification argv" "$B4_LOG/notify-send.calls" 1 \
     notify-send -a Windows "Window title bars" hidden
 b4_assert_call_count "T2 hide: read, apply, notify order" "$B4_LOG/events" 3
 b4_assert_call "T2 hide: event 1 read" "$B4_LOG/events" 1 hyprctl getoption decoration:lerp_titlebars:enabled
-b4_assert_call "T2 hide: event 2 apply" "$B4_LOG/events" 2 hyprdecor-apply
+b4_assert_call "T2 hide: event 2 apply" "$B4_LOG/events" 2 lerp-titlebars
 b4_assert_call "T2 hide: event 3 notify" "$B4_LOG/events" 3 \
     notify-send -a Windows "Window title bars" hidden
 
@@ -185,7 +185,7 @@ b4_do_titlebars
 b4_assert_zero "T6 ordering: exit status" "$B4_STATUS"
 b4_assert_state "T6 ordering: live state is 0" "$B4_CASE/xdg-state/hypr-titlebars" 0
 b4_assert_state "T6 ordering: apply saw 0 at call time" "$B4_CASE/apply.snapshot" 0
-b4_assert_call "T6 ordering: apply event precedes notify" "$B4_LOG/events" 2 hyprdecor-apply
+b4_assert_call "T6 ordering: apply event precedes notify" "$B4_LOG/events" 2 lerp-titlebars
 
 # T7: apply failure plus executable lerp-reload falls back, exit 0, notify.
 
@@ -195,7 +195,7 @@ B4_APPLY_STATUS=1
 b4_do_titlebars
 b4_assert_zero "T7 fallback: exit 0" "$B4_STATUS"
 b4_assert_state "T7 fallback: state still written" "$B4_CASE/xdg-state/hypr-titlebars" 0
-b4_assert_call_count "T7 fallback: apply once" "$B4_LOG/hyprdecor-apply.calls" 1
+b4_assert_call_count "T7 fallback: apply once" "$B4_LOG/lerp-titlebars.calls" 1
 b4_assert_call_count "T7 fallback: reload once" "$B4_LOG/lerp-reload.calls" 1
 b4_assert_call "T7 fallback: reload has no argv" "$B4_LOG/lerp-reload.calls" 1 lerp-reload
 b4_assert_call "T7 fallback: notification still sent" "$B4_LOG/notify-send.calls" 1 \
@@ -247,11 +247,11 @@ b4_assert_call "T10 reload failure: notify shown" "$B4_LOG/notify-send.calls" 1 
 
 b4_new_case t11-apply-missing
 b4_seed_bars "bool: true"
-rm "$B4_CASE/bin/hyprdecor-apply"
+rm "$B4_CASE/bin/lerp-titlebars"
 b4_do_titlebars
 b4_assert_zero "T11 apply missing: exit 0 via fallback" "$B4_STATUS"
 b4_assert_state "T11 apply missing: state 0" "$B4_CASE/xdg-state/hypr-titlebars" 0
-b4_assert_no_calls "T11 apply missing: no apply call" "$B4_LOG/hyprdecor-apply.calls"
+b4_assert_no_calls "T11 apply missing: no apply call" "$B4_LOG/lerp-titlebars.calls"
 b4_assert_call_count "T11 apply missing: reload once" "$B4_LOG/lerp-reload.calls" 1
 b4_assert_call "T11 apply missing: notify hidden" "$B4_LOG/notify-send.calls" 1 \
     notify-send -a Windows "Window title bars" hidden
@@ -321,7 +321,7 @@ b4_assert_zero "T15 defaults: exit status" "$B4_STATUS"
 b4_assert_state "T15 defaults: state under HOME/.local/state" \
     "$HOME/.local/state/hypr-titlebars" 0
 b4_assert_call_count "T15 defaults: apply from HOME/.local/bin" \
-    "$B4_LOG/hyprdecor-apply.calls" 1
+    "$B4_LOG/lerp-titlebars.calls" 1
 b4_assert_call "T15 defaults: notify hidden" "$B4_LOG/notify-send.calls" 1 \
     notify-send -a Windows "Window title bars" hidden
 
@@ -336,7 +336,7 @@ PATH=$b4_saved_path
 export PATH
 b4_assert_nonzero "T16 missing awk: nonzero status" "$B4_STATUS"
 b4_assert_absent "T16 missing awk: no state write" "$B4_CASE/xdg-state/hypr-titlebars"
-b4_assert_no_calls "T16 missing awk: no apply" "$B4_LOG/hyprdecor-apply.calls"
+b4_assert_no_calls "T16 missing awk: no apply" "$B4_LOG/lerp-titlebars.calls"
 b4_assert_no_calls "T16 missing awk: no notification" "$B4_LOG/notify-send.calls"
 b4_clear_logs
 printf 'blocked\n' >"$B4_CASE/blocked"
@@ -348,7 +348,7 @@ XDG_STATE_HOME=$b4_saved_state
 export XDG_STATE_HOME
 b4_assert_nonzero "T16 unwritable state: nonzero status" "$B4_STATUS"
 b4_assert_absent "T16 unwritable state: no state file" "$B4_CASE/blocked/hypr-titlebars"
-b4_assert_no_calls "T16 unwritable state: no apply" "$B4_LOG/hyprdecor-apply.calls"
+b4_assert_no_calls "T16 unwritable state: no apply" "$B4_LOG/lerp-titlebars.calls"
 b4_assert_no_calls "T16 unwritable state: no notification" "$B4_LOG/notify-send.calls"
 
 if [ "$b4_failed" -ne 0 ]; then

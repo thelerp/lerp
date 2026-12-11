@@ -22,8 +22,8 @@ into `$XDG_CONFIG_HOME/hypr` and keeps user files.
 ## Window titlebars
 
 `hyprland.lua` enables hyprlerp's native `decoration.lerp_titlebars` directly and applies
-per-app hidden/forced lists and appearance options via `hyprdecor-apply`. `HYPRDECOR_DISABLE=1`
-or `$XDG_STATE_HOME/hyprdecor-disabled` turns titlebars off for recovery.
+per-app hidden/forced lists and appearance options via `lerp-titlebars`. `LERP_TITLEBARS_DISABLE=1`
+or `$XDG_STATE_HOME/lerp-titlebars-disabled` turns titlebars off for recovery.
 
 ## Applying changes
 

@@ -1,13 +1,12 @@
 #!/bin/sh
-# Offline test for bin/hyprdecor-apply: after the window plugin is loaded
-# asynchronously, the helper must send the full option payload (bars, layout,
-# drag and the two app lists) through `hyprctl eval`, and it must fail loudly
-# when the plugin/hyprctl does not accept a call. A fake hyprctl records each
-# eval argument, so no compositor or plugin is needed.
+# Offline test for bin/lerp-titlebars:
+# the helper must send the full option payload through `hyprctl eval`, and it
+# must fail loudly when hyprctl does not accept a call. A fake hyprctl records
+# each eval argument, so no compositor is needed.
 set -eu
 root=$(CDPATH='' cd -- "$(dirname -- "$0")/.." && pwd)
-apply="$root/bin/hyprdecor-apply"
-tmp=$(mktemp -d "${TMPDIR:-/tmp}/hyprdecor-apply.XXXXXX")
+apply="$root/bin/lerp-titlebars"
+tmp=$(mktemp -d "${TMPDIR:-/tmp}/lerp-titlebars.XXXXXX")
 trap 'rm -rf "$tmp"' EXIT INT TERM
 mkdir -p "$tmp/bin" "$tmp/config/lerp" "$tmp/state/lerp"
 calls="$tmp/hyprctl.calls"
@@ -148,4 +147,4 @@ if XDG_CONFIG_HOME="$tmp/config" XDG_STATE_HOME="$tmp/state" \
     fail "apply succeeded without hyprctl"
 fi
 
-echo "hyprdecor-apply: ok"
+echo "lerp-titlebars: ok"

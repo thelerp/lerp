@@ -76,22 +76,20 @@ done
 
 CORE_REPO="${LERP_CORE_DIR:-$ROOT/../core}"
 SHELL_REPO="${LERP_MAC_DIR:-$ROOT/../mac}"
-PLUGIN_REPO="${HYPRDECOR_DIR:-$ROOT/../hyprdecor}"
 
 DEV=$(lerp_find_dev "$ROOT" 1 1) ||
     die "could not locate or build tools/lerp-dev (needs cmake, ninja and Qt 6 Core)"
 
 # repository scan
 # This is a gate, not a warning. It covers every shipped text root across lerp
-# and any present sibling repos (core, mac, hyprdecor).
+# and any present sibling repos (core, mac).
 scan_repo() {
     local failed=0
     local label repo
     for pair in \
         "lerp:$ROOT" \
         "core:$CORE_REPO" \
-        "mac:$SHELL_REPO" \
-        "hyprdecor:$PLUGIN_REPO"; do
+        "mac:$SHELL_REPO"; do
         label=${pair%%:*}
         repo=${pair#*:}
         if [ "$label" != "lerp" ] && [ ! -d "$repo" ]; then
@@ -240,7 +238,7 @@ HELPERS=(
     lerp-window-doctor
     hypr-titlebars
     lerp-reload
-    hyprdecor-apply
+    lerp-titlebars
     nvim-help
     lerp-setup
     lerp-bootstrap
