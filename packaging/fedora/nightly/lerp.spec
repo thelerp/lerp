@@ -1,0 +1,481 @@
+%global _lto_cflags %{nil}
+%global __provides_exclude_from ^/usr/lib/hyprlerp/lib/.*$
+%if 0%{?suse_version}
+%global __requires_exclude ^((lib(aquamarine|hyprutils|hyprgraphics|hyprlang|hyprwire|hyprtoolkit|hyprtoolkit-lua|hyprcursor)\\.so.*)|(qt6qmlimport\\(.*\\)))$
+%else
+%global __requires_exclude ^lib(aquamarine|hyprutils|hyprgraphics|hyprlang|hyprwire|hyprtoolkit|hyprtoolkit-lua|hyprcursor)\\.so.*$
+%endif
+
+Name:           lerp
+Version:        0.1.0~nightly
+Release:        1%{?dist}
+Summary:        macOS-inspired Wayland desktop environment (nightly channel)
+License:        GPL-3.0-or-later AND MIT AND BSD-3-Clause AND OFL-1.1
+URL:            https://github.com/thelerp/lerp
+ExclusiveArch:  x86_64
+
+%if ! %{defined local_src_root}
+Source0:        https://github.com/thelerp/lerp/archive/refs/heads/main.tar.gz#/lerp-main.tar.gz
+Source1:        https://github.com/thelerp/core/archive/refs/heads/main.tar.gz#/core-main.tar.gz
+Source2:        https://github.com/thelerp/mac/archive/refs/heads/main.tar.gz#/mac-main.tar.gz
+Source3:        https://github.com/thelerp/greeter/archive/refs/heads/main.tar.gz#/greeter-main.tar.gz
+Source4:        https://github.com/thelerp/hyprlerp/archive/refs/heads/main.tar.gz#/hyprlerp-main.tar.gz
+Source5:        https://github.com/thelerp/quicklerp/archive/refs/heads/quicklerp.tar.gz#/quicklerp-quicklerp.tar.gz
+Source6:        https://github.com/thelerp/greetlerp/archive/refs/heads/greetlerp.tar.gz#/greetlerp-greetlerp.tar.gz
+%endif
+
+BuildRequires:  cargo
+BuildRequires:  cmake
+BuildRequires:  gcc-c++
+BuildRequires:  git
+BuildRequires:  meson
+BuildRequires:  pkgconf-pkg-config
+BuildRequires:  python3
+BuildRequires:  rust
+BuildRequires:  abseil-cpp-devel
+BuildRequires:  cairo-devel
+BuildRequires:  cli11-devel
+BuildRequires:  file-devel
+BuildRequires:  glib2-devel
+%if 0%{?suse_version}
+BuildRequires:  glslang-devel
+BuildRequires:  liblcms2-devel
+BuildRequires:  libpixman-1-0-devel
+BuildRequires:  ninja
+BuildRequires:  glaze-devel
+BuildRequires:  hwdata
+BuildRequires:  libiniparser-devel
+BuildRequires:  libei-devel
+BuildRequires:  libjpeg62-devel
+BuildRequires:  libgbm-devel
+BuildRequires:  lua55-devel
+BuildRequires:  Mesa-libEGL-devel
+BuildRequires:  Mesa-libGLESv3-devel
+BuildRequires:  muparser-devel
+BuildRequires:  qt6-base-devel
+BuildRequires:  qt6-base-private-devel
+BuildRequires:  qt6-declarative-devel
+BuildRequires:  qt6-declarative-private-devel
+BuildRequires:  qt6-multimedia-devel
+BuildRequires:  qt6-shadertools-devel
+BuildRequires:  qt6-svg-devel
+BuildRequires:  qt6-wayland-devel
+BuildRequires:  qt6-wayland-private-devel
+BuildRequires:  qt6-waylandclient-private-devel
+BuildRequires:  seatd-devel
+%else
+BuildRequires:  hwdata-devel
+BuildRequires:  iniparser-devel
+BuildRequires:  libei-devel
+BuildRequires:  libeis-devel
+BuildRequires:  libjpeg-turbo-devel
+BuildRequires:  libglvnd-gles
+BuildRequires:  lua-devel
+BuildRequires:  mesa-libEGL-devel
+BuildRequires:  mesa-libgbm-devel
+BuildRequires:  muParser-devel
+BuildRequires:  qt6-qtbase-devel
+BuildRequires:  qt6-qtbase-private-devel
+BuildRequires:  qt6-qtdeclarative-devel
+BuildRequires:  qt6-qtmultimedia-devel
+BuildRequires:  qt6-qtshadertools-devel
+BuildRequires:  qt6-qtsvg-devel
+BuildRequires:  qt6-qtwayland-devel
+BuildRequires:  libseat-devel
+BuildRequires:  glslang
+BuildRequires:  lcms2-devel
+BuildRequires:  ninja-build
+BuildRequires:  pixman-devel
+%endif
+BuildRequires:  jemalloc-devel
+BuildRequires:  libcanberra-devel
+BuildRequires:  libdisplay-info-devel
+BuildRequires:  libdrm-devel
+BuildRequires:  libglvnd-devel
+BuildRequires:  libheif-devel
+BuildRequires:  libinput-devel
+BuildRequires:  libjxl-devel
+BuildRequires:  libliftoff-devel
+BuildRequires:  libpng-devel
+BuildRequires:  librsvg2-devel
+BuildRequires:  libspng-devel
+BuildRequires:  libuuid-devel
+BuildRequires:  libwebp-devel
+BuildRequires:  libXcursor-devel
+BuildRequires:  libxcb-devel
+BuildRequires:  libxkbcommon-devel
+BuildRequires:  libzip-devel
+BuildRequires:  pam-devel
+BuildRequires:  pango-devel
+BuildRequires:  pipewire-devel
+BuildRequires:  polkit-devel
+BuildRequires:  pugixml-devel
+BuildRequires:  re2-devel
+BuildRequires:  readline-devel
+BuildRequires:  sdbus-cpp-devel
+BuildRequires:  systemd-devel
+BuildRequires:  tomlplusplus-devel
+BuildRequires:  vulkan-headers
+BuildRequires:  wayland-devel
+BuildRequires:  wayland-protocols-devel
+BuildRequires:  xcb-util-devel
+BuildRequires:  xcb-util-errors-devel
+BuildRequires:  xcb-util-image-devel
+BuildRequires:  xcb-util-renderutil-devel
+BuildRequires:  xcb-util-wm-devel
+BuildRequires:  zlib-ng-compat-devel
+
+Requires:       hyprlerp = %{version}-%{release}
+Requires:       quicklerp = %{version}-%{release}
+Requires:       lerp-core = %{version}-%{release}
+Requires:       lerp-shell = %{version}-%{release}
+Requires:       bluez
+Requires:       curl
+Requires:       gnome-keyring
+Requires:       grim
+Requires:       gvfs
+Requires:       iproute
+Requires:       jq
+Requires:       NetworkManager
+Requires:       pipewire
+Requires:       polkit
+Requires:       power-profiles-daemon
+Requires:       slurp
+Requires:       upower
+Requires:       wireplumber
+Requires:       wl-clipboard
+Requires:       xdg-desktop-portal
+Requires:       xdg-desktop-portal-gtk
+Requires:       xdg-user-dirs
+%if 0%{?suse_version}
+Requires:       dbus-1
+Requires:       libnotify-tools
+Requires:       pipewire-pulseaudio
+Requires:       xwayland
+%else
+Requires:       dbus
+Requires:       libnotify
+Requires:       pipewire-pulse
+Requires:       xorg-x11-server-Xwayland
+%endif
+Recommends:     greetlerp = %{version}-%{release}
+
+%description
+macOS-inspired Wayland desktop environment built on hyprlerp and quicklerp
+(nightly channel), linked against Fedora system Qt 6 and system libraries.
+
+%package -n hyprlerp
+Summary:        Lerp compositor (nightly, Hyprland fork with native titlebars and Liquid Glass)
+License:        BSD-3-Clause
+
+%description -n hyprlerp
+Lerp Wayland compositor fork (nightly channel) installed cleanly into
+/usr/lib/hyprlerp so stock Hyprland remains co-installable.
+
+%package -n quicklerp
+Summary:        Lerp Quickshell fork (nightly, linked against system Qt 6)
+License:        LGPL-3.0-only
+
+%description -n quicklerp
+Lerp Quickshell runtime (nightly channel) installed into /usr/lib/quicklerp
+and linked dynamically against Fedora system Qt 6.
+
+%package -n greetlerp
+Summary:        Lerp greetd fork with 2-VT KD_GRAPHICS seamless handover (nightly)
+License:        GPL-3.0-or-later
+
+%description -n greetlerp
+Lerp greetd login daemon (nightly channel) installed into /usr/lib/greetlerp
+alongside greetlerp.service.
+
+%package -n lerp-core
+Summary:        Lerp C++ QML modules, LerpCore services, and native CLI/portal helpers (nightly)
+License:        GPL-3.0-or-later
+
+%description -n lerp-core
+Core C++ QML plugins under /usr/lib/lerp/qml, LerpCore QML services, and
+lerp-dev / lerp-portal / lerp-syshelper (nightly channel).
+
+%package -n lerp-shell
+Summary:        Lerp Quickshell UI modules and LerpGreeter backend (nightly)
+License:        GPL-3.0-or-later
+Requires:       lerp-core = %{version}-%{release}
+Requires:       quicklerp = %{version}-%{release}
+Requires:       jq
+
+%description -n lerp-shell
+Quickshell configuration modules (Mac, LerpSettings, LerpLock, LerpGreeter,
+LerpSurfaceKit) and LerpGreeter backend (nightly channel).
+
+%prep
+rm -rf src-tree
+mkdir -p src-tree
+%if %{defined local_src_root}
+for r in lerp core mac greeter hyprlerp quicklerp greetlerp; do
+    mkdir -p "src-tree/$r"
+    tar -C "%{local_src_root}/$r" --exclude=.git --exclude='./build*' --exclude='./target*' -cf - . \
+        | tar -C "src-tree/$r" -xf -
+done
+%else
+tar -xf %{SOURCE0} -C src-tree && mv src-tree/lerp-* src-tree/lerp
+tar -xf %{SOURCE1} -C src-tree && mv src-tree/core-* src-tree/core
+tar -xf %{SOURCE2} -C src-tree && mv src-tree/mac-* src-tree/mac
+tar -xf %{SOURCE3} -C src-tree && mv src-tree/greeter-* src-tree/greeter
+tar -xf %{SOURCE4} -C src-tree && mv src-tree/hyprlerp-* src-tree/hyprlerp
+tar -xf %{SOURCE5} -C src-tree && mv src-tree/quicklerp-* src-tree/quicklerp
+tar -xf %{SOURCE6} -C src-tree && mv src-tree/greetlerp-* src-tree/greetlerp
+%endif
+
+%build
+mkdir -p _hyprdeps
+bash src-tree/lerp/packaging/native/build-hyprlerp-deps.sh \
+    --hyprlerp-src "$PWD/src-tree/hyprlerp" \
+    --prefix "$PWD/_hyprdeps"
+
+(
+    export PKG_CONFIG_PATH="$PWD/_hyprdeps/lib/pkgconfig:$PWD/_hyprdeps/share/pkgconfig${PKG_CONFIG_PATH:+:$PKG_CONFIG_PATH}"
+    export CMAKE_PREFIX_PATH="$PWD/_hyprdeps${CMAKE_PREFIX_PATH:+:$CMAKE_PREFIX_PATH}"
+    export PATH="$PWD/_hyprdeps/bin:$PATH"
+    cmake -S src-tree/hyprlerp -B build-hyprlerp -G Ninja \
+        -DCMAKE_BUILD_TYPE=Release \
+        -DCMAKE_INSTALL_PREFIX=/usr/lib/hyprlerp \
+        -DCMAKE_INSTALL_LIBDIR=/usr/lib/hyprlerp/lib \
+        -DCMAKE_INSTALL_RPATH='$ORIGIN/../lib' \
+        -DCMAKE_BUILD_WITH_INSTALL_RPATH=ON \
+        -DNO_HYPRPM=ON \
+        -DNO_UWSM=ON
+    cmake --build build-hyprlerp %{?_smp_mflags}
+)
+
+cmake -S src-tree/quicklerp -B build-quicklerp -G Ninja \
+    -DCMAKE_BUILD_TYPE=Release \
+    -DCMAKE_INSTALL_PREFIX=/usr/lib/quicklerp \
+    -DCMAKE_INSTALL_LIBDIR=lib \
+    -DDISTRIBUTOR="Lerp Nightly (Fedora)" \
+    -DDISTRIBUTOR_DEBUGINFO_AVAILABLE=NO \
+    -DINSTALL_QML_PREFIX=qml \
+    -DX11=OFF \
+    -DI3=OFF \
+    -DCRASH_HANDLER=OFF \
+    -DBUILD_TESTING=OFF
+cmake --build build-quicklerp %{?_smp_mflags}
+
+(
+    cd src-tree/greetlerp
+    cargo build --release --locked -p greetd -p agreety
+)
+
+cmake -S src-tree/core/settings-core -B build-settings-core -G Ninja \
+    -DCMAKE_BUILD_TYPE=Release \
+    -DCMAKE_INSTALL_PREFIX=/usr \
+    -DCMAKE_INSTALL_LIBDIR=lib \
+    -DCMAKE_INSTALL_LIBEXECDIR=libexec \
+    -DSETTINGSCORE_QML_INSTALL_DIR=/usr/lib/lerp/qml \
+    -DSETTINGSCORE_INSTALL_SYSHELPER=ON \
+    -DSETTINGSCORE_BUILD_TESTS=OFF \
+    -DSETTINGSCORE_SCHEMA_DIR="$PWD/src-tree/core/qml/LerpCore/settings/schema"
+cmake --build build-settings-core %{?_smp_mflags}
+
+cmake -S src-tree/lerp/tools/lerp-dev -B build-lerp-dev -G Ninja \
+    -DCMAKE_BUILD_TYPE=Release \
+    -DCMAKE_INSTALL_PREFIX=/usr \
+    -DCMAKE_INSTALL_LIBEXECDIR=libexec \
+    -DLERPDEV_BUILD_TESTS=OFF
+cmake --build build-lerp-dev %{?_smp_mflags}
+
+%install
+DESTDIR="%{buildroot}" cmake --install build-hyprlerp
+rm -f %{buildroot}/usr/lib/hyprlerp/share/hypr/wall*.png
+install -d %{buildroot}/usr/lib/hyprlerp/lib
+cp -a _hyprdeps/lib/lib*.so* %{buildroot}/usr/lib/hyprlerp/lib/
+
+DESTDIR="%{buildroot}" cmake --install build-quicklerp
+if [ -e %{buildroot}/usr/lib/quicklerp/bin/quickshell ] && [ ! -e %{buildroot}/usr/lib/quicklerp/bin/qs ]; then
+    ln -sfn quickshell %{buildroot}/usr/lib/quicklerp/bin/qs
+fi
+
+install -Dm755 src-tree/greetlerp/target/release/greetd %{buildroot}/usr/lib/greetlerp/bin/greetd
+install -Dm755 src-tree/greetlerp/target/release/agreety %{buildroot}/usr/lib/greetlerp/bin/agreety
+install -d %{buildroot}/usr/lib/systemd/system %{buildroot}/usr/lib/sysusers.d
+cat > %{buildroot}/usr/lib/systemd/system/greetlerp.service <<'EOF'
+[Unit]
+Description=Greeter daemon (greetlerp)
+After=systemd-user-sessions.service plymouth-quit-wait.service
+After=getty@tty1.service kmsconvt@tty1.service
+Conflicts=greetd.service gdm.service sddm.service getty@tty1.service kmsconvt@tty1.service
+
+[Service]
+Type=simple
+ExecStart=/usr/lib/greetlerp/bin/greetd
+IgnoreSIGPIPE=no
+SendSIGHUP=yes
+TimeoutStopSec=30s
+KeyringMode=shared
+Restart=always
+RestartSec=1
+StartLimitBurst=5
+StartLimitInterval=30
+
+[Install]
+Alias=display-manager.service
+EOF
+cat > %{buildroot}/usr/lib/sysusers.d/greetlerp.conf <<'EOF'
+u greeter - "Lerp greeter user" - -
+m greeter video
+m greeter render
+m greeter input
+EOF
+
+DESTDIR="%{buildroot}" cmake --install build-settings-core
+DESTDIR="%{buildroot}" cmake --install build-lerp-dev
+install -d %{buildroot}/usr/share/lerp/qml %{buildroot}/usr/bin
+cp -a src-tree/core/qml/LerpCore %{buildroot}/usr/share/lerp/qml/
+for f in src-tree/core/bin/*; do
+    [ -f "$f" ] && install -Dm755 "$f" %{buildroot}/usr/bin/"$(basename -- "$f")"
+done
+
+install -d %{buildroot}/usr/share/lerp/defaults/config/quickshell %{buildroot}/usr/share/lerp/greeter
+for shell in Mac LerpSettings LerpLock LerpGreeter LerpSurfaceKit; do
+    if [ -d "src-tree/mac/config/quickshell/$shell" ]; then
+        cp -a "src-tree/mac/config/quickshell/$shell" %{buildroot}/usr/share/lerp/defaults/config/quickshell/
+    fi
+done
+for sub in qml config bin scripts; do
+    if [ -d "src-tree/greeter/$sub" ]; then
+        cp -a "src-tree/greeter/$sub" %{buildroot}/usr/share/lerp/greeter/
+    fi
+done
+for f in src-tree/greeter/bin/*; do
+    [ -f "$f" ] && install -Dm755 "$f" %{buildroot}/usr/bin/"$(basename -- "$f")"
+done
+
+install -d %{buildroot}/usr/share/lerp/lib \
+           %{buildroot}/usr/share/lerp/themes \
+           %{buildroot}/usr/share/lerp/defaults/config/hypr/conf.d \
+           %{buildroot}/usr/share/lerp/defaults/share/applications \
+           %{buildroot}/usr/share/applications \
+           %{buildroot}/usr/share/wayland-sessions \
+           %{buildroot}/etc/pam.d
+
+for f in src-tree/lerp/bin/*; do
+    [ -f "$f" ] && install -Dm755 "$f" %{buildroot}/usr/bin/"$(basename -- "$f")"
+done
+install -Dm755 src-tree/lerp/compositor/hyprlerp-session %{buildroot}/usr/bin/hyprlerp-session
+install -Dm644 src-tree/lerp/lib/lerp-common.sh %{buildroot}/usr/share/lerp/lib/lerp-common.sh
+cp -a src-tree/lerp/config/hypr/. %{buildroot}/usr/share/lerp/defaults/config/hypr/
+if [ -f %{buildroot}/usr/share/lerp/defaults/config/hypr/user/99-local.lua ]; then
+    cp -a %{buildroot}/usr/share/lerp/defaults/config/hypr/user/99-local.lua %{buildroot}/usr/share/lerp/defaults/config/hypr/conf.d/99-local.lua
+    rm -rf %{buildroot}/usr/share/lerp/defaults/config/hypr/user
+fi
+if [ -d src-tree/lerp/config/hypr-lerp ]; then
+    cp -a src-tree/lerp/config/hypr-lerp %{buildroot}/usr/share/lerp/defaults/config/hypr-lerp
+fi
+if [ -d src-tree/lerp/config/themes ]; then
+    cp -a src-tree/lerp/config/themes/. %{buildroot}/usr/share/lerp/themes/
+fi
+install -Dm644 src-tree/lerp/applications/org.lerp.Settings.desktop %{buildroot}/usr/share/applications/org.lerp.Settings.desktop
+install -Dm644 src-tree/lerp/applications/mimeapps.list %{buildroot}/usr/share/lerp/defaults/share/applications/mimeapps.list
+install -Dm644 src-tree/lerp/applications/xdg-terminals.list %{buildroot}/usr/share/lerp/defaults/share/xdg-terminals.list
+
+cat > %{buildroot}/usr/share/wayland-sessions/lerp.desktop <<'EOF'
+[Desktop Entry]
+Name=Lerp
+Comment=Lerp desktop session (hyprlerp)
+Exec=/usr/bin/hyprlerp-session
+Type=Application
+DesktopNames=Hyprland
+EOF
+
+cat > %{buildroot}/etc/pam.d/lerp-lock <<'EOF'
+#%PAM-1.0
+# Lerp lockscreen PAM configuration (managed by lerp)
+auth        include     system-auth
+EOF
+
+printf '%s-%s\n' "%{version}" "%{release}" > %{buildroot}/usr/share/lerp/.version
+
+%files -n hyprlerp
+%license src-tree/hyprlerp/LICENSE
+/usr/lib/hyprlerp
+
+%files -n quicklerp
+%license src-tree/quicklerp/LICENSE
+/usr/lib/quicklerp
+
+%files -n greetlerp
+%license src-tree/greetlerp/LICENSE
+/usr/lib/greetlerp
+/usr/lib/systemd/system/greetlerp.service
+/usr/lib/sysusers.d/greetlerp.conf
+
+%files -n lerp-core
+%license src-tree/core/LICENSE
+/usr/lib/lerp/qml
+/usr/libexec/lerp
+/usr/libexec/lerp-syshelper
+/usr/share/dbus-1/system.d/org.lerp.SysHelper.conf
+/usr/share/dbus-1/system-services/org.lerp.SysHelper.service
+/usr/share/polkit-1/actions/org.lerp.syshelper.policy
+/usr/share/lerp/qml/LerpCore
+/usr/bin/lerp-appearance
+/usr/bin/lerp-keybinds
+/usr/bin/lerp-monitor
+/usr/bin/lerp-plugin
+/usr/bin/lerp-share
+/usr/bin/lerp-window
+/usr/bin/lerp-workspace
+
+%files -n lerp-shell
+%license src-tree/mac/LICENSE
+/usr/share/lerp/defaults/config/quickshell
+/usr/share/lerp/greeter
+/usr/bin/lerp-greeter-run
+/usr/bin/lerp-greeter-session
+/usr/bin/lerp-greeter-sync
+
+%files
+%license src-tree/lerp/THIRD_PARTY_NOTICES.md
+/usr/bin/hypr-titlebars
+/usr/bin/hyprlerp-session
+/usr/bin/lerp
+/usr/bin/lerp-a11y
+/usr/bin/lerp-battery
+/usr/bin/lerp-bootstrap
+/usr/bin/lerp-brightness-keyboard
+/usr/bin/lerp-capture
+/usr/bin/lerp-config
+/usr/bin/lerp-hook
+/usr/bin/lerp-ime
+/usr/bin/lerp-portal-globalshortcuts
+/usr/bin/lerp-portal-setup
+/usr/bin/lerp-profile
+/usr/bin/lerp-reload
+/usr/bin/lerp-repo
+/usr/bin/lerp-restore
+/usr/bin/lerp-scale-fix
+/usr/bin/lerp-sensors
+/usr/bin/lerp-session
+/usr/bin/lerp-settings
+/usr/bin/lerp-setup
+/usr/bin/lerp-share-picker
+/usr/bin/lerp-shell-select
+/usr/bin/lerp-start
+/usr/bin/lerp-theme
+/usr/bin/lerp-titlebars
+/usr/bin/lerp-update
+/usr/bin/lerp-user-setup
+/usr/bin/lerp-window-doctor
+/usr/bin/nvim-help
+/usr/share/lerp/lib
+/usr/share/lerp/themes
+/usr/share/lerp/defaults/config/hypr
+/usr/share/lerp/defaults/config/hypr-lerp
+/usr/share/lerp/defaults/share
+/usr/share/lerp/.version
+/usr/share/applications/org.lerp.Settings.desktop
+/usr/share/wayland-sessions/lerp.desktop
+%config(noreplace) /etc/pam.d/lerp-lock
+
+%changelog
+* Fri Dec 11 2026 dpejoh <me@dpejoh.com> - 0.1.0-1
+- Nightly /usr native packaging for Fedora

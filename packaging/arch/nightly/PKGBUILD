@@ -1,0 +1,374 @@
+# Maintainer: dpejoh <me@dpejoh.com>
+pkgbase=lerp-desktop-git
+pkgname=('hyprlerp-git' 'quicklerp-git' 'greetlerp-git' 'lerp-core-git' 'lerp-shell-git' 'lerp-git')
+pkgver=0.1.0.r0.g0000000
+pkgrel=1
+arch=('x86_64')
+url="https://github.com/thelerp/lerp"
+license=('GPL-3.0-or-later' 'MIT' 'BSD-3-Clause' 'OFL-1.1')
+options=('!lto' '!debug')
+
+makedepends=(
+    'cairo'
+    'cargo'
+    'cli11'
+    'cmake'
+    'git'
+    'glaze'
+    'glib2'
+    'glslang'
+    'hyprland-protocols'
+    'iniparser'
+    'jemalloc'
+    'libdisplay-info'
+    'libdrm'
+    'libei'
+    'libglvnd'
+    'libheif'
+    'libinput'
+    'libjxl'
+    'libliftoff'
+    'libpipewire'
+    'librsvg'
+    'libspng'
+    'libwebp'
+    'libxcursor'
+    'libxkbcommon'
+    'libzip'
+    'lua'
+    'mesa'
+    'meson'
+    'muparser'
+    'ninja'
+    'pam'
+    'pango'
+    'pixman'
+    'pkgconf'
+    'polkit'
+    'pugixml'
+    'python'
+    'qt6-base'
+    'qt6-declarative'
+    'qt6-multimedia'
+    'qt6-shadertools'
+    'qt6-svg'
+    'qt6-wayland'
+    're2'
+    'rust'
+    'sdbus-cpp'
+    'seatd'
+    'systemd-libs'
+    'tomlplusplus'
+    'vulkan-headers'
+    'wayland'
+    'wayland-protocols'
+    'xcb-util'
+    'xcb-util-errors'
+    'xcb-util-image'
+    'xcb-util-renderutil'
+    'xcb-util-wm'
+    'xorg-xwayland'
+)
+
+source=(
+    "lerp::git+https://github.com/thelerp/lerp.git#branch=main"
+    "core::git+https://github.com/thelerp/core.git#branch=main"
+    "mac::git+https://github.com/thelerp/mac.git#branch=main"
+    "greeter::git+https://github.com/thelerp/greeter.git#branch=main"
+    "hyprlerp::git+https://github.com/thelerp/hyprlerp.git#branch=main"
+    "quicklerp::git+https://github.com/thelerp/quicklerp.git#branch=quicklerp"
+    "greetlerp::git+https://github.com/thelerp/greetlerp.git#branch=greetlerp"
+)
+sha256sums=('SKIP' 'SKIP' 'SKIP' 'SKIP' 'SKIP' 'SKIP' 'SKIP')
+
+if [[ -n "${LERP_LOCAL_SRC_ROOT:-}" ]]; then
+    source=()
+    sha256sums=()
+fi
+
+pkgver() {
+    if [[ -d "$srcdir/lerp/.git" ]]; then
+        cd "$srcdir/lerp"
+        printf '0.1.0.r%s.g%s' "$(git rev-list --count HEAD)" "$(git rev-parse --short HEAD)"
+    else
+        printf '0.1.0.nightly'
+    fi
+}
+
+prepare() {
+    if [[ -n "${LERP_LOCAL_SRC_ROOT:-}" ]]; then
+        for r in lerp core mac greeter hyprlerp quicklerp greetlerp; do
+            rm -rf "$srcdir/$r"
+            mkdir -p "$srcdir/$r"
+            tar -C "$LERP_LOCAL_SRC_ROOT/$r" --exclude=.git --exclude='./build*' --exclude='./target*' -cf - . \
+                | tar -C "$srcdir/$r" -xf -
+        done
+    fi
+}
+
+build() {
+    bash "$srcdir/lerp/packaging/native/build-hyprlerp-deps.sh" \
+        --hyprlerp-src "$srcdir/hyprlerp" \
+        --prefix "$srcdir/_hyprdeps"
+
+    (
+        export PKG_CONFIG_PATH="$srcdir/_hyprdeps/lib/pkgconfig:$srcdir/_hyprdeps/share/pkgconfig${PKG_CONFIG_PATH:+:$PKG_CONFIG_PATH}"
+        export CMAKE_PREFIX_PATH="$srcdir/_hyprdeps${CMAKE_PREFIX_PATH:+:$CMAKE_PREFIX_PATH}"
+        export PATH="$srcdir/_hyprdeps/bin:$PATH"
+        cmake -S "$srcdir/hyprlerp" -B "$srcdir/build-hyprlerp" -G Ninja \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DCMAKE_INSTALL_PREFIX=/usr/lib/hyprlerp \
+            -DCMAKE_INSTALL_LIBDIR=/usr/lib/hyprlerp/lib \
+            -DCMAKE_INSTALL_RPATH='$ORIGIN/../lib' \
+            -DCMAKE_BUILD_WITH_INSTALL_RPATH=ON \
+            -DNO_HYPRPM=ON \
+            -DNO_UWSM=ON
+        cmake --build "$srcdir/build-hyprlerp"
+    )
+
+    cmake -S "$srcdir/quicklerp" -B "$srcdir/build-quicklerp" -G Ninja \
+        -DCMAKE_BUILD_TYPE=Release \
+        -DCMAKE_INSTALL_PREFIX=/usr/lib/quicklerp \
+        -DCMAKE_INSTALL_LIBDIR=lib \
+        -DDISTRIBUTOR="Lerp Nightly (Arch)" \
+        -DDISTRIBUTOR_DEBUGINFO_AVAILABLE=NO \
+        -DINSTALL_QML_PREFIX=qml \
+        -DX11=OFF \
+        -DI3=OFF \
+        -DCRASH_HANDLER=OFF \
+        -DBUILD_TESTING=OFF
+    cmake --build "$srcdir/build-quicklerp"
+
+    (
+        cd "$srcdir/greetlerp"
+        cargo build --release --locked -p greetd -p agreety
+    )
+
+    cmake -S "$srcdir/core/settings-core" -B "$srcdir/build-settings-core" -G Ninja \
+        -DCMAKE_BUILD_TYPE=Release \
+        -DCMAKE_INSTALL_PREFIX=/usr \
+        -DCMAKE_INSTALL_LIBDIR=lib \
+        -DCMAKE_INSTALL_LIBEXECDIR=lib \
+        -DSETTINGSCORE_QML_INSTALL_DIR=/usr/lib/lerp/qml \
+        -DSETTINGSCORE_INSTALL_SYSHELPER=ON \
+        -DSETTINGSCORE_BUILD_TESTS=OFF \
+        -DSETTINGSCORE_SCHEMA_DIR="$srcdir/core/qml/LerpCore/settings/schema"
+    cmake --build "$srcdir/build-settings-core"
+
+    cmake -S "$srcdir/lerp/tools/lerp-dev" -B "$srcdir/build-lerp-dev" -G Ninja \
+        -DCMAKE_BUILD_TYPE=Release \
+        -DCMAKE_INSTALL_PREFIX=/usr \
+        -DCMAKE_INSTALL_LIBEXECDIR=lib \
+        -DLERPDEV_BUILD_TESTS=OFF
+    cmake --build "$srcdir/build-lerp-dev"
+}
+
+package_hyprlerp-git() {
+    pkgdesc="Lerp compositor (nightly git build, isolated under /usr/lib/hyprlerp)"
+    license=('BSD-3-Clause')
+    depends=(
+        'cairo' 'glib2' 'libdisplay-info' 'libdrm' 'libei' 'libglvnd'
+        'libinput' 'libliftoff' 'libxcursor' 'libxkbcommon' 'lua' 'mesa'
+        'muparser' 'pango' 'pixman' 'pugixml' 're2' 'sdbus-cpp' 'seatd'
+        'systemd-libs' 'wayland' 'xcb-util' 'xcb-util-errors'
+        'xcb-util-image' 'xcb-util-renderutil' 'xcb-util-wm' 'xorg-xwayland'
+    )
+    provides=('hyprlerp')
+    conflicts=('hyprlerp')
+
+    DESTDIR="$pkgdir" cmake --install "$srcdir/build-hyprlerp"
+    rm -f "$pkgdir/usr/lib/hyprlerp/share/hypr"/wall*.png
+
+    install -d "$pkgdir/usr/lib/hyprlerp/lib"
+    cp -a "$srcdir/_hyprdeps/lib"/lib*.so* "$pkgdir/usr/lib/hyprlerp/lib/"
+    install -Dm644 "$srcdir/hyprlerp/LICENSE" "$pkgdir/usr/share/licenses/${pkgname}/LICENSE"
+}
+
+package_quicklerp-git() {
+    pkgdesc="Lerp Quickshell fork (nightly git build, linked against system Qt 6)"
+    license=('LGPL-3.0-only')
+    depends=(
+        'glib2' 'jemalloc' 'libdrm' 'libpipewire' 'pam' 'polkit'
+        'qt6-base' 'qt6-declarative' 'qt6-multimedia' 'qt6-shadertools'
+        'qt6-svg' 'qt6-wayland' 'wayland'
+    )
+    provides=('quicklerp')
+    conflicts=('quicklerp')
+
+    DESTDIR="$pkgdir" cmake --install "$srcdir/build-quicklerp"
+    if [[ -e "$pkgdir/usr/lib/quicklerp/bin/quickshell" && ! -e "$pkgdir/usr/lib/quicklerp/bin/qs" ]]; then
+        ln -sfn quickshell "$pkgdir/usr/lib/quicklerp/bin/qs"
+    fi
+    install -Dm644 "$srcdir/quicklerp/LICENSE" "$pkgdir/usr/share/licenses/${pkgname}/LICENSE"
+}
+
+package_greetlerp-git() {
+    pkgdesc="Lerp greetd fork with 2-VT KD_GRAPHICS seamless handover (nightly git build)"
+    license=('GPL-3.0-or-later')
+    depends=('gcc-libs' 'glibc' 'pam')
+    provides=('greetlerp')
+    conflicts=('greetlerp')
+
+    install -Dm755 "$srcdir/greetlerp/target/release/greetd" "$pkgdir/usr/lib/greetlerp/bin/greetd"
+    install -Dm755 "$srcdir/greetlerp/target/release/agreety" "$pkgdir/usr/lib/greetlerp/bin/agreety"
+    install -Dm644 "$srcdir/greetlerp/LICENSE" "$pkgdir/usr/share/licenses/${pkgname}/LICENSE"
+
+    install -d "$pkgdir/usr/lib/systemd/system" "$pkgdir/usr/lib/sysusers.d"
+    cat > "$pkgdir/usr/lib/systemd/system/greetlerp.service" <<'EOF'
+[Unit]
+Description=Greeter daemon (greetlerp)
+After=systemd-user-sessions.service plymouth-quit-wait.service
+After=getty@tty1.service kmsconvt@tty1.service
+Conflicts=greetd.service gdm.service sddm.service getty@tty1.service kmsconvt@tty1.service
+
+[Service]
+Type=simple
+ExecStart=/usr/lib/greetlerp/bin/greetd
+IgnoreSIGPIPE=no
+SendSIGHUP=yes
+TimeoutStopSec=30s
+KeyringMode=shared
+Restart=always
+RestartSec=1
+StartLimitBurst=5
+StartLimitInterval=30
+
+[Install]
+Alias=display-manager.service
+EOF
+
+    cat > "$pkgdir/usr/lib/sysusers.d/greetlerp.conf" <<'EOF'
+u greeter - "Lerp greeter user" - -
+m greeter video
+m greeter render
+m greeter input
+EOF
+}
+
+package_lerp-core-git() {
+    pkgdesc="Lerp C++ QML modules, LerpCore services, and native CLI/portal helpers (nightly)"
+    license=('GPL-3.0-or-later')
+    depends=('glibc' 'qt6-base' 'qt6-declarative' 'wayland' 'zlib')
+    provides=('lerp-core')
+    conflicts=('lerp-core')
+
+    DESTDIR="$pkgdir" cmake --install "$srcdir/build-settings-core"
+    DESTDIR="$pkgdir" cmake --install "$srcdir/build-lerp-dev"
+
+    install -d "$pkgdir/usr/share/lerp/qml" "$pkgdir/usr/bin"
+    cp -a "$srcdir/core/qml/LerpCore" "$pkgdir/usr/share/lerp/qml/"
+    for f in "$srcdir/core/bin/"*; do
+        [ -f "$f" ] && install -Dm755 "$f" "$pkgdir/usr/bin/$(basename -- "$f")"
+    done
+    install -Dm644 "$srcdir/core/LICENSE" "$pkgdir/usr/share/licenses/${pkgname}/LICENSE"
+}
+
+package_lerp-shell-git() {
+    pkgdesc="Lerp Quickshell UI modules and LerpGreeter backend (nightly)"
+    license=('GPL-3.0-or-later')
+    depends=('lerp-core' 'quicklerp' 'jq')
+    provides=('lerp-shell')
+    conflicts=('lerp-shell')
+
+    install -d "$pkgdir/usr/share/lerp/defaults/config/quickshell" \
+               "$pkgdir/usr/share/lerp/greeter" \
+               "$pkgdir/usr/bin"
+
+    for shell in Mac LerpSettings LerpLock LerpGreeter LerpSurfaceKit; do
+        if [[ -d "$srcdir/mac/config/quickshell/$shell" ]]; then
+            cp -a "$srcdir/mac/config/quickshell/$shell" "$pkgdir/usr/share/lerp/defaults/config/quickshell/"
+        fi
+    done
+
+    for sub in qml config bin scripts; do
+        if [[ -d "$srcdir/greeter/$sub" ]]; then
+            cp -a "$srcdir/greeter/$sub" "$pkgdir/usr/share/lerp/greeter/"
+        fi
+    done
+
+    for f in "$srcdir/greeter/bin/"*; do
+        [ -f "$f" ] && install -Dm755 "$f" "$pkgdir/usr/bin/$(basename -- "$f")"
+    done
+    install -Dm644 "$srcdir/mac/LICENSE" "$pkgdir/usr/share/licenses/${pkgname}/LICENSE"
+}
+
+package_lerp-git() {
+    pkgdesc="macOS-inspired Wayland desktop environment built on hyprlerp and quicklerp (nightly)"
+    license=('GPL-3.0-or-later' 'MIT' 'BSD-3-Clause' 'OFL-1.1')
+    depends=(
+        'hyprlerp' 'quicklerp' 'lerp-core' 'lerp-shell'
+        'bluez' 'bluez-utils' 'curl' 'dbus' 'ffmpeg' 'gnome-keyring'
+        'grim' 'gvfs' 'hypridle' 'iproute2' 'jq' 'libnotify' 'networkmanager'
+        'pipewire' 'pipewire-pulse' 'polkit' 'power-profiles-daemon' 'slurp'
+        'upower' 'wf-recorder' 'wireplumber' 'wl-clipboard'
+        'xdg-desktop-portal' 'xdg-desktop-portal-gtk' 'xdg-user-dirs'
+    )
+    optdepends=(
+        'greetlerp: Lerp seamless 2-VT login screen daemon'
+        'brightnessctl: laptop backlight and keyboard brightness controls'
+        'ddcutil: external monitor DDC/CI brightness control'
+        'fastfetch: system info display in About'
+        'fcitx5: CJK and dead-key input methods'
+        'flatpak: Flatpak app integration'
+        'gpu-screen-recorder: hardware replay screen recording'
+        'imagemagick: wallpaper thumbnail and image processing'
+        'inotify-tools: file watchers for live reload'
+        'playerctl: media playback controls'
+        'wtype: Wayland synthetic text input for clipboard/emoji paste'
+    )
+    provides=('lerp')
+    conflicts=('lerp' 'lerp-bin')
+
+    install -d "$pkgdir/usr/bin" \
+               "$pkgdir/usr/share/lerp/lib" \
+               "$pkgdir/usr/share/lerp/themes" \
+               "$pkgdir/usr/share/lerp/defaults/config/hypr/conf.d" \
+               "$pkgdir/usr/share/lerp/defaults/share/applications" \
+               "$pkgdir/usr/share/applications" \
+               "$pkgdir/usr/share/wayland-sessions" \
+               "$pkgdir/etc/pam.d"
+
+    for f in "$srcdir/lerp/bin/"*; do
+        [ -f "$f" ] && install -Dm755 "$f" "$pkgdir/usr/bin/$(basename -- "$f")"
+    done
+    install -Dm755 "$srcdir/lerp/compositor/hyprlerp-session" "$pkgdir/usr/bin/hyprlerp-session"
+    install -Dm644 "$srcdir/lerp/lib/lerp-common.sh" "$pkgdir/usr/share/lerp/lib/lerp-common.sh"
+
+    cp -a "$srcdir/lerp/config/hypr/." "$pkgdir/usr/share/lerp/defaults/config/hypr/"
+    if [[ -f "$srcdir/lerp/config/hypr/user/99-local.lua" ]]; then
+        cp -a "$srcdir/lerp/config/hypr/user/99-local.lua" "$pkgdir/usr/share/lerp/defaults/config/hypr/conf.d/99-local.lua"
+        rm -rf "$pkgdir/usr/share/lerp/defaults/config/hypr/user"
+    fi
+    if [[ -d "$srcdir/lerp/config/hypr-lerp" ]]; then
+        cp -a "$srcdir/lerp/config/hypr-lerp" "$pkgdir/usr/share/lerp/defaults/config/hypr-lerp"
+    fi
+    if [[ -d "$srcdir/lerp/config/themes" ]]; then
+        cp -a "$srcdir/lerp/config/themes/." "$pkgdir/usr/share/lerp/themes/"
+    fi
+
+    install -Dm644 "$srcdir/lerp/applications/org.lerp.Settings.desktop" \
+        "$pkgdir/usr/share/applications/org.lerp.Settings.desktop"
+    install -Dm644 "$srcdir/lerp/applications/mimeapps.list" \
+        "$pkgdir/usr/share/lerp/defaults/share/applications/mimeapps.list"
+    install -Dm644 "$srcdir/lerp/applications/xdg-terminals.list" \
+        "$pkgdir/usr/share/lerp/defaults/share/xdg-terminals.list"
+
+    cat > "$pkgdir/usr/share/wayland-sessions/lerp.desktop" <<'EOF'
+[Desktop Entry]
+Name=Lerp
+Comment=Lerp desktop session (hyprlerp)
+Exec=/usr/bin/hyprlerp-session
+Type=Application
+DesktopNames=Hyprland
+EOF
+
+    cat > "$pkgdir/etc/pam.d/lerp-lock" <<'EOF'
+#%PAM-1.0
+# Lerp lockscreen PAM configuration (managed by lerp)
+auth        include     system-auth
+EOF
+
+    printf '%s-%s\n' "$pkgver" "$pkgrel" > "$pkgdir/usr/share/lerp/.version"
+    install -Dm644 "$srcdir/lerp/THIRD_PARTY_NOTICES.md" \
+        "$pkgdir/usr/share/licenses/${pkgname}/THIRD_PARTY_NOTICES.md"
+}
