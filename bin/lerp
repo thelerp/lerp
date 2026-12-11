@@ -78,6 +78,15 @@ has_lerp_up_ledger() {
     [ -f "$STATE_HOME/lerp/ledger.json" ]
 }
 
+try_lerp_up() {
+    subcmd=$1
+    shift
+    if has_lerp_up_ledger && up_bin=$(find_lerp_up); then
+        printf 'lerp %s: using lerp-up (%s)\n' "$subcmd" "$up_bin" >&2
+        exec "$up_bin" "$subcmd" "$@"
+    fi
+}
+
 need_shell() {
     command -v qs >/dev/null 2>&1 || die "qs (Quickshell) is not installed"
     qs -c "$SHELL_NAME" ipc show >/dev/null 2>&1 || die "$SHELL_NAME is not running; start it with lerp-start"
@@ -1035,9 +1044,7 @@ run_doctor_tool() {
 }
 
 cmd_doctor() {
-    if has_lerp_up_ledger && up_bin=$(find_lerp_up); then
-        exec "$up_bin" doctor "$@"
-    fi
+    try_lerp_up doctor "$@"
     case "${1:-}" in
         -h|--help|help)
             printf 'Usage: lerp doctor\n\nRun a read-only health check for the Lerp session.\n'
@@ -1048,6 +1055,7 @@ cmd_doctor() {
             die "doctor: unexpected argument: $1" 2
             ;;
     esac
+    printf 'lerp doctor: using built-in session check\n' >&2
     issues=0
 
     printf '== shell ==\n'
@@ -1132,9 +1140,8 @@ cmd_doctor() {
 
 
 cmd_update() {
-    if has_lerp_up_ledger && up_bin=$(find_lerp_up); then
-        exec "$up_bin" update "$@"
-    fi
+    try_lerp_up update "$@"
+    printf 'lerp update: using lerp-update (source checkout)\n' >&2
     delegate lerp-update "$@"
 }
 

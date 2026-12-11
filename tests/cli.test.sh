@@ -364,20 +364,24 @@ export LERP_UPDATE_LOG="$TMP/lerp-update.log"
 
 # Without ledger.json, update uses lerp-update and doctor uses built-in check.
 rm -f "$LERP_UP_LOG" "$LERP_UPDATE_LOG"
-"$CLI" update --check
+"$CLI" update --check 2>"$TMP/upd1.err"
 grep -qx -- '--check' "$LERP_UPDATE_LOG" || fail 'update without ledger did not call lerp-update'
+grep -q 'lerp update: using lerp-update' "$TMP/upd1.err" || fail 'update without ledger did not announce backend'
 [ ! -e "$LERP_UP_LOG" ] || fail 'update without ledger unexpectedly called lerp-up'
-"$CLI" doctor >"$TMP/doc2.out" 2>&1 || true
+"$CLI" doctor >"$TMP/doc2.out" 2>"$TMP/doc2.err" || true
+grep -q 'lerp doctor: using built-in session check' "$TMP/doc2.err" || fail 'doctor without ledger did not announce backend'
 [ ! -e "$LERP_UP_LOG" ] || fail 'doctor without ledger unexpectedly called lerp-up'
 
 # With ledger.json + lerp-up, both delegate with args preserved.
 mkdir -p "$XDG_STATE_HOME/lerp"
 printf '{"version":"0.1.0"}\n' >"$XDG_STATE_HOME/lerp/ledger.json"
 rm -f "$LERP_UP_LOG" "$LERP_UPDATE_LOG"
-"$CLI" update --dry-run --yes
-"$CLI" doctor --prefix /opt/lerp
+"$CLI" update --dry-run --yes 2>"$TMP/upd2.err"
+"$CLI" doctor --prefix /opt/lerp 2>"$TMP/doc3.err"
 grep -qx -- 'update --dry-run --yes' "$LERP_UP_LOG" || fail 'update with ledger did not delegate to lerp-up'
+grep -q 'lerp update: using lerp-up' "$TMP/upd2.err" || fail 'update with ledger did not announce backend'
 grep -qx -- 'doctor --prefix /opt/lerp' "$LERP_UP_LOG" || fail 'doctor with ledger did not delegate to lerp-up'
+grep -q 'lerp doctor: using lerp-up' "$TMP/doc3.err" || fail 'doctor with ledger did not announce backend'
 [ ! -e "$LERP_UPDATE_LOG" ] || fail 'update with ledger unexpectedly called lerp-update'
 
 echo "cli-test: ok"

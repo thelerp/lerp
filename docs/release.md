@@ -1,19 +1,25 @@
 # Updating, releasing and rolling back
 
-There is **no package, release server, update channel or binary distribution** for Lerp.
-The repository is the artefact. This page covers the two update directions, the local release
-helper and the rollback paths that exist. Installing is in [`install.md`](install.md).
+Source checkouts update straight from git; prebuilt release bundles update with `lerp-up`
+against a local ledger. This page covers the update and export commands, the local release
+helper, and the rollback paths. Installing is in [`install.md`](install.md).
 
-## Two different "updates"
+## Update and export commands
 
 | Command | Direction | Use it when |
 | --- | --- | --- |
-| `bin/lerp-update` | remote git → checkout → live session | You consume this repository and want a newer commit. |
-| `bin/lerp-repo update` | live machine → checkout | You maintain the desktop config and want to export the machine's state. |
+| `lerp update` | dispatcher (`lerp-up` or `lerp-update`) | You want the right updater chosen automatically. |
+| `lerp-up update` | prebuilt bundle → live install | You installed a prebuilt release bundle. |
+| `bin/lerp-update` | remote git → checkout → live session | You run from a git checkout and want a newer commit. |
+| `bin/lerp-repo export` | live machine → checkout | You maintain the desktop config and want to export local state. |
 
-`bin/lerp-repo update` is an alias for `scripts/export.sh`. It reads `$XDG_CONFIG_HOME`,
-sanitizes `config.json` and `env`, strips the `hyprland.lua` user block and writes the checkout.
-It never writes to the live machine: it is not the pull/apply updater. Review the diff and commit.
+`lerp update` and `lerp doctor` both route to `lerp-up` when `$XDG_STATE_HOME/lerp/ledger.json`
+and `lerp-up` are present, falling back to `bin/lerp-update` or the built-in session check
+otherwise, and print the selected backend on stderr.
+
+`bin/lerp-repo export` runs `scripts/export.sh`. It reads `$XDG_CONFIG_HOME`, sanitizes `config.json`
+and `env`, strips the `hyprland.lua` user block and writes the checkout. It never writes to the
+live machine: it is not the pull/apply updater. Review the diff and commit.
 
 ## Update a checkout
 
@@ -119,15 +125,12 @@ do not claim a signature unless `git tag -v` verifies one. Publishing is manual.
 
 ## System-level snapshots (optional)
 
-Nothing here installs or configures snapshots. A snapshot before `bin/lerp-update` is a useful
-extra layer, because `hyprdecor` is rebuilt and can fail independently of git. Make sure your
-config directory is inside it if it sits on a separate subvolume. A snapshot does not replace
-knowing which commit and plugin build you run.
+Nothing here installs or configures snapshots. A snapshot before `bin/lerp-update` or
+`lerp-up update` is a useful extra layer if you want a full filesystem fallback outside git.
+Make sure your config directory is inside the snapshot if it sits on a separate subvolume.
 
 ## Known gaps
 
-- No package, installer binary, signature chain, release channel or automatic updater.
-- No multi-step update history; rollback only knows the previous HEAD.
-- No config-schema rollback beyond the git reset and the installer backup.
-- The window plugin is ABI-fragile: a successful git update can still need a rebuild after a
-  Hyprland change, and a failed rebuild is not rolled back automatically.
+- No automatic background updater or signature chain on source checkouts.
+- `bin/lerp-update` keeps only one recorded rollback step (`prev_head`), not a multi-step history.
+- No config-schema rollback beyond the git reset and the installer/updater backup.
