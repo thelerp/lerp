@@ -65,7 +65,7 @@ else
     lint_count=0
     while IFS= read -r f; do
         case "$f" in
-            qml/LerpCore/plugins/builtin/lerp.notifications/Service.qml)
+            qml/LerpCore/plugins/builtin/lerp.notifications/Service.qml|qml/LerpCore/DesktopToolsService.qml)
                 if [ -n "$QMLLINT" ]; then
                     lint_count=$((lint_count + 1))
                     if ! $qml_timeout "$QMLLINT" "$f" >/dev/null 2>&1; then
