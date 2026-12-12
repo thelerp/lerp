@@ -12,6 +12,34 @@
 
 Full offline gate: `sh tests/run.sh < /dev/null`.
 
+## File map — settings-core bridges
+
+| Bridge / file | Owns | QML consumers | Test |
+| --- | --- | --- | --- |
+| `NetworkBridge` | NetworkManager Wi-Fi, VPN, profiles | `WifiPage`, `WifiDetailsPage`, `VpnPage`, `WiredVpnPage` | `tst_system_platform/devices/async` |
+| `NmDBus` / `NmQueries` (internal) | NM D-Bus demarshal, device/AP/VPN queries | via `NetworkBridge` | same |
+| `BluetoothBridge` | BlueZ metadata, trust state | `BluetoothDevicePage` | `tst_system_async/platform` |
+| `SecurityBridge` | portal permissions, LUKS, Secure Boot, fingerprint | `PrivacyPage`, `PasswordPage` | `tst_system_security/async` |
+| `FirewallBridge` | firewalld/ufw/nftables status and control | `FirewallPage`, `WiredVpnPage` | `tst_system_security/async` |
+| `SecurityInternal` (internal) | shared interactive security D-Bus call helper | via security bridges | `tst_system_security` |
+| `AudioBridge` | sound facts, balance, mono audio, default node | `SoundPage`, `AudioPage`, `AudioService` | `tst_system_platform/devices/async` |
+| `SystemInfo` | hardware/OS facts, XKB layouts | `AboutPage`, `KeyboardBackend` | `tst_system_platform/async` |
+| `SystemdBridge` | time, hostname, locale, services | `DateTimePage`, `GeneralPage`, `SharingPage`, `SoftwareUpdatePage` | `tst_system_platform/async` |
+| `AccountsBridge` | users, passwords, avatars | `UsersPage` | `tst_system_platform/async` |
+| `PowerBridge` | battery, charge thresholds, power profiles | `BatteryPage` | `tst_system_security/async` |
+| `PrintersBridge` | CUPS printers, SANE scanners | `PrintersPage` | `tst_system_devices/async` |
+| `A11yBridge` | zoom, speech, display, keyboard a11y | `DisplayPage`, `ShortcutPage`, `SpeechPage`, `ZoomPage` | `tst_system_devices/async` |
+| `UDisks2Bridge` | disks, mounts, encryption | `StoragePage`, `StorageService` | `tst_system_devices/async` |
+| `ClipboardBridge` | clipboard history, emoji picker facade | `ClipboardService` | `tst_system_security/async` |
+| `EmojiData` (internal) | CLDR annotations, emoji-test parsing | via `ClipboardBridge` | `tst_system_security` |
+| `RecorderBridge` | screen recording | `PrivacyService` | `tst_system_devices` |
+| `UpdatesBridge` | distro/package update detection | `SoftwareUpdatePage` | `tst_system_platform` |
+| `ShortcutsBridge` | shortcut persistence, Hyprland IPC | `KeyboardBackend` | `tst_system_platform/devices/async` |
+| `GSettingsBridge` | allowlisted GSettings reads/writes | `AppearancePage`, `AudioPage`, `KeyboardBackend`, `WifiDetailsPage` | `tst_system_core/platform` |
+| `ImeBridge` | input-method state/actions | `ImeService` | `tst_system_devices` |
+| `PathInfo` | file facts, icons, recent files, tones | `DesktopFileOps`, `DesktopToolsService`, `DockFolderStore`, `ToneService`, `WallpaperPage` | `tst_pathinfo`, `tst_thumbnails` |
+| `ThumbnailService` (internal) | freedesktop thumbnail cache/thumbnailers | via `PathInfo` | `tst_pathinfo` |
+
 ## Anti-Slop Rules
 
 - **No banners or prose walls**: never write `// ── ... ──`, `/* === ... === */`, or multi-sentence headers restating signatures.
