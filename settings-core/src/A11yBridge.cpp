@@ -132,16 +132,24 @@ bool isHyprAvailable()
 QString resolveDefaultAssetsDir()
 {
     const QString dataHome = LerpPosix::xdgDir("XDG_DATA_HOME", QStringLiteral(".local/share"));
-    const QStringList candidates = {
-        dataHome + QStringLiteral("/lerp/qml/LerpCore/assets"),
-        QStringLiteral("/usr/share/lerp/qml/LerpCore/assets"),
-        QStringLiteral("/opt/lerp/current/qml/LerpCore/assets"),
-    };
+    const QString desktopDir = qEnvironmentVariable("LERP_DESKTOP_DIR");
+    const QString runtimePrefix = qEnvironmentVariable("LERP_RUNTIME_PREFIX");
+
+    QStringList candidates;
+    if (!desktopDir.isEmpty())
+        candidates << (desktopDir + QStringLiteral("/share/lerp/qml/LerpCore/assets"));
+    if (!runtimePrefix.isEmpty())
+        candidates << (runtimePrefix + QStringLiteral("/qml/LerpCore/assets"));
+    candidates << (dataHome + QStringLiteral("/lerp/qml/LerpCore/assets"))
+               << QStringLiteral("/usr/share/lerp/qml/LerpCore/assets")
+               << QStringLiteral("/usr/lib/lerp/qml/LerpCore/assets")
+               << QStringLiteral("/opt/lerp/desktop/share/lerp/qml/LerpCore/assets")
+               << QStringLiteral("/opt/lerp/current/qml/LerpCore/assets");
     for (const QString &dir : candidates) {
         if (QFileInfo(dir).isDir())
             return dir;
     }
-    return candidates.first();
+    return dataHome + QStringLiteral("/lerp/qml/LerpCore/assets");
 }
 
 QStringList defaultShortcutItems()

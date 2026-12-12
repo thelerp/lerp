@@ -91,8 +91,11 @@ find_lerp_dev() {
     fi
     _here="${1:-${HERE:-}}"
     for _cand in \
+        "${LERP_RUNTIME_PREFIX:+$LERP_RUNTIME_PREFIX/bin/lerp-dev}" \
         "${XDG_BIN_HOME:-$HOME/.local/bin}/lerp-dev" \
         "$HOME/.local/bin/lerp-dev" \
+        "/usr/libexec/lerp/lerp-dev" \
+        "/usr/lib/lerp/lerp-dev" \
         "/opt/lerp/current/bin/lerp-dev" \
         "${LERP_DIR:+$LERP_DIR/build/tools/lerp-dev}" \
         "${_here:+$_here/../../../../lerp/build/tools/lerp-dev}" \
