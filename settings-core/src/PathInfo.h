@@ -1,9 +1,6 @@
 #pragma once
 
-#include <QHash>
-#include <QList>
 #include <QObject>
-#include <QSet>
 #include <QString>
 #include <QStringList>
 #include <QVariantList>
@@ -11,7 +8,9 @@
 
 #include <QtQml/qqmlregistration.h>
 
-class QProcess;
+#include <memory>
+
+class ThumbnailService;
 
 // LerpFiles.PathInfo: what a file manager knows about a path, natively.
 //
@@ -54,37 +53,11 @@ public:
     Q_INVOKABLE bool ensureDir(const QString &path, int mode = 0700) const;
     Q_INVOKABLE void requestThumbnail(const QString &path);
 
-    struct Thumbnailer {
-        QString exec;
-        QStringList mimeTypes;
-    };
-
-    // Exposed for the tests.
-    static QString fileUri(const QString &path);       // GLib's g_filename_to_uri escaping
-    static QString thumbnailKey(const QString &path);  // md5 hex of fileUri()
-    static QString sharedThumbnail(const QString &path);
-    static QString pngText(const QString &file, const QString &key);
-    static QList<Thumbnailer> thumbnailers();
-    static QStringList expandExec(const QString &exec, const QString &input,
-                                  const QString &output, int size);
-
 signals:
     void thumbnailReady(const QString &path, const QString &thumb);
     void thumbnailFailed(const QString &path);
 
 private:
-    struct Job {
-        QString path;
-        QString mime;
-        QStringList candidates;   // Exec lines still to try, best match first
-    };
-    void pump();
-    void startJob(Job job);
-    void finishJob(QProcess *process, const Job &job, const QString &tmp, bool ok);
+    std::unique_ptr<ThumbnailService> m_thumbnails;
 
-    QList<Job> m_queue;
-    QSet<QString> m_inFlight;     // queued or running
-    QSet<QString> m_failed;       // no thumbnailer managed it this session
-    QHash<QProcess *, QString> m_activeProcesses;
-    int m_running = 0;
 };

@@ -29,6 +29,28 @@ inline bool hasControlChars(const QString &s)
     return false;
 }
 
+inline bool isValidObjectPath(const QString &path)
+{
+    return !path.isEmpty() && path != QLatin1String("/");
+}
+
+// Colon-separated hex MAC such as "AA:BB:CC:DD:EE:FF" (BlueZ addresses and NM clonedMac).
+inline bool isValidMac(const QString &mac)
+{
+    if (mac.size() != 17)
+        return false;
+    for (int i = 0; i < 17; ++i) {
+        const char16_t ch = mac.at(i).unicode();
+        if ((i + 1) % 3 == 0) {
+            if (ch != ':')
+                return false;
+        } else if (!((ch >= '0' && ch <= '9') || (ch >= 'A' && ch <= 'F') || (ch >= 'a' && ch <= 'f'))) {
+            return false;
+        }
+    }
+    return true;
+}
+
 inline bool isAuthCancelled(const QDBusError &err)
 {
     const QString name = err.name();

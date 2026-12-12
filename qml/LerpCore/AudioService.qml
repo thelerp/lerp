@@ -331,8 +331,8 @@ QtObject {
         }
         var isSource = !isSinkNode(node);
         var target = node.name ? String(node.name) : (node.id != null ? String(node.id) : "");
-        if (target !== "" && typeof SystemInfo !== "undefined" && typeof SystemInfo.setDefaultAudioNode === "function") {
-            if (SystemInfo.setDefaultAudioNode(target, isSource))
+        if (target !== "" && typeof AudioBridge !== "undefined" && typeof AudioBridge.setDefaultAudioNode === "function") {
+            if (AudioBridge.setDefaultAudioNode(target, isSource))
                 return;
         }
         if (node.id != null) {

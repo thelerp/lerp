@@ -1,4 +1,5 @@
 #include "PathInfo.h"
+#include "ThumbnailService.h"
 
 #include <QCryptographicHash>
 #include <QDateTime>
@@ -68,11 +69,11 @@ QString TestPathInfo::writeFile(const QString &name, const QByteArray &bytes)
 void TestPathInfo::uriUsesGLibEscaping()
 {
     // Same bytes g_filename_to_uri() produces, so the md5 key matches Nautilus' cache.
-    QCOMPARE(PathInfo::fileUri(QStringLiteral("/tmp/My Notes (1)#2.txt")),
+    QCOMPARE(ThumbnailService::fileUri(QStringLiteral("/tmp/My Notes (1)#2.txt")),
              QStringLiteral("file:///tmp/My%20Notes%20(1)%232.txt"));
-    QCOMPARE(PathInfo::fileUri(QStringLiteral("/tmp/café")),
+    QCOMPARE(ThumbnailService::fileUri(QStringLiteral("/tmp/café")),
              QStringLiteral("file:///tmp/caf%C3%A9"));
-    QCOMPARE(PathInfo::thumbnailKey(QStringLiteral("/tmp/a")),
+    QCOMPARE(ThumbnailService::thumbnailKey(QStringLiteral("/tmp/a")),
              QString::fromLatin1(QCryptographicHash::hash("file:///tmp/a",
                                                           QCryptographicHash::Md5).toHex()));
 }
@@ -102,25 +103,25 @@ void TestPathInfo::sharedThumbnailNeedsMatchingMTime()
     const QString doc = writeFile(QStringLiteral("doc.txt"), "x");
     const QString dir = m_home.filePath(QStringLiteral("cache/thumbnails/x-large"));
     QVERIFY(QDir().mkpath(dir));
-    const QString thumb = dir + QLatin1Char('/') + PathInfo::thumbnailKey(doc) + QStringLiteral(".png");
+    const QString thumb = dir + QLatin1Char('/') + ThumbnailService::thumbnailKey(doc) + QStringLiteral(".png");
 
     QImage image(8, 8, QImage::Format_RGB32);
     image.fill(Qt::red);
     const QString mtime = QString::number(QFileInfo(doc).lastModified().toSecsSinceEpoch());
     image.setText(QStringLiteral("Thumb::MTime"), QString::number(mtime.toLongLong() - 60));
     QVERIFY(image.save(thumb, "PNG"));
-    QCOMPARE(PathInfo::sharedThumbnail(doc), QString());     // stale: the file changed since
+    QCOMPARE(ThumbnailService::sharedThumbnail(doc), QString());     // stale: the file changed since
 
     image.setText(QStringLiteral("Thumb::MTime"), mtime);
     QVERIFY(image.save(thumb, "PNG"));
-    QCOMPARE(PathInfo::sharedThumbnail(doc), thumb);
+    QCOMPARE(ThumbnailService::sharedThumbnail(doc), thumb);
     PathInfo info;
     QCOMPARE(info.info(doc).value(QStringLiteral("thumb")).toString(), thumb);
 }
 
 void TestPathInfo::execExpandsFieldCodes()
 {
-    const QStringList argv = PathInfo::expandExec(
+    const QStringList argv = ThumbnailService::expandExec(
         QStringLiteral("thumb -s %s \"%i\" %u -o %o 100%%"),
         QStringLiteral("/tmp/a b.mp4"), QStringLiteral("/tmp/out.png"), 256);
     QCOMPARE(argv, (QStringList{QStringLiteral("thumb"), QStringLiteral("-s"), QStringLiteral("256"),
@@ -136,7 +137,7 @@ void TestPathInfo::thumbnailerFillsTheSharedCache()
     const QByteArray entry =
         "[Thumbnailer Entry]\nTryExec=sh\nExec=sh -c 'cp \"$0\" \"$1\"' %i %o\nMimeType=image/png;\n";
     QVERIFY(!writeFile(QStringLiteral("share/thumbnailers/copy.thumbnailer"), entry).isEmpty());
-    const QList<PathInfo::Thumbnailer> registered = PathInfo::thumbnailers();
+    const QList<ThumbnailService::Thumbnailer> registered = ThumbnailService::thumbnailers();
     QVERIFY(!registered.isEmpty());
     QVERIFY(registered.first().exec.startsWith(QStringLiteral("sh -c")));   // first dir wins
 
@@ -151,13 +152,13 @@ void TestPathInfo::thumbnailerFillsTheSharedCache()
     QVERIFY(ready.wait(10000));
     const QString thumb = ready.first().at(1).toString();
     QCOMPARE(thumb, m_home.filePath(QStringLiteral("cache/thumbnails/large/"))
-                        + PathInfo::thumbnailKey(picture) + QStringLiteral(".png"));
+                        + ThumbnailService::thumbnailKey(picture) + QStringLiteral(".png"));
 
-    QCOMPARE(PathInfo::pngText(thumb, QStringLiteral("Thumb::URI")), PathInfo::fileUri(picture));
-    QCOMPARE(PathInfo::pngText(thumb, QStringLiteral("Thumb::MTime")),
+    QCOMPARE(ThumbnailService::pngText(thumb, QStringLiteral("Thumb::URI")), ThumbnailService::fileUri(picture));
+    QCOMPARE(ThumbnailService::pngText(thumb, QStringLiteral("Thumb::MTime")),
              QString::number(QFileInfo(picture).lastModified().toSecsSinceEpoch()));
     QCOMPARE(QImageReader(thumb).size(), QSize(256, 128));  // scaled into the "large" bucket
-    QCOMPARE(PathInfo::sharedThumbnail(picture), thumb);    // and now found like any cached preview
+    QCOMPARE(ThumbnailService::sharedThumbnail(picture), thumb);    // and now found like any cached preview
 }
 
 void TestPathInfo::pathNormalizationDeduplicates()
@@ -197,13 +198,13 @@ void TestPathInfo::pngTextInflatesZtxtAndCapsZipBomb()
 
     const QString normal = writePngWithZtxt(QStringLiteral("ok-ztxt.png"), QByteArrayLiteral("1700000000"));
     QVERIFY(!normal.isEmpty());
-    QCOMPARE(PathInfo::pngText(normal, QStringLiteral("Thumb::MTime")), QStringLiteral("1700000000"));
+    QCOMPARE(ThumbnailService::pngText(normal, QStringLiteral("Thumb::MTime")), QStringLiteral("1700000000"));
 
     // 17 MiB compresses under the 1 MiB chunk cap, so the inflate limit must reject it.
     const QByteArray bombPayload(17 * 1024 * 1024, 'A');
     const QString bomb = writePngWithZtxt(QStringLiteral("bomb-ztxt.png"), bombPayload);
     QVERIFY(!bomb.isEmpty());
-    QCOMPARE(PathInfo::pngText(bomb, QStringLiteral("Thumb::MTime")), QString());
+    QCOMPARE(ThumbnailService::pngText(bomb, QStringLiteral("Thumb::MTime")), QString());
 }
 
 void TestPathInfo::destructorTerminatesRunningThumbnailer()

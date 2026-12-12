@@ -2,6 +2,7 @@
 
 #include "FileUtils.h"
 #include "PathInfo.h"
+#include "ThumbnailService.h"
 
 #include <QCryptographicHash>
 #include <QDir>
@@ -243,7 +244,7 @@ int Thumbnails::request(const QStringList &paths)
             else
                 decodePositions.append(pos);
         } else {
-            const QString preview = PathInfo::sharedThumbnail(path);
+            const QString preview = ThumbnailService::sharedThumbnail(path);
             if (!preview.isEmpty())
                 req.results[pos] = preview;
             else

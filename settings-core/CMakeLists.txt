@@ -117,6 +117,8 @@ qt_add_qml_module(lerpfiles
     SOURCES
         src/PathInfo.cpp
         src/PathInfo.h
+        src/ThumbnailService.cpp
+        src/ThumbnailService.h
         src/PosixHelpers.h
         src/Thumbnails.cpp
         src/Thumbnails.h
@@ -249,8 +251,12 @@ qt_add_qml_module(lerpsystem
         src/GSettingsBridge.h
         src/SystemInfo.cpp
         src/SystemInfo.h
+        src/AudioBridge.cpp
+        src/AudioBridge.h
         src/ClipboardBridge.cpp
         src/ClipboardBridge.h
+        src/EmojiData.cpp
+        src/EmojiData.h
         src/UDisks2Bridge.cpp
         src/UDisks2Bridge.h
         src/ImeBridge.cpp
@@ -302,8 +308,18 @@ qt_add_qml_module(lerpsettingsbackend
         src/AccountsBridge.h
         src/NetworkBridge.cpp
         src/NetworkBridge.h
+        src/NmDBus.cpp
+        src/NmDBus_internal.h
+        src/NmQueries.cpp
+        src/NmQueries_internal.h
+        src/BluetoothBridge.cpp
+        src/BluetoothBridge.h
         src/SecurityBridge.cpp
         src/SecurityBridge.h
+        src/SecurityInternal.cpp
+        src/SecurityInternal.h
+        src/FirewallBridge.cpp
+        src/FirewallBridge.h
         src/PowerBridge.cpp
         src/PowerBridge.h
         src/PrintersBridge.cpp
@@ -482,17 +498,28 @@ if(SETTINGSCORE_BUILD_TESTS)
         ENVIRONMENT "QT_QPA_PLATFORM=offscreen"
         TIMEOUT 30)
 
-    add_executable(tst_system
-        tests/tst_system.cpp
-        syshelper/SysHelper.cpp
-        syshelper/SysHelper.h
+    set(SETTINGSCORE_SYSTEM_TESTS
+        tst_system_core
+        tst_system_platform
+        tst_system_security
+        tst_system_devices
+        tst_system_async
     )
-    target_link_libraries(tst_system PRIVATE lerpsettingsbackend lerpsystem Qt6::Gui Qt6::Quick Qt6::DBus Qt6::Network Qt6::Qml Qt6::Test)
-    target_include_directories(tst_system PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/src" "${CMAKE_CURRENT_SOURCE_DIR}/syshelper")
-    add_test(NAME tst_system COMMAND tst_system)
-    set_tests_properties(tst_system PROPERTIES
-        ENVIRONMENT "QT_QPA_PLATFORM=offscreen"
-        TIMEOUT 30)
+
+    foreach(test IN LISTS SETTINGSCORE_SYSTEM_TESTS)
+        add_executable(${test}
+            tests/${test}.cpp
+            tests/tst_system_common.h
+            syshelper/SysHelper.cpp
+            syshelper/SysHelper.h
+        )
+        target_link_libraries(${test} PRIVATE lerpsettingsbackend lerpsystem Qt6::Gui Qt6::Quick Qt6::DBus Qt6::Network Qt6::Qml Qt6::Test)
+        target_include_directories(${test} PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/src" "${CMAKE_CURRENT_SOURCE_DIR}/syshelper")
+        add_test(NAME ${test} COMMAND ${test})
+        set_tests_properties(${test} PROPERTIES
+            ENVIRONMENT "QT_QPA_PLATFORM=offscreen"
+            TIMEOUT 45)
+    endforeach()
 
     add_test(
         NAME tst_arch_contract

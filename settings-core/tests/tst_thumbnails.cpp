@@ -1,6 +1,7 @@
 #include "Thumbnails.h"
 
 #include "PathInfo.h"
+#include "ThumbnailService.h"
 
 #include <QColor>
 #include <QCoreApplication>
@@ -233,10 +234,10 @@ QString TestThumbnails::sharedPreview(const QString &src, int mtimeOffsetSeconds
         return QString();
     QImage image(48, 48, QImage::Format_RGB32);
     image.fill(QColor(40, 120, 180));
-    image.setText(QStringLiteral("Thumb::URI"), PathInfo::fileUri(src));
+    image.setText(QStringLiteral("Thumb::URI"), ThumbnailService::fileUri(src));
     const qint64 mtime = QFileInfo(src).lastModified().toSecsSinceEpoch() + mtimeOffsetSeconds;
     image.setText(QStringLiteral("Thumb::MTime"), QString::number(mtime));
-    const QString path = dir + QLatin1Char('/') + PathInfo::thumbnailKey(src)
+    const QString path = dir + QLatin1Char('/') + ThumbnailService::thumbnailKey(src)
                          + QStringLiteral(".png");
     return image.save(path, "PNG") ? path : QString();
 }
