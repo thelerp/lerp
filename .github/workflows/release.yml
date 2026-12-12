@@ -378,7 +378,7 @@ jobs:
           docker run --rm -v "$PWD/staging:/dist:ro" "${{ matrix.image }}" sh /dist/verify-distro.sh /dist
 
   verify-native:
-    if: ${{ always() && !cancelled() && needs.resolve-meta.result == 'success' }}
+    if: ${{ always() && !cancelled() && inputs.reuse_run_id == '' && needs.resolve-meta.result == 'success' }}
     needs: [resolve-meta]
     runs-on: ubuntu-24.04
     timeout-minutes: 90
@@ -443,7 +443,7 @@ jobs:
               --src-root /src
 
   publish-release:
-    if: ${{ always() && !cancelled() && (startsWith(github.ref, 'refs/tags/v') || (github.event_name == 'workflow_dispatch' && (inputs.version == 'nightly' || inputs.channel == 'nightly')) || github.event_name == 'workflow_call') && needs.verify-distros.result == 'success' && needs.verify-native.result == 'success' && (inputs.reuse_run_id != '' || (needs.build-installer.result == 'success' && needs.build-runtime-and-desktop.result == 'success')) }}
+    if: ${{ always() && !cancelled() && (startsWith(github.ref, 'refs/tags/v') || (github.event_name == 'workflow_dispatch' && (inputs.version == 'nightly' || inputs.channel == 'nightly')) || github.event_name == 'workflow_call') && needs.verify-distros.result == 'success' && (inputs.reuse_run_id != '' || (needs.verify-native.result == 'success' && needs.build-installer.result == 'success' && needs.build-runtime-and-desktop.result == 'success')) }}
     needs: [resolve-meta, build-installer, build-runtime-and-desktop, verify-distros, verify-native]
     runs-on: ubuntu-24.04
     timeout-minutes: 20

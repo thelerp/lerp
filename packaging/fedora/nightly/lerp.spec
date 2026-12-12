@@ -156,7 +156,7 @@ Requires:       xwayland
 %else
 Requires:       dbus
 Requires:       libnotify
-Requires:       pipewire-pulse
+Requires:       pipewire-pulseaudio
 Requires:       xorg-x11-server-Xwayland
 %endif
 Recommends:     greetlerp = %{version}-%{release}
