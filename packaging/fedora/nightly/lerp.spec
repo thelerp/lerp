@@ -50,6 +50,7 @@ BuildRequires:  libjpeg62-devel
 BuildRequires:  libgbm-devel
 BuildRequires:  lua55-devel
 BuildRequires:  Mesa-libEGL-devel
+BuildRequires:  Mesa-libGLESv2-devel
 BuildRequires:  Mesa-libGLESv3-devel
 BuildRequires:  muparser-devel
 BuildRequires:  qt6-base-devel

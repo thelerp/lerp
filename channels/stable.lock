@@ -26,7 +26,7 @@ commit = "b371b2d8a630933047f5640fbef172ae82d2a60c"
 [repos.greeter]
 branch = "main"
 tag = "lerp-v0.1.0"
-commit = "4fc51101d1d3fa45b9aa97713ec5e6346e0c9dbd"
+commit = "91faee6605cca007126326c8ab140ab8fa8d8f55"
 
 [packages.hyprlerp]
 branch = "main"

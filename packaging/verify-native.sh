@@ -128,7 +128,7 @@ elif [ "$DISTRO" = "opensuse" ]; then
         libei-devel libgbm-devel libglvnd-devel libheif-devel libinput-devel libjpeg62-devel \
         libjxl-devel libliftoff-devel libpng-devel librsvg-devel libspng-devel libuuid-devel \
         libwebp-devel libXcursor-devel libxcb-devel libxkbcommon-devel libzip-devel lua55-devel \
-        Mesa-libEGL-devel Mesa-libGLESv3-devel muparser-devel pam-devel pango-devel pipewire-devel \
+        Mesa-libEGL-devel Mesa-libGLESv2-devel Mesa-libGLESv3-devel muparser-devel pam-devel pango-devel pipewire-devel \
         libpixman-1-0-devel polkit-devel pugixml-devel re2-devel readline-devel sdbus-cpp-devel \
         seatd-devel systemd-devel systemd-rpm-macros tomlplusplus-devel vulkan-devel \
         wayland-devel wayland-protocols-devel xcb-util-devel xcb-util-errors-devel \
