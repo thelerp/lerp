@@ -33,11 +33,26 @@ QtObject {
         return IconCache.url(n, pixelSize(logicalPx));
     }
 
+    // Paths.fromFileUrl throws on a malformed escape; keep the raw text then.
+    function localPath(fileUrl) {
+        try { return Paths.fromFileUrl(fileUrl); } catch (e) { return fileUrl.replace(/^file:\/\//, ""); }
+    }
+
     function src(name, logicalPx) {
         var n = String(name || "");
         if (n === "") return "";
+
+        var isUrl = n.indexOf("file:///") === 0;
+        if (isUrl || n.charAt(0) === "/") {
+            var path = isUrl ? localPath(n) : n;
+            var url = isUrl ? n : Paths.fileUrl(n);
+            // Bundled icons and the cache's own PNGs are already sized.
+            if (path.indexOf("/lerp/icons/") >= 0) return url;
+            void IconCache.revision;
+            var fileHit = IconCache.url(path, pixelSize(logicalPx));
+            return fileHit !== "" ? fileHit : url;
+        }
         if (n.indexOf("file:") === 0) return n;
-        if (n.charAt(0) === "/") return "file://" + encodeURI(n).replace(/#/g, "%23").replace(/\?/g, "%3F");
 
         // Touch revision so Image bindings re-evaluate when the cache worker finishes.
         void IconCache.revision;

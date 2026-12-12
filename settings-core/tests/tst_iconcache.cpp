@@ -32,6 +32,7 @@ private slots:
     void resolvesIconStyleVariants();
     void buildsNativeClearAppIconsOnly();
     void themeIndexHandlesSymlinkCycle();
+    void normalizesUnpaddedIconsAndAbsolutePaths();
 
 private:
     QString makeTheme(const QString &name, const QString &icon);
@@ -307,6 +308,38 @@ void TestIconCache::themeIndexHandlesSymlinkCycle()
 
     const ThemeIconCache::ThemeIndex index(QStringLiteral("CycleTheme"));
     QCOMPARE(index.source(QStringLiteral("cycle-icon")).path, svg);
+}
+
+void TestIconCache::normalizesUnpaddedIconsAndAbsolutePaths()
+{
+    QVERIFY(!makeTheme(QStringLiteral("LerpTest"), QStringLiteral("padded-icon")).isEmpty());
+    // Existing 56/64 (87.5%) padded icon stays unshrunk.
+    const QString paddedPng = ThemeIconCache::pngPath(QStringLiteral("LerpTest"), 100, QStringLiteral("padded-icon"));
+    const QString paddedMeta = ThemeIconCache::metaPath(QStringLiteral("LerpTest"), 100, QStringLiteral("padded-icon"));
+    QVERIFY(ThemeIconCache::render(QStringLiteral("LerpTest"), QStringLiteral("padded-icon"), 100, paddedPng, paddedMeta));
+    const QImage paddedOut(paddedPng);
+    QCOMPARE(paddedOut.size(), QSize(100, 100));
+    QCOMPARE(qAlpha(paddedOut.pixel(2, 2)), 0);
+    QVERIFY(qAlpha(paddedOut.pixel(8, 50)) > 200);
+
+    // Full-bleed 100% opaque PNG passed by absolute path is scaled down to ~87% and centered.
+    const QString rawPath = m_home.filePath(QStringLiteral("fullbleed.png"));
+    QImage raw(128, 128, QImage::Format_ARGB32);
+    raw.fill(QColor(15, 23, 42));
+    QVERIFY(raw.save(rawPath, "PNG"));
+
+    const QString absPng = ThemeIconCache::pngPath(QStringLiteral("LerpTest"), 100, rawPath);
+    const QString absMeta = ThemeIconCache::metaPath(QStringLiteral("LerpTest"), 100, rawPath);
+    QString error;
+    QVERIFY2(ThemeIconCache::render(QStringLiteral("LerpTest"), rawPath, 100, absPng, absMeta, &error),
+             qPrintable(error));
+    QVERIFY(ThemeIconCache::fresh(absPng, absMeta, QStringLiteral("LerpTest"), rawPath, 100));
+
+    const QImage absOut(absPng);
+    QCOMPARE(absOut.size(), QSize(100, 100));
+    QCOMPARE(qAlpha(absOut.pixel(2, 2)), 0);
+    QCOMPARE(qAlpha(absOut.pixel(97, 97)), 0);
+    QVERIFY(qAlpha(absOut.pixel(50, 50)) > 200);
 }
 
 QTEST_MAIN(TestIconCache)

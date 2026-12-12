@@ -18,12 +18,14 @@
 #include <QStandardPaths>
 #include <QUrl>
 
+#include <algorithm>
+#include <cmath>
 #include <memory>
 #include <sys/stat.h>
 
 namespace {
 
-constexpr int kMetaVersion = 1;
+constexpr int kMetaVersion = 2;
 
 struct DirId {
     dev_t dev = 0;
@@ -125,6 +127,55 @@ QString stripThemeVariant(const QString &theme)
         }
     }
     return base;
+}
+
+QImage normalizeUnpaddedIcon(const QImage &image, const QString &name, int px)
+{
+    if (px < 32 || name.endsWith(QLatin1String("-symbolic")))
+        return image;
+
+    const QString stem = QFileInfo(name).completeBaseName();
+    if (stem.startsWith(QLatin1String("folder")) || stem.startsWith(QLatin1String("user-trash")))
+        return image;
+
+    int minX = image.width(), minY = image.height();
+    int maxX = -1, maxY = -1;
+    for (int y = 0; y < image.height(); ++y) {
+        const auto *row = reinterpret_cast<const QRgb *>(image.constScanLine(y));
+        for (int x = 0; x < image.width(); ++x) {
+            if (qAlpha(row[x]) >= 128) {
+                minX = std::min(minX, x);
+                minY = std::min(minY, y);
+                maxX = std::max(maxX, x);
+                maxY = std::max(maxY, y);
+            }
+        }
+    }
+    if (maxX < minX || maxY < minY)
+        return image;
+
+    const int span = std::max(maxX - minX + 1, maxY - minY + 1);
+    const int targetSpan = std::max(1, static_cast<int>(std::lround(px * 0.87)));
+    const int tolerance = std::max(2, static_cast<int>(std::lround(px * 0.03)));
+    if (span <= targetSpan + tolerance)
+        return image;
+
+    const double scale = static_cast<double>(targetSpan) / span;
+    const int nw = std::max(1, static_cast<int>(std::lround(image.width() * scale)));
+    const int nh = std::max(1, static_cast<int>(std::lround(image.height() * scale)));
+    const QImage scaled = image.scaled(nw, nh, Qt::KeepAspectRatio, Qt::SmoothTransformation);
+
+    const double cx = (minX + maxX + 1) / 2.0;
+    const double cy = (minY + maxY + 1) / 2.0;
+    const int dx = static_cast<int>(std::lround(px / 2.0 - cx * scale));
+    const int dy = static_cast<int>(std::lround(px / 2.0 - cy * scale));
+
+    QImage out(px, px, QImage::Format_ARGB32_Premultiplied);
+    out.fill(Qt::transparent);
+    QPainter painter(&out);
+    painter.setRenderHint(QPainter::SmoothPixmapTransform, true);
+    painter.drawImage(dx, dy, scaled);
+    return out;
 }
 
 } // namespace
@@ -318,9 +369,17 @@ bool ThemeIconCache::render(const QString &theme, const QString &name, int px, c
     if (theme.isEmpty() || name.isEmpty() || px <= 0)
         return fail(QStringLiteral("invalid icon request"));
 
-    QIcon::setThemeName(theme);
-    QIcon::setFallbackThemeName(QStringLiteral("hicolor"));
-    QIcon icon = QIcon::fromTheme(name);
+    const bool isAbsPath = QDir::isAbsolutePath(name);
+    QIcon icon;
+    if (isAbsPath) {
+        if (!QFileInfo(name).isFile())
+            return fail(QStringLiteral("icon file not found: %1").arg(name));
+        icon = QIcon(name);
+    } else {
+        QIcon::setThemeName(theme);
+        QIcon::setFallbackThemeName(QStringLiteral("hicolor"));
+        icon = QIcon::fromTheme(name);
+    }
     if (icon.isNull())
         return fail(QStringLiteral("icon not found: %1").arg(name));
 
@@ -337,15 +396,22 @@ bool ThemeIconCache::render(const QString &theme, const QString &name, int px, c
             pixmap = pixmap.scaled(px, px, Qt::KeepAspectRatio, Qt::SmoothTransformation);
         painter.drawPixmap((px - pixmap.width()) / 2, (px - pixmap.height()) / 2, pixmap);
     }
+    image = normalizeUnpaddedIcon(image, name, px);
 
     QString saveError;
     if (!FileUtils::savePngAtomic(image, png, &saveError))
         return fail(saveError);
 
-    std::unique_ptr<ThemeIndex> built;
-    if (!index)
-        built = std::make_unique<ThemeIndex>(theme);
-    const SourceInfo source = (index ? *index : *built).source(name);
+    SourceInfo source;
+    if (isAbsPath) {
+        source.path = name;
+        source.mtime = QFileInfo(name).lastModified().toMSecsSinceEpoch();
+    } else {
+        std::unique_ptr<ThemeIndex> built;
+        if (!index)
+            built = std::make_unique<ThemeIndex>(theme);
+        source = (index ? *index : *built).source(name);
+    }
     QJsonObject json{
         {QStringLiteral("version"), kMetaVersion},
         {QStringLiteral("theme"), theme},
