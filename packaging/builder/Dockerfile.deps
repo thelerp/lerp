@@ -105,7 +105,7 @@ rm -rf /tmp/lua /tmp/lua.tar.gz
 SCRIPT
 
 # 5. Hypr* ecosystem (pinned from hyprlerp/flake.lock via CI build-args)
-# Ubuntu 24.04's libiniparser-dev (4.1) lacks iniparser.pc required by hyprtoolkit.
+# Ubuntu 24.04's libiniparser-dev (4.1) lacks iniparser.pc and libpango1.0-dev (1.52) lacks PANGO_WRAP_NONE (1.56+) required by hyprtoolkit.
 RUN set -eux; \
     apt-get update -qq && apt-get install -y --no-install-recommends glslang-tools libopengl-dev && rm -rf /var/lib/apt/lists/*; \
     git clone --depth 1 --branch v4.2.6 https://github.com/ndevilla/iniparser.git /tmp/iniparser; \
@@ -113,7 +113,13 @@ RUN set -eux; \
         -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX=/opt/lerp -DCMAKE_INSTALL_LIBDIR=lib \
         -DBUILD_DOCS=OFF -DBUILD_TESTING=OFF; \
     cmake --build /tmp/iniparser/build -j"$(nproc)" && cmake --install /tmp/iniparser/build; \
-    rm -rf /tmp/iniparser
+    rm -rf /tmp/iniparser; \
+    git clone --depth 1 --branch 1.56.3 https://gitlab.gnome.org/GNOME/pango.git /tmp/pango; \
+    meson setup /tmp/pango/build /tmp/pango --prefix=/opt/lerp --libdir=lib \
+        -Ddocumentation=false -Dbuild-testsuite=false -Dbuild-examples=false -Dintrospection=disabled; \
+    ninja -C /tmp/pango/build -j"$(nproc)" install; \
+    rm -rf /tmp/pango; \
+    rm -f /usr/lib/x86_64-linux-gnu/libpango*.so /usr/lib/x86_64-linux-gnu/libharfbuzz*.so
 
 ARG HYPRUTILS_REV=7e1f69209cd910615d0573a93fa970408f643539
 ARG HYPRWAYLAND_SCANNER_REV=62e62c1ca23da17612c6890d4ad2064f575643db

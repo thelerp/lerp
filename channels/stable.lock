@@ -16,12 +16,12 @@ commit = "394ec957d7b35e9e882e647aa4ecb5731f74951b"
 [repos.core]
 branch = "main"
 tag = "lerp-v0.1.0"
-commit = "e44cf903f1a3377eb801cc8154f061e9d351fec4"
+commit = "71a68014bdc915f6adc9e135e96e9a0b039acb0f"
 
 [repos.mac]
 branch = "main"
 tag = "lerp-v0.1.0"
-commit = "af4df687b9197bde8e1fc49e5fffaa00b9cd56d8"
+commit = "b371b2d8a630933047f5640fbef172ae82d2a60c"
 
 [repos.greeter]
 branch = "main"

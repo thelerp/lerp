@@ -108,10 +108,6 @@ jobs:
                       c = lock.get("packages", {}).get(name, {}).get("commit", "")
                       if len(c) == 40:
                           refs[f"{name}_ref"] = c
-                  if not ref_full.startswith("refs/tags/"):
-                      c = lock.get("repos", {}).get("lerp", {}).get("commit", "")
-                      if len(c) == 40:
-                          refs["lerp_ref"] = c
 
           print(f"channel={channel}")
           print(f"tag={tag}")
