@@ -12,6 +12,7 @@ private slots:
     void printersBridgeSaneScanners();
     void a11yBridgeHelpersStateAndHyprSocket();
     void a11yBridgeSsipSpeech();
+    void a11yShaderDefaultAssetsDirOrder();
     void evdevLayoutsKbdBacklightAndIpv4();
     void recorderBridgeHelpersAndEncoderProbe();
     void nativeOpenPathAndA11yLuaBinds();
@@ -1337,6 +1338,76 @@ void TestSystem::a11yBridgeHelpersStateAndHyprSocket()
     QCOMPARE(a11yEnv.value(QStringLiteral("invert")), QStringLiteral("1"));
     QCOMPARE(a11yEnv.value(QStringLiteral("invert_mode")), QStringLiteral("smart"));
     QCOMPARE(a11yEnv.value(QStringLiteral("show_borders")), QStringLiteral("1"));
+}
+
+void TestSystem::a11yShaderDefaultAssetsDirOrder()
+{
+    const QString rel = QStringLiteral("qml/LerpCore/assets");
+    QTemporaryDir root;
+    QVERIFY(root.isValid());
+    const QString override = root.filePath(QStringLiteral("override"));
+    const QString desktop = root.filePath(QStringLiteral("desktop/share/lerp/") + rel);
+    const QString runtime = root.filePath(QStringLiteral("runtime/") + rel);
+    const QString userData = root.filePath(QStringLiteral("data"));
+    const QString userAssets = userData + QStringLiteral("/lerp/") + rel;
+    QVERIFY(QDir().mkpath(override));
+    QVERIFY(QDir().mkpath(desktop));
+    QVERIFY(QDir().mkpath(runtime));
+    QVERIFY(QDir().mkpath(userAssets));
+
+    QTemporaryDir stateDir;
+    QVERIFY(stateDir.isValid());
+    QTemporaryDir sockDir;
+    QVERIFY(sockDir.isValid());
+
+    MockA11yHyprServer server;
+    server.path = sockDir.filePath(QStringLiteral("a11y-hypr.sock"));
+    server.replies.insert(QStringLiteral("j/getoption cursor:zoom_factor"),
+                          QByteArrayLiteral(R"({"float": 1.0})"));
+    server.start();
+    auto stopServer = qScopeGuard([&]() {
+        server.quit();
+        server.wait(3000);
+    });
+    {
+        QMutexLocker lock(&server.readyMutex);
+        while (!server.initialized)
+            server.readyCond.wait(&server.readyMutex, 3000);
+    }
+    QVERIFY(server.ready);
+
+    ScopedEnvVar envState("XDG_STATE_HOME", stateDir.path().toUtf8());
+    ScopedEnvVar envData("XDG_DATA_HOME", userData.toUtf8());
+    ScopedEnvVar envSock("LERP_HYPR_SOCKET", server.path.toUtf8());
+
+    // Each case adds one higher-priority location; the last shader sent to Hyprland tells which won.
+    auto shaderDir = [&](const QByteArray &assetsOverride, const QByteArray &desktopDir,
+                         const QByteArray &runtimePrefix) {
+        ScopedEnvVar envOverride("LERP_ASSETS_DIR", assetsOverride);
+        ScopedEnvVar envDesktop("LERP_DESKTOP_DIR", desktopDir);
+        ScopedEnvVar envRuntime("LERP_RUNTIME_PREFIX", runtimePrefix);
+        {
+            QMutexLocker lock(&server.mutex);
+            server.receivedCommands.clear();
+        }
+        A11yBridge bridge;
+        if (!bridge.setShader(QStringLiteral("smart")))
+            return QString();
+        QMutexLocker lock(&server.mutex);
+        for (const QString &cmd : std::as_const(server.receivedCommands)) {
+            const qsizetype end = cmd.indexOf(QStringLiteral("/a11y-invert-smart.glsl"));
+            if (cmd.startsWith(QStringLiteral("eval hl.config({ decoration = { screen_shader = \"")) && end > 0)
+                return cmd.mid(cmd.indexOf(QLatin1Char('"')) + 1, end - cmd.indexOf(QLatin1Char('"')) - 1);
+        }
+        return QString();
+    };
+
+    QCOMPARE(shaderDir({}, {}, {}), userAssets);
+    QCOMPARE(shaderDir({}, {}, root.filePath(QStringLiteral("runtime")).toUtf8()), runtime);
+    QCOMPARE(shaderDir({}, root.filePath(QStringLiteral("desktop")).toUtf8(),
+                       root.filePath(QStringLiteral("runtime")).toUtf8()), desktop);
+    QCOMPARE(shaderDir(override.toUtf8(), root.filePath(QStringLiteral("desktop")).toUtf8(),
+                       root.filePath(QStringLiteral("runtime")).toUtf8()), override);
 }
 
 void TestSystem::a11yBridgeSsipSpeech()

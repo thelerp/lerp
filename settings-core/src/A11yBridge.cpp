@@ -136,6 +136,9 @@ QString resolveDefaultAssetsDir()
     const QString runtimePrefix = qEnvironmentVariable("LERP_RUNTIME_PREFIX");
 
     QStringList candidates;
+    const QString assetsOverride = qEnvironmentVariable("LERP_ASSETS_DIR");
+    if (!assetsOverride.isEmpty())
+        candidates << assetsOverride;
     if (!desktopDir.isEmpty())
         candidates << (desktopDir + QStringLiteral("/share/lerp/qml/LerpCore/assets"));
     if (!runtimePrefix.isEmpty())
