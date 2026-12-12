@@ -15,7 +15,9 @@ if f then
     f:close()
 end
 
-local assets_dir = Paths.data("lerp/qml/LerpCore/assets")
+local assets_dir = Paths.assets_dir()
+-- The invert hotkey (shortcuts.lua) looks the directory up again on every press.
+_G.lerp_assets_dir = Paths.assets_dir
 
 if state.invert == "1" then
     local shader = assets_dir .. (state.invert_mode == "classic" and "/a11y-invert.glsl" or "/a11y-invert-smart.glsl")

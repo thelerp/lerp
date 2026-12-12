@@ -57,4 +57,32 @@ end
 
 Paths.is_vm = detect_vm()
 
+-- First directory holding the a11y shaders. Same order as A11yBridge's resolveDefaultAssetsDir.
+function Paths.assets_dir()
+    local rel = "qml/LerpCore/assets"
+    local candidates = {}
+    local function add(dir)
+        if dir and dir ~= "" then candidates[#candidates + 1] = dir end
+    end
+    add(os.getenv("LERP_ASSETS_DIR"))
+    local desktop = os.getenv("LERP_DESKTOP_DIR")
+    if desktop and desktop ~= "" then add(desktop .. "/share/lerp/" .. rel) end
+    local runtime = os.getenv("LERP_RUNTIME_PREFIX")
+    if runtime and runtime ~= "" then add(runtime .. "/" .. rel) end
+    add(Paths.data("lerp/" .. rel))
+    add("/usr/share/lerp/" .. rel)
+    add("/usr/lib/lerp/" .. rel)
+    add("/opt/lerp/desktop/share/lerp/" .. rel)
+    add("/opt/lerp/current/" .. rel)
+
+    for _, dir in ipairs(candidates) do
+        local f = io.open(dir .. "/a11y-invert-smart.glsl", "r")
+        if f then
+            f:close()
+            return dir
+        end
+    end
+    return Paths.data("lerp/" .. rel)
+end
+
 return Paths

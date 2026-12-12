@@ -183,10 +183,10 @@ QList<BuiltinShortcut> buildBuiltins()
             .arg(QString::number(delta, 'g', 4));
     };
     static const QString kLuaInvertToggle = QStringLiteral(
-        "function() local d = os.getenv(\"LERP_ASSETS_DIR\") or "
-        "((os.getenv(\"XDG_DATA_HOME\") or ((os.getenv(\"HOME\") or \"\") .. \"/.local/share\")) .. "
-        "\"/lerp/qml/LerpCore/assets\"); local cur = tostring(hl.get_config(\"decoration.screen_shader\") or \"\"); "
+        "function() local cur = tostring(hl.get_config(\"decoration.screen_shader\") or \"\"); "
         "local on = (cur ~= \"\" and cur ~= \"[[EMPTY]]\"); "
+        "local d = _G.lerp_assets_dir and _G.lerp_assets_dir(); "
+        "if not on and not d then return end; "
         "hl.config({ decoration = { screen_shader = on and \"\" or (d .. \"/a11y-invert-smart.glsl\") } }) end");
     static const QString kLuaZoomToggle = QStringLiteral(
         "function() local z = tonumber(hl.get_config(\"cursor.zoom_factor\")) or 1.0; "
