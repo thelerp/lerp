@@ -10,7 +10,39 @@ snapshot does not make it a GNOME replacement.
 The installer honours `XDG_CONFIG_HOME`, `XDG_DATA_HOME`, `XDG_STATE_HOME` and `XDG_BIN_HOME`.
 Helpers default to `${XDG_BIN_HOME:-~/.local/bin}`; the default layout is the best-tested one.
 
-## 0. Quick interactive install (recommended)
+## Choose an installation mode
+
+Lerp ships in **two delivery modes** and **two release channels** (`stable` and `nightly`, see
+[`distribution-architecture.md`](distribution-architecture.md) and [`release.md`](release.md)):
+
+| Mode & Distro | Channel | Install command | Layout |
+| --- | --- | --- | --- |
+| **Universal Bundled (`lerp-up`)** | `stable` | `curl -fsSL https://github.com/thelerp/lerp/releases/latest/download/install.sh \| sh` | `/opt/lerp/current` + `/usr/{local/bin,share/wayland-sessions}` |
+| **Universal Bundled (`lerp-up`)** | `nightly` | `curl -fsSL https://github.com/thelerp/lerp/releases/download/nightly/install.sh \| sh` | `/opt/lerp/current` + `/usr/{local/bin,share/wayland-sessions}` |
+| **Arch Linux Native (AUR)** | `stable` | `paru -S lerp` | `/usr` (system Qt 6 + private `/usr/lib/hyprlerp/lib`) |
+| **Arch Linux Native (AUR)** | `nightly` | `paru -S lerp-git` | `/usr` (system Qt 6 + rolling fork tip) |
+| **Arch Linux Bundled (AUR)** | `stable` | `paru -S lerp-bin` | `/opt/lerp/current` + `/usr` thin entrypoints |
+| **Fedora Native (COPR)** | `stable` | `sudo dnf copr enable thelerp/lerp && sudo dnf install lerp` | `/usr` (system Qt 6 + private `/usr/lib/hyprlerp/lib`) |
+| **Fedora Native (COPR)** | `nightly` | `sudo dnf copr enable thelerp/lerp-nightly && sudo dnf install lerp` | `/usr` (system Qt 6 + rolling fork tip) |
+| **openSUSE Tumbleweed Native (OBS)** | `stable` / `nightly` | `sudo zypper in lerp` (from Lerp OBS repo) | `/usr` (system Qt 6 + private `/usr/lib/hyprlerp/lib`) |
+| **Ubuntu 26.04+ Native (`.deb`)** | `stable` / `nightly` | `sudo apt install lerp` (from Lerp PPA/APT repo) | `/usr` (system Qt 6 + private `/usr/lib/hyprlerp/lib`) |
+| **NixOS / Nix Flake** | `rolling` / pinned | `nix run github:thelerp/lerp` or `nixosModules.lerp` (`services.lerp.enable = true;`) | `/nix/store` + wrapped session & `QML_IMPORT_PATH` |
+
+- **Universal Bundled (`lerp-up`)** bundles Qt 6.12.1, `hyprlerp`, `quicklerp`, `greetlerp`
+  (`greetd` + `agreety`), and host-compatible dependencies under `/opt/lerp/current`. Switch channels
+  anytime with `lerp-up channel set nightly && lerp-up update` (or `stable`) and roll back with
+  `lerp-up rollback`. Pass `--channel nightly` (or `LERP_CHANNEL=nightly`) to `install.sh` /
+  `lerp-up install`.
+- **Native Distro Mode (`/usr`)** dynamically links `quicklerp`, `lerp-core`, and `greetlerp`
+  against your distro's Qt 6 and system libraries, keeping `hyprlerp` and `quicklerp` isolated under
+  `/usr/lib/{hyprlerp,quicklerp}` (with private `flake.lock`-matched Hypr\* helper libraries inside
+  `/usr/lib/hyprlerp/lib` so stock `hyprland`, `aquamarine`, and `quickshell` remain co-installable
+  with zero file conflicts). On first login (or when creating additional Linux users), `hyprlerp-session`
+  runs `lerp-user-setup --auto` to seed `$XDG_CONFIG_HOME` / `$XDG_DATA_HOME`.
+
+The sections below cover **installing from a git checkout** for contributors.
+
+## 0. Quick interactive install (recommended for checkouts)
 
 For a fresh machine, [`setup.sh`](../setup.sh) guides you through Arch package setup, cloning
 sibling repositories (`core`, `mac`, and optionally `hyprlerp`), building the

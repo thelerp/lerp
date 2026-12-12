@@ -1,8 +1,48 @@
 # Updating, releasing and rolling back
 
-Source checkouts update straight from git; prebuilt release bundles update with `lerp-up`
-against a local ledger. This page covers the update and export commands, the local release
-helper, and the rollback paths. Installing is in [`install.md`](install.md).
+Prebuilt releases (`lerp-up` bundled or native Arch/Fedora packages), git checkouts, and local
+tarball artifacts each have their own update and rollback workflow. Installing is in
+[`install.md`](install.md) and the full design is in
+[`distribution-architecture.md`](distribution-architecture.md).
+
+## Release channels (`stable` and `nightly`)
+
+Lerp decouples its **`stable`** and **`nightly`** channels from upstream `Hyprland`, `Quickshell`,
+and `greetd` version tags so every feature is implemented **once** on a single upstream-synced stack:
+
+- **One active branch per runtime fork**: `hyprlerp` (`main`), `quicklerp` (`quicklerp`), and
+  `greetlerp` (`greetlerp`). Each fork runs `.github/workflows/nightly-sync.yml` to merge upstream,
+  build, run its test suite, and advance only when green (or open a deduplicated `nightly-sync-blocked`
+  issue).
+- **`nightly` channel**: rolling green tip across all 7 repositories built daily by
+  `.github/workflows/nightly.yml` (calling `.github/workflows/release.yml` with `channel = nightly`),
+  published to the rolling `nightly` GitHub Release and recorded in `channels/nightly.lock`.
+- **`stable` channel**: frozen, soak-tested snapshot promoted from a green `nightly.lock` into
+  `channels/stable.lock` via `channels/promote-stable.sh vX.Y.Z` alongside annotated `lerp-vX.Y.Z`
+  tags across the 7 repos.
+
+Every release workflow validates **both** delivery modes before publishing:
+
+1. **Track A (`/opt/lerp` Bundled)**: builds `lerp-up`, runtime forks (including `greetlerp`),
+   desktop, and assets; enforces the zero-violation `ldd` ABI audit; and passes the 6-distro
+   container suite (`ubuntu:24.04`, `ubuntu:26.04`, `debian:13`, `fedora:latest`, `archlinux:latest`,
+   `opensuse/tumbleweed`).
+2. **Track B (`/usr` Native)**: runs `verify-native-arch` (split PKGBUILDs) and `verify-native-fedora`
+   (RPM `.spec`) in containers against system Qt 6 alongside stock `hyprland`/`quickshell` to prove
+   zero file conflicts, clean `ldd` linkage, headless smoke startup, and multi-user provisioning.
+
+### Switching channels and updating
+
+| Mode | Command | Notes |
+| --- | --- | --- |
+| **Bundled (`lerp-up`)** | `lerp-up channel get` / `lerp-up channel set <stable\|nightly>` | Persisted in `$XDG_STATE_HOME/lerp/ledger.json` |
+| **Bundled (`lerp-up`)** | `lerp-up update` / `lerp-up rollback` | Atomic swap under `/opt/lerp` |
+| **Arch Native (AUR)** | `paru -Syu lerp` (`stable`) or `paru -Syu lerp-git` (`nightly`) | Split packages under `/usr` |
+| **Fedora Native (COPR)** | `sudo dnf upgrade lerp` | Uses `thelerp/lerp` (`stable`) or `thelerp/lerp-nightly` |
+| **openSUSE Tumbleweed (OBS)** | `sudo zypper dup` | Uses Lerp OBS `stable` / `nightly` RPM repo |
+| **Ubuntu 26.04+ (APT)** | `sudo apt update && sudo apt upgrade` | Split `.deb` packages under `/usr` (`packaging/debian/`) |
+| **NixOS / Nix Flake** | `nix flake update && sudo nixos-rebuild switch` | Declarative `/nix/store` flake (`nixosModules.lerp`) |
+| **Settings UI** | **Settings -> General -> Software Update** | Auto-detects install mode & channel (`UpdatesBridge`) |
 
 ## Update and export commands
 

@@ -1,0 +1,29 @@
+name: Nightly Release
+
+on:
+  schedule:
+    - cron: "0 5 * * *"
+  workflow_dispatch:
+    inputs:
+      reuse_run_id:
+        description: "Reuse build artifacts from this run ID; skips build jobs and runs verify + publish"
+        required: false
+        type: string
+        default: ""
+
+permissions:
+  contents: write
+  actions: read
+
+concurrency:
+  group: nightly-release
+  cancel-in-progress: false
+
+jobs:
+  nightly:
+    uses: ./.github/workflows/release.yml
+    with:
+      channel: nightly
+      version: nightly
+      reuse_run_id: ${{ inputs.reuse_run_id || '' }}
+    secrets: inherit

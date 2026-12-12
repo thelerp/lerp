@@ -27,8 +27,9 @@ original Lerp design language):
 | **`core`** | Shared `LerpCore` QML module (services, settings schema, migrations, plugin host & built-ins), C++ `SettingsCore`/`LerpFiles`/`LerpPlugins`/`LerpSystem`/`LerpSettingsBackend` QML plugins, core CLI helpers | `@data@/lerp/qml/LerpCore`, `@data@/lerp/qml/{SettingsCore,LerpFiles,LerpPlugins,LerpSystem,LerpSettingsBackend}`, `@bin@` |
 | **`mac`** | macOS-style shell presentation (`Mac`), standalone `LerpSettings`, `LerpLock`, `LerpGreeter`, `LerpSurfaceKit`, shaders and UI kit | `@config@/quickshell/{Mac,LerpSettings,LerpLock}`, `@data@/lerp/qml/LerpSurfaceKit` |
 | **`greeter`** | Presentation-agnostic `greetd` display manager backend (`LerpGreeterBackend`), system installer, and user-state sync | `/usr/share/lerp-greeter`, `@bin@/lerp-greeter-sync` |
-| **`hyprlerp`** | Hyprland fork (`compositor/hyprlerp.lock`) with native title bars, genie minimize, stacking, and Liquid Glass | System compositor binary + Wayland session |
-| **`quicklerp`** | Quickshell fork with shared RHI rendering, memory trimming, and runtime fixes | System shell runtime (`qs` / `quickshell`) |
+| **`hyprlerp`** | Hyprland fork (`main`, `compositor/hyprlerp.lock`) with native title bars, genie minimize, stacking, and Liquid Glass | `/usr/lib/hyprlerp/bin/Hyprland` (native) or `/opt/lerp/current/bin/Hyprland` |
+| **`quicklerp`** | Quickshell fork (`quicklerp`) with shared RHI rendering, memory trimming, and runtime fixes | `/usr/lib/quicklerp/bin/quickshell` (native) or `/opt/lerp/current/bin/qs` |
+| **`greetlerp`** | Bundled/native `greetd` + `agreety` login daemon fork (`greetlerp`) for cross-distro greeter provisioning | `/usr/lib/greetlerp/bin/greetd` (native) or `/opt/lerp/current/bin/greetd` |
 
 `install.sh`, `lerp-start`, and `lerp-shell-select` manage the active shell symlink
 `$XDG_CONFIG_HOME/quickshell/Lerp -> Mac` (or any other installed shell directory) and link
@@ -82,6 +83,28 @@ PipeWire; Wi-Fi, Bluetooth, displays and brightness use the shell's IPC bridge. 
 to `appearance set`, which writes the store and applies the GTK colour scheme. The Dock preview in
 Settings uses the same resolved Light or Dark value as the live Dock. Plugin settings use a shell-owned
 store per plugin.
+
+## Dual-mode distribution layout (`/usr` native vs `/opt/lerp` bundled)
+
+Lerp supports two system installation layouts alongside source checkouts, with full details in
+[`distribution-architecture.md`](distribution-architecture.md):
+
+- **Native Distro Mode (`/usr` & Nix)**: Arch split packages (`hyprlerp`, `quicklerp`, `greetlerp`,
+  `lerp-core`, `lerp-shell`, `lerp`, plus `*-git` nightly variants), Fedora COPR / openSUSE
+  Tumbleweed OBS RPMs, and NixOS (`flake.nix` + `nixosModules.lerp`) link `quicklerp`, `lerp-core`,
+  and `greetlerp` dynamically against host Qt 6, Wayland, and `libpam`. On `/usr` FHS distros,
+  runtime forks sit privately in `/usr/lib/{hyprlerp,quicklerp,greetlerp}` (with `hyprlerp`'s
+  pinned Hypr\* helper libs under `/usr/lib/hyprlerp/lib`, `RPATH=$ORIGIN/../lib`), shared QML
+  plugins live under `/usr/lib/lerp/qml`, and defaults live in `/usr/share/lerp/defaults` so stock
+  `/usr/bin/Hyprland` and `/usr/bin/quickshell` stay co-installable with zero conflicts. On login,
+  `hyprlerp-session` triggers `lerp-user-setup --auto` per user.
+- **Universal Bundled Mode (`/opt/lerp`)**: `lerp-up` (and AUR `lerp-bin`) deploys a self-contained
+  Qt 6 + `hyprlerp` + `quicklerp` + `greetlerp` + desktop tree under `/opt/lerp/current` plus thin
+  entrypoints in `/usr/local/bin` and `/usr/share/wayland-sessions`.
+
+All scripts, portal helpers, and `core` libraries resolve executables, assets, and defaults using the
+same prefix-agnostic discovery order:
+`LERP_* / LERP_RUNTIME_PREFIX override -> $XDG_* -> /usr native FHS -> /opt/lerp -> stock`.
 
 ## Runtime paths (XDG)
 
