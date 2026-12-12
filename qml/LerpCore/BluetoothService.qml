@@ -11,6 +11,7 @@ Scope {
     id: root
 
     readonly property BluetoothAdapter adapter: Bluetooth.defaultAdapter || null
+    readonly property bool present: adapter !== null
     readonly property bool on: adapter !== null && adapter.enabled === true
     readonly property bool scanning: adapter !== null && adapter.discovering === true
 

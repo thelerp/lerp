@@ -14,6 +14,7 @@ Scope {
     readonly property var wifiDevices: root.devicesOfType(root.devices, DeviceType.Wifi)
     readonly property var wiredDevices: root.devicesOfType(root.devices, DeviceType.Wired)
     readonly property var wifiDevice: root.wifiDevices[0] || null
+    readonly property bool wifiPresent: root.wifiDevices.length > 0
     readonly property var wiredDevice: root.firstConnected(root.wiredDevices) || root.wiredDevices[0] || null
 
     readonly property bool available: Networking.backend === NetworkBackendType.NetworkManager
@@ -280,6 +281,7 @@ Scope {
     }
 
     function toggleWifi() {
+        if (!root.wifiPresent) return;
         if (!root.available) {
             root.error = "NetworkManager is not available.";
             return;
