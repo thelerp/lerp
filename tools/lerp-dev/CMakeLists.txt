@@ -6,6 +6,7 @@ set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_AUTOMOC ON)
 
 find_package(Qt6 6.4 REQUIRED COMPONENTS Core DBus Gui Network)
+include(GNUInstallDirs)
 
 option(LERPDEV_BUILD_TESTS "Build the lerp-dev and lerp-portal QtTest suites" ON)
 
@@ -100,7 +101,7 @@ target_link_libraries(lerp_portal_core PUBLIC Qt6::Core Qt6::DBus Qt6::Network)
 add_executable(lerp-portal "${LERP_PORTAL_DIR}/main.cpp")
 target_link_libraries(lerp-portal PRIVATE lerp_portal_core)
 
-install(TARGETS lerp-dev lerp-portal RUNTIME DESTINATION libexec/lerp)
+install(TARGETS lerp-dev lerp-portal RUNTIME DESTINATION "${CMAKE_INSTALL_LIBEXECDIR}/lerp")
 
 if(LERPDEV_BUILD_TESTS)
     enable_testing()

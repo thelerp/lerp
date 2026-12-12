@@ -480,11 +480,21 @@ int pluginLook(const QStringList &arguments)
     hf.close();
 
     QStringList importPaths = {importDir};
+    const QString runtimePrefix = qEnvironmentVariable("LERP_RUNTIME_PREFIX");
+    if (!runtimePrefix.isEmpty()) {
+        const QString rtQml = runtimePrefix + QStringLiteral("/qml");
+        if (QFileInfo(rtQml).isDir())
+            importPaths << rtQml;
+    }
     const QString userQml = dataHome() + QStringLiteral("/lerp/qml");
     if (QFileInfo(userQml).isDir())
         importPaths << userQml;
-    if (QFileInfo(QStringLiteral("/opt/lerp/current/qml")).isDir())
-        importPaths << QStringLiteral("/opt/lerp/current/qml");
+    for (const QString &sysQml : {QStringLiteral("/usr/lib/lerp/qml"),
+                                   QStringLiteral("/usr/share/lerp/qml"),
+                                   QStringLiteral("/opt/lerp/current/qml")}) {
+        if (QFileInfo(sysQml).isDir())
+            importPaths << sysQml;
+    }
 
     QProcessEnvironment env = QProcessEnvironment::systemEnvironment();
     for (const QString &secretKey : {QStringLiteral("SSH_AUTH_SOCK"),

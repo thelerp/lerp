@@ -64,7 +64,12 @@ hl.bind("ALT_L", hl.dsp.global("lerp:switcher-commit"),
 
 if type(hl.dsp.lock_session) == "function" and type(hl.config) == "function" then
     local data_home = os.getenv("XDG_DATA_HOME") or (home .. "/.local/share")
-    local lock_qml_path = data_home .. "/lerp/qml:" .. config_home .. "/quickshell:/opt/lerp/current/qml"
+    local rt_prefix = os.getenv("LERP_RUNTIME_PREFIX")
+    local lock_qml_path = data_home .. "/lerp/qml:" .. config_home .. "/quickshell"
+    if rt_prefix and rt_prefix ~= "" then
+        lock_qml_path = lock_qml_path .. ":" .. rt_prefix .. "/qml"
+    end
+    lock_qml_path = lock_qml_path .. ":/usr/lib/lerp/qml:/usr/share/lerp/qml:/opt/lerp/current/qml"
     hl.config({
         misc = {
             lockscreen_cmd = "QML_IMPORT_PATH=" .. quote(lock_qml_path)
