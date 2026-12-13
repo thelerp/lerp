@@ -32,7 +32,8 @@ override_dh_auto_build:
 		-DCMAKE_INSTALL_RPATH='$$ORIGIN/../lib' \
 		-DCMAKE_BUILD_WITH_INSTALL_RPATH=ON \
 		-DNO_HYPRPM=ON \
-		-DNO_UWSM=ON
+		-DNO_UWSM=ON \
+		-DBUILD_TESTING=OFF
 	cmake --build "$(CURDIR)/build-hyprlerp" -j"$(NPROC)"
 
 	cmake -S "$(SRC_TREE)/quicklerp" -B "$(CURDIR)/build-quicklerp" -G Ninja \

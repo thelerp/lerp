@@ -244,7 +244,8 @@ bash src-tree/lerp/packaging/native/build-hyprlerp-deps.sh \
         -DCMAKE_INSTALL_RPATH='$ORIGIN/../lib' \
         -DCMAKE_BUILD_WITH_INSTALL_RPATH=ON \
         -DNO_HYPRPM=ON \
-        -DNO_UWSM=ON
+        -DNO_UWSM=ON \
+        -DBUILD_TESTING=OFF
     cmake --build build-hyprlerp %{?_smp_mflags}
 )
 
@@ -387,13 +388,32 @@ Type=Application
 DesktopNames=Hyprland
 EOF
 
+%if 0%{?suse_version}
+cat > %{buildroot}/etc/pam.d/lerp-lock <<'EOF'
+#%PAM-1.0
+# Lerp lockscreen PAM configuration (managed by lerp)
+auth        include     common-auth
+EOF
+%else
 cat > %{buildroot}/etc/pam.d/lerp-lock <<'EOF'
 #%PAM-1.0
 # Lerp lockscreen PAM configuration (managed by lerp)
 auth        include     system-auth
 EOF
+%endif
 
 printf '%s-%s\n' "%{version}" "%{release}" > %{buildroot}/usr/share/lerp/.version
+
+%preun -n greetlerp
+if [ "$1" -eq 0 ] && command -v systemctl >/dev/null 2>&1; then
+    systemctl disable greetlerp.service >/dev/null 2>&1 || :
+    systemctl daemon-reload >/dev/null 2>&1 || :
+fi
+
+%postun -n greetlerp
+if [ "$1" -eq 0 ] && command -v systemctl >/dev/null 2>&1; then
+    systemctl daemon-reload >/dev/null 2>&1 || :
+fi
 
 %files -n hyprlerp
 %license src-tree/hyprlerp/LICENSE

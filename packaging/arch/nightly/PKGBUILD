@@ -95,6 +95,18 @@ pkgver() {
     fi
 }
 
+_qt6_dep() {
+    local pkg=$1 ver=""
+    if command -v pacman >/dev/null 2>&1; then
+        ver=$(LC_ALL=C pacman -Q "$pkg" 2>/dev/null | sed -E 's/^[^ ]+ ([^-]+)-.*/\1/')
+    fi
+    if [[ -n "$ver" ]]; then
+        printf '%s=%s\n' "$pkg" "$ver"
+    else
+        printf '%s\n' "$pkg"
+    fi
+}
+
 prepare() {
     if [[ -n "${LERP_LOCAL_SRC_ROOT:-}" ]]; then
         for r in lerp core mac greeter hyprlerp quicklerp greetlerp; do
@@ -122,7 +134,8 @@ build() {
             -DCMAKE_INSTALL_RPATH='$ORIGIN/../lib' \
             -DCMAKE_BUILD_WITH_INSTALL_RPATH=ON \
             -DNO_HYPRPM=ON \
-            -DNO_UWSM=ON
+            -DNO_UWSM=ON \
+            -DBUILD_TESTING=OFF
         cmake --build "$srcdir/build-hyprlerp"
     )
 
@@ -189,8 +202,9 @@ package_quicklerp-git() {
     license=('LGPL-3.0-only')
     depends=(
         'glib2' 'jemalloc' 'libdrm' 'libpipewire' 'pam' 'polkit'
-        'qt6-base' 'qt6-declarative' 'qt6-multimedia' 'qt6-shadertools'
-        'qt6-svg' 'qt6-wayland' 'wayland'
+        "$(_qt6_dep qt6-base)" "$(_qt6_dep qt6-declarative)"
+        'qt6-multimedia' 'qt6-shadertools' 'qt6-svg'
+        "$(_qt6_dep qt6-wayland)" 'wayland'
     )
     provides=('quicklerp')
     conflicts=('quicklerp')
@@ -208,6 +222,7 @@ package_greetlerp-git() {
     depends=('gcc-libs' 'glibc' 'pam')
     provides=('greetlerp')
     conflicts=('greetlerp')
+    install=greetlerp.install
 
     install -Dm755 "$srcdir/greetlerp/target/release/greetd" "$pkgdir/usr/lib/greetlerp/bin/greetd"
     install -Dm755 "$srcdir/greetlerp/target/release/agreety" "$pkgdir/usr/lib/greetlerp/bin/agreety"
@@ -248,7 +263,7 @@ EOF
 package_lerp-core-git() {
     pkgdesc="Lerp C++ QML modules, LerpCore services, and native CLI/portal helpers (nightly)"
     license=('GPL-3.0-or-later')
-    depends=('glibc' 'qt6-base' 'qt6-declarative' 'wayland' 'zlib')
+    depends=('glibc' "$(_qt6_dep qt6-base)" "$(_qt6_dep qt6-declarative)" 'wayland' 'zlib')
     provides=('lerp-core')
     conflicts=('lerp-core')
 
@@ -298,10 +313,10 @@ package_lerp-git() {
     depends=(
         'hyprlerp' 'quicklerp' 'lerp-core' 'lerp-shell'
         'bluez' 'bluez-utils' 'curl' 'dbus' 'ffmpeg' 'gnome-keyring'
-        'grim' 'gvfs' 'hypridle' 'iproute2' 'jq' 'libnotify' 'networkmanager'
+        'grim' 'gtk3' 'gvfs' 'hypridle' 'iproute2' 'jq' 'libnotify' 'networkmanager'
         'pipewire' 'pipewire-pulse' 'polkit' 'power-profiles-daemon' 'slurp'
         'upower' 'wf-recorder' 'wireplumber' 'wl-clipboard'
-        'xdg-desktop-portal' 'xdg-desktop-portal-gtk' 'xdg-user-dirs'
+        'xdg-desktop-portal' 'xdg-desktop-portal-gtk' 'xdg-desktop-portal-hyprland' 'xdg-user-dirs'
     )
     optdepends=(
         'greetlerp: Lerp seamless 2-VT login screen daemon'

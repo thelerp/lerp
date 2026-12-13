@@ -52,10 +52,12 @@ if [ "${SKIP_HYPRLERP:-0}" != 1 ]; then
     cmake_configure_once "$WORK/hyprlerp-src" "$WORK/hyprlerp-build" \
         -DCMAKE_CXX_FLAGS="$ARCH_FLAGS" \
         -DCMAKE_C_FLAGS="$ARCH_FLAGS" \
+        -DCMAKE_EXE_LINKER_FLAGS="-L${PREFIX}/lib" \
         -DCMAKE_INSTALL_PREFIX="$PREFIX" \
         -DCMAKE_INSTALL_LIBDIR=lib \
         -DNO_HYPRPM=ON \
-        -DNO_UWSM=ON
+        -DNO_UWSM=ON \
+        -DBUILD_TESTING=OFF
     cmake --build "$WORK/hyprlerp-build" -j"$JOBS"
     cmake --install "$WORK/hyprlerp-build"
     rm -f "$PREFIX/share/hypr"/wall*.png
@@ -180,8 +182,9 @@ if [ "${SKIP_GREETLERP:-0}" != 1 ]; then
         cd "$WORK/greetlerp-src"
         RUSTFLAGS="-C target-cpu=x86-64-v2" cargo build --release --locked -p greetd -p agreety
     )
-    install -Dm755 "$WORK/greetlerp-src/target/release/greetd" "$PREFIX/bin/greetd"
-    install -Dm755 "$WORK/greetlerp-src/target/release/agreety" "$PREFIX/bin/agreety"
+    greetlerp_target="${CARGO_TARGET_DIR:-$WORK/greetlerp-src/target}"
+    install -Dm755 "$greetlerp_target/release/greetd" "$PREFIX/bin/greetd"
+    install -Dm755 "$greetlerp_target/release/agreety" "$PREFIX/bin/agreety"
 fi
 
 step "All runtime components built into $PREFIX"

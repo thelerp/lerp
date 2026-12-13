@@ -83,7 +83,7 @@ if [ "$DISTRO" = "arch" ]; then
     id -u builder >/dev/null 2>&1 || useradd -m -s /bin/bash builder
     rm -rf /tmp/arch-build
     mkdir -p /tmp/arch-build
-    cp "$LERP_DIR/packaging/arch/$CHANNEL/PKGBUILD" /tmp/arch-build/PKGBUILD
+    cp -a "$LERP_DIR/packaging/arch/$CHANNEL"/. /tmp/arch-build/
     chown -R builder:builder /tmp/arch-build
 
     echo "=== [verify-native:arch] Building split packages ($CHANNEL) ==="
