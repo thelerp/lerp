@@ -30,6 +30,12 @@ if [ -n "$keyword_refs" ]; then
     err "greeter uses removed hyprctl keyword IPC instead of hyprctl eval:\n$keyword_refs"
 fi
 
+grep -q 'backend\.customUserMode' "$QML_DIR/fallback/shell.qml" || err "fallback/shell.qml missing customUserMode username input"
+grep -q 'backend\.setCustomUsername' "$QML_DIR/fallback/shell.qml" || err "fallback/shell.qml missing setCustomUsername binding"
+grep -q 'backend\.enterCustomUserMode' "$QML_DIR/fallback/shell.qml" || err "fallback/shell.qml missing enterCustomUserMode control"
+grep -q 'backend\.selectUserByIndex' "$QML_DIR/fallback/shell.qml" || err "fallback/shell.qml missing selectUserByIndex control"
+grep -q 'backend\.selectSession' "$QML_DIR/fallback/shell.qml" || err "fallback/shell.qml missing selectSession control"
+
 QMLLINT=""
 for c in /usr/lib/qt6/bin/qmllint /usr/lib64/qt6/bin/qmllint qmllint; do
     if command -v "$c" >/dev/null 2>&1 || [ -x "$c" ]; then
