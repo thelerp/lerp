@@ -593,13 +593,14 @@ fn session_script_nvidia_and_isolated_config_generation() {
         r#"export LERP_HYPR_CONFIG_DIR="${LERP_HYPR_CONFIG_DIR:-${XDG_CONFIG_HOME:-$HOME/.config}/lerp/hypr}""#
     ));
     assert!(iso.contains(r#"-- -c "$LERP_HYPR_CONFIG_DIR/hyprland.lua""#));
-    assert!(iso.contains(r#"exec "$prefix/bin/Hyprland" -c "$LERP_HYPR_CONFIG_DIR/hyprland.lua""#));
+    assert!(iso.contains(r#"run_compositor "$prefix/bin/Hyprland" -c "$LERP_HYPR_CONFIG_DIR/hyprland.lua""#));
+    assert!(iso.contains("cleanup_user_session"));
 
     let merge =
         crate::session::render_session_script(Path::new("/opt/lerp"), ConfigMode::Merge).unwrap();
     assert!(merge.contains("default_config_mode='merge'"));
-    assert!(merge.contains(r#"exec "$prefix/bin/start-hyprland" --no-nixgl --path "$prefix/bin/Hyprland" "$@""#));
-    assert!(merge.contains(r#"exec "$prefix/bin/Hyprland" "$@""#));
+    assert!(merge.contains(r#"run_compositor "$prefix/bin/start-hyprland" --no-nixgl --path "$prefix/bin/Hyprland" "$@""#));
+    assert!(merge.contains(r#"run_compositor "$prefix/bin/Hyprland" "$@""#));
 }
 
 #[test]

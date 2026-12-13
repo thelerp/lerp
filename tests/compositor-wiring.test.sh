@@ -121,4 +121,29 @@ env -u GBM_BACKEND -u __GLX_VENDOR_LIBRARY_NAME -u LIBVA_DRIVER_NAME -u NVD_BACK
     "$root/compositor/hyprlerp-session" > "$out_force"
 grep -qx 'GBM_BACKEND=nvidia-drm' "$out_force" || fail "LERP_FORCE_NVIDIA=1 did not set GBM_BACKEND"
 
+# 6. Top-level hyprlerp-session tears down lerp-session.target + activation env on exit,
+#    while nested sessions (WAYLAND_DISPLAY set) skip cleanup.
+mock_bin="$tmp/mock-systemctl-bin"
+mkdir -p "$mock_bin"
+sc_log="$tmp/systemctl.log"
+cat > "$mock_bin/systemctl" <<EOF
+#!/bin/sh
+printf '%s\n' "\$*" >> "$sc_log"
+EOF
+chmod +x "$mock_bin/systemctl"
+
+: > "$sc_log"
+env -u WAYLAND_DISPLAY -u DISPLAY -u HYPRLAND_INSTANCE_SIGNATURE -u LERP_SESSION_SKIP_CLEANUP \
+    PATH="$mock_bin:$PATH" XDG_DATA_HOME="$tmp/data" HYPRLERP_PREFIX="$prefix" \
+    "$root/compositor/hyprlerp-session" >/dev/null
+grep -q '^--user stop --no-block lerp-session.target' "$sc_log" \
+    || fail "top-level hyprlerp-session did not stop lerp-session.target on exit"
+grep -q '^--user unset-environment WAYLAND_DISPLAY HYPRLAND_INSTANCE_SIGNATURE' "$sc_log" \
+    || fail "top-level hyprlerp-session did not unset activation env on exit"
+
+: > "$sc_log"
+WAYLAND_DISPLAY=wayland-0 PATH="$mock_bin:$PATH" XDG_DATA_HOME="$tmp/data" HYPRLERP_PREFIX="$prefix" \
+    "$root/compositor/hyprlerp-session" >/dev/null
+[ ! -s "$sc_log" ] || fail "nested hyprlerp-session unexpectedly ran systemctl cleanup"
+
 echo "compositor-wiring: ok"

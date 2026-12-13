@@ -56,7 +56,7 @@ pub(super) fn format_greeter_dm_notice(dm: &str, greeter_unit: &str) -> Option<S
     };
     let name = greeter_unit.trim_end_matches(".service");
     Some(format!(
-        "\nNotice: existing display manager detected ({unit}); {name} was installed but NOT enabled.\nTo switch to the Lerp login screen, run:\n  sudo systemctl disable {unit} && sudo systemctl enable {greeter_unit}"
+        "\nNotice: existing display manager detected ({unit}); {name} was installed but NOT enabled.\nTo switch to the Lerp login screen, run:\n  sudo systemctl disable {unit} && sudo systemctl enable {greeter_unit}\nThen reboot to switch cleanly (do not use --now from an active desktop session)."
     ))
 }
 
@@ -262,6 +262,7 @@ mod tests {
         assert_eq!(greeter_systemd_unit_at(&dir, &missing_sys_unit), "greetd.service");
         let host_notice = format_greeter_dm_notice("sddm", "greetd.service").unwrap();
         assert!(host_notice.contains("sudo systemctl disable sddm.service && sudo systemctl enable greetd.service"));
+        assert!(host_notice.contains("reboot"));
         assert_eq!(format_greeter_dm_notice("greetd", "greetd.service"), None);
 
         // System greetlerp.service present -> greetlerp.service.
