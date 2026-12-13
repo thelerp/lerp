@@ -15,18 +15,16 @@ Helpers default to `${XDG_BIN_HOME:-~/.local/bin}`; the default layout is the be
 Lerp ships in **two delivery modes** and **two release channels** (`stable` and `nightly`, see
 [`distribution-architecture.md`](distribution-architecture.md) and [`release.md`](release.md)):
 
-| Mode & Distro | Channel | Install command | Layout |
-| --- | --- | --- | --- |
-| **Universal Bundled (`lerp-up`)** | `stable` | `curl -fsSL https://github.com/thelerp/lerp/releases/latest/download/install.sh \| sh` | `/opt/lerp/current` + `/usr/{local/bin,share/wayland-sessions}` |
-| **Universal Bundled (`lerp-up`)** | `nightly` | `curl -fsSL https://github.com/thelerp/lerp/releases/download/nightly/install.sh \| sh` | `/opt/lerp/current` + `/usr/{local/bin,share/wayland-sessions}` |
-| **Arch Linux Native (AUR)** | `stable` | `paru -S lerp` | `/usr` (system Qt 6 + private `/usr/lib/hyprlerp/lib`) |
-| **Arch Linux Native (AUR)** | `nightly` | `paru -S lerp-git` | `/usr` (system Qt 6 + rolling fork tip) |
-| **Arch Linux Bundled (AUR)** | `stable` | `paru -S lerp-bin` | `/opt/lerp/current` + `/usr` thin entrypoints |
-| **Fedora Native (COPR)** | `stable` | `sudo dnf copr enable thelerp/lerp && sudo dnf install lerp` | `/usr` (system Qt 6 + private `/usr/lib/hyprlerp/lib`) |
-| **Fedora Native (COPR)** | `nightly` | `sudo dnf copr enable thelerp/lerp-nightly && sudo dnf install lerp` | `/usr` (system Qt 6 + rolling fork tip) |
-| **openSUSE Tumbleweed Native (OBS)** | `stable` / `nightly` | `sudo zypper in lerp` (from Lerp OBS repo) | `/usr` (system Qt 6 + private `/usr/lib/hyprlerp/lib`) |
-| **Ubuntu 26.04+ Native (`.deb`)** | `stable` / `nightly` | `sudo apt install lerp` (from Lerp PPA/APT repo) | `/usr` (system Qt 6 + private `/usr/lib/hyprlerp/lib`) |
-| **NixOS / Nix Flake** | `rolling` / pinned | `nix run github:thelerp/lerp` or `nixosModules.lerp` (`services.lerp.enable = true;`) | `/nix/store` + wrapped session & `QML_IMPORT_PATH` |
+| Mode & Distro | Channel | Status (`v0.1.0`) | Install command | Layout |
+| --- | --- | --- | --- | --- |
+| **Universal Bundled (`lerp-up`)** | `stable` | Available | `curl -fsSL https://github.com/thelerp/lerp/releases/latest/download/install.sh \| sh` | `/opt/lerp/current` + `/usr/{local/bin,share/wayland-sessions}` |
+| **Universal Bundled (`lerp-up`)** | `nightly` | Available | `curl -fsSL https://github.com/thelerp/lerp/releases/download/nightly/install.sh \| sh` | `/opt/lerp/current` + `/usr/{local/bin,share/wayland-sessions}` |
+| **NixOS / Nix Flake** | `rolling` / pinned | Available | `nix run github:thelerp/lerp` or `nixosModules.lerp` (`services.lerp.enable = true;`) | `/nix/store` + wrapped session & `QML_IMPORT_PATH` |
+| **Arch Linux Native (AUR)** | `stable` / `nightly` | Packaging spec (`packaging/arch/`) | `paru -S lerp` / `paru -S lerp-git` *(once published; build locally today)* | `/usr` (system Qt 6 + private `/usr/lib/hyprlerp/lib`) |
+| **Arch Linux Bundled (AUR)** | `stable` | Packaging spec (`packaging/aur/lerp-bin/`) | `paru -S lerp-bin` *(once published; build locally today)* | `/opt/lerp/current` + `/usr` thin entrypoints |
+| **Fedora Native (COPR)** | `stable` / `nightly` | Packaging spec (`packaging/fedora/`) | `sudo dnf copr enable thelerp/lerp && sudo dnf install lerp` *(planned)* | `/usr` (system Qt 6 + private `/usr/lib/hyprlerp/lib`) |
+| **openSUSE Tumbleweed Native (OBS)** | `stable` / `nightly` | Packaging spec (`packaging/opensuse/`) | `sudo zypper in lerp` *(planned)* | `/usr` (system Qt 6 + private `/usr/lib/hyprlerp/lib`) |
+| **Ubuntu 26.04+ Native (`.deb`)** | `stable` / `nightly` | Packaging spec (`packaging/debian/`) | `sudo apt install lerp` *(planned)* | `/usr` (system Qt 6 + private `/usr/lib/hyprlerp/lib`) |
 
 - **Universal Bundled (`lerp-up`)** bundles Qt 6.12.1, `hyprlerp`, `quicklerp`, `greetlerp`
   (`greetd` + `agreety`), and host-compatible dependencies under `/opt/lerp/current`. Switch channels

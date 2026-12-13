@@ -4,12 +4,30 @@ All notable changes to Lerp are documented here.
 
 ## [Unreleased]
 
-## [1.0.0] - 2026-12-02
+## [0.1.0] - 2026-12-14
+
+First public preview release of Lerp (`x86_64` Linux).
 
 ### Added
 
-- Six-repository layout: `lerp` (Hyprland Lua config, themes, unified `lerp` CLI, installer, manifest, `lerp-dev`, docs), `core` (shared `LerpCore` QML services and C++ `SettingsCore`/`LerpFiles`/`LerpPlugins`/`LerpSystem` modules), `mac` (`Mac` shell, standalone `LerpSettings` app, `LerpLock`, and `LerpGreeter`), `greeter` (standalone `greetd` Wayland greeter backend), `hyprdecor` (C++ Hyprland window plugin), and `hyprlerp` (Hyprland fork with native floating, shared stacking, minimize, modal handling, and compositor Liquid Glass).
-- Unified `lerp` CLI with `config`, `shell`, `theme`, `wallpaper`, `screenshot`, `record`, `settings`, `reload`, and `doctor` subcommands plus zsh/bash/fish completions.
-- Extensible plugin platform supporting menu-bar widgets, desktop widgets, control-center tiles, Spotlight search providers, commands, themes, and services.
-- Automatic Light/Dark wallpaper pairs, minimal lock-screen settings, `Super + .` emoji picker, and compositor-native Liquid Glass with solid fallback when native support is unavailable.
-- Upstream Hyprland rebase automation (`compositor/bump-upstream.sh`), `ldd`-guarded session startup (`compositor/hyprlerp-session` with `--no-nixgl`), and `hyprlerp.lock` pinned to `v0.57.2.1` (`63fd1674c`).
+- **Seven-repository architecture**:
+  - `lerp`: Hyprland Lua configuration, themes, unified `lerp` CLI, XDG portal helpers, `lerp-up` installer, multi-distro packaging specs, and test suites.
+  - `core`: Shared `LerpCore` QML services and C++ `SettingsCore` / `LerpFiles` / `LerpPlugins` / `LerpSystem` / `LerpSettingsBackend` modules, plus plugin host and built-ins.
+  - `mac`: macOS-inspired desktop shell (`Mac`), standalone `LerpSettings` app, isolated `LerpLock` lock screen, and `LerpGreeter` UI.
+  - `greeter`: `greetd` Wayland greeter backend (`LerpGreeterBackend`), PAM keyring integration, and multi-DE session discovery.
+  - `hyprlerp`: Hyprland fork (`v0.57.2.1`, `45d974f61`) with native floating window management, title bars, genie minimize, shared stacking, and compositor-side Liquid Glass.
+  - `quicklerp`: Quickshell fork (`766c133f4`) with shared RHI rendering, memory trimming, and PAM/Wayland hardening.
+  - `greetlerp`: Bundled `greetd` + `agreety` login daemon fork (`c75f8784f`) with opt-in seamless 2-VT Wayland handover for Lerp and GDM/SDDM-aligned VT recovery.
+- **Universal multi-distro installer (`lerp-up`) & release channels**:
+  - Static `x86_64-linux-musl` `lerp-up` installer with SHA-256 verification, atomic layout under `/opt/lerp`, `stable` and `nightly` channel switching, rollback (`lerp-up rollback`), and clean uninstall (`lerp-up uninstall`).
+  - Automated CI verification across Ubuntu 24.04, Ubuntu 26.04, Debian 13, Fedora, Arch Linux, and openSUSE Tumbleweed, plus a local QEMU/KVM session & coexistence test harness (`tests/vm/`).
+- **Desktop & session features**:
+  - Unified `lerp` CLI (`config`, `shell`, `theme`, `wallpaper`, `screenshot`, `record`, `settings`, `reload`, `doctor`, `plugin`, `profile`, `restore`) with shell completions.
+  - Wallpaper-aware theming (`lerp-theme`), Light/Dark wallpaper pairs, screen capture/OCR/color/QR tools, `Super + .` emoji picker, and `lerp-profile lite | full` Liquid Glass fallback.
+  - Cross-DE coexistence hardening: Hyprland-scoped portal units (`lerp-session.target`), Plasma-style `systemd --user` environment snapshot/restore on session exit, Debian/Ubuntu PAM session & keyring stack (`pam_loginuid`, `pam_kwallet5`, `pam_gnome_keyring`), and GDM-style `Xorg vt$XDG_VTNR -keeptty` binding for sibling X11 desktops.
+
+### Known Limitations
+
+- Prebuilt releases currently target `x86_64` Linux only.
+- When enabling the bundled greeter (`--greeter`), reboot cleanly to switch display managers rather than live-switching from an active graphical session.
+- Third-party native repositories (AUR, COPR, OBS, Ubuntu PPA) are packaged under `packaging/` for local builds and will be published separately after `v0.1.0`.
