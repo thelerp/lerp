@@ -39,6 +39,7 @@ private slots:
     void recentFilesParsesXbelAndSkipsUntimed();
     void sampleImageToneMeasuresLightAndDark();
     void ensureDirCreatesWithModeAndRejectsSymlink();
+    void findExecutableResolvesPreferredPathAndSystemBins();
 
 private:
     QTemporaryDir m_home;
@@ -571,6 +572,60 @@ void TestPathInfo::ensureDirCreatesWithModeAndRejectsSymlink()
     QCOMPARE(info.ensureDir(QStringLiteral("/"), 0700), false);
     QCOMPARE(info.ensureDir(QStringLiteral("relative/dir"), 0700), false);
     QCOMPARE(info.ensureDir(QStringLiteral("/tmp/../etc/lerp-test"), 0700), false);
+}
+
+void TestPathInfo::findExecutableResolvesPreferredPathAndSystemBins()
+{
+    QTemporaryDir temp;
+    QVERIFY(temp.isValid());
+    const QString prefDir = temp.filePath(QStringLiteral("pref"));
+    const QString pathDir = temp.filePath(QStringLiteral("pathbin"));
+    QVERIFY(QDir().mkpath(prefDir));
+    QVERIFY(QDir().mkpath(pathDir));
+
+    auto makeExec = [](const QString &path, bool exec) {
+        QFile f(path);
+        if (!f.open(QIODevice::WriteOnly))
+            return false;
+        f.write("#!/bin/sh\n");
+        f.close();
+        return f.setPermissions(exec
+            ? (QFileDevice::ReadOwner | QFileDevice::WriteOwner | QFileDevice::ExeOwner)
+            : (QFileDevice::ReadOwner | QFileDevice::WriteOwner));
+    };
+
+    const QString pathTool = pathDir + QStringLiteral("/lerp-sample-tool");
+    const QString prefTool = prefDir + QStringLiteral("/lerp-sample-tool");
+    QVERIFY(makeExec(pathTool, true));
+    // Non-executable file and directory in preferredDir must be ignored.
+    QVERIFY(makeExec(prefDir + QStringLiteral("/nonexec-tool"), false));
+    QVERIFY(QDir().mkpath(prefDir + QStringLiteral("/dir-tool")));
+
+    const QByteArray savedPath = qgetenv("PATH");
+    const auto restorePath = qScopeGuard([&]() { qputenv("PATH", savedPath); });
+    qputenv("PATH", QFile::encodeName(pathDir) + ":" + savedPath);
+
+    PathInfo info;
+    QCOMPARE(info.findExecutable(QStringLiteral("lerp-sample-tool"), prefDir), pathTool);
+    QCOMPARE(info.findExecutable(QStringLiteral("nonexec-tool"), prefDir),
+             prefDir + QStringLiteral("/nonexec-tool"));
+    QCOMPARE(info.findExecutable(QStringLiteral("dir-tool"), prefDir),
+             prefDir + QStringLiteral("/dir-tool"));
+
+    // Preferred directory wins over PATH when executable exists there too.
+    QVERIFY(makeExec(prefTool, true));
+    QCOMPARE(info.findExecutable(QStringLiteral("lerp-sample-tool"), prefDir), prefTool);
+
+    // Missing executable falls back to preferredDir + "/" + name.
+    QCOMPARE(info.findExecutable(QStringLiteral("definitely-missing-lerp-bin"), prefDir),
+             prefDir + QStringLiteral("/definitely-missing-lerp-bin"));
+    QCOMPARE(info.findExecutable(QStringLiteral("definitely-missing-lerp-bin")), QString());
+    QCOMPARE(info.findExecutable(QString(), prefDir), QString());
+
+    // System fallback finds /usr/bin/sh even with empty PATH.
+    qputenv("PATH", "");
+    const QString shBin = info.findExecutable(QStringLiteral("sh"), prefDir);
+    QVERIFY(shBin == QStringLiteral("/usr/bin/sh") || shBin == QStringLiteral("/usr/local/bin/sh"));
 }
 
 QTEST_GUILESS_MAIN(TestPathInfo)

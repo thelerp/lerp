@@ -22,6 +22,7 @@ class ThumbnailService;
 //   recentFiles(limit, xbelPath) -> [{ t, kind: "d"|"f", path }, ...]
 //   sampleImageTone(imagePath, yFraction, heightFraction) -> { valid, luma, value, spread, tone }
 //   ensureDir(path, mode)  -> creates directory hierarchy and enforces permissions
+//   findExecutable(name, preferredDir) -> resolves executable in preferredDir, PATH, or system bin dirs
 //   requestThumbnail(path) -> thumbnailReady(path, thumb) once a preview exists
 //
 // Follows the freedesktop Thumbnail Managing Standard the way GIO/Nautilus do:
@@ -51,6 +52,8 @@ public:
                                             double yFraction = 0.0,
                                             double heightFraction = 0.08) const;
     Q_INVOKABLE bool ensureDir(const QString &path, int mode = 0700) const;
+    Q_INVOKABLE QString findExecutable(const QString &name,
+                                       const QString &preferredDir = QString()) const;
     Q_INVOKABLE void requestThumbnail(const QString &path);
 
 signals:

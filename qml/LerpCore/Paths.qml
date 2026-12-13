@@ -3,6 +3,8 @@ import QtQuick
 import Quickshell
 
 QtObject {
+    id: root
+
     readonly property string home: Quickshell.env("HOME") || ""
     readonly property string configHome: Quickshell.env("XDG_CONFIG_HOME") || (home + "/.config")
     readonly property string dataHome: Quickshell.env("XDG_DATA_HOME") || (home + "/.local/share")
@@ -11,13 +13,33 @@ QtObject {
     readonly property string xdgRuntimeDir: Quickshell.env("XDG_RUNTIME_DIR") || ""
     readonly property string runtimeHome: xdgRuntimeDir || (cacheHome + "/lerp/runtime")
     readonly property string binHome: Quickshell.env("XDG_BIN_HOME") || (home + "/.local/bin")
+    property var _binHelper: undefined
 
     function config(relative) { return configHome + "/" + relative }
     function data(relative) { return dataHome + "/" + relative }
     function state(relative) { return stateHome + "/" + relative }
     function cache(relative) { return cacheHome + "/" + relative }
     function runtime(relative) { return runtimeHome + "/" + relative }
-    function bin(name) { return binHome + "/" + name }
+    function _findBin(name, preferredDir) {
+        if (_binHelper === undefined) {
+            try {
+                _binHelper = Qt.createQmlObject(
+                    'import QtQml\nimport LerpFiles\nQtObject { function find(n, d) { return (typeof PathInfo !== "undefined" && typeof PathInfo.findExecutable === "function") ? PathInfo.findExecutable(n, d) : ""; } }',
+                    root,
+                    "PathsBinHelper"
+                );
+            } catch (e) {
+                _binHelper = null;
+            }
+        }
+        return _binHelper ? _binHelper.find(name, preferredDir) : "";
+    }
+    function bin(name) {
+        var n = String(name || "");
+        if (n === "") return binHome + "/";
+        var resolved = _findBin(n, binHome);
+        return resolved !== "" ? resolved : (binHome + "/" + n);
+    }
     function assetUrl(name) { return Qt.resolvedUrl("assets/" + name); }
     function asset(name) { return fromFileUrl(assetUrl(name)); }
     function fromFileUrl(u) { return decodeURIComponent(String(u || "").replace(/^file:\/\//, "")); }

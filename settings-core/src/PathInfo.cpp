@@ -756,6 +756,50 @@ bool PathInfo::ensureDir(const QString &path, int mode) const
     return LerpPosix::ensureOwnedDir(path, static_cast<mode_t>(mode & 0777));
 }
 
+QString PathInfo::findExecutable(const QString &name, const QString &preferredDir) const
+{
+    if (name.isEmpty())
+        return {};
+
+    auto fallback = [&]() -> QString {
+        if (preferredDir.isEmpty())
+            return {};
+        const QString clean = QDir::cleanPath(preferredDir);
+        return clean == QLatin1String("/") ? (QLatin1Char('/') + name)
+                                           : (clean + QLatin1Char('/') + name);
+    };
+
+    if (name.contains(QLatin1Char('/'))) {
+        const QFileInfo fi(name);
+        return (fi.isFile() && fi.isExecutable()) ? name : fallback();
+    }
+
+    if (!preferredDir.isEmpty()) {
+        const QString clean = QDir::cleanPath(preferredDir);
+        const QString candidate = clean == QLatin1String("/")
+            ? (QLatin1Char('/') + name)
+            : (clean + QLatin1Char('/') + name);
+        const QFileInfo fi(candidate);
+        if (fi.isFile() && fi.isExecutable())
+            return candidate;
+    }
+
+    const QString fromPath = QStandardPaths::findExecutable(name);
+    if (!fromPath.isEmpty())
+        return fromPath;
+
+    static const QStringList kSystemBins{
+        QStringLiteral("/opt/lerp/current/bin"),
+        QStringLiteral("/usr/local/bin"),
+        QStringLiteral("/usr/bin"),
+    };
+    const QString fromSystem = QStandardPaths::findExecutable(name, kSystemBins);
+    if (!fromSystem.isEmpty())
+        return fromSystem;
+
+    return fallback();
+}
+
 PathInfo::PathInfo(QObject *parent)
     : QObject(parent)
     , m_thumbnails(std::make_unique<ThumbnailService>())
