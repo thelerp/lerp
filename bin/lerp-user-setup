@@ -298,66 +298,24 @@ if [ -d "$DESKTOP/bin" ]; then
     done
 fi
 
-# User-level session target & xdg-desktop-portal wiring
-cat > "$CFG/systemd/user/lerp-session.target" <<'EOF'
-[Unit]
-Description=Lerp Wayland compositor session
-BindsTo=graphical-session.target
-Wants=graphical-session-pre.target
-After=graphical-session-pre.target
-EOF
-
+# User-level session target & xdg-desktop-portal wiring (delegated to lerp-portal-setup)
 XDPH=$(find_xdph || true)
-if [ -n "$XDPH" ] && [ -x "$XDPH" ]; then
-    cat > "$DATA/dbus-1/services/org.freedesktop.impl.portal.desktop.hyprland.service" <<EOF
-[D-BUS Service]
-Name=org.freedesktop.impl.portal.desktop.hyprland
-Exec=$XDPH
-SystemdService=xdg-desktop-portal-hyprland.service
-EOF
-    cat > "$CFG/systemd/user/xdg-desktop-portal-hyprland.service" <<EOF
-[Unit]
-Description=Portal service (Hyprland implementation)
-PartOf=graphical-session.target
-After=graphical-session.target
-ConditionEnvironment=WAYLAND_DISPLAY
-
-[Service]
-Type=dbus
-BusName=org.freedesktop.impl.portal.desktop.hyprland
-ExecStart=$XDPH
-Restart=on-failure
-Slice=session.slice
-EOF
-    if [ ! -e "$CFG/xdg-desktop-portal/hyprland-portals.conf" ]; then
-        cat > "$CFG/xdg-desktop-portal/hyprland-portals.conf" <<'EOF'
-[preferred]
-default=hyprland;gtk
-org.freedesktop.impl.portal.ScreenCast=hyprland
-org.freedesktop.impl.portal.Screenshot=hyprland
-org.freedesktop.impl.portal.GlobalShortcuts=lerp
-org.freedesktop.impl.portal.RemoteDesktop=lerp
-org.freedesktop.impl.portal.Wallpaper=lerp
-org.freedesktop.impl.portal.Background=lerp
-org.freedesktop.impl.portal.AppChooser=lerp
-org.freedesktop.impl.portal.Secret=gnome-keyring
-EOF
+_self_dir=$(CDPATH='' cd -- "$(dirname -- "$0")" && pwd)
+portal_setup=""
+for cand in "$DESKTOP/bin/lerp-portal-setup" "$_self_dir/lerp-portal-setup" "/usr/bin/lerp-portal-setup"; do
+    if [ -f "$cand" ]; then
+        portal_setup="$cand"
+        break
     fi
-fi
-
-if [ -f "$CFG/xdg-desktop-portal/hyprland-portals.conf" ] \
-   && grep -Eq '=lerp[[:space:]]*$' "$CFG/xdg-desktop-portal/hyprland-portals.conf" 2>/dev/null; then
-    portal_setup=""
-    for cand in "$DESKTOP/bin/lerp-portal-setup" "/usr/bin/lerp-portal-setup"; do
-        if [ -f "$cand" ]; then
-            portal_setup="$cand"
-            break
-        fi
-    done
-    [ -n "$portal_setup" ] || portal_setup=$(command -v lerp-portal-setup 2>/dev/null || true)
-    if [ -n "$portal_setup" ]; then
+done
+[ -n "$portal_setup" ] || portal_setup=$(command -v lerp-portal-setup 2>/dev/null || true)
+if [ -n "$portal_setup" ]; then
+    if [ -n "$XDPH" ] && [ -x "$XDPH" ]; then
         XDG_CONFIG_HOME="$CFG" XDG_DATA_HOME="$DATA" \
-            sh "$portal_setup" --no-systemd --keep-conf
+            sh "$portal_setup" --no-systemd --keep-conf --with-session-target --respect-unrouted --xdph "$XDPH"
+    else
+        XDG_CONFIG_HOME="$CFG" XDG_DATA_HOME="$DATA" \
+            sh "$portal_setup" --no-systemd --keep-conf --with-session-target --respect-unrouted
     fi
 fi
 

@@ -6,16 +6,85 @@ set -eu
 
 NO_SYSTEMD=0
 KEEP_CONF=0
-for arg in "$@"; do
-    case "$arg" in
+WITH_SESSION_TARGET=0
+RESPECT_UNROUTED=0
+XDPH_BIN=""
+while [ "$#" -gt 0 ]; do
+    case "$1" in
         --no-systemd) NO_SYSTEMD=1 ;;
         --keep-conf) KEEP_CONF=1 ;;
+        --with-session-target) WITH_SESSION_TARGET=1 ;;
+        --respect-unrouted) RESPECT_UNROUTED=1 ;;
+        --xdph)
+            XDPH_BIN="${2:-}"
+            shift
+            ;;
     esac
+    shift
 done
 
 XDG_CONFIG_HOME=${XDG_CONFIG_HOME:-"$HOME/.config"}
 XDG_DATA_HOME=${XDG_DATA_HOME:-"$HOME/.local/share"}
 bin_home=${XDG_BIN_HOME:-"$HOME/.local/bin"}
+
+mkdir -p \
+    "$XDG_CONFIG_HOME/systemd/user" \
+    "$XDG_CONFIG_HOME/xdg-desktop-portal" \
+    "$XDG_DATA_HOME/dbus-1/services"
+
+if [ "$WITH_SESSION_TARGET" = 1 ]; then
+    cat > "$XDG_CONFIG_HOME/systemd/user/lerp-session.target" <<'EOF'
+[Unit]
+Description=Lerp Wayland compositor session
+BindsTo=graphical-session.target
+Wants=graphical-session-pre.target
+After=graphical-session-pre.target
+EOF
+fi
+
+if [ -n "$XDPH_BIN" ] && [ -x "$XDPH_BIN" ]; then
+    cat > "$XDG_DATA_HOME/dbus-1/services/org.freedesktop.impl.portal.desktop.hyprland.service" <<EOF
+[D-BUS Service]
+Name=org.freedesktop.impl.portal.desktop.hyprland
+Exec=$XDPH_BIN
+SystemdService=xdg-desktop-portal-hyprland.service
+EOF
+    cat > "$XDG_CONFIG_HOME/systemd/user/xdg-desktop-portal-hyprland.service" <<EOF
+[Unit]
+Description=Portal service (Hyprland implementation)
+PartOf=graphical-session.target
+After=graphical-session.target
+ConditionEnvironment=WAYLAND_DISPLAY
+
+[Service]
+Type=dbus
+BusName=org.freedesktop.impl.portal.desktop.hyprland
+ExecStart=$XDPH_BIN
+Restart=on-failure
+Slice=session.slice
+EOF
+fi
+
+portals_conf="$XDG_CONFIG_HOME/xdg-desktop-portal/hyprland-portals.conf"
+if [ "$KEEP_CONF" = 0 ] || [ ! -e "$portals_conf" ]; then
+    cat > "$portals_conf" <<'EOF'
+[preferred]
+default=hyprland;gtk
+org.freedesktop.impl.portal.ScreenCast=hyprland
+org.freedesktop.impl.portal.Screenshot=hyprland
+org.freedesktop.impl.portal.GlobalShortcuts=lerp
+org.freedesktop.impl.portal.RemoteDesktop=lerp
+org.freedesktop.impl.portal.Wallpaper=lerp
+org.freedesktop.impl.portal.Background=lerp
+org.freedesktop.impl.portal.AppChooser=lerp
+org.freedesktop.impl.portal.Secret=gnome-keyring
+EOF
+fi
+
+if [ "$RESPECT_UNROUTED" = 1 ] \
+   && ! grep -Eq '=lerp[[:space:]]*$' "$portals_conf" 2>/dev/null; then
+    exit 0
+fi
 
 resolve_portal_bin() {
     if [ -x "$bin_home/lerp-portal-globalshortcuts" ]; then
@@ -38,7 +107,7 @@ resolve_portal_bin() {
 portal_bin=$(resolve_portal_bin)
 
 pdir="$XDG_DATA_HOME/lerp/portals"
-mkdir -p "$pdir"
+mkdir -p "$pdir" "$XDG_CONFIG_HOME/systemd/user/xdg-desktop-portal.service.d"
 for f in /usr/share/xdg-desktop-portal/portals/*.portal /opt/lerp/current/share/xdg-desktop-portal/portals/*.portal; do
     [ -f "$f" ] && ln -sf "$f" "$pdir/$(basename "$f")"
 done
@@ -50,27 +119,7 @@ Interfaces=org.freedesktop.impl.portal.GlobalShortcuts;org.freedesktop.impl.port
 UseIn=Hyprland;hyprlerp;wlroots
 EOF
 
-mkdir -p "$XDG_CONFIG_HOME/xdg-desktop-portal"
-if [ "$KEEP_CONF" = 0 ] || [ ! -e "$XDG_CONFIG_HOME/xdg-desktop-portal/hyprland-portals.conf" ]; then
-    cat > "$XDG_CONFIG_HOME/xdg-desktop-portal/hyprland-portals.conf" <<'EOF'
-[preferred]
-default=hyprland;gtk
-org.freedesktop.impl.portal.ScreenCast=hyprland
-org.freedesktop.impl.portal.Screenshot=hyprland
-org.freedesktop.impl.portal.GlobalShortcuts=lerp
-org.freedesktop.impl.portal.RemoteDesktop=lerp
-org.freedesktop.impl.portal.Wallpaper=lerp
-org.freedesktop.impl.portal.Background=lerp
-org.freedesktop.impl.portal.AppChooser=lerp
-org.freedesktop.impl.portal.Secret=gnome-keyring
-EOF
-fi
-ln -sf "$XDG_CONFIG_HOME/xdg-desktop-portal/hyprland-portals.conf" "$pdir/hyprland-portals.conf"
-
-mkdir -p \
-    "$XDG_CONFIG_HOME/systemd/user" \
-    "$XDG_CONFIG_HOME/systemd/user/xdg-desktop-portal.service.d" \
-    "$XDG_DATA_HOME/dbus-1/services"
+ln -sf "$portals_conf" "$pdir/hyprland-portals.conf"
 
 cat > "$XDG_CONFIG_HOME/systemd/user/lerp-portal-globalshortcuts.service" <<EOF
 [Unit]

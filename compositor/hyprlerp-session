@@ -7,10 +7,15 @@
 # Discovery order: HYPRLERP_PREFIX > $XDG_DATA_HOME/lerp/hyprlerp > /usr/lib/hyprlerp > /opt/lerp/current > /usr/bin/start-hyprland
 set -eu
 
+default_prefix=''
+default_config_mode=''
+
 explicit_prefix=${HYPRLERP_PREFIX:-}
 prefix=""
 if [ -n "$explicit_prefix" ]; then
     prefix=$explicit_prefix
+elif [ -n "$default_prefix" ]; then
+    prefix="${HYPRLERP_PREFIX:-$default_prefix}"
 else
     for cand in \
         "${XDG_DATA_HOME:-$HOME/.local/share}/lerp/hyprlerp" \
@@ -43,7 +48,7 @@ if command -v ldd >/dev/null 2>&1 && env -u LD_LIBRARY_PATH ldd "$prefix/bin/Hyp
     exec /usr/bin/start-hyprland "$@"
 fi
 
-if [ -z "$explicit_prefix" ] && { [ "$prefix" = "/usr/lib/hyprlerp" ] || [ "$prefix" = "/opt/lerp/current" ]; }; then
+if [ -z "$explicit_prefix" ] && [ -z "$default_prefix" ] && { [ "$prefix" = "/usr/lib/hyprlerp" ] || [ "$prefix" = "/opt/lerp/current" ]; }; then
     if [ -x /usr/bin/lerp-user-setup ]; then
         /usr/bin/lerp-user-setup --auto || true
     elif command -v lerp-user-setup >/dev/null 2>&1; then
@@ -59,11 +64,15 @@ else
     export PATH="$prefix/bin:$PATH"
 fi
 export PKG_CONFIG_PATH="$prefix/share/pkgconfig${PKG_CONFIG_PATH:+:$PKG_CONFIG_PATH}"
-if [ -z "$explicit_prefix" ] && { [ "$prefix" = "/usr/lib/hyprlerp" ] || [ "$prefix" = "/opt/lerp/current" ]; }; then
+if [ -z "$explicit_prefix" ] && { [ -n "$default_prefix" ] || [ "$prefix" = "/usr/lib/hyprlerp" ] || [ "$prefix" = "/opt/lerp/current" ]; }; then
     export XDG_DATA_DIRS="$prefix/share:${XDG_DATA_DIRS:-/usr/local/share:/usr/share}"
     _qml_add="${XDG_DATA_HOME:-$HOME/.local/share}/lerp/qml"
-    for _qd in /usr/lib/lerp/qml /usr/share/lerp/qml /opt/lerp/current/qml; do
-        [ -d "$_qd" ] && _qml_add="$_qml_add:$_qd"
+    for _qd in "$prefix/qml" /usr/lib/lerp/qml /usr/share/lerp/qml /opt/lerp/current/qml; do
+        [ -d "$_qd" ] || continue
+        case ":$_qml_add:" in
+            *":$_qd:"*) ;;
+            *) _qml_add="$_qml_add:$_qd" ;;
+        esac
     done
     export QML_IMPORT_PATH="$_qml_add${QML_IMPORT_PATH:+:$QML_IMPORT_PATH}"
 fi
@@ -86,6 +95,13 @@ if command -v locale >/dev/null 2>&1; then
             export LC_ALL=C.UTF-8 LANG=C.UTF-8
             ;;
     esac
+fi
+
+if [ -z "${XCURSOR_THEME:-}" ] && { [ -d "${XDG_DATA_HOME:-$HOME/.local/share}/icons/MacOS-Like-Dark" ] || [ -d "$HOME/.local/share/icons/MacOS-Like-Dark" ] || [ -d "/usr/share/icons/MacOS-Like-Dark" ]; }; then
+    export XCURSOR_THEME=MacOS-Like-Dark
+    export HYPRCURSOR_THEME=MacOS-Like-Dark
+    export QS_ICON_THEME=MacOS-Like-Dark
+    export HYPRCURSOR_SIZE=24
 fi
 
 _apply_nvidia=0
@@ -114,7 +130,13 @@ if [ "$_apply_nvidia" = 1 ]; then
     export NVD_BACKEND="${NVD_BACKEND:-direct}"
 fi
 
-if [ -n "${LERP_HYPR_CONFIG_DIR:-}" ] || { [ -z "$explicit_prefix" ] && { [ "$prefix" = "/usr/lib/hyprlerp" ] || [ "$prefix" = "/opt/lerp/current" ]; }; }; then
+if [ "$default_config_mode" = "merge" ]; then
+    # merge mode uses standard ~/.config/hypr/hyprland.lua
+    if [ -x "$prefix/bin/start-hyprland" ]; then
+        exec "$prefix/bin/start-hyprland" --no-nixgl --path "$prefix/bin/Hyprland" "$@"
+    fi
+    exec "$prefix/bin/Hyprland" "$@"
+elif [ "$default_config_mode" = "isolated" ] || [ -n "${LERP_HYPR_CONFIG_DIR:-}" ] || { [ -z "$explicit_prefix" ] && { [ "$prefix" = "/usr/lib/hyprlerp" ] || [ "$prefix" = "/opt/lerp/current" ]; }; }; then
     export LERP_HYPR_CONFIG_DIR="${LERP_HYPR_CONFIG_DIR:-${XDG_CONFIG_HOME:-$HOME/.config}/lerp/hypr}"
     if [ -x "$prefix/bin/start-hyprland" ]; then
         if [ -f "$LERP_HYPR_CONFIG_DIR/hyprland.lua" ]; then

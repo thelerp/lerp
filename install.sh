@@ -536,30 +536,15 @@ link_qml_modules() {
 }
 
 install_session_and_portals() {
-    local target_dest=$CONFIG_ROOT/systemd/user/lerp-session.target
-    local target_content
-    target_content='[Unit]
-Description=Lerp Wayland compositor session
-BindsTo=graphical-session.target
-Wants=graphical-session-pre.target
-After=graphical-session-pre.target'
     if [ "$DRY_RUN" = 1 ]; then
-        say "would install systemd user target -> $target_dest"
-    else
-        local tmp_unit
-        tmp_unit=$(mktemp)
-        printf '%s\n' "$target_content" >"$tmp_unit"
-        write_file "lerp-session.target" "$target_dest" "$target_dest" 644 "$tmp_unit" 0
-        rm -f -- "$tmp_unit"
+        say "would wire systemd user target and XDG desktop portals via lerp-portal-setup (--no-systemd)"
+        return 0
     fi
-
-    local portals_conf=$CONFIG_ROOT/xdg-desktop-portal/hyprland-portals.conf
-    if [ ! -e "$portals_conf" ] || grep -Eq '=lerp[[:space:]]*$' "$portals_conf" 2>/dev/null; then
-        if [ "$DRY_RUN" = 1 ]; then
-            say "would wire user XDG desktop portals via lerp-portal-setup (--no-systemd)"
-        elif [ -f "$ROOT/bin/lerp-portal-setup" ]; then
-            XDG_CONFIG_HOME="$CONFIG_ROOT" XDG_DATA_HOME="$DATA_ROOT" \
-                run sh "$ROOT/bin/lerp-portal-setup" --no-systemd --keep-conf
+    if [ -f "$ROOT/bin/lerp-portal-setup" ]; then
+        XDG_CONFIG_HOME="$CONFIG_ROOT" XDG_DATA_HOME="$DATA_ROOT" \
+            run sh "$ROOT/bin/lerp-portal-setup" --no-systemd --keep-conf --with-session-target --respect-unrouted
+        say "wired: $CONFIG_ROOT/systemd/user/lerp-session.target"
+        if [ -f "$DATA_ROOT/lerp/portals/lerp.portal" ]; then
             say "wired: $DATA_ROOT/lerp/portals/lerp.portal"
         fi
     fi
