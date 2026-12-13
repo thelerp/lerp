@@ -512,13 +512,16 @@ if [[ "$GREETD_UNIT" == "greetlerp.service" && ! -e "${ROOT_PREFIX}/usr/lib/syst
 # Managed by Lerp greeter (scripts/install.sh).
 [Unit]
 Description=Greeter daemon (greetlerp)
-After=systemd-user-sessions.service systemd-logind.service plymouth-quit-wait.service
+After=systemd-user-sessions.service systemd-logind.service accounts-daemon.service plymouth-quit-wait.service
 After=getty@tty1.service kmsconvt@tty1.service
 Conflicts=greetd.service gdm.service sddm.service getty@tty1.service kmsconvt@tty1.service
+PartOf=graphical.target
+OnFailure=plymouth-quit.service
 
 [Service]
 Type=simple
 ExecStart=${GREETD_BIN}
+KillMode=mixed
 IgnoreSIGPIPE=no
 SendSIGHUP=yes
 TimeoutStopSec=30s

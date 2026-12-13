@@ -253,8 +253,10 @@ grep -q '^command = "/usr/bin/lerp-greeter-session"$' "$STAGE_BUNDLED/etc/greetd
     || fail "bundled greetlerp did not install greetlerp.service"
 grep -q '^ExecStart=/opt/lerp/current/bin/greetd$' "$STAGE_BUNDLED/etc/systemd/system/greetlerp.service" \
     || fail "greetlerp.service ExecStart mismatch"
-grep -q 'systemd-logind\.service' "$STAGE_BUNDLED/etc/systemd/system/greetlerp.service" \
-    || fail "greetlerp.service missing After=systemd-logind.service"
+for pat in 'systemd-logind\.service' 'accounts-daemon\.service' '^PartOf=graphical\.target$' '^OnFailure=plymouth-quit\.service$' '^KillMode=mixed$' '^KeyringMode=shared$'; do
+    grep -q "$pat" "$STAGE_BUNDLED/etc/systemd/system/greetlerp.service" \
+        || fail "greetlerp.service missing expected directive: $pat"
+done
 [ -f "$STAGE_BUNDLED/etc/pam.d/greetd" ] || fail "bundled greetlerp did not provision minimal /etc/pam.d/greetd"
 grep -q '^# Managed by Lerp greeter' "$STAGE_BUNDLED/etc/pam.d/greetd" \
     || fail "managed /etc/pam.d/greetd missing Lerp marker comment"
