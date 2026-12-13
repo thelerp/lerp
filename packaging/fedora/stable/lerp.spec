@@ -46,6 +46,7 @@ BuildRequires:  abseil-cpp-devel
 BuildRequires:  cairo-devel
 BuildRequires:  cli11-devel
 BuildRequires:  file-devel
+BuildRequires:  giflib-devel
 BuildRequires:  glib2-devel
 %if 0%{?suse_version}
 BuildRequires:  glslang-devel

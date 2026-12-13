@@ -67,7 +67,7 @@ if [ "$DISTRO" = "arch" ]; then
     pacman -Syu --noconfirm --needed \
         base-devel sudo git cmake ninja meson pkgconf python cargo rust \
         hyprland aquamarine quickshell \
-        cairo cli11 glaze glib2 glslang hyprland-protocols iniparser jemalloc \
+        cairo cli11 giflib glaze glib2 glslang hyprland-protocols iniparser jemalloc \
         libdisplay-info libdrm libei libglvnd libheif libinput libjxl libliftoff \
         libpipewire librsvg libspng libwebp libxcursor libxkbcommon libzip lua \
         mesa muparser pam pango pixman polkit pugixml \
@@ -97,7 +97,7 @@ elif [ "$DISTRO" = "fedora" ]; then
         rpm-build rpmdevtools git cmake ninja-build meson gcc-c++ pkgconf-pkg-config python3 cargo rust \
         qt6-qtbase-devel qt6-qtbase-private-devel qt6-qtdeclarative-devel \
         qt6-qtmultimedia-devel qt6-qtshadertools-devel qt6-qtsvg-devel qt6-qtwayland-devel \
-        abseil-cpp-devel cairo-devel cli11-devel file-devel glib2-devel glslang hwdata-devel iniparser-devel jemalloc-devel \
+        abseil-cpp-devel cairo-devel cli11-devel file-devel giflib-devel glib2-devel glslang hwdata-devel iniparser-devel jemalloc-devel \
         lcms2-devel libcanberra-devel libdisplay-info-devel libdrm-devel libei-devel libeis-devel libglvnd-devel \
         libglvnd-gles libheif-devel libinput-devel libjpeg-turbo-devel libjxl-devel libliftoff-devel libpng-devel librsvg2-devel libseat-devel \
         libspng-devel libuuid-devel libwebp-devel libXcursor-devel libxcb-devel libxkbcommon-devel \
@@ -123,7 +123,7 @@ elif [ "$DISTRO" = "opensuse" ]; then
         qt6-base-devel qt6-base-private-devel qt6-declarative-devel qt6-declarative-private-devel \
         qt6-multimedia-devel qt6-shadertools-devel qt6-svg-devel qt6-wayland-devel \
         qt6-wayland-private-devel qt6-waylandclient-private-devel \
-        abseil-cpp-devel cairo-devel cli11-devel file-devel glaze-devel glib2-devel glslang-devel \
+        abseil-cpp-devel cairo-devel cli11-devel file-devel giflib-devel glaze-devel glib2-devel glslang-devel \
         hwdata jemalloc-devel liblcms2-devel libcanberra-devel libdisplay-info-devel libdrm-devel \
         libei-devel libgbm-devel libglvnd-devel libheif-devel libinput-devel libjpeg62-devel \
         libjxl-devel libliftoff-devel libpng-devel librsvg-devel libspng-devel libuuid-devel \
@@ -145,7 +145,7 @@ elif [ "$DISTRO" = "ubuntu" ]; then
         build-essential g++ debhelper dpkg-dev devscripts git cmake ninja-build meson pkgconf python3 cargo rustc \
         qt6-base-dev qt6-base-private-dev qt6-declarative-dev qt6-declarative-private-dev \
         qt6-multimedia-dev qt6-shadertools-dev qt6-svg-dev qt6-wayland-dev qt6-wayland-private-dev \
-        libabsl-dev libcairo2-dev libcli11-dev libmagic-dev libglaze-dev libglib2.0-dev glslang-tools glslang-dev \
+        libabsl-dev libcairo2-dev libcli11-dev libmagic-dev libgif-dev libglaze-dev libglib2.0-dev glslang-tools glslang-dev \
         hwdata libiniparser-dev libjemalloc-dev liblcms2-dev libcanberra-dev libdisplay-info-dev libdrm-dev \
         libei-dev libeis-dev libgbm-dev libglvnd-dev libheif-dev libinput-dev libjpeg-turbo8-dev libjxl-dev libliftoff-dev \
         libpng-dev librsvg2-dev libseat-dev libspng-dev uuid-dev libwebp-dev libxcursor-dev libxcb1-dev \

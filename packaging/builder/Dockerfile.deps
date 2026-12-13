@@ -107,7 +107,7 @@ SCRIPT
 # 5. Hypr* ecosystem (pinned from hyprlerp/flake.lock via CI build-args)
 # Ubuntu 24.04's libiniparser-dev (4.1) lacks iniparser.pc and libpango1.0-dev (1.52) lacks PANGO_WRAP_NONE (1.56+) required by hyprtoolkit.
 RUN set -eux; \
-    apt-get update -qq && apt-get install -y --no-install-recommends glslang-tools libopengl-dev && rm -rf /var/lib/apt/lists/*; \
+    apt-get update -qq && apt-get install -y --no-install-recommends glslang-tools libopengl-dev libgif-dev && rm -rf /var/lib/apt/lists/*; \
     git clone --depth 1 --branch v4.2.6 https://github.com/ndevilla/iniparser.git /tmp/iniparser; \
     cmake -S /tmp/iniparser -B /tmp/iniparser/build -G Ninja \
         -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX=/opt/lerp -DCMAKE_INSTALL_LIBDIR=lib \

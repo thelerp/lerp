@@ -23,6 +23,7 @@ makedepends=(
     'cargo'
     'cli11'
     'cmake'
+    'giflib'
     'git'
     'glaze'
     'glib2'
@@ -181,7 +182,7 @@ package_hyprlerp() {
     pkgdesc="Lerp compositor (Hyprland fork with native titlebars, Liquid Glass, and Lua config)"
     license=('BSD-3-Clause')
     depends=(
-        'cairo' 'glib2' 'libdisplay-info' 'libdrm' 'libei' 'libglvnd'
+        'cairo' 'giflib' 'glib2' 'libdisplay-info' 'libdrm' 'libei' 'libglvnd'
         'libinput' 'libliftoff' 'libxcursor' 'libxkbcommon' 'lua' 'mesa'
         'muparser' 'pango' 'pixman' 'pugixml' 're2' 'sdbus-cpp' 'seatd'
         'systemd-libs' 'wayland' 'xcb-util' 'xcb-util-errors'

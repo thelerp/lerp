@@ -5,9 +5,12 @@ pub const EMBEDDED_MANIFEST_TOML: &str = include_str!("../../manifest.toml");
 
 #[derive(Debug, Deserialize)]
 pub struct PackagingManifest {
+    #[allow(dead_code)]
     pub schema_version: u32,
     pub qml_modules: Vec<String>,
+    #[allow(dead_code)]
     pub shell_configs: Vec<String>,
+    #[allow(dead_code)]
     pub repos: Vec<String>,
 }
 
