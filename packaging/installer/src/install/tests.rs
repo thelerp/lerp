@@ -4,8 +4,8 @@ use super::host_pkgs::{
 };
 use super::layers::{persist_self_binary, seed_default_wallpapers};
 use super::lifecycle::{
-    run_channel_get_at, run_channel_set_at, run_rollback_with_context, run_uninstall_with_context,
-    run_update_with_context,
+    cleanup_user_systemd_units, run_channel_get_at, run_channel_set_at, run_rollback_with_context,
+    run_uninstall_with_context, run_update_with_context,
 };
 use super::{run_install_with_context, InstallOptions, InstallPaths, UpdateOptions};
 use crate::distro::{
@@ -1439,4 +1439,133 @@ fn install_update_channel_switch_and_rollback_with_manifest_channel() {
     run_rollback_with_context(&paths, false, true).unwrap();
     let l3 = InstallLedger::load(&paths.ledger_path).unwrap();
     assert_eq!(l3.version, "0.1.0");
+}
+
+#[test]
+fn greeter_update_syncs_assets_and_uninstall_removes_current_before_greeter_script() {
+    use std::os::unix::fs::PermissionsExt;
+
+    let tmp = TempDir::new("lerp-up-greeter-lifecycle");
+    let root = tmp.path();
+    let prefix = root.join("opt/lerp");
+    let paths = InstallPaths::for_test(root, prefix.clone());
+    let catalog = PackagesCatalog::load_embedded().unwrap();
+    let probe = fake_probe(root);
+
+    let rt_tar = root.join("artifacts/runtime.tar");
+    make_tar_file(
+        &rt_tar,
+        &[
+            ("bin/Hyprland", "#!/bin/sh\nexit 0\n", 0o755),
+            ("bin/greetd", "#!/bin/sh\nexit 0\n", 0o755),
+            ("bin/agreety", "#!/bin/sh\nexit 0\n", 0o755),
+        ],
+    );
+
+    let log_file = root.join("greeter-calls.log");
+    let greeter_script_v1 = format!(
+        "#!/bin/sh\nprintf 'v1 args=%s bundled=%s agreety_exists=%s\\n' \"$*\" \"${{LERP_UNINSTALL_BUNDLED:-}}\" \"$([ -e '{prefix}/current/bin/agreety' ] && echo yes || echo no)\" >> '{log}'\n",
+        prefix = prefix.display(),
+        log = log_file.display()
+    );
+    let dt_tar_v1 = root.join("artifacts/desktop-v1.tar");
+    make_tar_file(
+        &dt_tar_v1,
+        &[
+            ("config/hypr/hyprland.lua", "-- v1\n", 0o644),
+            ("config/quickshell/LerpGreeter/shell.qml", "// v1\n", 0o644),
+            ("share/lerp/greeter/scripts/install.sh", &greeter_script_v1, 0o755),
+        ],
+    );
+
+    let install_opts = InstallOptions {
+        local_runtime: Some(rt_tar.clone()),
+        local_desktop: Some(dt_tar_v1),
+        local_assets: None,
+        local_apple_emoji: None,
+        manifest: None,
+        channel: None,
+        version: "0.1.0".to_string(),
+        prefix: Some(prefix.clone()),
+        user_only: false,
+        profile: Profile::Core,
+        config_mode: ConfigMode::Isolated,
+        skip_packages: true,
+        skip_session: false,
+        codecs: false,
+        greeter: true,
+        dry_run: false,
+        allow_insecure_http: false,
+        yes: true,
+    };
+    run_install_with_context(&install_opts, &paths, &catalog, &probe).unwrap();
+    assert!(InstallLedger::load(&paths.ledger_path).unwrap().greeter_installed);
+
+    let greeter_script_v2 = format!(
+        "#!/bin/sh\nprintf 'v2 args=%s rt=%s bundled=%s agreety_exists=%s\\n' \"$*\" \"${{LERP_RUNTIME_PREFIX:-}}\" \"${{LERP_UNINSTALL_BUNDLED:-}}\" \"$([ -e '{prefix}/current/bin/agreety' ] && echo yes || echo no)\" >> '{log}'\n",
+        prefix = prefix.display(),
+        log = log_file.display()
+    );
+    let dt_tar_v2 = root.join("artifacts/desktop-v2.tar");
+    make_tar_file(
+        &dt_tar_v2,
+        &[
+            ("config/hypr/hyprland.lua", "-- v2\n", 0o644),
+            ("config/quickshell/LerpGreeter/shell.qml", "// v2\n", 0o644),
+            ("share/lerp/greeter/scripts/install.sh", &greeter_script_v2, 0o755),
+        ],
+    );
+    let upd_opts = UpdateOptions {
+        local_runtime: Some(rt_tar),
+        local_desktop: Some(dt_tar_v2),
+        local_assets: None,
+        local_apple_emoji: None,
+        manifest: None,
+        channel: None,
+        version: Some("0.2.0".to_string()),
+        dry_run: false,
+        allow_insecure_http: false,
+        yes: true,
+    };
+    run_update_with_context(&upd_opts, &paths, &PrivilegeElevator::Root).unwrap();
+
+    run_uninstall_with_context(&paths, false, false, true, &PrivilegeElevator::Root).unwrap();
+
+    let lines: Vec<String> = fs::read_to_string(&log_file)
+        .unwrap()
+        .lines()
+        .map(str::to_string)
+        .collect();
+    assert_eq!(lines.len(), 3, "unexpected greeter log lines: {lines:?}");
+    assert!(lines[0].starts_with("v1 args=--theme "));
+    assert!(lines[1].starts_with("v2 args=--theme "));
+    assert!(lines[1].contains("--no-enable"));
+    assert!(lines[1].contains(&format!("rt={}", prefix.join("current").display())));
+    assert_eq!(
+        lines[2],
+        "v2 args=--uninstall rt= bundled=1 agreety_exists=no".to_string()
+    );
+
+    // Verify user systemd cleanup calls stop + daemon-reload.
+    let sys_log = root.join("user-systemctl.log");
+    let stub_systemctl = root.join("systemctl");
+    fs::write(
+        &stub_systemctl,
+        format!("#!/bin/sh\nprintf '%s\\n' \"$*\" >> '{}'\n", sys_log.display()),
+    )
+    .unwrap();
+    fs::set_permissions(&stub_systemctl, fs::Permissions::from_mode(0o755)).unwrap();
+    cleanup_user_systemd_units(&stub_systemctl.to_string_lossy());
+    let sys_lines: Vec<String> = fs::read_to_string(&sys_log)
+        .unwrap()
+        .lines()
+        .map(str::to_string)
+        .collect();
+    assert_eq!(
+        sys_lines,
+        vec![
+            "--user stop lerp-portal-globalshortcuts.service".to_string(),
+            "--user daemon-reload".to_string(),
+        ]
+    );
 }

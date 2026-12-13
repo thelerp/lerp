@@ -159,10 +159,50 @@ pub fn install_session_script(
     )
 }
 
+fn resolve_portal_bin_with_bin_home(prefix: &Path, bin_home: &Path) -> PathBuf {
+    let cand = bin_home.join("lerp-portal-globalshortcuts");
+    if is_executable(&cand) {
+        return cand;
+    }
+    if let Some(found) = find_cmd_in_path("lerp-portal-globalshortcuts") {
+        return found;
+    }
+    let prefix_cand = prefix.join("current/bin/lerp-portal-globalshortcuts");
+    if is_executable(&prefix_cand) {
+        return prefix_cand;
+    }
+    for sys_cand in [
+        Path::new("/usr/bin/lerp-portal-globalshortcuts"),
+        Path::new("/opt/lerp/current/bin/lerp-portal-globalshortcuts"),
+    ] {
+        if is_executable(sys_cand) {
+            return sys_cand.to_path_buf();
+        }
+    }
+    cand
+}
+
 pub fn install_user_portal_wiring(
     prefix: &Path,
     config_home: &Path,
     data_home: &Path,
+) -> Result<Vec<PathBuf>, String> {
+    let bin_home = std::env::var_os("XDG_BIN_HOME")
+        .filter(|v| !v.is_empty())
+        .map(PathBuf::from)
+        .unwrap_or_else(|| {
+            crate::ledger::home_dir()
+                .unwrap_or_else(|_| PathBuf::from("/usr/local"))
+                .join(".local/bin")
+        });
+    install_user_portal_wiring_for_bin_home(prefix, config_home, data_home, &bin_home)
+}
+
+fn install_user_portal_wiring_for_bin_home(
+    prefix: &Path,
+    config_home: &Path,
+    data_home: &Path,
+    bin_home: &Path,
 ) -> Result<Vec<PathBuf>, String> {
     let mut created = Vec::new();
     let xdph_exec = prefix.join("current/libexec/xdg-desktop-portal-hyprland");
@@ -254,23 +294,14 @@ UseIn=Hyprland;hyprlerp;wlroots
         atomic_symlink(&portals_conf_path, &portals_conf_link)?;
         created.push(portals_conf_link);
 
+        let portal_bin = resolve_portal_bin_with_bin_home(prefix, bin_home);
+        let portal_bin_str = portal_bin.display();
+
         let lerp_portal_service_path =
             config_home.join("systemd/user/lerp-portal-globalshortcuts.service");
-        let lerp_portal_service_content = "\
-[Unit]
-Description=Lerp XDG Desktop Portal & ScreenSaver Backend
-PartOf=graphical-session.target
-After=graphical-session.target
-
-[Service]
-Type=dbus
-BusName=org.freedesktop.impl.portal.desktop.lerp
-ExecStart=%h/.local/bin/lerp-portal-globalshortcuts
-Restart=on-failure
-
-[Install]
-WantedBy=graphical-session.target
-";
+        let lerp_portal_service_content = format!(
+            "[Unit]\nDescription=Lerp XDG Desktop Portal & ScreenSaver Backend\nPartOf=graphical-session.target\nAfter=graphical-session.target\n\n[Service]\nType=dbus\nBusName=org.freedesktop.impl.portal.desktop.lerp\nExecStart={portal_bin_str}\nRestart=on-failure\n\n[Install]\nWantedBy=graphical-session.target\n"
+        );
         atomic_write_file(
             &lerp_portal_service_path,
             lerp_portal_service_content.as_bytes(),
@@ -280,12 +311,9 @@ WantedBy=graphical-session.target
 
         let lerp_dbus_service_path =
             data_home.join("dbus-1/services/org.freedesktop.impl.portal.desktop.lerp.service");
-        let lerp_dbus_service_content = "\
-[D-Bus Service]
-Name=org.freedesktop.impl.portal.desktop.lerp
-Exec=/bin/sh -c 'exec \"${HOME}/.local/bin/lerp-portal-globalshortcuts\"'
-SystemdService=lerp-portal-globalshortcuts.service
-";
+        let lerp_dbus_service_content = format!(
+            "[D-Bus Service]\nName=org.freedesktop.impl.portal.desktop.lerp\nExec={portal_bin_str}\nSystemdService=lerp-portal-globalshortcuts.service\n"
+        );
         atomic_write_file(
             &lerp_dbus_service_path,
             lerp_dbus_service_content.as_bytes(),
@@ -296,7 +324,7 @@ SystemdService=lerp-portal-globalshortcuts.service
         let portal_dropin_path =
             config_home.join("systemd/user/xdg-desktop-portal.service.d/lerp-portal.conf");
         let portal_dropin_content =
-            "[Service]\nEnvironment=XDG_DESKTOP_PORTAL_DIR=%h/.local/share/lerp/portals\n";
+            format!("[Service]\nEnvironment=XDG_DESKTOP_PORTAL_DIR={}\n", pdir.display());
         atomic_write_file(
             &portal_dropin_path,
             portal_dropin_content.as_bytes(),
@@ -512,7 +540,7 @@ pub fn ensure_gsr_kms_cap(gsr_path: &Path, elevator: &PrivilegeElevator) -> Resu
 #[cfg(test)]
 mod tests {
     use super::{
-        getcap_has_cap_sys_admin, install_user_portal_wiring, render_session_script,
+        getcap_has_cap_sys_admin, install_user_portal_wiring_for_bin_home, render_session_script,
         HYPRLAND_PORTALS_CONF,
     };
     use crate::ledger::ConfigMode;
@@ -582,7 +610,13 @@ mod tests {
         fs::write(&stub_systemctl, "#!/bin/sh\nexit 0\n").unwrap();
         fs::set_permissions(&stub_systemctl, fs::Permissions::from_mode(0o755)).unwrap();
 
-        install_user_portal_wiring(&tmp.join("prefix"), &rs_cfg, &rs_data).unwrap();
+        install_user_portal_wiring_for_bin_home(
+            &tmp.join("prefix"),
+            &rs_cfg,
+            &rs_data,
+            &tmp.join("home/.local/bin"),
+        )
+        .unwrap();
         let rs_conf =
             fs::read_to_string(rs_cfg.join("xdg-desktop-portal/hyprland-portals.conf")).unwrap();
         assert_eq!(rs_conf, HYPRLAND_PORTALS_CONF);
@@ -630,8 +664,11 @@ mod tests {
             } else {
                 (rs_data.join(rs_rel), sh_data.join(sh_rel))
             };
+            let rs_text = fs::read_to_string(&rs_p)
+                .unwrap()
+                .replace(&rs_data.to_string_lossy().as_ref(), &sh_data.to_string_lossy().as_ref());
             assert_eq!(
-                fs::read_to_string(&rs_p).unwrap(),
+                rs_text,
                 fs::read_to_string(&sh_p).unwrap(),
                 "mismatch for {rs_rel}"
             );

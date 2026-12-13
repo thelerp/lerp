@@ -1,4 +1,6 @@
-use super::greeter::uninstall_bundled_greeter;
+use super::greeter::{
+    bundled_greetd_path, uninstall_bundled_greeter, update_bundled_greeter,
+};
 use super::layers::{
     deploy_assets_layer, deploy_desktop_layer, deploy_runtime_layer, install_apple_emoji,
     persist_self_binary, record_user_portal_files, refresh_fontconfig_cache,
@@ -310,6 +312,10 @@ pub fn run_update_with_context(
         }
     }
 
+    if old_ledger.greeter_installed && !old_ledger.user_only && !paths.is_usr_read_only() {
+        update_bundled_greeter(&paths.prefix, &paths.sys_bin_dir, &new_version, elevator);
+    }
+
     record_user_portal_files(paths, &mut installed_files)?;
     if paths.persist_self_binary {
         persist_self_binary(paths, old_ledger.user_only, elevator, &mut installed_files)?;
@@ -471,17 +477,25 @@ pub fn run_uninstall_with_context(
         ))?;
     }
 
-    if ledger.greeter_installed {
-        uninstall_bundled_greeter(&paths.prefix, &ledger.version);
-    }
-
+    // Remove `current` before invoking greeter uninstall so bundled agreety under
+    // `<prefix>/current/bin/agreety` is already gone when fallback checks run.
     let current = paths.prefix.join("current");
+    let had_bundled_greetd = bundled_greetd_path(&paths.prefix).is_some();
     if fs::symlink_metadata(&current).is_ok() {
         remove_path_with_elevation(&current, elevator)?;
     }
     let share_link = paths.prefix.join("share");
     if fs::symlink_metadata(&share_link).is_ok_and(|m| m.file_type().is_symlink()) {
         remove_path_with_elevation(&share_link, elevator)?;
+    }
+    if ledger.greeter_installed {
+        uninstall_bundled_greeter(
+            &paths.prefix,
+            &ledger.version,
+            paths.run_systemctl,
+            had_bundled_greetd,
+            elevator,
+        );
     }
     let releases = paths.prefix.join("releases");
     if releases.exists() {
@@ -516,6 +530,10 @@ pub fn run_uninstall_with_context(
         }
     }
 
+    if paths.run_systemctl {
+        cleanup_user_systemd_units("systemctl");
+    }
+
     for unit in &ledger.disabled_units {
         let _ = Command::new("systemctl")
             .args(["--user", "enable", "--now", unit])
@@ -533,4 +551,13 @@ pub fn run_uninstall_with_context(
 
     println!("Uninstalled Lerp {} (host packages untouched).", ledger.version);
     Ok(())
+}
+
+pub(super) fn cleanup_user_systemd_units(systemctl_bin: &str) {
+    let _ = Command::new(systemctl_bin)
+        .args(["--user", "stop", "lerp-portal-globalshortcuts.service"])
+        .output();
+    let _ = Command::new(systemctl_bin)
+        .args(["--user", "daemon-reload"])
+        .output();
 }

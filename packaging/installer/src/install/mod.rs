@@ -49,6 +49,7 @@ pub struct InstallPaths {
     pub usr_read_only_override: Option<bool>,
     pub run_fc_cache: bool,
     pub persist_self_binary: bool,
+    pub run_systemctl: bool,
 }
 
 impl InstallPaths {
@@ -70,6 +71,7 @@ impl InstallPaths {
             usr_read_only_override: None,
             run_fc_cache: true,
             persist_self_binary: true,
+            run_systemctl: true,
         })
     }
 
@@ -91,6 +93,7 @@ impl InstallPaths {
             usr_read_only_override: Some(false),
             run_fc_cache: false,
             persist_self_binary: false,
+            run_systemctl: false,
         }
     }
 
@@ -609,6 +612,7 @@ pub fn run_install_with_context(
         if want_greeter {
             install_bundled_greeter(
                 &paths.prefix,
+                &paths.sys_bin_dir,
                 &greeter_script,
                 &greeter_theme,
                 distro_spec,
@@ -648,16 +652,9 @@ pub fn run_install_with_context(
     }
     if greeter_installed {
         if let Some(ref dm) = probe.display_manager {
-            let dm_lower = dm.to_ascii_lowercase();
-            if !dm_lower.contains("greetd") {
-                let unit = if dm.ends_with(".service") {
-                    dm.clone()
-                } else {
-                    format!("{dm}.service")
-                };
-                println!("\nNotice: existing display manager detected ({unit}); greetd was installed but NOT enabled.");
-                println!("To switch to the Lerp login screen, run:");
-                println!("  sudo systemctl disable {unit} && sudo systemctl enable greetd.service");
+            let greeter_unit = greeter::greeter_systemd_unit(&paths.prefix);
+            if let Some(notice) = greeter::format_greeter_dm_notice(dm, greeter_unit) {
+                println!("{notice}");
             }
         }
     }

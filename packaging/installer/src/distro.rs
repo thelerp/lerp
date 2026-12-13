@@ -443,7 +443,7 @@ fn detect_init_system() -> InitSystem {
     }
 }
 
-fn detect_selinux() -> SelinuxMode {
+pub fn detect_selinux() -> SelinuxMode {
     if let Ok(val) = fs::read_to_string("/sys/fs/selinux/enforce") {
         return match val.trim() {
             "1" => SelinuxMode::Enforcing,
