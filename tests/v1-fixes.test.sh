@@ -167,6 +167,18 @@ cat > "$TMP/rl-path-bin/sleep" <<'EOF'
 #!/bin/sh
 exit 0
 EOF
+cat > "$TMP/rl-path-bin/pgrep" <<'EOF'
+#!/bin/sh
+exit 1
+EOF
+cat > "$TMP/rl-path-bin/pkill" <<'EOF'
+#!/bin/sh
+exit 0
+EOF
+cat > "$TMP/rl-path-bin/setsid" <<'EOF'
+#!/bin/sh
+exec "$@"
+EOF
 chmod +x "$TMP/rl-path-bin/"*
 XDG_BIN_HOME="$TMP/rl-empty-bin" XDG_STATE_HOME="$TMP/rl-state" XDG_CONFIG_HOME="$TMP/rl-cfg" \
     PATH="$TMP/rl-path-bin:$PATH" "$ROOT/bin/lerp-reload" --no-cover >/dev/null
