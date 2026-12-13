@@ -131,6 +131,53 @@ relabel_selinux() {
     run_priv "$restorecon_bin" -RF "${targets[@]}" 2>/dev/null || true
 }
 
+label_greetd_selinux() {
+    [[ -z "$ROOT_PREFIX" && -n "${GREETD_BIN:-}" ]] || return 0
+    # On SELinux-enforcing distros (Fedora, RHEL, openSUSE with SELinux),
+    # greetd MUST carry xdm_exec_t so systemd starts it in xdm_t; otherwise
+    # unconfined_service_t is denied { transition } to unconfined_t when
+    # pam_selinux.so execs the greeter or user session.
+    if [[ ! -d /sys/fs/selinux ]]; then
+        return 0
+    fi
+    local real_bin="$GREETD_BIN"
+    if [[ -e "$GREETD_BIN" ]]; then
+        real_bin=$(readlink -f "$GREETD_BIN" 2>/dev/null || printf '%s' "$GREETD_BIN")
+    fi
+    local semanage_bin restorecon_bin chcon_bin
+    semanage_bin=$(PATH="/usr/sbin:/sbin:$PATH"; command -v semanage 2>/dev/null || true)
+    restorecon_bin=$(PATH="/usr/sbin:/sbin:$PATH"; command -v restorecon 2>/dev/null || true)
+    chcon_bin=$(PATH="/usr/sbin:/sbin:$PATH"; command -v chcon 2>/dev/null || true)
+
+    local -a patterns=()
+    case "$GREETD_BIN:$real_bin" in
+        */opt/lerp/*)
+            patterns+=('/opt/lerp/releases/[^/]+/runtime/bin/greetd' '/opt/lerp/current/bin/greetd')
+            ;;
+    esac
+    if [[ "$real_bin" == "/usr/lib/greetlerp/bin/greetd" || "$GREETD_BIN" == "/usr/lib/greetlerp/bin/greetd" ]]; then
+        patterns+=('/usr/lib/greetlerp/bin/greetd')
+    elif [[ "$real_bin" != /opt/lerp/* ]]; then
+        patterns+=("$real_bin")
+    fi
+
+    local labeled=0
+    if [[ -n "$semanage_bin" && -n "$restorecon_bin" ]]; then
+        local pat
+        for pat in "${patterns[@]}"; do
+            run_priv "$semanage_bin" fcontext -a -t xdm_exec_t "$pat" 2>/dev/null \
+                || run_priv "$semanage_bin" fcontext -m -t xdm_exec_t "$pat" 2>/dev/null \
+                || true
+        done
+        if ((DRY_RUN)) || [[ -e "$real_bin" ]]; then
+            run_priv "$restorecon_bin" -F "$real_bin" 2>/dev/null && labeled=1 || true
+        fi
+    fi
+    if ((!labeled)) && [[ -n "$chcon_bin" ]] && { ((DRY_RUN)) || [[ -e "$real_bin" ]]; }; then
+        run_priv "$chcon_bin" -t xdm_exec_t "$real_bin" 2>/dev/null || true
+    fi
+}
+
 has_agreety() {
     local uninstall_bundled="${LERP_UNINSTALL_BUNDLED:-${UNINSTALL_BUNDLED:-0}}"
     if [[ -n "$ROOT_PREFIX" ]]; then
@@ -201,9 +248,9 @@ ensure_greeter_user() {
     done
     if ((${#extra_groups[@]} > 0)); then
         local IFS=,
-        run_priv useradd -r -M -s "$nologin" -G "${extra_groups[*]}" greeter
+        run_priv useradd -r -M -d /var/lib/lerp-greeter -s "$nologin" -G "${extra_groups[*]}" greeter
     else
-        run_priv useradd -r -M -s "$nologin" greeter
+        run_priv useradd -r -M -d /var/lib/lerp-greeter -s "$nologin" greeter
     fi
     GREETER_USER="greeter"
 }
@@ -551,6 +598,9 @@ relabel_selinux \
     "$TARGET_PAM_GREETD" \
     "$TARGET_SYSTEMD_UNIT" \
     "$TARGET_SESSIONS/lerp-session.desktop"
+if [[ "$GREETD_UNIT" == "greetlerp.service" ]]; then
+    label_greetd_selinux
+fi
 
 if ((!NO_ENABLE)) && [[ -z "$ROOT_PREFIX" ]] && command -v systemctl >/dev/null 2>&1; then
     conflicts=()
