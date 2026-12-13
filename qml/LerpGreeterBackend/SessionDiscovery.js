@@ -89,6 +89,38 @@ function buildEnvironment(sessionType, desktopNames, id) {
     return env;
 }
 
+function supportsSeamlessHandover(session, envList) {
+    var sessionType = "";
+    var currentDesktop = "";
+    var list = Array.isArray(envList) ? envList : [];
+    for (var i = 0; i < list.length; i++) {
+        var entry = String(list[i] || "");
+        if (entry.indexOf("XDG_SESSION_TYPE=") === 0)
+            sessionType = entry.slice("XDG_SESSION_TYPE=".length);
+        else if (entry.indexOf("XDG_CURRENT_DESKTOP=") === 0)
+            currentDesktop = entry.slice("XDG_CURRENT_DESKTOP=".length);
+    }
+    if (sessionType !== "wayland")
+        return false;
+    var desktops = currentDesktop.toLowerCase().split(":");
+    for (var j = 0; j < desktops.length; j++) {
+        if (desktops[j] === "hyprland" || desktops[j] === "hyprlerp")
+            return true;
+    }
+    if (session && typeof session.id === "string") {
+        var id = session.id.toLowerCase();
+        if (id === "lerp" || id === "hyprlerp" || id === "lerp-session" || id === "hyprland" || id === "hyprland-uwsm")
+            return true;
+    }
+    if (session && Array.isArray(session.command) && session.command.length > 0) {
+        var bin = String(session.command[0] || "");
+        var base = bin.slice(bin.lastIndexOf("/") + 1);
+        if (base === "hyprlerp-session" || base === "Hyprland" || base === "start-hyprland")
+            return true;
+    }
+    return false;
+}
+
 function resolveLaunchCommand(session, x11Wrapper) {
     if (!session || !Array.isArray(session.command) || session.command.length === 0)
         return ["Hyprland"];

@@ -196,16 +196,6 @@ Scope {
         launchTimer.restart();
     }
 
-    function isWaylandEnv(envList) {
-        var sessionType = "";
-        for (var i = 0; i < envList.length; i++) {
-            var entry = String(envList[i] || "");
-            if (entry.indexOf("XDG_SESSION_TYPE=") === 0)
-                sessionType = entry.slice("XDG_SESSION_TYPE=".length);
-        }
-        return sessionType === "wayland";
-    }
-
     function executeLaunch() {
         var sess = activeSession;
         var cmd = SessionDiscovery.resolveLaunchCommand(sess, hasStartx ? "startx" : "");
@@ -217,7 +207,7 @@ Scope {
                 continue;
             env.push(entry);
         }
-        var useSeamless = seamlessHandover && isWaylandEnv(env);
+        var useSeamless = seamlessHandover && SessionDiscovery.supportsSeamlessHandover(sess, env);
         if (useSeamless) {
             env.push("GREETD_SEAMLESS_HANDOVER=1");
             var wallPath = typeof wallpaper === "string" ? wallpaper : "";

@@ -190,6 +190,15 @@ const KeyboardLayouts = loadQmlLib("KeyboardLayouts.js");
         "awesome"
     ]);
     eq(SessionDiscovery.resolveLaunchCommand(x11, "xinit"), ["xinit", "awesome"]);
+    assert.strictEqual(SessionDiscovery.supportsSeamlessHandover(lerpEntry, lerpEntry.environment), true);
+    assert.strictEqual(SessionDiscovery.supportsSeamlessHandover(hypr, hypr.environment), true);
+    assert.strictEqual(SessionDiscovery.supportsSeamlessHandover(x11, x11.environment), false);
+    const plasmaWl = SessionDiscovery.parseDesktopEntry(
+        "[Desktop Entry]\nName=Plasma (Wayland)\nExec=/usr/bin/startplasma-wayland\nDesktopNames=KDE\n",
+        "/usr/share/wayland-sessions/plasma.desktop",
+        "wayland"
+    );
+    assert.strictEqual(SessionDiscovery.supportsSeamlessHandover(plasmaWl, plasmaWl.environment), false);
     const sorted = SessionDiscovery.sortSessions([x11, hypr, lerpEntry, lerpEntry]);
     eq(sorted.map(s => s.id), ["hyprlerp", "hyprland", "awesome"]);
     assert.strictEqual(SessionDiscovery.resolveDefaultIndex(sorted, "hyprland"), 1);
