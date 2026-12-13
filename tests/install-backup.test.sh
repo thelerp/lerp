@@ -76,8 +76,8 @@ bash "$root/install.sh" --skip-deps --skip-build --no-start >/dev/null
 bash "$root/install.sh" --skip-deps --skip-build --no-start >/dev/null
 [ ! -e "$tmp/config/user.lua.new.3" ] || { echo "identical proposals were duplicated" >&2; exit 1; }
 
-# A symlink may point outside all XDG roots. Its backup must still be recorded
-# under the configured destination so restore writes through the same link.
+# A symlink at the destination must be backed up and replaced safely without
+# writing through to the symlink target.
 cat > "$tmp/link.toml" <<'EOF'
 manifest_version = 1
 [project]
@@ -93,9 +93,15 @@ printf 'linked original\n' > "$tmp/external-file"
 ln -s "$tmp/external-file" "$tmp/config/linked.conf"
 export LERP_MANIFEST="$tmp/link.toml"
 bash "$root/install.sh" --skip-deps --skip-build --no-start >/dev/null
-[ -L "$tmp/config/linked.conf" ] || { echo "install replaced the user symlink" >&2; exit 1; }
-[ -f "$backups/20260101-020202-3/.config/linked.conf" ] || { echo "symlink target was backed up under the wrong name" >&2; exit 1; }
+[ ! -L "$tmp/config/linked.conf" ] && [ -f "$tmp/config/linked.conf" ] \
+    || { echo "install did not replace symlink with a regular file" >&2; exit 1; }
+[ "$(cat "$tmp/external-file")" = 'linked original' ] \
+    || { echo "install wrote through symlink to target" >&2; exit 1; }
+[ -f "$backups/20260101-020202-3/.config/linked.conf" ] \
+    || { echo "symlink target was backed up under the wrong name" >&2; exit 1; }
+[ "$(cat "$backups/20260101-020202-3/.config/linked.conf")" = 'linked original' ] \
+    || { echo "backup did not preserve symlink target content" >&2; exit 1; }
 sh "$root/bin/lerp-restore" 20260101-020202-3 --yes >/dev/null
-[ -L "$tmp/config/linked.conf" ] && [ "$(cat "$tmp/external-file")" = 'linked original' ] \
-    || { echo "restore did not restore through the user symlink" >&2; exit 1; }
+[ "$(cat "$tmp/config/linked.conf")" = 'linked original' ] \
+    || { echo "restore did not restore backed up content" >&2; exit 1; }
 echo "install-backup: ok"

@@ -133,6 +133,15 @@ is_missing() {
     [ ! -e "$1" ] && [ ! -L "$1" ]
 }
 
+backup_once() {
+    dest=$1
+    if [ -e "$dest" ] || [ -L "$dest" ]; then
+        if [ ! -e "${dest}.lerp-backup" ] && [ ! -L "${dest}.lerp-backup" ]; then
+            cp -a "$dest" "${dest}.lerp-backup"
+        fi
+    fi
+}
+
 sync_hypr_file() {
     src=$1
     dest=$2
@@ -219,7 +228,13 @@ if [ -d "$DESKTOP/config/hypr-lerp" ]; then
     cp -a "$DESKTOP/config/hypr-lerp" "$CFG/hypr-lerp"
 fi
 if [ -d "$DESKTOP/config/fontconfig/conf.d" ]; then
-    cp -a "$DESKTOP/config/fontconfig/conf.d/." "$CFG/fontconfig/conf.d/"
+    for fc in "$DESKTOP/config/fontconfig/conf.d"/*; do
+        [ -e "$fc" ] || continue
+        fc_dest="$CFG/fontconfig/conf.d/$(basename -- "$fc")"
+        backup_once "$fc_dest"
+        [ -L "$fc_dest" ] && rm -f -- "$fc_dest"
+        cp -a "$fc" "$fc_dest"
+    done
 fi
 
 for gtk in gtk-3.0 gtk-4.0; do
@@ -248,9 +263,13 @@ if [ -n "$SHARE_LERP" ]; then
 fi
 if [ -f "$DESKTOP/share/applications/mimeapps.list" ]; then
     mkdir -p "$DATA/applications"
+    backup_once "$DATA/applications/mimeapps.list"
+    [ -L "$DATA/applications/mimeapps.list" ] && rm -f -- "$DATA/applications/mimeapps.list"
     cp -a "$DESKTOP/share/applications/mimeapps.list" "$DATA/applications/mimeapps.list"
 fi
 if [ -f "$DESKTOP/share/xdg-terminals.list" ]; then
+    backup_once "$DATA/xdg-terminals.list"
+    [ -L "$DATA/xdg-terminals.list" ] && rm -f -- "$DATA/xdg-terminals.list"
     cp -a "$DESKTOP/share/xdg-terminals.list" "$DATA/xdg-terminals.list"
 fi
 

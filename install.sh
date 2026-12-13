@@ -429,8 +429,8 @@ keep_without_markers() {
     warn "move your machine settings into the user block or conf.d/99-local.lua, then re-run install.sh"
 }
 
-# Installs a file whose destination is a symlink through the link, so the link
-# itself survives. An unresolvable link (a loop) is replaced.
+# Installs a file safely; symlinks at the destination are backed up and
+# replaced with a regular file rather than written through.
 install_file() {
     local rel=$1 dest=$2 mode=$3 only=$4 merge=$5
     local src target merged rc=0
@@ -444,15 +444,8 @@ install_file() {
     fi
 
     target=$dest
-    if [ -L "$dest" ]; then
-        if target=$(readlink -f -- "$dest" 2>/dev/null) && [ -n "$target" ]; then
-            say "writing through symlink: $dest -> $target"
-        else
-            target=$dest
-        fi
-    fi
 
-    if [ "$merge" = user-block ] && path_exists "$target"; then
+    if [ "$merge" = user-block ] && [ -f "$target" ]; then
         merged=$(mktemp)
         lerp_dev merge-user-block "$src" "$target" >"$merged" || rc=$?
         case $rc in
@@ -479,7 +472,7 @@ install_file() {
 
 write_file() {
     local rel=$1 dest=$2 target=$3 mode=$4 src_file=$5 preserved=$6
-    if [ "$FORCE" = 0 ] && [ -f "$target" ] && cmp -s -- "$src_file" "$target"; then
+    if [ ! -L "$target" ] && [ "$FORCE" = 0 ] && [ -f "$target" ] && cmp -s -- "$src_file" "$target"; then
         say "unchanged: $dest"
         return 0
     fi

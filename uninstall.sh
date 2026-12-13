@@ -31,7 +31,7 @@ Options:
                    the emoji fontconfig rule and the state folder contents
                    (not backups).
   --purge-hypr     Also remove the shipped Hyprland files (hyprland.lua,
-                   lerp.lua, lerp-paths.lua and the shipped conf.d modules).
+                   lerp.lua, lerp-paths.lua, xdph.conf and the shipped conf.d modules).
   --keep-helpers   Keep the lerp-* helpers in BIN.
   -h, --help       This help.
 
@@ -89,14 +89,24 @@ remove_trees() {
         "$DATA_HOME/lerp/qml/LerpFiles"
         "$DATA_HOME/lerp/qml/LerpPlugins"
         "$DATA_HOME/lerp/qml/LerpSystem"
+        "$DATA_HOME/lerp/qml/LerpSettingsBackend"
         "$DATA_HOME/lerp/qml/UI"
         "$DATA_HOME/lerp/themes"
         "$DATA_HOME/lerp/licenses"
+        "$DATA_HOME/xdg-terminals.list"
     )
     remove_path "${paths[@]}"
 }
 
 remove_session_and_portals() {
+    if ((DRY_RUN)); then
+        if command -v systemctl >/dev/null 2>&1; then
+            printf 'would stop lerp-portal-globalshortcuts.service and reload systemd user daemon\n'
+        fi
+    elif command -v systemctl >/dev/null 2>&1; then
+        systemctl --user stop lerp-portal-globalshortcuts.service 2>/dev/null || true
+        systemctl --user disable lerp-portal-globalshortcuts.service 2>/dev/null || true
+    fi
     remove_path \
         "$CONFIG_HOME/systemd/user/lerp-session.target" \
         "$CONFIG_HOME/systemd/user/lerp-portal-globalshortcuts.service" \
@@ -106,6 +116,9 @@ remove_session_and_portals() {
     local portals_conf="$CONFIG_HOME/xdg-desktop-portal/hyprland-portals.conf"
     if [ -f "$portals_conf" ] && grep -Fq '=lerp' "$portals_conf" 2>/dev/null; then
         remove_path "$portals_conf"
+    fi
+    if ((!DRY_RUN)) && command -v systemctl >/dev/null 2>&1; then
+        systemctl --user daemon-reload 2>/dev/null || true
     fi
 }
 
@@ -128,7 +141,8 @@ purge_hypr() {
     remove_path \
         "$CONFIG_HOME/hypr/hyprland.lua" \
         "$CONFIG_HOME/hypr/lerp.lua" \
-        "$CONFIG_HOME/hypr/lerp-paths.lua"
+        "$CONFIG_HOME/hypr/lerp-paths.lua" \
+        "$CONFIG_HOME/hypr/xdph.conf"
     for src in "$ROOT"/config/hypr/conf.d/*.lua; do
         [ -f "$src" ] || continue
         remove_path "$CONFIG_HOME/hypr/conf.d/${src##*/}"
@@ -162,7 +176,7 @@ Kept:
   $CONFIG_HOME/hypr (unless --purge-hypr)
   $STATE_HOME/lerp/backups
 
-Log out/in. If Lerp is still running, stop it first; then reload with lerp-reload.
+Log out/in. If Lerp is still running, stop it first and reload your compositor config.
 EOF
 }
 
