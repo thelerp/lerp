@@ -181,7 +181,15 @@ const KeyboardLayouts = loadQmlLib("KeyboardLayouts.js");
         "/usr/share/xsessions/awesome.desktop",
         "x11"
     );
-    eq(SessionDiscovery.resolveLaunchCommand(x11, "startx"), ["startx", "awesome"]);
+    eq(SessionDiscovery.resolveLaunchCommand(x11, "startx"), [
+        "/bin/sh",
+        "-c",
+        "w=\"$1\"; shift; if [ -n \"${XDG_VTNR:-}\" ]; then exec \"$w\" \"$@\" -- \"vt${XDG_VTNR}\" -keeptty; else exec \"$w\" \"$@\"; fi",
+        "--",
+        "startx",
+        "awesome"
+    ]);
+    eq(SessionDiscovery.resolveLaunchCommand(x11, "xinit"), ["xinit", "awesome"]);
     const sorted = SessionDiscovery.sortSessions([x11, hypr, lerpEntry, lerpEntry]);
     eq(sorted.map(s => s.id), ["hyprlerp", "hyprland", "awesome"]);
     assert.strictEqual(SessionDiscovery.resolveDefaultIndex(sorted, "hyprland"), 1);

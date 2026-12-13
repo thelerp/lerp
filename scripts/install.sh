@@ -251,11 +251,22 @@ wire_greetd_pam() {
             cat >"$tmp_pam" <<'EOF'
 #%PAM-1.0
 # Managed by Lerp greeter (scripts/install.sh).
+auth       requisite    pam_nologin.so
 @include common-auth
 -auth      optional     pam_gnome_keyring.so
+-auth      optional     pam_kwallet5.so
 @include common-account
+session    [success=ok ignore=ignore module_unknown=ignore default=bad] pam_selinux.so close
+-session   optional     pam_loginuid.so
+session    optional     pam_keyinit.so force revoke
+session    required     pam_limits.so
 @include common-session
+session    [success=ok ignore=ignore module_unknown=ignore default=bad] pam_selinux.so open
 -session   optional     pam_gnome_keyring.so auto_start
+-session   optional     pam_kwallet5.so auto_start
+session    required     pam_env.so readenv=1
+session    required     pam_env.so readenv=1 envfile=/etc/default/locale
+@include common-password
 EOF
         else
             cat >"$tmp_pam" <<EOF
@@ -263,9 +274,11 @@ EOF
 # Managed by Lerp greeter (scripts/install.sh).
 auth       include      $pam_inc
 -auth      optional     pam_gnome_keyring.so
+-auth      optional     pam_kwallet5.so
 account    include      $pam_inc
 session    include      $pam_inc
 -session   optional     pam_gnome_keyring.so auto_start
+-session   optional     pam_kwallet5.so auto_start
 EOF
         fi
         run_priv install -d -m 0755 "$TARGET_PAM_DIR"
@@ -499,7 +512,7 @@ if [[ "$GREETD_UNIT" == "greetlerp.service" && ! -e "${ROOT_PREFIX}/usr/lib/syst
 # Managed by Lerp greeter (scripts/install.sh).
 [Unit]
 Description=Greeter daemon (greetlerp)
-After=systemd-user-sessions.service plymouth-quit-wait.service
+After=systemd-user-sessions.service systemd-logind.service plymouth-quit-wait.service
 After=getty@tty1.service kmsconvt@tty1.service
 Conflicts=greetd.service gdm.service sddm.service getty@tty1.service kmsconvt@tty1.service
 
@@ -547,7 +560,7 @@ if ((!NO_ENABLE)) && [[ -z "$ROOT_PREFIX" ]] && command -v systemctl >/dev/null 
     done
     if ((${#conflicts[@]} > 0)); then
         echo "Warning: conflicting display manager(s) enabled: ${conflicts[*]}" >&2
-        echo "Disable them first, e.g.:" >&2
+        echo "Disable them first, then reboot to switch cleanly (do not use --now from an active desktop):" >&2
         echo "  sudo systemctl disable ${conflicts[*]} && sudo systemctl enable ${GREETD_UNIT}" >&2
     else
         run_priv systemctl enable "$GREETD_UNIT"

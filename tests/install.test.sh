@@ -253,9 +253,23 @@ grep -q '^command = "/usr/bin/lerp-greeter-session"$' "$STAGE_BUNDLED/etc/greetd
     || fail "bundled greetlerp did not install greetlerp.service"
 grep -q '^ExecStart=/opt/lerp/current/bin/greetd$' "$STAGE_BUNDLED/etc/systemd/system/greetlerp.service" \
     || fail "greetlerp.service ExecStart mismatch"
+grep -q 'systemd-logind\.service' "$STAGE_BUNDLED/etc/systemd/system/greetlerp.service" \
+    || fail "greetlerp.service missing After=systemd-logind.service"
 [ -f "$STAGE_BUNDLED/etc/pam.d/greetd" ] || fail "bundled greetlerp did not provision minimal /etc/pam.d/greetd"
 grep -q '^# Managed by Lerp greeter' "$STAGE_BUNDLED/etc/pam.d/greetd" \
     || fail "managed /etc/pam.d/greetd missing Lerp marker comment"
+
+# Debian-style @include common-* staged root must provision loginuid, limits, keyinit, env, and kwallet5.
+STAGE_DEB_PAM="$TMP/stage-deb-pam"
+mkdir -p "$STAGE_DEB_PAM/opt/lerp/current/bin" "$STAGE_DEB_PAM/etc/pam.d"
+printf '#!/bin/sh\nexit 0\n' >"$STAGE_DEB_PAM/opt/lerp/current/bin/greetd"
+chmod 755 "$STAGE_DEB_PAM/opt/lerp/current/bin/greetd"
+printf '# stub\n' >"$STAGE_DEB_PAM/etc/pam.d/common-auth"
+bash "$ROOT/scripts/install.sh" --root "$STAGE_DEB_PAM" >/dev/null
+for pat in 'pam_loginuid\.so' 'pam_limits\.so' 'pam_keyinit\.so' 'pam_env\.so' 'pam_kwallet5\.so' 'pam_gnome_keyring\.so' '@include common-session'; do
+    grep -q "$pat" "$STAGE_DEB_PAM/etc/pam.d/greetd" \
+        || fail "Debian /etc/pam.d/greetd missing expected PAM entry: $pat"
+done
 bash "$ROOT/scripts/install.sh" --uninstall --root "$STAGE_BUNDLED" --bin-dir /usr/bin >/dev/null
 [ ! -e "$STAGE_BUNDLED/etc/systemd/system/greetlerp.service" ] \
     || fail "uninstall left managed greetlerp.service behind"

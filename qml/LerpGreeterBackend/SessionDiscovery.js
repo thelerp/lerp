@@ -94,7 +94,21 @@ function resolveLaunchCommand(session, x11Wrapper) {
         return ["Hyprland"];
     if (session.sessionType === "x11") {
         var wrap = typeof x11Wrapper === "string" ? x11Wrapper.trim() : "";
-        if (wrap) return [wrap].concat(session.command);
+        if (wrap) {
+            // Mirror upstream GDM (gdm-x-session.c): bind Xorg explicitly to the
+            // PAM-assigned VT (XDG_VTNR) with -keeptty so Xorg never hops to
+            // another VT and flips systemd-logind Active=no.
+            if (wrap === "startx" || wrap.slice(-7) === "/startx") {
+                return [
+                    "/bin/sh",
+                    "-c",
+                    "w=\"$1\"; shift; if [ -n \"${XDG_VTNR:-}\" ]; then exec \"$w\" \"$@\" -- \"vt${XDG_VTNR}\" -keeptty; else exec \"$w\" \"$@\"; fi",
+                    "--",
+                    wrap
+                ].concat(session.command);
+            }
+            return [wrap].concat(session.command);
+        }
     }
     return session.command.slice();
 }
