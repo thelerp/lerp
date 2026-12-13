@@ -181,11 +181,19 @@ reveal_cover() {
     [ -n "$cover_dir" ] && rm -rf "$cover_dir" 2>/dev/null || :
 }
 
+find_tool() {
+    if [ -f "$bin_home/$1" ]; then
+        printf '%s\n' "$bin_home/$1"
+    else
+        command -v "$1" 2>/dev/null || return 1
+    fi
+}
+
 launch_shell() {
     trap - EXIT
-    launcher=$bin_home/lerp-start
-    if [ ! -f "$launcher" ]; then
-        say "lerp-reload: shell launcher not found: $launcher"
+    launcher=$(find_tool lerp-start || true)
+    if [ -z "$launcher" ] || [ ! -f "$launcher" ]; then
+        say "lerp-reload: shell launcher not found: $bin_home/lerp-start"
         reveal_cover
         return 1
     fi
@@ -205,7 +213,8 @@ launch_shell() {
 relaunch_on_exit() {
     rc=$?
     trap - EXIT
-    if [ -f "$bin_home/lerp-start" ]; then
+    launcher=$(find_tool lerp-start || true)
+    if [ -n "$launcher" ] && [ -f "$launcher" ]; then
         launch_shell || :
     else
         reveal_cover
@@ -229,8 +238,9 @@ if ! stop_matching "$shell_re" shell; then
     exit 1
 fi
 reload_hyprland
-if [ -f "$bin_home/lerp-titlebars" ]; then
-    sh "$bin_home/lerp-titlebars" >/dev/null 2>&1 || :
+titlebars_bin=$(find_tool lerp-titlebars || true)
+if [ -n "$titlebars_bin" ] && [ -f "$titlebars_bin" ]; then
+    sh "$titlebars_bin" >/dev/null 2>&1 || :
 fi
 sleep 0.5
 launch_shell

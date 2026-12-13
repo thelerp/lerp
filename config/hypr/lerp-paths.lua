@@ -17,11 +17,48 @@ for key, field in pairs({
     data = "data_home",
     state = "state_home",
     cache = "cache_home",
-    bin = "bin_home",
 }) do
     Paths[key] = function(relative)
         return Paths[field] .. "/" .. relative
     end
+end
+
+local bin_cache = {}
+local function file_exists(path)
+    local f = io.open(path, "r")
+    if not f then return false end
+    local _, err = f:read(1)
+    f:close()
+    return err == nil
+end
+
+function Paths.bin(name)
+    if bin_cache[name] then return bin_cache[name] end
+    local primary = Paths.bin_home .. "/" .. name
+    if file_exists(primary) then
+        bin_cache[name] = primary
+        return primary
+    end
+    local path_env = os.getenv("PATH") or ""
+    for entry in path_env:gmatch("[^:]+") do
+        local dir = (#entry > 1) and entry:gsub("/+$", "") or entry
+        if dir ~= "" then
+            local cand = dir .. "/" .. name
+            if file_exists(cand) then
+                bin_cache[name] = cand
+                return cand
+            end
+        end
+    end
+    for _, dir in ipairs({ "/usr/bin", "/opt/lerp/current/bin" }) do
+        local cand = dir .. "/" .. name
+        if file_exists(cand) then
+            bin_cache[name] = cand
+            return cand
+        end
+    end
+    bin_cache[name] = primary
+    return primary
 end
 
 local function detect_vm()

@@ -29,7 +29,12 @@ done
 
 tmp=$(mktemp -d /tmp/lerp-window-helpers.XXXXXX) || exit 1
 trap 'rm -rf "$tmp"' EXIT INT TERM
-b4_real_path=$PATH
+mkdir -p "$tmp/sys-bin"
+for _b4_tool in sh mkdir rm cp chmod cat jq awk sed tr cmp od find grep wc; do
+    _b4_p=$(command -v "$_b4_tool" 2>/dev/null || true)
+    [ -n "$_b4_p" ] && ln -sf "$_b4_p" "$tmp/sys-bin/$_b4_tool"
+done
+b4_real_path=$tmp/sys-bin
 
 B4_WORK=$tmp/work
 mkdir -p "$B4_WORK"

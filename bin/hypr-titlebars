@@ -5,6 +5,14 @@ set -u
 state_dir=${XDG_STATE_HOME:-${HOME:-}/.local/state}
 bin_dir=${XDG_BIN_HOME:-${HOME:-}/.local/bin}
 
+find_tool() {
+    if [ -e "$bin_dir/$1" ]; then
+        printf '%s\n' "$bin_dir/$1"
+    else
+        command -v "$1" 2>/dev/null || return 1
+    fi
+}
+
 # Anything other than literal "true" counts as hidden, so toggle to shown.
 bars=$(hyprctl getoption decoration:lerp_titlebars:enabled 2>/dev/null |
     awk '$1 == "bool:" { print $2; exit }') || exit $?
@@ -21,9 +29,11 @@ fi
 mkdir -p "$state_dir" || exit $?
 printf '%s\n' "$value" >"$state_dir/hypr-titlebars" || exit $?
 
-if ! "$bin_dir/lerp-titlebars" >/dev/null 2>&1; then
-    if [ -x "$bin_dir/lerp-reload" ]; then
-        "$bin_dir/lerp-reload" >/dev/null 2>&1 || :
+titlebars_bin=$(find_tool lerp-titlebars || true)
+if [ -z "$titlebars_bin" ] || ! "$titlebars_bin" >/dev/null 2>&1; then
+    reload_bin=$(find_tool lerp-reload || true)
+    if [ -n "$reload_bin" ] && [ -x "$reload_bin" ]; then
+        "$reload_bin" >/dev/null 2>&1 || :
     else
         printf '%s\n' 'hypr-titlebars: cannot apply title-bar state; install lerp-reload' >&2
         exit 1

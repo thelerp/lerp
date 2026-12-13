@@ -4,7 +4,11 @@ set -eu
 cd "$(dirname "$0")/.."
 tmp=$(mktemp -d "${TMPDIR:-/tmp}/lerp-reload-test.XXXXXX")
 trap 'rm -rf "$tmp"' EXIT INT TERM
-mkdir -p "$tmp/bin" "$tmp/xdg-bin" "$tmp/state" "$tmp/runtime"
+mkdir -p "$tmp/bin" "$tmp/sys" "$tmp/xdg-bin" "$tmp/state" "$tmp/runtime"
+for tool in sh id date mkdir rm grep kill cat sed awk tr; do
+    tpath=$(command -v "$tool" 2>/dev/null || true)
+    [ -n "$tpath" ] && ln -sf "$tpath" "$tmp/sys/$tool"
+done
 cat >"$tmp/bin/hyprctl" <<'EOF'
 #!/bin/sh
 case "$# $*" in
@@ -33,7 +37,7 @@ cat >"$tmp/xdg-bin/lerp-start" <<'EOF'
 printf '%s\n' started > "$RELOAD_MARKER"
 EOF
 chmod +x "$tmp/bin/"* "$tmp/xdg-bin/lerp-start"
-export PATH="$tmp/bin:$PATH" XDG_BIN_HOME="$tmp/xdg-bin" XDG_STATE_HOME="$tmp/state"
+export PATH="$tmp/bin:$tmp/sys" XDG_BIN_HOME="$tmp/xdg-bin" XDG_STATE_HOME="$tmp/state"
 export XDG_RUNTIME_DIR="$tmp/runtime" LERP_NAME=Lerp
 export RELOAD_MARKER="$tmp/started" HYPR_MARKER="$tmp/hypr-called" FAKE_RELOAD_STATUS=1
 if ./bin/lerp-reload >"$tmp/out" 2>&1; then

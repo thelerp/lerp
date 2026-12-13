@@ -1,5 +1,10 @@
 -- Applications, windows, focus and workspaces. Shell bindings are in lerp.lua.
 
+local home = os.getenv("HOME") or ""
+local config_home = os.getenv("XDG_CONFIG_HOME") or (home .. "/.config")
+local hypr_dir = os.getenv("LERP_HYPR_CONFIG_DIR") or (config_home .. "/hypr")
+local Paths = dofile(hypr_dir .. "/lerp-paths.lua")
+
 -- Wraps a POSIX sh script for exec. The scripts below contain no single quotes.
 local function sh(script)
     return "sh -c '" .. script .. "'"
@@ -23,7 +28,7 @@ hl.bind("SUPER + CTRL + T", hl.dsp.window.float({ action = "toggle" }))
 
 hl.bind("SUPER + E", hl.dsp.exec_cmd(sh('xdg-open "$HOME"')))
 hl.bind("SUPER + J", hl.dsp.layout("togglesplit"))
-hl.bind("SUPER + H", hl.dsp.exec_cmd('bash -lc "${XDG_BIN_HOME:-$HOME/.local/bin}/nvim-help"'))
+hl.bind("SUPER + H", hl.dsp.exec_cmd("bash -lc '" .. Paths.bin("nvim-help"):gsub("'", "'\\''") .. "'"))
 hl.bind("SUPER + B", hl.dsp.exec_cmd(sh(browser)))
 
 -- Up maximizes, Left/Right split halves, Down restores then minimizes; SUPER+ALT keeps directional focus.
