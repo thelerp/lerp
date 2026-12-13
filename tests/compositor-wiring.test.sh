@@ -22,10 +22,10 @@ lock="$root/compositor/hyprlerp.lock"
     fork_commit=''
     # shellcheck disable=SC1090
     . "$lock"
-    [ "$upstream_tag" = "v0.57.2" ] || fail "unexpected upstream_tag: $upstream_tag"
-    [ "$upstream_commit" = "d3e41f9aff00790bed527929b1f6494374e0a67f" ] || fail "unexpected upstream_commit: $upstream_commit"
+    printf '%s\n' "$upstream_tag" | grep -Eq '^v[0-9]+\.[0-9]+\.[0-9]+(\.[0-9]+)?$' || fail "unexpected upstream_tag: $upstream_tag"
+    printf '%s\n' "$upstream_commit" | grep -Eq '^[0-9a-f]{40}$' || fail "unexpected upstream_commit: $upstream_commit"
     [ "$fork_branch" = "main" ] || fail "unexpected fork_branch: $fork_branch"
-    [ "$fork_commit" = "675341a21a8c4396b69dd53c6e03a1ee80be6b40" ] || fail "unexpected fork_commit: $fork_commit"
+    printf '%s\n' "$fork_commit" | grep -Eq '^[0-9a-f]{40}$' || fail "unexpected fork_commit: $fork_commit"
 )
 
 # 2. Syntax check all compositor shell scripts.

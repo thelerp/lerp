@@ -9,44 +9,37 @@ bundled_qt = "6.12.1"
 
 [repos.lerp]
 branch = "main"
-commit = "1869e3ac5791351f01493aec03d31407575e7a4d
-"
+commit = "3f1bb34585d949b93ebadd713af4aed84bb58749"
 
 [repos.core]
 branch = "main"
-commit = "c532ac91547004b7a63684ee9315bc5857a1af8f
-"
+commit = "c532ac91547004b7a63684ee9315bc5857a1af8f"
 
 [repos.mac]
 branch = "main"
-commit = "24e6a52d1e5deefe4190c3098bd1846cd6226fcc
-"
+commit = "24e6a52d1e5deefe4190c3098bd1846cd6226fcc"
 
 [repos.greeter]
 branch = "main"
-commit = "3636fff1126400b58ca8bc9b47f788dd401b24da
-"
+commit = "ad175374280974d2eb3ed79f92dbf1a7ecaba0ee"
 
 [packages.hyprlerp]
 branch = "main"
-commit = "45d974f61d0b12dc8d4f098d365a60685e9af750
-"
+commit = "45d974f61d0b12dc8d4f098d365a60685e9af750"
 upstream_repo = "https://github.com/hyprwm/Hyprland"
 upstream_branch = "main"
-upstream_commit = "fca078ad89be1ae58bd02b8d10353223eca8b18c"
+upstream_commit = "250940bc9dee84270f53a61281c26f0b3148ab39"
 
 [packages.quicklerp]
 branch = "quicklerp"
-commit = "766c133f4bb607a5acb3aff3a708f5a65265bd7c
-"
+commit = "766c133f4bb607a5acb3aff3a708f5a65265bd7c"
 upstream_repo = "https://github.com/quickshell-mirror/quickshell"
 upstream_branch = "master"
 upstream_commit = "9b0f339b19057f4731bf3b48293307d7ef241671"
 
 [packages.greetlerp]
 branch = "greetlerp"
-commit = "01091c98b6980fdc36e88700edd6d6388ab8f579
-"
+commit = "c75f8784ffc8a7bdd5b832c3d3663637be2f0d89"
 upstream_repo = "https://git.sr.ht/~kennylevinsen/greetd"
 upstream_branch = "master"
 upstream_commit = "9cba565136c05c553374ca1466a17e0886107386"

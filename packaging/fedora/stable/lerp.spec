@@ -8,13 +8,13 @@
 %endif
 
 # Pinned commits synchronized with channels/stable.lock via packaging/sync.py
-%global lerp_commit     394ec957d7b35e9e882e647aa4ecb5731f74951b
-%global core_commit     71a68014bdc915f6adc9e135e96e9a0b039acb0f
-%global mac_commit      b371b2d8a630933047f5640fbef172ae82d2a60c
-%global greeter_commit  91faee6605cca007126326c8ab140ab8fa8d8f55
-%global hyprlerp_commit 2545a08a2e4ad9896df70bbd6eecf0abb2f2b44b
-%global quicklerp_commit f7f0f2cf944162274f3b58f64b61e3dfa73bf12d
-%global greetlerp_commit b4e4af2568ae4937a0e9a29900948e45fda551ed
+%global lerp_commit     3f1bb34585d949b93ebadd713af4aed84bb58749
+%global core_commit     c532ac91547004b7a63684ee9315bc5857a1af8f
+%global mac_commit      24e6a52d1e5deefe4190c3098bd1846cd6226fcc
+%global greeter_commit  ad175374280974d2eb3ed79f92dbf1a7ecaba0ee
+%global hyprlerp_commit 45d974f61d0b12dc8d4f098d365a60685e9af750
+%global quicklerp_commit 766c133f4bb607a5acb3aff3a708f5a65265bd7c
+%global greetlerp_commit c75f8784ffc8a7bdd5b832c3d3663637be2f0d89
 
 Name:           lerp
 Version:        0.1.0
@@ -418,6 +418,19 @@ EOF
 
 printf '%s-%s\n' "%{version}" "%{release}" > %{buildroot}/usr/share/lerp/.version
 
+%post -n greetlerp
+if [ -d /sys/fs/selinux ]; then
+    if command -v semanage >/dev/null 2>&1; then
+        semanage fcontext -a -t xdm_exec_t '/usr/lib/greetlerp/bin/greetd' >/dev/null 2>&1 \
+            || semanage fcontext -m -t xdm_exec_t '/usr/lib/greetlerp/bin/greetd' >/dev/null 2>&1 || :
+    fi
+    if command -v restorecon >/dev/null 2>&1; then
+        restorecon -F /usr/lib/greetlerp/bin/greetd >/dev/null 2>&1 || :
+    elif command -v chcon >/dev/null 2>&1; then
+        chcon -t xdm_exec_t /usr/lib/greetlerp/bin/greetd >/dev/null 2>&1 || :
+    fi
+fi
+
 %preun -n greetlerp
 if [ "$1" -eq 0 ] && command -v systemctl >/dev/null 2>&1; then
     systemctl disable greetlerp.service >/dev/null 2>&1 || :
@@ -425,8 +438,13 @@ if [ "$1" -eq 0 ] && command -v systemctl >/dev/null 2>&1; then
 fi
 
 %postun -n greetlerp
-if [ "$1" -eq 0 ] && command -v systemctl >/dev/null 2>&1; then
-    systemctl daemon-reload >/dev/null 2>&1 || :
+if [ "$1" -eq 0 ]; then
+    if [ -d /sys/fs/selinux ] && command -v semanage >/dev/null 2>&1; then
+        semanage fcontext -d '/usr/lib/greetlerp/bin/greetd' >/dev/null 2>&1 || :
+    fi
+    if command -v systemctl >/dev/null 2>&1; then
+        systemctl daemon-reload >/dev/null 2>&1 || :
+    fi
 fi
 
 %files -n hyprlerp

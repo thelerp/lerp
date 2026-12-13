@@ -1,5 +1,5 @@
 # The exact Hyprland build Lerp is tested against. compositor/build.sh reads this.
-upstream_tag=v0.57.2
-upstream_commit=d3e41f9aff00790bed527929b1f6494374e0a67f
+upstream_tag=v0.57.2.1
+upstream_commit=250940bc9dee84270f53a61281c26f0b3148ab39
 fork_branch=main
-fork_commit=675341a21a8c4396b69dd53c6e03a1ee80be6b40
+fork_commit=45d974f61d0b12dc8d4f098d365a60685e9af750
