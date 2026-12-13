@@ -132,16 +132,22 @@ relabel_selinux() {
 }
 
 has_agreety() {
+    local uninstall_bundled="${LERP_UNINSTALL_BUNDLED:-${UNINSTALL_BUNDLED:-0}}"
     if [[ -n "$ROOT_PREFIX" ]]; then
         [[ -x "${ROOT_PREFIX}/usr/lib/greetlerp/bin/agreety" \
-            || -x "${ROOT_PREFIX}/opt/lerp/current/bin/agreety" \
+            || ( "$uninstall_bundled" != "1" && -x "${ROOT_PREFIX}/opt/lerp/current/bin/agreety" ) \
             || -x "${ROOT_PREFIX}/usr/bin/agreety" \
             || -x "${ROOT_PREFIX}/usr/local/bin/agreety" ]]
     else
-        [[ -n "${LERP_RUNTIME_PREFIX:-}" && -x "${LERP_RUNTIME_PREFIX}/bin/agreety" ]] \
+        local cmd_agreety=""
+        cmd_agreety=$(command -v agreety 2>/dev/null || true)
+        if [[ "$uninstall_bundled" == "1" && "$cmd_agreety" == /opt/lerp/* ]]; then
+            cmd_agreety=""
+        fi
+        [[ -n "${LERP_RUNTIME_PREFIX:-}" && ( "$uninstall_bundled" != "1" || "${LERP_RUNTIME_PREFIX}" != /opt/lerp* ) && -x "${LERP_RUNTIME_PREFIX}/bin/agreety" ]] \
             || [[ -x "/usr/lib/greetlerp/bin/agreety" ]] \
-            || [[ -x "/opt/lerp/current/bin/agreety" ]] \
-            || command -v agreety >/dev/null 2>&1
+            || [[ "$uninstall_bundled" != "1" && -x "/opt/lerp/current/bin/agreety" ]] \
+            || [[ -n "$cmd_agreety" ]]
     fi
 }
 
@@ -244,6 +250,7 @@ wire_greetd_pam() {
         if [[ "$pam_inc" == "common" ]]; then
             cat >"$tmp_pam" <<'EOF'
 #%PAM-1.0
+# Managed by Lerp greeter (scripts/install.sh).
 @include common-auth
 -auth      optional     pam_gnome_keyring.so
 @include common-account
@@ -253,6 +260,7 @@ EOF
         else
             cat >"$tmp_pam" <<EOF
 #%PAM-1.0
+# Managed by Lerp greeter (scripts/install.sh).
 auth       include      $pam_inc
 -auth      optional     pam_gnome_keyring.so
 account    include      $pam_inc
@@ -309,10 +317,20 @@ EOF
 
 if ((UNINSTALL)); then
     echo "Removing greeter from ${ROOT_PREFIX:-/}..."
+    UNINSTALL_BUNDLED="${LERP_UNINSTALL_BUNDLED:-0}"
+    if [[ -f "$TARGET_SYSTEMD_UNIT" ]] && grep -q '^ExecStart=/opt/lerp/' "$TARGET_SYSTEMD_UNIT"; then
+        UNINSTALL_BUNDLED=1
+    fi
     run_priv rm -rf "$TARGET_SHARE"
     run_priv rm -f "$TARGET_BIN/lerp-greeter-session" "$TARGET_BIN/lerp-greeter-run" "$TARGET_BIN/lerp-greeter-sync"
     if [[ -f "$TARGET_SYSTEMD_UNIT" ]] && grep -q '^# Managed by Lerp greeter' "$TARGET_SYSTEMD_UNIT"; then
+        if [[ -z "$ROOT_PREFIX" ]] && command -v systemctl >/dev/null 2>&1; then
+            run_priv systemctl disable greetlerp.service 2>/dev/null || true
+        fi
         run_priv rm -f "$TARGET_SYSTEMD_UNIT"
+        if [[ -z "$ROOT_PREFIX" ]] && command -v systemctl >/dev/null 2>&1; then
+            run_priv systemctl daemon-reload 2>/dev/null || true
+        fi
     fi
     if ! restore_backup "$TARGET_GREETD_CFG" "greetd config" \
         && [[ -f "$TARGET_GREETD_CFG" ]] \
@@ -336,7 +354,11 @@ EOF
             run_priv rm -f "$TARGET_GREETD_CFG"
         fi
     fi
-    restore_backup "$TARGET_PAM_GREETD" "greetd PAM config" || true
+    if ! restore_backup "$TARGET_PAM_GREETD" "greetd PAM config" \
+        && [[ -f "$TARGET_PAM_GREETD" ]] \
+        && grep -q '^# Managed by Lerp greeter' "$TARGET_PAM_GREETD"; then
+        run_priv rm -f "$TARGET_PAM_GREETD"
+    fi
     relabel_selinux "$TARGET_GREETD_DIR" "$TARGET_PAM_GREETD"
     echo "Greeter removed. State and cache under $TARGET_STATE and $TARGET_CACHE were preserved."
     exit 0
@@ -397,8 +419,8 @@ elif [[ "$GREETD_BIN" == "/opt/lerp/current/bin/greetd" ]] \
     || { [[ -z "$ROOT_PREFIX" && -n "${LERP_RUNTIME_PREFIX:-}" && "$GREETD_BIN" == "${LERP_RUNTIME_PREFIX}/bin/greetd" ]]; }; then
     GREETD_UNIT="greetlerp.service"
     INSTALL_MINIMAL_PAM=1
-    ensure_greeter_user
 fi
+ensure_greeter_user
 
 run_priv install -d -m 0755 "$TARGET_SHARE" "$TARGET_BIN" "$TARGET_ETC" "$TARGET_SESSIONS"
 run_priv rm -rf "$TARGET_SHARE"

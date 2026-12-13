@@ -61,6 +61,10 @@ PROFILE="$TMP/cache/users/testuser/profile.json"
 [ -f "$TMP/etc/monitors.lua" ] || fail "sync --system did not copy monitors.lua"
 [ -f "$TMP/etc/input.lua" ] || fail "sync --system did not copy input.lua"
 [ -x "$TMP/compositor/bin/Hyprland" ] || fail "sync --system did not mirror hyprlerp binary"
+leftover_comp_tmp=$(find "$TMP/compositor/bin" -name '*.tmp.*')
+[ -z "$leftover_comp_tmp" ] || fail "sync --system left temp file behind: $leftover_comp_tmp"
+! grep -q '\.tmp\.\$\$' "$ROOT/bin/lerp-greeter-sync" \
+    || fail "lerp-greeter-sync still uses predictable .tmp.\$\$ temp filename"
 jq -e '.variant == "lerp" and .darkMode == false and .use24h == false and .clockCfg.size == 140' "$PROFILE" >/dev/null \
     || fail "profile.json contents unexpected"
 
@@ -250,9 +254,47 @@ grep -q '^command = "/usr/bin/lerp-greeter-session"$' "$STAGE_BUNDLED/etc/greetd
 grep -q '^ExecStart=/opt/lerp/current/bin/greetd$' "$STAGE_BUNDLED/etc/systemd/system/greetlerp.service" \
     || fail "greetlerp.service ExecStart mismatch"
 [ -f "$STAGE_BUNDLED/etc/pam.d/greetd" ] || fail "bundled greetlerp did not provision minimal /etc/pam.d/greetd"
+grep -q '^# Managed by Lerp greeter' "$STAGE_BUNDLED/etc/pam.d/greetd" \
+    || fail "managed /etc/pam.d/greetd missing Lerp marker comment"
 bash "$ROOT/scripts/install.sh" --uninstall --root "$STAGE_BUNDLED" --bin-dir /usr/bin >/dev/null
 [ ! -e "$STAGE_BUNDLED/etc/systemd/system/greetlerp.service" ] \
     || fail "uninstall left managed greetlerp.service behind"
+[ ! -e "$STAGE_BUNDLED/etc/pam.d/greetd" ] \
+    || fail "uninstall left Lerp-created /etc/pam.d/greetd behind"
+[ ! -e "$STAGE_BUNDLED/etc/greetd/config.toml" ] \
+    || fail "bundled uninstall wrote agreety fallback pointing at /opt/lerp/current/bin/agreety"
+
+# LERP_UNINSTALL_BUNDLED=1 must skip /opt/lerp/current/bin/agreety even if unit is absent.
+STAGE_BUNDLED_ENV="$TMP/stage-bundled-env"
+mkdir -p "$STAGE_BUNDLED_ENV/opt/lerp/current/bin" "$STAGE_BUNDLED_ENV/etc/greetd"
+printf '#!/bin/sh\nexit 0\n' >"$STAGE_BUNDLED_ENV/opt/lerp/current/bin/agreety"
+chmod 755 "$STAGE_BUNDLED_ENV/opt/lerp/current/bin/agreety"
+printf '# Managed by Lerp greeter\n[default_session]\ncommand = "/usr/local/bin/lerp-greeter-session"\n' >"$STAGE_BUNDLED_ENV/etc/greetd/config.toml"
+LERP_UNINSTALL_BUNDLED=1 bash "$ROOT/scripts/install.sh" --uninstall --root "$STAGE_BUNDLED_ENV" >/dev/null
+[ ! -e "$STAGE_BUNDLED_ENV/etc/greetd/config.toml" ] \
+    || fail "LERP_UNINSTALL_BUNDLED=1 did not ignore bundled agreety"
+
+# Non-/opt/lerp install must still call ensure_greeter_user when no greeter user exists.
+MOCK_HOST_BIN="$TMP/mock-host-bin"
+mkdir -p "$MOCK_HOST_BIN"
+for tool in greetd qs Hyprland jq; do
+    printf '#!/bin/sh\nexit 0\n' >"$MOCK_HOST_BIN/$tool"
+    chmod 755 "$MOCK_HOST_BIN/$tool"
+done
+dry_out=$(
+    MOCK_HOST_BIN="$MOCK_HOST_BIN" INSTALL_SH="$ROOT/scripts/install.sh" bash -c '
+        id() {
+            case "${2:-}" in
+                greeter|_greetd|greetd) return 1 ;;
+                *) command id "$@" ;;
+            esac
+        }
+        export -f id
+        PATH="$MOCK_HOST_BIN:$PATH" bash "$INSTALL_SH" --dry-run --no-enable 2>&1
+    '
+)
+printf '%s\n' "$dry_out" | grep -q '\[dry-run\] useradd .* greeter' \
+    || fail "install did not invoke ensure_greeter_user for non-/opt/lerp greetd"
 
 # Verify discover.sh produces valid JSON and handles quoted Exec + TryExec filtering.
 DISC="$TMP/discover"
@@ -285,5 +327,29 @@ printf '%s' "$disc_json" | jq -e '
     and (.sessions | any(.path | endswith("/quoted.desktop")))
     and (.sessions | all(.path | endswith("/missing.desktop") | not))
 ' >/dev/null || fail "discover.sh JSON output unexpected"
+
+# Verify discover.sh prefers getent passwd (for NSS/LDAP/homed users) and falls back cleanly.
+MOCK_GETENT_BIN="$TMP/mock-getent-bin"
+mkdir -p "$MOCK_GETENT_BIN"
+cat >"$MOCK_GETENT_BIN/getent" <<'EOF'
+#!/bin/sh
+if [ "$1" = "passwd" ]; then
+    printf 'ldapuser:x:2000:2000:LDAP User:/home/ldapuser:/bin/bash\n'
+    exit 0
+fi
+exit 1
+EOF
+chmod 755 "$MOCK_GETENT_BIN/getent"
+disc_nss=$(PATH="$MOCK_GETENT_BIN:$PATH" sh "$ROOT/qml/LerpGreeterBackend/discover.sh" \
+    "$DISC/etc" "$DISC/cache" "$DISC/state" "$DISC/wl" "$DISC/xs")
+printf '%s' "$disc_nss" | jq -e '.passwd | contains("ldapuser:x:2000:2000:")' >/dev/null \
+    || fail "discover.sh did not include getent passwd output"
+
+printf '#!/bin/sh\nexit 1\n' >"$MOCK_GETENT_BIN/getent"
+chmod 755 "$MOCK_GETENT_BIN/getent"
+disc_fb=$(PATH="$MOCK_GETENT_BIN:$PATH" sh "$ROOT/qml/LerpGreeterBackend/discover.sh" \
+    "$DISC/etc" "$DISC/cache" "$DISC/state" "$DISC/wl" "$DISC/xs")
+printf '%s' "$disc_fb" | jq -e '(.passwd | length) > 0' >/dev/null \
+    || fail "discover.sh did not fall back to /etc/passwd when getent failed"
 
 echo "install-test: ok"

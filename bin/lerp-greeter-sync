@@ -210,7 +210,15 @@ done
 [ -n "$dest_avatar" ] && run_write "$user_dir" install -m 0644 "$avatar" "$dest_avatar"
 
 tmp_profile=$(mktemp "${TMPDIR:-/tmp}/lerp-greeter-profile.XXXXXX")
-trap 'rm -f "$tmp_profile"' EXIT HUP INT TERM
+comp_dir=""
+comp_tmp=""
+cleanup() {
+    rm -f "$tmp_profile"
+    if [ -n "$comp_tmp" ] && [ -n "$comp_dir" ]; then
+        run_write "$comp_dir" rm -f "$comp_tmp" 2>/dev/null || true
+    fi
+}
+trap cleanup EXIT HUP INT TERM
 printf '%s\n' "$profile_json" >"$tmp_profile"
 run_write "$user_dir" install -m 0644 "$tmp_profile" "$user_dir/profile.json"
 relabel_synced "$user_dir" "$user_dir"
@@ -233,12 +241,14 @@ if [ "$sync_system" -eq 1 ]; then
         if ! cmp -s "$hyprlerp_src" "$compositor_dest" 2>/dev/null; then
             comp_dir=$(dirname -- "$compositor_dest")
             install -d -m 0755 "$comp_dir" 2>/dev/null || sudo install -d -m 0755 "$comp_dir"
-            comp_tmp="$compositor_dest.tmp.$$"
+            comp_tmp=$(run_write "$comp_dir" mktemp "$compositor_dest.tmp.XXXXXX")
             if run_write "$comp_dir" install -m 0755 "$hyprlerp_src" "$comp_tmp"; then
                 run_write "$comp_dir" mv -f "$comp_tmp" "$compositor_dest"
+                comp_tmp=""
                 relabel_synced "$comp_dir" "$compositor_dest"
             else
                 run_write "$comp_dir" rm -f "$comp_tmp" 2>/dev/null || true
+                comp_tmp=""
                 exit 1
             fi
         fi
