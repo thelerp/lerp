@@ -32,7 +32,7 @@ Scope {
         "  mkdir -p \"$d\" && mv -f \"$tmp\" \"$n\" && f=\"$n\"",
         "fi",
         "[ \"$cl\" = 1 ] && wl-copy --type image/png < \"$f\"",
-        "if [ \"$nt\" = 1 ]; then if [ \"$f\" = \"$tmp\" ]; then notify-send -a Lerp 'Screenshot copied' 'Copied to the clipboard'; else notify-send -a Lerp 'Screenshot saved' \"$f\"; fi; fi",
+        "if [ \"$nt\" = 1 ]; then if [ \"$f\" = \"$tmp\" ]; then notify-send -a Lerp -- 'Screenshot copied' 'Copied to the clipboard'; else notify-send -a Lerp -- 'Screenshot saved' \"$f\"; fi; fi",
         "[ \"$f\" = \"$tmp\" ] && rm -f \"$tmp\"",
         "true"
     ].join("\n")

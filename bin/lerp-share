@@ -51,7 +51,7 @@ trap 'cleanup; exit 143' 15
 notify() {
   [ "${LERP_SHARE_NOTIFY:-}" = 0 ] && return 0
   command -v notify-send >/dev/null 2>&1 || return 0
-  notify-send -a Lerp "$1" "$2" >/dev/null 2>&1 || :
+  notify-send -a Lerp -- "$1" "$2" >/dev/null 2>&1 || :
 }
 
 share_text() {

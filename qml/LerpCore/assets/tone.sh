@@ -35,9 +35,11 @@ if [ "${1:-}" = "--check" ]; then
     exit 0
 fi
 
+t=""
+e=""
+trap 'rm -f -- "$t" "$e"' EXIT
 t=$(mktemp "${XDG_RUNTIME_DIR:-${TMPDIR:-/tmp}}/lerp-tone.XXXXXX") || fail 1 "could not create a temporary file"
-e="$t.err"
-trap 'rm -f "$t" "$e"' EXIT
+e=$(mktemp "${XDG_RUNTIME_DIR:-${TMPDIR:-/tmp}}/lerp-tone.err.XXXXXX") || fail 1 "could not create a temporary file"
 s=${1:-0.1}; X=$2; Y=$3; W=$4; H=$5
 [ -n "$W" ] && [ -n "$H" ] || fail 4 "usage: tone.sh SCALE X Y W H [IX IY IW IH]"
 command -v grim >/dev/null 2>&1 || fail 2 "grim is not installed (auto-contrast needs grim)"
