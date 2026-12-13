@@ -568,34 +568,36 @@ fn session_script_nvidia_and_isolated_config_generation() {
     let iso =
         crate::session::render_session_script(Path::new("/opt/lerp"), ConfigMode::Isolated)
             .unwrap();
-    assert!(iso.contains(r#"export PATH="$prefix/bin:$HOME/.local/bin:$PATH""#));
-    assert!(iso.contains(
-        r#"export QML_IMPORT_PATH="${XDG_DATA_HOME:-$HOME/.local/share}/lerp/qml:$prefix/qml${QML_IMPORT_PATH:+:$QML_IMPORT_PATH}""#
-    ));
-    assert!(iso.contains("export XDG_SESSION_TYPE=wayland"));
-    assert!(iso.contains("export XDG_CURRENT_DESKTOP=Hyprland"));
-    assert!(iso.contains("export XDG_SESSION_DESKTOP=Hyprland"));
-    assert!(iso.contains("export QT_QPA_PLATFORM=wayland"));
+    assert!(iso.contains("default_prefix='/opt/lerp/current'"));
+    assert!(iso.contains("default_config_mode='isolated'"));
+    assert!(iso.contains(r#"export PATH="$prefix/bin:$PATH""#));
+    assert!(iso.contains(r#"bin_home=${XDG_BIN_HOME:-$HOME/.local/bin}"#));
+    assert!(iso.contains(r#"export QML_IMPORT_PATH="#));
+    assert!(iso.contains(r#"export XDG_SESSION_TYPE="${XDG_SESSION_TYPE:-wayland}""#));
+    assert!(iso.contains(r#"export XDG_CURRENT_DESKTOP="${XDG_CURRENT_DESKTOP:-Hyprland}""#));
+    assert!(iso.contains(r#"export XDG_SESSION_DESKTOP="${XDG_SESSION_DESKTOP:-Hyprland}""#));
+    assert!(iso.contains(r#"export QT_QPA_PLATFORM="${QT_QPA_PLATFORM:-wayland}""#));
     assert!(iso.contains("MacOS-Like-Dark"));
     assert!(iso.contains("export XCURSOR_THEME=MacOS-Like-Dark"));
     assert!(iso.contains("export HYPRCURSOR_THEME=MacOS-Like-Dark"));
     assert!(iso.contains("export QS_ICON_THEME=MacOS-Like-Dark"));
     assert!(!iso.contains("export XCURSOR_SIZE="));
     assert!(iso.contains("export HYPRCURSOR_SIZE=24"));
-    assert!(iso.contains("[ -d /sys/module/nvidia_drm ] || [ -e /dev/nvidia0 ]"));
-    assert!(iso.contains("export GBM_BACKEND=nvidia-drm"));
-    assert!(iso.contains("export __GLX_VENDOR_LIBRARY_NAME=nvidia"));
-    assert!(iso.contains("export LIBVA_DRIVER_NAME=nvidia"));
-    assert!(iso.contains("export NVD_BACKEND=direct"));
+    assert!(iso.contains("LERP_FORCE_NVIDIA"));
+    assert!(iso.contains("0x10de"));
+    assert!(iso.contains(r#"export GBM_BACKEND="${GBM_BACKEND:-nvidia-drm}""#));
+    assert!(iso.contains(r#"export __GLX_VENDOR_LIBRARY_NAME="${__GLX_VENDOR_LIBRARY_NAME:-nvidia}""#));
+    assert!(iso.contains(r#"export LIBVA_DRIVER_NAME="${LIBVA_DRIVER_NAME:-nvidia}""#));
+    assert!(iso.contains(r#"export NVD_BACKEND="${NVD_BACKEND:-direct}""#));
     assert!(iso.contains(
-        r#"export LERP_HYPR_CONFIG_DIR="${XDG_CONFIG_HOME:-$HOME/.config}/lerp/hypr""#
+        r#"export LERP_HYPR_CONFIG_DIR="${LERP_HYPR_CONFIG_DIR:-${XDG_CONFIG_HOME:-$HOME/.config}/lerp/hypr}""#
     ));
     assert!(iso.contains(r#"-- -c "$LERP_HYPR_CONFIG_DIR/hyprland.lua""#));
     assert!(iso.contains(r#"exec "$prefix/bin/Hyprland" -c "$LERP_HYPR_CONFIG_DIR/hyprland.lua""#));
 
     let merge =
         crate::session::render_session_script(Path::new("/opt/lerp"), ConfigMode::Merge).unwrap();
-    assert!(!merge.contains("LERP_HYPR_CONFIG_DIR"));
+    assert!(merge.contains("default_config_mode='merge'"));
     assert!(merge.contains(r#"exec "$prefix/bin/start-hyprland" --no-nixgl --path "$prefix/bin/Hyprland" "$@""#));
     assert!(merge.contains(r#"exec "$prefix/bin/Hyprland" "$@""#));
 }

@@ -6,6 +6,7 @@ mod doctor;
 mod fs_ops;
 mod install;
 mod ledger;
+mod manifest;
 mod packages;
 mod session;
 

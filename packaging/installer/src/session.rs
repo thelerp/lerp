@@ -7,18 +7,22 @@ use std::process::Command;
 
 pub const GSR_KMS_SERVER_PATH: &str = "/usr/bin/gsr-kms-server";
 
-pub const HYPRLAND_PORTALS_CONF: &str = "\
-[preferred]
-default=hyprland;gtk
-org.freedesktop.impl.portal.ScreenCast=hyprland
-org.freedesktop.impl.portal.Screenshot=hyprland
-org.freedesktop.impl.portal.GlobalShortcuts=lerp
-org.freedesktop.impl.portal.RemoteDesktop=lerp
-org.freedesktop.impl.portal.Wallpaper=lerp
-org.freedesktop.impl.portal.Background=lerp
-org.freedesktop.impl.portal.AppChooser=lerp
-org.freedesktop.impl.portal.Secret=gnome-keyring
-";
+pub const HYPRLAND_PORTALS_CONF: &str =
+    include_str!("../../templates/portals/hyprland-portals.conf");
+const LERP_PORTAL_FILE: &str = include_str!("../../templates/portals/lerp.portal");
+const LERP_SESSION_TARGET: &str = include_str!("../../templates/portals/lerp-session.target");
+const XDPH_DBUS_SERVICE_IN: &str =
+    include_str!("../../templates/portals/org.freedesktop.impl.portal.desktop.hyprland.service.in");
+const XDPH_SYSTEMD_SERVICE_IN: &str =
+    include_str!("../../templates/portals/xdg-desktop-portal-hyprland.service.in");
+const LERP_PORTAL_SYSTEMD_SERVICE_IN: &str =
+    include_str!("../../templates/portals/lerp-portal-globalshortcuts.service.in");
+const LERP_PORTAL_DBUS_SERVICE_IN: &str =
+    include_str!("../../templates/portals/org.freedesktop.impl.portal.desktop.lerp.service.in");
+const LERP_PORTAL_DROPIN_IN: &str = include_str!("../../templates/portals/lerp-portal.conf.in");
+const LERP_DESKTOP_IN: &str = include_str!("../../templates/session/lerp.desktop.in");
+const LERP_LOCK_PAM_IN: &str = include_str!("../../templates/session/lerp-lock.pam.in");
+const HYPRLERP_SESSION_TEMPLATE: &str = include_str!("../../../compositor/hyprlerp-session");
 
 fn find_sbin_cmd(cmd: &str) -> Option<PathBuf> {
     if let Some(found) = find_cmd_in_path(cmd) {
@@ -42,9 +46,9 @@ pub fn install_pam_config(
     pam_auth_include: &str,
     elevator: &PrivilegeElevator,
 ) -> Result<InstalledFile, String> {
-    let content = format!(
-        "#%PAM-1.0\n# Lerp lockscreen PAM configuration (managed by lerp-up)\nauth        include     {pam_auth_include}\n"
-    );
+    let content = LERP_LOCK_PAM_IN
+        .replace("@MANAGER@", "lerp-up")
+        .replace("@PAM_INCLUDE@", pam_auth_include);
     install_elevated_file(
         &etc_pam_dir.join("lerp-lock"),
         content.as_bytes(),
@@ -63,85 +67,27 @@ pub fn render_session_script(prefix: &Path, config_mode: ConfigMode) -> Result<S
         return Err(format!("invalid install prefix for session script: {prefix_str:?}"));
     }
     let default_prefix = sh_single_quote(&format!("{prefix_str}/current"));
-    let launch_block = if config_mode == ConfigMode::Isolated {
-        r#"export LERP_HYPR_CONFIG_DIR="${XDG_CONFIG_HOME:-$HOME/.config}/lerp/hypr"
-if [ -x "$prefix/bin/start-hyprland" ]; then
-    if [ -f "$LERP_HYPR_CONFIG_DIR/hyprland.lua" ]; then
-        exec "$prefix/bin/start-hyprland" --no-nixgl --path "$prefix/bin/Hyprland" -- -c "$LERP_HYPR_CONFIG_DIR/hyprland.lua" "$@"
-    fi
-    exec "$prefix/bin/start-hyprland" --no-nixgl --path "$prefix/bin/Hyprland" "$@"
-elif [ -f "$LERP_HYPR_CONFIG_DIR/hyprland.lua" ]; then
-    exec "$prefix/bin/Hyprland" -c "$LERP_HYPR_CONFIG_DIR/hyprland.lua" "$@"
-else
-    exec "$prefix/bin/Hyprland" "$@"
-fi"#
-    } else {
-        r#"# merge mode uses standard ~/.config/hypr/hyprland.lua
-if [ -x "$prefix/bin/start-hyprland" ]; then
-    exec "$prefix/bin/start-hyprland" --no-nixgl --path "$prefix/bin/Hyprland" "$@"
-fi
-exec "$prefix/bin/Hyprland" "$@""#
+    let mode_str = match config_mode {
+        ConfigMode::Isolated => "isolated",
+        ConfigMode::Merge => "merge",
     };
-
-    Ok(format!(
-        r#"#!/bin/sh
-# Lerp Wayland session launcher (managed by lerp-up)
-set -eu
-
-default_prefix={default_prefix}
-prefix="${{HYPRLERP_PREFIX:-$default_prefix}}"
-if [ ! -x "$prefix/bin/Hyprland" ]; then
-    echo "hyprlerp-session: missing runtime at $prefix, falling back to /usr/bin/start-hyprland" >&2
-    exec /usr/bin/start-hyprland "$@"
-fi
-
-if command -v ldd >/dev/null 2>&1 && env -u LD_LIBRARY_PATH ldd "$prefix/bin/Hyprland" 2>/dev/null | grep -q 'not found'; then
-    echo "hyprlerp-session: $prefix/bin/Hyprland has unresolved libraries, falling back to /usr/bin/start-hyprland" >&2
-    exec /usr/bin/start-hyprland "$@"
-fi
-
-export LERP_COMPOSITOR=hyprlerp
-export PATH="$prefix/bin:$HOME/.local/bin:$PATH"
-export XDG_DATA_DIRS="$prefix/share:${{XDG_DATA_DIRS:-/usr/local/share:/usr/share}}"
-export QML_IMPORT_PATH="${{XDG_DATA_HOME:-$HOME/.local/share}}/lerp/qml:$prefix/qml${{QML_IMPORT_PATH:+:$QML_IMPORT_PATH}}"
-export XDG_SESSION_TYPE=wayland
-export XDG_CURRENT_DESKTOP=Hyprland
-export XDG_SESSION_DESKTOP=Hyprland
-export QT_QPA_PLATFORM=wayland
-
-# Fall back to C.UTF-8 if the active locale is missing or non-UTF-8.
-if command -v locale >/dev/null 2>&1; then
-    _lerp_loc_err=$(locale charmap 2>&1 >/dev/null || true)
-    _lerp_charmap=$(locale charmap 2>/dev/null || true)
-    case "$_lerp_charmap" in
-        UTF-8|utf8|UTF8)
-            if [ -n "$_lerp_loc_err" ]; then
-                export LC_ALL=C.UTF-8 LANG=C.UTF-8
-            fi
-            ;;
-        *)
-            export LC_ALL=C.UTF-8 LANG=C.UTF-8
-            ;;
-    esac
-fi
-
-if [ -z "${{XCURSOR_THEME:-}}" ] && {{ [ -d "${{XDG_DATA_HOME:-$HOME/.local/share}}/icons/MacOS-Like-Dark" ] || [ -d "$HOME/.local/share/icons/MacOS-Like-Dark" ] || [ -d "/usr/share/icons/MacOS-Like-Dark" ]; }}; then
-    export XCURSOR_THEME=MacOS-Like-Dark
-    export HYPRCURSOR_THEME=MacOS-Like-Dark
-    export QS_ICON_THEME=MacOS-Like-Dark
-    export HYPRCURSOR_SIZE=24
-fi
-
-if [ -d /sys/module/nvidia_drm ] || [ -e /dev/nvidia0 ]; then
-    export GBM_BACKEND=nvidia-drm
-    export __GLX_VENDOR_LIBRARY_NAME=nvidia
-    export LIBVA_DRIVER_NAME=nvidia
-    export NVD_BACKEND=direct
-fi
-
-{launch_block}
-"#
-    ))
+    let rendered = HYPRLERP_SESSION_TEMPLATE
+        .replacen(
+            "default_prefix=''",
+            &format!("default_prefix={default_prefix}"),
+            1,
+        )
+        .replacen(
+            "default_config_mode=''",
+            &format!("default_config_mode='{mode_str}'"),
+            1,
+        );
+    if !rendered.contains(&format!("default_prefix={default_prefix}"))
+        || !rendered.contains(&format!("default_config_mode='{mode_str}'"))
+    {
+        return Err("embedded compositor/hyprlerp-session is missing default_prefix/default_config_mode hooks".to_string());
+    }
+    Ok(rendered)
 }
 
 pub fn install_session_script(
@@ -209,19 +155,14 @@ fn install_user_portal_wiring_for_bin_home(
 
     let dbus_service_path =
         data_home.join("dbus-1/services/org.freedesktop.impl.portal.desktop.hyprland.service");
-    let dbus_service_content = format!(
-        "[D-BUS Service]\nName=org.freedesktop.impl.portal.desktop.hyprland\nExec={}\nSystemdService=xdg-desktop-portal-hyprland.service\n",
-        xdph_exec.display()
-    );
+    let xdph_str = xdph_exec.to_string_lossy();
+    let dbus_service_content = XDPH_DBUS_SERVICE_IN.replace("@XDPH_EXEC@", &xdph_str);
     atomic_write_file(&dbus_service_path, dbus_service_content.as_bytes(), Some(0o644))?;
     created.push(dbus_service_path);
 
     let systemd_service_path =
         config_home.join("systemd/user/xdg-desktop-portal-hyprland.service");
-    let systemd_service_content = format!(
-        "[Unit]\nDescription=Portal service (Hyprland implementation)\nPartOf=graphical-session.target\nAfter=graphical-session.target\nConditionEnvironment=WAYLAND_DISPLAY\n\n[Service]\nType=dbus\nBusName=org.freedesktop.impl.portal.desktop.hyprland\nExecStart={}\nRestart=on-failure\nSlice=session.slice\n",
-        xdph_exec.display()
-    );
+    let systemd_service_content = XDPH_SYSTEMD_SERVICE_IN.replace("@XDPH_EXEC@", &xdph_str);
     atomic_write_file(
         &systemd_service_path,
         systemd_service_content.as_bytes(),
@@ -230,10 +171,9 @@ fn install_user_portal_wiring_for_bin_home(
     created.push(systemd_service_path);
 
     let session_target_path = config_home.join("systemd/user/lerp-session.target");
-    let session_target_content = "[Unit]\nDescription=Lerp Wayland compositor session\nBindsTo=graphical-session.target\nWants=graphical-session-pre.target\nAfter=graphical-session-pre.target\n";
     atomic_write_file(
         &session_target_path,
-        session_target_content.as_bytes(),
+        LERP_SESSION_TARGET.as_bytes(),
         Some(0o644),
     )?;
     created.push(session_target_path);
@@ -281,13 +221,7 @@ fn install_user_portal_wiring_for_bin_home(
         }
 
         let lerp_portal_path = pdir.join("lerp.portal");
-        let lerp_portal_content = "\
-[portal]
-DBusName=org.freedesktop.impl.portal.desktop.lerp
-Interfaces=org.freedesktop.impl.portal.GlobalShortcuts;org.freedesktop.impl.portal.RemoteDesktop;org.freedesktop.impl.portal.Wallpaper;org.freedesktop.impl.portal.Background;org.freedesktop.impl.portal.AppChooser
-UseIn=Hyprland;hyprlerp;wlroots
-";
-        atomic_write_file(&lerp_portal_path, lerp_portal_content.as_bytes(), Some(0o644))?;
+        atomic_write_file(&lerp_portal_path, LERP_PORTAL_FILE.as_bytes(), Some(0o644))?;
         created.push(lerp_portal_path);
 
         let portals_conf_link = pdir.join("hyprland-portals.conf");
@@ -295,13 +229,12 @@ UseIn=Hyprland;hyprlerp;wlroots
         created.push(portals_conf_link);
 
         let portal_bin = resolve_portal_bin_with_bin_home(prefix, bin_home);
-        let portal_bin_str = portal_bin.display();
+        let portal_bin_str = portal_bin.to_string_lossy();
 
         let lerp_portal_service_path =
             config_home.join("systemd/user/lerp-portal-globalshortcuts.service");
-        let lerp_portal_service_content = format!(
-            "[Unit]\nDescription=Lerp XDG Desktop Portal & ScreenSaver Backend\nPartOf=graphical-session.target\nAfter=graphical-session.target\n\n[Service]\nType=dbus\nBusName=org.freedesktop.impl.portal.desktop.lerp\nExecStart={portal_bin_str}\nRestart=on-failure\n\n[Install]\nWantedBy=graphical-session.target\n"
-        );
+        let lerp_portal_service_content =
+            LERP_PORTAL_SYSTEMD_SERVICE_IN.replace("@PORTAL_BIN@", &portal_bin_str);
         atomic_write_file(
             &lerp_portal_service_path,
             lerp_portal_service_content.as_bytes(),
@@ -311,9 +244,8 @@ UseIn=Hyprland;hyprlerp;wlroots
 
         let lerp_dbus_service_path =
             data_home.join("dbus-1/services/org.freedesktop.impl.portal.desktop.lerp.service");
-        let lerp_dbus_service_content = format!(
-            "[D-Bus Service]\nName=org.freedesktop.impl.portal.desktop.lerp\nExec={portal_bin_str}\nSystemdService=lerp-portal-globalshortcuts.service\n"
-        );
+        let lerp_dbus_service_content =
+            LERP_PORTAL_DBUS_SERVICE_IN.replace("@PORTAL_BIN@", &portal_bin_str);
         atomic_write_file(
             &lerp_dbus_service_path,
             lerp_dbus_service_content.as_bytes(),
@@ -324,7 +256,7 @@ UseIn=Hyprland;hyprlerp;wlroots
         let portal_dropin_path =
             config_home.join("systemd/user/xdg-desktop-portal.service.d/lerp-portal.conf");
         let portal_dropin_content =
-            format!("[Service]\nEnvironment=XDG_DESKTOP_PORTAL_DIR={}\n", pdir.display());
+            LERP_PORTAL_DROPIN_IN.replace("@PORTAL_DIR@", &pdir.to_string_lossy());
         atomic_write_file(
             &portal_dropin_path,
             portal_dropin_content.as_bytes(),
@@ -341,11 +273,11 @@ pub fn install_wayland_desktop_entry(
     session_exec: &Path,
     elevator: &PrivilegeElevator,
 ) -> Result<InstalledFile, String> {
-    let content = format!(
-        "[Desktop Entry]\nName=Lerp\nComment=Lerp desktop session\nExec={}\nTryExec={}\nType=Application\nDesktopNames=Hyprland\n",
-        session_exec.display(),
-        session_exec.display(),
-    );
+    let exec_str = session_exec.to_string_lossy();
+    let content = LERP_DESKTOP_IN
+        .replace("@COMMENT@", "Lerp desktop session")
+        .replace("@EXEC@", &exec_str)
+        .replace("@TRY_EXEC_LINE@", &format!("TryExec={exec_str}\n"));
     install_elevated_file(
         &sys_sessions_dir.join("lerp.desktop"),
         content.as_bytes(),
@@ -587,7 +519,13 @@ mod tests {
         let tricky = Path::new("/opt/lerp $(id) 'quoted'");
         let script = render_session_script(tricky, ConfigMode::Isolated).unwrap();
         assert!(script.contains("default_prefix='/opt/lerp $(id) '\\''quoted'\\''/current'"));
+        assert!(script.contains("default_config_mode='isolated'"));
         assert!(script.contains(r#"prefix="${HYPRLERP_PREFIX:-$default_prefix}""#));
+        assert!(script.contains("LERP_FORCE_NVIDIA"));
+        assert!(script.contains("0x10de"));
+
+        let merge_script = render_session_script(Path::new("/opt/lerp"), ConfigMode::Merge).unwrap();
+        assert!(merge_script.contains("default_config_mode='merge'"));
 
         assert!(render_session_script(Path::new("/opt/lerp\nevil"), ConfigMode::Isolated).is_err());
         assert!(render_session_script(Path::new(""), ConfigMode::Merge).is_err());
