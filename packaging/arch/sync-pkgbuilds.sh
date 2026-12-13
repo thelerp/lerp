@@ -1,10 +1,11 @@
 #!/usr/bin/env bash
-# Synchronize packaging/arch/stable/PKGBUILD pins and pkgver from channels/stable.lock.
+# Synchronize packaging/arch/stable/PKGBUILD (or all packaging outputs) from channels/stable.lock.
 set -euo pipefail
 
 SCRIPT_DIR=$(CDPATH='' cd -- "$(dirname -- "$0")" && pwd)
+SYNC_PY="$SCRIPT_DIR/../sync.py"
 LOCK_FILE="$SCRIPT_DIR/../../channels/stable.lock"
-PKGBUILD_FILE="$SCRIPT_DIR/stable/PKGBUILD"
+PKGBUILD_FILE=""
 GEN_SRCINFO=0
 
 while [ "$#" -gt 0 ]; do
@@ -35,37 +36,20 @@ EOF
 done
 
 [ -f "$LOCK_FILE" ] || { printf 'sync-pkgbuilds.sh: missing %s\n' "$LOCK_FILE" >&2; exit 1; }
-[ -f "$PKGBUILD_FILE" ] || { printf 'sync-pkgbuilds.sh: missing %s\n' "$PKGBUILD_FILE" >&2; exit 1; }
 
-python3 - "$LOCK_FILE" "$PKGBUILD_FILE" <<'PY'
-import re
-import sys
-import tomllib
-
-lock_path, pkgbuild_path = sys.argv[1:]
-with open(lock_path, "rb") as f:
-    lock = tomllib.load(f)
-
-rel = str(lock.get("lerp_release", "0.1.0")).lstrip("v")
-pins = {}
-for name in ("lerp", "core", "mac", "greeter"):
-    pins[name] = lock["repos"][name]["commit"]
-for name in ("hyprlerp", "quicklerp", "greetlerp"):
-    pins[name] = lock["packages"][name]["commit"]
-
-text = open(pkgbuild_path, "r", encoding="utf-8").read()
-text = re.sub(r"^pkgver=.*$", f"pkgver={rel}", text, flags=re.M)
-text = re.sub(r"^pkgrel=.*$", "pkgrel=1", text, flags=re.M)
-for name, sha in pins.items():
-    text = re.sub(rf"^_{name}_commit=.*$", f"_{name}_commit={sha}", text, flags=re.M)
-
-open(pkgbuild_path, "w", encoding="utf-8").write(text)
-PY
+if [ -n "$PKGBUILD_FILE" ]; then
+    [ -f "$PKGBUILD_FILE" ] || { printf 'sync-pkgbuilds.sh: missing %s\n' "$PKGBUILD_FILE" >&2; exit 1; }
+    python3 "$SYNC_PY" --lock "$LOCK_FILE" --arch-stable-out "$PKGBUILD_FILE"
+    TARGET_PKGBUILD="$PKGBUILD_FILE"
+else
+    python3 "$SYNC_PY" --lock "$LOCK_FILE"
+    TARGET_PKGBUILD="$SCRIPT_DIR/stable/PKGBUILD"
+fi
 
 if [ "$GEN_SRCINFO" = 1 ]; then
     command -v makepkg >/dev/null 2>&1 || { printf 'sync-pkgbuilds.sh: makepkg not found\n' >&2; exit 1; }
-    pkg_dir=$(dirname -- "$PKGBUILD_FILE")
+    pkg_dir=$(dirname -- "$TARGET_PKGBUILD")
     (cd "$pkg_dir" && makepkg --printsrcinfo > .SRCINFO)
 fi
 
-printf 'Synchronized %s from %s\n' "$PKGBUILD_FILE" "$LOCK_FILE"
+printf 'Synchronized %s from %s\n' "$TARGET_PKGBUILD" "$LOCK_FILE"

@@ -1,0 +1,2 @@
+[Service]
+Environment=XDG_DESKTOP_PORTAL_DIR=@PORTAL_DIR@

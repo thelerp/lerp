@@ -1,3 +1,4 @@
+# Generated from packaging/arch/PKGBUILD.in by packaging/sync.py — do not edit directly.
 # Maintainer: dpejoh <me@dpejoh.com>
 pkgbase=lerp-desktop
 pkgname=('hyprlerp' 'quicklerp' 'greetlerp' 'lerp-core' 'lerp-shell' 'lerp')
@@ -8,11 +9,11 @@ url="https://github.com/thelerp/lerp"
 license=('GPL-3.0-or-later' 'MIT' 'BSD-3-Clause' 'OFL-1.1')
 options=('!lto' '!debug')
 
-# Pinned commits synchronized from channels/stable.lock via ../sync-pkgbuilds.sh
+# Pinned commits synchronized from channels/stable.lock via packaging/sync.py
 _lerp_commit=394ec957d7b35e9e882e647aa4ecb5731f74951b
-_core_commit=e44cf903f1a3377eb801cc8154f061e9d351fec4
-_mac_commit=af4df687b9197bde8e1fc49e5fffaa00b9cd56d8
-_greeter_commit=4fc51101d1d3fa45b9aa97713ec5e6346e0c9dbd
+_core_commit=71a68014bdc915f6adc9e135e96e9a0b039acb0f
+_mac_commit=b371b2d8a630933047f5640fbef172ae82d2a60c
+_greeter_commit=91faee6605cca007126326c8ab140ab8fa8d8f55
 _hyprlerp_commit=2545a08a2e4ad9896df70bbd6eecf0abb2f2b44b
 _quicklerp_commit=f7f0f2cf944162274f3b58f64b61e3dfa73bf12d
 _greetlerp_commit=b4e4af2568ae4937a0e9a29900948e45fda551ed
@@ -119,7 +120,6 @@ prepare() {
 }
 
 build() {
-    # 1. Build flake.lock-matched private Hypr* libraries and hyprlerp
     bash "$srcdir/lerp/packaging/native/build-hyprlerp-deps.sh" \
         --hyprlerp-src "$srcdir/hyprlerp" \
         --prefix "$srcdir/_hyprdeps"
@@ -140,7 +140,6 @@ build() {
         cmake --build "$srcdir/build-hyprlerp"
     )
 
-    # 2. Build quicklerp against system Qt 6
     cmake -S "$srcdir/quicklerp" -B "$srcdir/build-quicklerp" -G Ninja \
         -DCMAKE_BUILD_TYPE=Release \
         -DCMAKE_INSTALL_PREFIX=/usr/lib/quicklerp \
@@ -154,13 +153,11 @@ build() {
         -DBUILD_TESTING=OFF
     cmake --build "$srcdir/build-quicklerp"
 
-    # 3. Build greetlerp (greetd + agreety)
     (
         cd "$srcdir/greetlerp"
         cargo build --release --locked -p greetd -p agreety
     )
 
-    # 4. Build core/settings-core against system Qt 6
     cmake -S "$srcdir/core/settings-core" -B "$srcdir/build-settings-core" -G Ninja \
         -DCMAKE_BUILD_TYPE=Release \
         -DCMAKE_INSTALL_PREFIX=/usr \
@@ -172,7 +169,6 @@ build() {
         -DSETTINGSCORE_SCHEMA_DIR="$srcdir/core/qml/LerpCore/settings/schema"
     cmake --build "$srcdir/build-settings-core"
 
-    # 5. Build lerp-dev and lerp-portal against system Qt 6
     cmake -S "$srcdir/lerp/tools/lerp-dev" -B "$srcdir/build-lerp-dev" -G Ninja \
         -DCMAKE_BUILD_TYPE=Release \
         -DCMAKE_INSTALL_PREFIX=/usr \

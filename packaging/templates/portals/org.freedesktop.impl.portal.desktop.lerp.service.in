@@ -1,0 +1,4 @@
+[D-Bus Service]
+Name=org.freedesktop.impl.portal.desktop.lerp
+Exec=@PORTAL_BIN@
+SystemdService=lerp-portal-globalshortcuts.service

@@ -1,3 +1,4 @@
+# Generated from packaging/fedora/lerp.spec.in by packaging/sync.py — do not edit directly.
 %global _lto_cflags %{nil}
 %global __provides_exclude_from ^/usr/lib/hyprlerp/lib/.*$
 %if 0%{?suse_version}
@@ -7,9 +8,9 @@
 %endif
 
 Name:           lerp
-Version:        0.1.0~nightly
-Release:        1%{?dist}
-Summary:        macOS-inspired Wayland desktop environment (nightly channel)
+Version:        0.1.0
+Release:        0.1.nightly%{?dist}
+Summary:        macOS-inspired Wayland desktop environment built on hyprlerp and quicklerp (nightly)
 License:        GPL-3.0-or-later AND MIT AND BSD-3-Clause AND OFL-1.1
 URL:            https://github.com/thelerp/lerp
 ExclusiveArch:  x86_64

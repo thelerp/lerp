@@ -1,3 +1,4 @@
+# Generated from packaging/fedora/lerp.spec.in by packaging/sync.py — do not edit directly.
 %global _lto_cflags %{nil}
 %global __provides_exclude_from ^/usr/lib/hyprlerp/lib/.*$
 %if 0%{?suse_version}
@@ -6,12 +7,12 @@
 %global __requires_exclude ^lib(aquamarine|hyprutils|hyprgraphics|hyprlang|hyprwire|hyprtoolkit|hyprtoolkit-lua|hyprcursor)\\.so.*$
 %endif
 
-# Pinned commits synchronized with channels/stable.lock
-%global lerp_commit      394ec957d7b35e9e882e647aa4ecb5731f74951b
-%global core_commit      e44cf903f1a3377eb801cc8154f061e9d351fec4
-%global mac_commit       af4df687b9197bde8e1fc49e5fffaa00b9cd56d8
-%global greeter_commit   4fc51101d1d3fa45b9aa97713ec5e6346e0c9dbd
-%global hyprlerp_commit  2545a08a2e4ad9896df70bbd6eecf0abb2f2b44b
+# Pinned commits synchronized with channels/stable.lock via packaging/sync.py
+%global lerp_commit     394ec957d7b35e9e882e647aa4ecb5731f74951b
+%global core_commit     71a68014bdc915f6adc9e135e96e9a0b039acb0f
+%global mac_commit      b371b2d8a630933047f5640fbef172ae82d2a60c
+%global greeter_commit  91faee6605cca007126326c8ab140ab8fa8d8f55
+%global hyprlerp_commit 2545a08a2e4ad9896df70bbd6eecf0abb2f2b44b
 %global quicklerp_commit f7f0f2cf944162274f3b58f64b61e3dfa73bf12d
 %global greetlerp_commit b4e4af2568ae4937a0e9a29900948e45fda551ed
 
@@ -295,19 +296,16 @@ cmake -S src-tree/lerp/tools/lerp-dev -B build-lerp-dev -G Ninja \
 cmake --build build-lerp-dev %{?_smp_mflags}
 
 %install
-# hyprlerp
 DESTDIR="%{buildroot}" cmake --install build-hyprlerp
 rm -f %{buildroot}/usr/lib/hyprlerp/share/hypr/wall*.png
 install -d %{buildroot}/usr/lib/hyprlerp/lib
 cp -a _hyprdeps/lib/lib*.so* %{buildroot}/usr/lib/hyprlerp/lib/
 
-# quicklerp
 DESTDIR="%{buildroot}" cmake --install build-quicklerp
 if [ -e %{buildroot}/usr/lib/quicklerp/bin/quickshell ] && [ ! -e %{buildroot}/usr/lib/quicklerp/bin/qs ]; then
     ln -sfn quickshell %{buildroot}/usr/lib/quicklerp/bin/qs
 fi
 
-# greetlerp
 install -Dm755 src-tree/greetlerp/target/release/greetd %{buildroot}/usr/lib/greetlerp/bin/greetd
 install -Dm755 src-tree/greetlerp/target/release/agreety %{buildroot}/usr/lib/greetlerp/bin/agreety
 install -d %{buildroot}/usr/lib/systemd/system %{buildroot}/usr/lib/sysusers.d
@@ -340,7 +338,6 @@ m greeter render
 m greeter input
 EOF
 
-# lerp-core
 DESTDIR="%{buildroot}" cmake --install build-settings-core
 DESTDIR="%{buildroot}" cmake --install build-lerp-dev
 install -d %{buildroot}/usr/share/lerp/qml %{buildroot}/usr/bin
@@ -349,7 +346,6 @@ for f in src-tree/core/bin/*; do
     [ -f "$f" ] && install -Dm755 "$f" %{buildroot}/usr/bin/"$(basename -- "$f")"
 done
 
-# lerp-shell
 install -d %{buildroot}/usr/share/lerp/defaults/config/quickshell %{buildroot}/usr/share/lerp/greeter
 for shell in Mac LerpSettings LerpLock LerpGreeter LerpSurfaceKit; do
     if [ -d "src-tree/mac/config/quickshell/$shell" ]; then
@@ -365,7 +361,6 @@ for f in src-tree/greeter/bin/*; do
     [ -f "$f" ] && install -Dm755 "$f" %{buildroot}/usr/bin/"$(basename -- "$f")"
 done
 
-# lerp (desktop meta + configs + entrypoints)
 install -d %{buildroot}/usr/share/lerp/lib \
            %{buildroot}/usr/share/lerp/themes \
            %{buildroot}/usr/share/lerp/defaults/config/hypr/conf.d \

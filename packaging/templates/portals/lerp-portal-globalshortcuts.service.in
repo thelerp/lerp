@@ -1,0 +1,13 @@
+[Unit]
+Description=Lerp XDG Desktop Portal & ScreenSaver Backend
+PartOf=graphical-session.target
+After=graphical-session.target
+
+[Service]
+Type=dbus
+BusName=org.freedesktop.impl.portal.desktop.lerp
+ExecStart=@PORTAL_BIN@
+Restart=on-failure
+
+[Install]
+WantedBy=graphical-session.target

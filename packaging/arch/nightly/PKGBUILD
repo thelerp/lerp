@@ -1,3 +1,4 @@
+# Generated from packaging/arch/PKGBUILD.in by packaging/sync.py — do not edit directly.
 # Maintainer: dpejoh <me@dpejoh.com>
 pkgbase=lerp-desktop-git
 pkgname=('hyprlerp-git' 'quicklerp-git' 'greetlerp-git' 'lerp-core-git' 'lerp-shell-git' 'lerp-git')

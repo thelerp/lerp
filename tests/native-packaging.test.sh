@@ -179,4 +179,96 @@ env \
     LERP_RUNTIME_PREFIX="$STAGE_RT" \
     sh "$ROOT/bin/lerp-user-setup" --auto
 
+# 7. Canonical packaging sync check (Arch/Fedora specs + AUR mirrors must never drift)
+python3 "$ROOT/packaging/sync.py" --check \
+    || fail "packaging/sync.py --check detected drift"
+
+# 8. Cross-file parity against packaging/manifest.toml and portal templates
+python3 - "$ROOT" "$TMP" <<'PY'
+import pathlib, subprocess, sys, tomllib
+
+root = pathlib.Path(sys.argv[1])
+tmp = pathlib.Path(sys.argv[2])
+manifest = tomllib.loads((root / "packaging" / "manifest.toml").read_text(encoding="utf-8"))
+
+qml_modules = manifest["qml_modules"]
+for rel in ("packaging/builder/build-runtime.sh", "bin/lerp-user-setup", "uninstall.sh"):
+    text = (root / rel).read_text(encoding="utf-8")
+    for mod in qml_modules:
+        assert mod in text, f"{rel}: missing QML module {mod!r} from packaging/manifest.toml"
+
+core_cmake = root.parent / "core" / "settings-core" / "CMakeLists.txt"
+if core_cmake.is_file():
+    cmake_text = core_cmake.read_text(encoding="utf-8")
+    for mod in qml_modules:
+        assert f"URI {mod}" in cmake_text, f"{core_cmake}: missing URI {mod!r}"
+
+for rel in ("bin/lerp-user-setup", "packaging/arch/stable/PKGBUILD", "packaging/fedora/stable/lerp.spec"):
+    text = (root / rel).read_text(encoding="utf-8")
+    for shell in manifest["shell_configs"]:
+        assert shell in text, f"{rel}: missing shell config {shell!r} from packaging/manifest.toml"
+
+# Portal setup script output must match canonical packaging/templates/portals/*
+p_tmp = tmp / "portal-parity"
+p_cfg = p_tmp / "cfg"
+p_data = p_tmp / "data"
+p_bin = p_tmp / "bin"
+p_bin.mkdir(parents=True)
+fake_xdph = p_bin / "xdg-desktop-portal-hyprland"
+fake_xdph.write_text("#!/bin/sh\nexit 0\n", encoding="utf-8")
+fake_xdph.chmod(0o755)
+fake_portal = p_bin / "lerp-portal-globalshortcuts"
+fake_portal.write_text("#!/bin/sh\nexit 0\n", encoding="utf-8")
+fake_portal.chmod(0o755)
+
+subprocess.run(
+    [
+        "sh",
+        str(root / "bin" / "lerp-portal-setup"),
+        "--no-systemd",
+        "--with-session-target",
+        "--xdph",
+        str(fake_xdph),
+    ],
+    check=True,
+    env={
+        "HOME": str(p_tmp),
+        "PATH": "/usr/bin:/bin",
+        "XDG_CONFIG_HOME": str(p_cfg),
+        "XDG_DATA_HOME": str(p_data),
+        "XDG_BIN_HOME": str(p_bin),
+    },
+)
+
+tdir = root / "packaging" / "templates" / "portals"
+checks = [
+    (p_data / "lerp/portals/lerp.portal", (tdir / "lerp.portal").read_text(encoding="utf-8")),
+    (p_cfg / "xdg-desktop-portal/hyprland-portals.conf", (tdir / "hyprland-portals.conf").read_text(encoding="utf-8")),
+    (p_cfg / "systemd/user/lerp-session.target", (tdir / "lerp-session.target").read_text(encoding="utf-8")),
+    (
+        p_data / "dbus-1/services/org.freedesktop.impl.portal.desktop.hyprland.service",
+        (tdir / "org.freedesktop.impl.portal.desktop.hyprland.service.in").read_text(encoding="utf-8").replace("@XDPH_EXEC@", str(fake_xdph)),
+    ),
+    (
+        p_cfg / "systemd/user/xdg-desktop-portal-hyprland.service",
+        (tdir / "xdg-desktop-portal-hyprland.service.in").read_text(encoding="utf-8").replace("@XDPH_EXEC@", str(fake_xdph)),
+    ),
+    (
+        p_cfg / "systemd/user/lerp-portal-globalshortcuts.service",
+        (tdir / "lerp-portal-globalshortcuts.service.in").read_text(encoding="utf-8").replace("@PORTAL_BIN@", str(fake_portal)),
+    ),
+    (
+        p_data / "dbus-1/services/org.freedesktop.impl.portal.desktop.lerp.service",
+        (tdir / "org.freedesktop.impl.portal.desktop.lerp.service.in").read_text(encoding="utf-8").replace("@PORTAL_BIN@", str(fake_portal)),
+    ),
+    (
+        p_cfg / "systemd/user/xdg-desktop-portal.service.d/lerp-portal.conf",
+        (tdir / "lerp-portal.conf.in").read_text(encoding="utf-8").replace("@PORTAL_DIR@", str(p_data / "lerp/portals")),
+    ),
+]
+for actual_path, expected in checks:
+    actual = actual_path.read_text(encoding="utf-8")
+    assert actual == expected, f"portal template mismatch for {actual_path.name}:\n{actual!r}\n!=\n{expected!r}"
+PY
+
 echo "native-packaging: ok"

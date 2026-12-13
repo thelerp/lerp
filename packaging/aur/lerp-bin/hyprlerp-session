@@ -1,34 +1,85 @@
 #!/bin/sh
-# Lerp Wayland session launcher (Arch AUR lerp-bin package)
+# Start a Lerp session on hyprlerp instead of the system Hyprland.
+#
+# GDM/greetd runs this from the "Lerp" session entry. The stock "Hyprland"
+# entry stays untouched, so logging out and picking it is always the way back.
+#
+# Discovery order: HYPRLERP_PREFIX > $XDG_DATA_HOME/lerp/hyprlerp > /usr/lib/hyprlerp > /opt/lerp/current > /usr/bin/start-hyprland
 set -eu
 
-prefix="${HYPRLERP_PREFIX:-/opt/lerp/current}"
-if [ ! -x "$prefix/bin/Hyprland" ]; then
-    echo "hyprlerp-session: missing runtime at $prefix, falling back to /usr/bin/start-hyprland" >&2
+default_prefix=''
+default_config_mode=''
+
+explicit_prefix=${HYPRLERP_PREFIX:-}
+prefix=""
+if [ -n "$explicit_prefix" ]; then
+    prefix=$explicit_prefix
+elif [ -n "$default_prefix" ]; then
+    prefix="${HYPRLERP_PREFIX:-$default_prefix}"
+else
+    for cand in \
+        "${XDG_DATA_HOME:-$HOME/.local/share}/lerp/hyprlerp" \
+        "/usr/lib/hyprlerp" \
+        "/opt/lerp/current"; do
+        if [ -x "$cand/bin/Hyprland" ]; then
+            prefix=$cand
+            break
+        fi
+    done
+    [ -n "$prefix" ] || prefix="${XDG_DATA_HOME:-$HOME/.local/share}/lerp/hyprlerp"
+fi
+
+bin_home=${XDG_BIN_HOME:-$HOME/.local/bin}
+case ":${PATH:-}:" in
+    *":$bin_home:"*) ;;
+    *) export PATH="$bin_home:$PATH" ;;
+esac
+
+if [ ! -x "$prefix/bin/Hyprland" ] || { [ -z "$explicit_prefix" ] && [ "$prefix" = "${XDG_DATA_HOME:-$HOME/.local/share}/lerp/hyprlerp" ] && [ ! -x "$prefix/bin/start-hyprland" ]; }; then
+    # Never leave the user at a blank screen: fall back to the system build.
+    echo "hyprlerp-session: no build at $prefix, starting the system Hyprland" >&2
     exec /usr/bin/start-hyprland "$@"
 fi
 
 if command -v ldd >/dev/null 2>&1 && env -u LD_LIBRARY_PATH ldd "$prefix/bin/Hyprland" 2>/dev/null | grep -q 'not found'; then
-    echo "hyprlerp-session: $prefix/bin/Hyprland has unresolved libraries, falling back to /usr/bin/start-hyprland" >&2
+    # Rolling-release soname bumps (e.g. libhyprgraphics) invalidate a local
+    # build until compositor/build.sh is re-run; fall back instead of looping to GDM.
+    echo "hyprlerp-session: $prefix/bin/Hyprland has missing shared libraries (re-run compositor/build.sh); falling back to system Hyprland" >&2
     exec /usr/bin/start-hyprland "$@"
 fi
 
-if [ -x /usr/bin/lerp-user-setup ]; then
-    /usr/bin/lerp-user-setup --auto || true
+if [ -z "$explicit_prefix" ] && [ -z "$default_prefix" ] && { [ "$prefix" = "/usr/lib/hyprlerp" ] || [ "$prefix" = "/opt/lerp/current" ]; }; then
+    if [ -x /usr/bin/lerp-user-setup ]; then
+        /usr/bin/lerp-user-setup --auto || true
+    elif command -v lerp-user-setup >/dev/null 2>&1; then
+        lerp-user-setup --auto || true
+    fi
 fi
 
 export LERP_COMPOSITOR=hyprlerp
-export PATH="$prefix/bin:$HOME/.local/bin:$PATH"
-export XDG_DATA_DIRS="$prefix/share:${XDG_DATA_DIRS:-/usr/local/share:/usr/share}"
-_qml_add="${XDG_DATA_HOME:-$HOME/.local/share}/lerp/qml:$prefix/qml"
-for _qd in /usr/lib/lerp/qml /usr/share/lerp/qml; do
-    [ -d "$_qd" ] && _qml_add="$_qml_add:$_qd"
-done
-export QML_IMPORT_PATH="$_qml_add${QML_IMPORT_PATH:+:$QML_IMPORT_PATH}"
-export XDG_SESSION_TYPE=wayland
-export XDG_CURRENT_DESKTOP=Hyprland
-export XDG_SESSION_DESKTOP=Hyprland
-export QT_QPA_PLATFORM=wayland
+# hyprctl and hyprpm from the same build as this compositor, plus quicklerp when native.
+if [ -d /usr/lib/quicklerp/bin ] && [ "$prefix" = "/usr/lib/hyprlerp" ]; then
+    export PATH="$prefix/bin:/usr/lib/quicklerp/bin:$PATH"
+else
+    export PATH="$prefix/bin:$PATH"
+fi
+export PKG_CONFIG_PATH="$prefix/share/pkgconfig${PKG_CONFIG_PATH:+:$PKG_CONFIG_PATH}"
+if [ -z "$explicit_prefix" ] && { [ -n "$default_prefix" ] || [ "$prefix" = "/usr/lib/hyprlerp" ] || [ "$prefix" = "/opt/lerp/current" ]; }; then
+    export XDG_DATA_DIRS="$prefix/share:${XDG_DATA_DIRS:-/usr/local/share:/usr/share}"
+    _qml_add="${XDG_DATA_HOME:-$HOME/.local/share}/lerp/qml"
+    for _qd in "$prefix/qml" /usr/lib/lerp/qml /usr/share/lerp/qml /opt/lerp/current/qml; do
+        [ -d "$_qd" ] || continue
+        case ":$_qml_add:" in
+            *":$_qd:"*) ;;
+            *) _qml_add="$_qml_add:$_qd" ;;
+        esac
+    done
+    export QML_IMPORT_PATH="$_qml_add${QML_IMPORT_PATH:+:$QML_IMPORT_PATH}"
+fi
+export XDG_SESSION_TYPE="${XDG_SESSION_TYPE:-wayland}"
+export XDG_CURRENT_DESKTOP="${XDG_CURRENT_DESKTOP:-Hyprland}"
+export XDG_SESSION_DESKTOP="${XDG_SESSION_DESKTOP:-Hyprland}"
+export QT_QPA_PLATFORM="${QT_QPA_PLATFORM:-wayland}"
 
 # Fall back to C.UTF-8 if the active locale is missing or non-UTF-8.
 if command -v locale >/dev/null 2>&1; then
@@ -53,21 +104,50 @@ if [ -z "${XCURSOR_THEME:-}" ] && { [ -d "${XDG_DATA_HOME:-$HOME/.local/share}/i
     export HYPRCURSOR_SIZE=24
 fi
 
-if [ -d /sys/module/nvidia_drm ] || [ -e /dev/nvidia0 ]; then
-    export GBM_BACKEND=nvidia-drm
-    export __GLX_VENDOR_LIBRARY_NAME=nvidia
-    export LIBVA_DRIVER_NAME=nvidia
-    export NVD_BACKEND=direct
+_apply_nvidia=0
+if [ "${LERP_FORCE_NVIDIA:-}" = 1 ]; then
+    _apply_nvidia=1
+elif [ -d "${LERP_NVIDIA_DRM_SYSFS:-/sys/module/nvidia_drm}" ] || [ -e /dev/nvidia0 ]; then
+    _has_nvidia=0
+    _has_other=0
+    for _vendor_file in "${LERP_DRM_SYSFS:-/sys/class/drm}"/card*/device/vendor; do
+        [ -r "$_vendor_file" ] || continue
+        read -r _vendor < "$_vendor_file" || _vendor=""
+        case "$_vendor" in
+            0x10de|0x10DE) _has_nvidia=1 ;;
+            "") ;;
+            *) _has_other=1 ;;
+        esac
+    done
+    if [ "$_has_nvidia" = 1 ] && [ "$_has_other" = 0 ]; then
+        _apply_nvidia=1
+    fi
+fi
+if [ "$_apply_nvidia" = 1 ]; then
+    export GBM_BACKEND="${GBM_BACKEND:-nvidia-drm}"
+    export __GLX_VENDOR_LIBRARY_NAME="${__GLX_VENDOR_LIBRARY_NAME:-nvidia}"
+    export LIBVA_DRIVER_NAME="${LIBVA_DRIVER_NAME:-nvidia}"
+    export NVD_BACKEND="${NVD_BACKEND:-direct}"
 fi
 
-export LERP_HYPR_CONFIG_DIR="${XDG_CONFIG_HOME:-$HOME/.config}/lerp/hypr"
-if [ -x "$prefix/bin/start-hyprland" ]; then
-    if [ -f "$LERP_HYPR_CONFIG_DIR/hyprland.lua" ]; then
-        exec "$prefix/bin/start-hyprland" --no-nixgl --path "$prefix/bin/Hyprland" -- -c "$LERP_HYPR_CONFIG_DIR/hyprland.lua" "$@"
+if [ "$default_config_mode" = "merge" ]; then
+    # merge mode uses standard ~/.config/hypr/hyprland.lua
+    if [ -x "$prefix/bin/start-hyprland" ]; then
+        exec "$prefix/bin/start-hyprland" --no-nixgl --path "$prefix/bin/Hyprland" "$@"
     fi
-    exec "$prefix/bin/start-hyprland" --no-nixgl --path "$prefix/bin/Hyprland" "$@"
-elif [ -f "$LERP_HYPR_CONFIG_DIR/hyprland.lua" ]; then
-    exec "$prefix/bin/Hyprland" -c "$LERP_HYPR_CONFIG_DIR/hyprland.lua" "$@"
-else
     exec "$prefix/bin/Hyprland" "$@"
+elif [ "$default_config_mode" = "isolated" ] || [ -n "${LERP_HYPR_CONFIG_DIR:-}" ] || { [ -z "$explicit_prefix" ] && { [ "$prefix" = "/usr/lib/hyprlerp" ] || [ "$prefix" = "/opt/lerp/current" ]; }; }; then
+    export LERP_HYPR_CONFIG_DIR="${LERP_HYPR_CONFIG_DIR:-${XDG_CONFIG_HOME:-$HOME/.config}/lerp/hypr}"
+    if [ -x "$prefix/bin/start-hyprland" ]; then
+        if [ -f "$LERP_HYPR_CONFIG_DIR/hyprland.lua" ]; then
+            exec "$prefix/bin/start-hyprland" --no-nixgl --path "$prefix/bin/Hyprland" -- -c "$LERP_HYPR_CONFIG_DIR/hyprland.lua" "$@"
+        fi
+        exec "$prefix/bin/start-hyprland" --no-nixgl --path "$prefix/bin/Hyprland" "$@"
+    elif [ -f "$LERP_HYPR_CONFIG_DIR/hyprland.lua" ]; then
+        exec "$prefix/bin/Hyprland" -c "$LERP_HYPR_CONFIG_DIR/hyprland.lua" "$@"
+    else
+        exec "$prefix/bin/Hyprland" "$@"
+    fi
 fi
+
+exec "$prefix/bin/start-hyprland" --no-nixgl --path "$prefix/bin/Hyprland" "$@"

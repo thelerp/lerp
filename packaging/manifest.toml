@@ -1,0 +1,38 @@
+# Canonical packaging inventory shared across native specs, AUR mirrors,
+# lerp-up (embedded at compile time), and CI parity checks.
+schema_version = 1
+
+qml_modules = [
+    "SettingsCore",
+    "LerpFiles",
+    "LerpPlugins",
+    "LerpSystem",
+    "LerpSettingsBackend",
+]
+
+shell_configs = [
+    "Mac",
+    "LerpSettings",
+    "LerpLock",
+    "LerpGreeter",
+    "LerpSurfaceKit",
+]
+
+repos = [
+    "lerp",
+    "core",
+    "mac",
+    "greeter",
+    "hyprlerp",
+    "quicklerp",
+    "greetlerp",
+]
+
+[nightly_branches]
+lerp = "main"
+core = "main"
+mac = "main"
+greeter = "main"
+hyprlerp = "main"
+quicklerp = "quicklerp"
+greetlerp = "greetlerp"

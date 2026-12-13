@@ -1,0 +1,6 @@
+[Desktop Entry]
+Name=Lerp
+Comment=@COMMENT@
+Exec=@EXEC@
+@TRY_EXEC_LINE@Type=Application
+DesktopNames=Hyprland
