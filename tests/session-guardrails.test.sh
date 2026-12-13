@@ -61,9 +61,9 @@ done
 # 5. If sibling greeter checkout exists, verify Debian PAM stack + no live DM switch there too.
 GREETER_DIR="${LERP_GREETER_DIR:-$ROOT/../greeter}"
 if [ -f "$GREETER_DIR/scripts/install.sh" ]; then
-    for pat in 'pam_loginuid\.so' 'pam_limits\.so' 'pam_keyinit\.so' 'pam_env\.so' 'pam_kwallet5\.so'; do
+    for pat in 'pam_loginuid\.so' 'pam_limits\.so' 'pam_keyinit\.so' 'pam_env\.so' 'pam_kwallet5\.so' 'xdm_exec_t'; do
         grep -q "$pat" "$GREETER_DIR/scripts/install.sh" \
-            || fail "greeter/scripts/install.sh missing Debian PAM module: $pat"
+            || fail "greeter/scripts/install.sh missing required PAM/SELinux guard: $pat"
     done
     if grep -nE 'systemctl[[:space:]]+(enable[[:space:]]+--now|start)[[:space:]]+greet(lerp|d)(\.service)?' "$GREETER_DIR/scripts/install.sh" >/dev/null 2>&1; then
         fail "greeter/scripts/install.sh advises live DM switch (must instruct reboot)"

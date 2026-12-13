@@ -593,17 +593,28 @@ jobs:
         uses: actions/checkout@v7
         with:
           ref: main
+          path: lerp-lock-checkout
       - name: Commit updated channels/nightly.lock
         if: needs.resolve-meta.outputs.channel == 'nightly' && inputs.reuse_run_id == '' && github.ref_name == 'main'
         run: |
-          if [ -f release-files/VERSIONS_FULL.txt ] && [ -f channels/nightly.lock ]; then
-            python3 - release-files/VERSIONS_FULL.txt channels/nightly.lock <<'PY'
-          import sys, tomllib
-          versions = dict(line.split("=", 1) for line in open(sys.argv[1]) if "=" in line)
+          if [ -f release-files/VERSIONS_FULL.txt ] && [ -f lerp-lock-checkout/channels/nightly.lock ]; then
+            python3 - release-files/VERSIONS_FULL.txt lerp-lock-checkout/channels/nightly.lock <<'PY'
+          import re, sys, tomllib
+          sha_re = re.compile(r"^[0-9a-f]{40}$")
+          versions = {}
+          with open(sys.argv[1], encoding="utf-8") as vf:
+              for raw in vf:
+                  line = raw.strip()
+                  if "=" in line:
+                      k, v = line.split("=", 1)
+                      k, v = k.strip(), v.strip()
+                      if sha_re.match(v):
+                          versions[k] = v
           lock_path = sys.argv[2]
-          data = tomllib.load(open(lock_path, "rb"))
+          with open(lock_path, "rb") as lf:
+              data = tomllib.load(lf)
           def q(s):
-              return '"' + str(s).replace("\\", "\\\\").replace('"', '\\"') + '"'
+              return '"' + str(s).strip().replace("\\", "\\\\").replace('"', '\\"') + '"'
           tc = data.get("toolchain", {})
           lines = [
               "# Rolling nightly snapshot of Lerp (all 7 repositories).",
@@ -619,8 +630,12 @@ jobs:
               lines += ["", f"[repos.{name}]", f"branch = {q(e.get('branch', 'main'))}", f"commit = {q(versions.get(name, e['commit']))}"]
           for name, e in data.get("packages", {}).items():
               lines += ["", f"[packages.{name}]", f"branch = {q(e['branch'])}", f"commit = {q(versions.get(name, e['commit']))}", f"upstream_repo = {q(e['upstream_repo'])}", f"upstream_branch = {q(e['upstream_branch'])}", f"upstream_commit = {q(e['upstream_commit'])}"]
-          open(lock_path, "w").write("\n".join(lines) + "\n")
+          rendered = "\n".join(lines) + "\n"
+          tomllib.loads(rendered)
+          with open(lock_path, "w", encoding="utf-8") as out:
+              out.write(rendered)
           PY
+            cd lerp-lock-checkout
             if ! git diff --quiet channels/nightly.lock; then
               git config user.name "lerp-bot"
               git config user.email "bot@thelerp.org"

@@ -68,7 +68,12 @@ submit_job() {
 # Verify greetlerp.service booted cleanly as the active display manager.
 log "0. Verify greetlerp.service & PAM stack after clean reboot"
 systemctl is-active --quiet greetlerp.service || fail "greetlerp.service is not active"
-grep -q 'pam_loginuid\.so' /etc/pam.d/greetd || fail "/etc/pam.d/greetd missing pam_loginuid.so"
+if ! grep -q 'pam_loginuid\.so' /etc/pam.d/greetd; then
+    pam_inc=$(awk '/^[[:space:]]*session[[:space:]]+(include|substack)[[:space:]]+/ {print $3; exit}' /etc/pam.d/greetd)
+    if [[ -z "$pam_inc" ]] || ! grep -q 'pam_loginuid\.so' "/etc/pam.d/$pam_inc" "/usr/lib/pam.d/$pam_inc" 2>/dev/null; then
+        fail "/etc/pam.d/greetd (and included stack '${pam_inc:-none}') missing pam_loginuid.so"
+    fi
+fi
 wait_for_greeter 30
 echo "greetlerp.service active and mock-greeter ready."
 
@@ -249,13 +254,18 @@ fi
 if [[ "$DISTRO_SELINUX" == "1" ]] && command -v getenforce >/dev/null 2>&1; then
     sel_mode=$(getenforce)
     echo "SELinux mode: $sel_mode"
+    [[ "$sel_mode" == "Enforcing" ]] || fail "expected SELinux Enforcing mode on $DISTRO_SELINUX guest, got: $sel_mode"
+    greetd_ctx=$(ls -Z /opt/lerp/current/bin/greetd 2>/dev/null || true)
+    echo "greetd SELinux context: $greetd_ctx"
+    printf '%s\n' "$greetd_ctx" | grep -q ':xdm_exec_t:' \
+        || fail "expected /opt/lerp/current/bin/greetd to have xdm_exec_t context (got: $greetd_ctx)"
     if command -v ausearch >/dev/null 2>&1; then
-        avcs=$(ausearch -m avc -ts recent 2>/dev/null | grep -iE 'greetd|lerp' || true)
+        avcs=$(ausearch --input-logs -m avc -ts boot 2>/dev/null | grep -iE 'greetd|lerp|xdm_t' || true)
         if [[ -n "$avcs" ]]; then
             echo "$avcs" >&2
             fail "SELinux AVC denials detected for greetd/lerp"
         fi
-        echo "SELinux AVC audit: 0 greetd/lerp denials."
+        echo "SELinux AVC audit: 0 greetd/lerp/xdm_t denials."
     fi
 fi
 

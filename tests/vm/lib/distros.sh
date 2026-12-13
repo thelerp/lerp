@@ -45,11 +45,11 @@ EOF
             ;;
         fedora)
             cat <<'EOF'
-dnf install -y -q \
+dnf install -y -q --setopt=install_weak_deps=False \
     polkit NetworkManager bluez udisks2 \
     dbus-daemon systemd-pam systemd-udev \
     kbd xorg-x11-server-Xorg xorg-x11-xinit xorg-x11-xauth \
-    xorg-x11-drv-fbdev xorg-x11-drv-vesa xorg-x11-drv-libinput \
+    xorg-x11-drv-libinput mesa-dri-drivers \
     sddm jq python3 audit policycoreutils-python-utils
 systemctl enable NetworkManager.service sddm.service >/dev/null 2>&1 || true
 systemctl set-default graphical.target >/dev/null 2>&1 || true

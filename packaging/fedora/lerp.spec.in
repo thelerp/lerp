@@ -363,6 +363,19 @@ EOF
 
 printf '%s-%s\n' "%{version}" "%{release}" > %{buildroot}/usr/share/lerp/.version
 
+%post -n greetlerp
+if [ -d /sys/fs/selinux ]; then
+    if command -v semanage >/dev/null 2>&1; then
+        semanage fcontext -a -t xdm_exec_t '/usr/lib/greetlerp/bin/greetd' >/dev/null 2>&1 \
+            || semanage fcontext -m -t xdm_exec_t '/usr/lib/greetlerp/bin/greetd' >/dev/null 2>&1 || :
+    fi
+    if command -v restorecon >/dev/null 2>&1; then
+        restorecon -F /usr/lib/greetlerp/bin/greetd >/dev/null 2>&1 || :
+    elif command -v chcon >/dev/null 2>&1; then
+        chcon -t xdm_exec_t /usr/lib/greetlerp/bin/greetd >/dev/null 2>&1 || :
+    fi
+fi
+
 %preun -n greetlerp
 if [ "$1" -eq 0 ] && command -v systemctl >/dev/null 2>&1; then
     systemctl disable greetlerp.service >/dev/null 2>&1 || :
@@ -370,8 +383,13 @@ if [ "$1" -eq 0 ] && command -v systemctl >/dev/null 2>&1; then
 fi
 
 %postun -n greetlerp
-if [ "$1" -eq 0 ] && command -v systemctl >/dev/null 2>&1; then
-    systemctl daemon-reload >/dev/null 2>&1 || :
+if [ "$1" -eq 0 ]; then
+    if [ -d /sys/fs/selinux ] && command -v semanage >/dev/null 2>&1; then
+        semanage fcontext -d '/usr/lib/greetlerp/bin/greetd' >/dev/null 2>&1 || :
+    fi
+    if command -v systemctl >/dev/null 2>&1; then
+        systemctl daemon-reload >/dev/null 2>&1 || :
+    fi
 fi
 
 %files -n hyprlerp
