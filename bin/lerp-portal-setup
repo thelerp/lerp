@@ -55,6 +55,7 @@ Description=Portal service (Hyprland implementation)
 PartOf=graphical-session.target
 After=graphical-session.target
 ConditionEnvironment=WAYLAND_DISPLAY
+ConditionEnvironment=HYPRLAND_INSTANCE_SIGNATURE
 
 [Service]
 Type=dbus
@@ -126,6 +127,7 @@ cat > "$XDG_CONFIG_HOME/systemd/user/lerp-portal-globalshortcuts.service" <<EOF
 Description=Lerp XDG Desktop Portal & ScreenSaver Backend
 PartOf=graphical-session.target
 After=graphical-session.target
+ConditionEnvironment=HYPRLAND_INSTANCE_SIGNATURE
 
 [Service]
 Type=dbus
@@ -134,7 +136,7 @@ ExecStart=$portal_bin
 Restart=on-failure
 
 [Install]
-WantedBy=graphical-session.target
+WantedBy=lerp-session.target
 EOF
 
 cat > "$XDG_DATA_HOME/dbus-1/services/org.freedesktop.impl.portal.desktop.lerp.service" <<EOF
@@ -151,6 +153,11 @@ EOF
 
 if [ "$NO_SYSTEMD" = 0 ] && command -v systemctl >/dev/null 2>&1; then
     systemctl --user daemon-reload 2>/dev/null || true
-    systemctl --user enable --now lerp-portal-globalshortcuts.service 2>/dev/null || true
-    systemctl --user restart xdg-desktop-portal.service 2>/dev/null || true
+    # Re-enable so any stale WantedBy=graphical-session.target symlink from older installs is replaced.
+    systemctl --user reenable lerp-portal-globalshortcuts.service 2>/dev/null \
+        || systemctl --user enable lerp-portal-globalshortcuts.service 2>/dev/null || true
+    if [ -n "${HYPRLAND_INSTANCE_SIGNATURE:-}" ]; then
+        systemctl --user start lerp-portal-globalshortcuts.service 2>/dev/null || true
+        systemctl --user restart xdg-desktop-portal.service 2>/dev/null || true
+    fi
 fi

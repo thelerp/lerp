@@ -2,6 +2,7 @@
 Description=Lerp XDG Desktop Portal & ScreenSaver Backend
 PartOf=graphical-session.target
 After=graphical-session.target
+ConditionEnvironment=HYPRLAND_INSTANCE_SIGNATURE
 
 [Service]
 Type=dbus
@@ -10,4 +11,4 @@ ExecStart=@PORTAL_BIN@
 Restart=on-failure
 
 [Install]
-WantedBy=graphical-session.target
+WantedBy=lerp-session.target
