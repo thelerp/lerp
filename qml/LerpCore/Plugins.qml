@@ -164,7 +164,7 @@ Scope {
             version: typeof manifest.version === "string" && manifest.version !== "" ? manifest.version : "",
             dir: raw.dir,
             builtin: raw.builtin === true,
-            required: manifest.required === true,
+            required: raw.builtin === true && manifest.required === true,
             trusted: raw.builtin === true,
             manifest: manifest,
             error: "",
@@ -388,7 +388,7 @@ Scope {
         if (pid === "")
             return;
         var descriptor = root.byId(pid);
-        if (descriptor && descriptor.required === true && on !== true)
+        if (descriptor && descriptor.builtin === true && descriptor.required === true && on !== true)
             return;
         if (!descriptor)
             descriptor = { id: pid, builtin: false, required: false, error: "", manifest: ({}) };

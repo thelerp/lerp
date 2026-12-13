@@ -22,11 +22,12 @@ private slots:
     void scanFindsManifestsAndReportsBrokenOnes();
     void skipsHiddenNodeModulesAndFoldersWithoutManifest();
     void builtinRootComesAfterUserRoot();
-    void symlinkedPluginFolderIsDiscovered();
+    void symlinkedPluginFolderIsRejected();
     void missingRootsAreQuiet();
     void asyncScanEmitsEntriesThenFinished();
     void topLevelArrayAndScalarManifests();
-    void symlinkedManifestAndRootAreFollowed();
+    void symlinkedManifestIsRejectedWhileSymlinkedRootWorks();
+    void symlinkedEntryPointsAndStartupCheckAreRejected();
     void emptyRootDoesNotScanWorkingDirectory();
     void duplicateRootsProduceSeparateRows();
     void newerScanSupersedesOlder();
@@ -132,7 +133,7 @@ void TestPluginScanner::builtinRootComesAfterUserRoot()
              QStringLiteral("a.builtin"));
 }
 
-void TestPluginScanner::symlinkedPluginFolderIsDiscovered()
+void TestPluginScanner::symlinkedPluginFolderIsRejected()
 {
     const QString user = m_home.filePath(QStringLiteral("user"));
     const QString checkout = m_home.filePath(QStringLiteral("checkout"));
@@ -146,9 +147,8 @@ void TestPluginScanner::symlinkedPluginFolderIsDiscovered()
 
     const QVariantList rows = PluginScanner::scanRoot(user, false);
     QCOMPARE(rows.size(), 1);
-    QCOMPARE(rows.first().toMap().value(QStringLiteral("manifest")).toMap()
-                 .value(QStringLiteral("id")).toString(),
-             QStringLiteral("org.example.dev"));
+    QVERIFY(!rows.first().toMap().value(QStringLiteral("error")).toString().isEmpty());
+    QVERIFY(!rows.first().toMap().contains(QStringLiteral("manifest")));
 }
 
 void TestPluginScanner::missingRootsAreQuiet()
@@ -236,11 +236,12 @@ void TestPluginScanner::topLevelArrayAndScalarManifests()
     QVERIFY(!scalarPayload.contains(QStringLiteral("manifest")));
 }
 
-void TestPluginScanner::symlinkedManifestAndRootAreFollowed()
+void TestPluginScanner::symlinkedManifestIsRejectedWhileSymlinkedRootWorks()
 {
     const QString realRoot = m_home.filePath(QStringLiteral("real-root"));
     const QString manifests = m_home.filePath(QStringLiteral("manifests"));
-    QVERIFY(QDir().mkpath(realRoot + QStringLiteral("/followed-manifest")));
+    QVERIFY(QDir().mkpath(realRoot + QStringLiteral("/linked-manifest")));
+    QVERIFY(QDir().mkpath(realRoot + QStringLiteral("/regular-plugin")));
     QVERIFY(QDir().mkpath(manifests));
 
     QFile source(manifests + QStringLiteral("/plugin.json"));
@@ -248,7 +249,12 @@ void TestPluginScanner::symlinkedManifestAndRootAreFollowed()
     source.write(R"({"id":"org.example.linked","kinds":["panel"]})");
     source.close();
     QVERIFY(QFile::link(source.fileName(),
-                        realRoot + QStringLiteral("/followed-manifest/manifest.json")));
+                        realRoot + QStringLiteral("/linked-manifest/manifest.json")));
+
+    QFile regular(realRoot + QStringLiteral("/regular-plugin/manifest.json"));
+    QVERIFY(regular.open(QIODevice::WriteOnly));
+    regular.write(R"({"id":"org.example.regular","kinds":["panel"]})");
+    regular.close();
 
     // A broken manifest symlink is a silent skip, not an error row.
     QVERIFY(QDir().mkpath(realRoot + QStringLiteral("/broken-manifest")));
@@ -259,13 +265,68 @@ void TestPluginScanner::symlinkedManifestAndRootAreFollowed()
     QVERIFY(QFile::link(realRoot, linkedRoot));
 
     const QVariantList rows = PluginScanner::scanRoot(linkedRoot, true);
-    QCOMPARE(rows.size(), 1);
-    QCOMPARE(rows.first().toMap().value(QStringLiteral("dir")).toString(),
-             linkedRoot + QStringLiteral("/followed-manifest"));
-    QCOMPARE(rows.first().toMap().value(QStringLiteral("builtin")).toBool(), true);
-    QCOMPARE(rows.first().toMap().value(QStringLiteral("manifest")).toMap()
+    QCOMPARE(rows.size(), 2);
+    QCOMPARE(rows.at(0).toMap().value(QStringLiteral("dir")).toString(),
+             linkedRoot + QStringLiteral("/linked-manifest"));
+    QVERIFY(!rows.at(0).toMap().value(QStringLiteral("error")).toString().isEmpty());
+    QVERIFY(!rows.at(0).toMap().contains(QStringLiteral("manifest")));
+
+    QCOMPARE(rows.at(1).toMap().value(QStringLiteral("dir")).toString(),
+             linkedRoot + QStringLiteral("/regular-plugin"));
+    QCOMPARE(rows.at(1).toMap().value(QStringLiteral("builtin")).toBool(), true);
+    QCOMPARE(rows.at(1).toMap().value(QStringLiteral("manifest")).toMap()
                  .value(QStringLiteral("id")).toString(),
-             QStringLiteral("org.example.linked"));
+             QStringLiteral("org.example.regular"));
+}
+
+void TestPluginScanner::symlinkedEntryPointsAndStartupCheckAreRejected()
+{
+    const QString user = m_home.filePath(QStringLiteral("user"));
+    const QString outside = m_home.filePath(QStringLiteral("outside.sh"));
+    QVERIFY(QDir().mkpath(user));
+    {
+        QFile f(outside);
+        QVERIFY(f.open(QIODevice::WriteOnly));
+        f.write("#!/bin/sh\necho hi\n");
+    }
+
+    const QString badEntry = makePlugin(
+        user, QStringLiteral("org.example.badentry"),
+        R"({"id":"org.example.badentry","kinds":["panel"],"entryPoints":{"panel":"Panel.qml"}})");
+    QVERIFY(QFile::link(outside, badEntry + QStringLiteral("/Panel.qml")));
+
+    const QString badStartup = makePlugin(
+        user, QStringLiteral("org.example.badstartup"),
+        R"({"id":"org.example.badstartup","kinds":["panel"],"entryPoints":{"panel":"Panel.qml"},"startupCheck":"check.sh"})");
+    {
+        QFile panel(badStartup + QStringLiteral("/Panel.qml"));
+        QVERIFY(panel.open(QIODevice::WriteOnly));
+        panel.write("import QtQuick\nItem {}\n");
+    }
+    QVERIFY(QFile::link(outside, badStartup + QStringLiteral("/check.sh")));
+
+    const QString goodStartup = makePlugin(
+        user, QStringLiteral("org.example.goodstartup"),
+        R"({"id":"org.example.goodstartup","kinds":["panel"],"entryPoints":{"panel":"Panel.qml"},"startupCheck":"check.sh"})");
+    {
+        QFile panel(goodStartup + QStringLiteral("/Panel.qml"));
+        QVERIFY(panel.open(QIODevice::WriteOnly));
+        panel.write("import QtQuick\nItem {}\n");
+        QFile chk(goodStartup + QStringLiteral("/check.sh"));
+        QVERIFY(chk.open(QIODevice::WriteOnly));
+        chk.write("#!/bin/sh\nexit 0\n");
+    }
+
+    const QVariantList rows = PluginScanner::scanRoot(user, false);
+    QCOMPARE(rows.size(), 3);
+    QVERIFY(!rows.at(0).toMap().value(QStringLiteral("error")).toString().isEmpty());
+    QVERIFY(!rows.at(0).toMap().contains(QStringLiteral("manifest")));
+    QVERIFY(!rows.at(1).toMap().value(QStringLiteral("error")).toString().isEmpty());
+    QVERIFY(!rows.at(1).toMap().contains(QStringLiteral("manifest")));
+    QVERIFY(rows.at(2).toMap().value(QStringLiteral("error")).toString().isEmpty());
+    QCOMPARE(rows.at(2).toMap().value(QStringLiteral("manifest")).toMap()
+                 .value(QStringLiteral("id")).toString(),
+             QStringLiteral("org.example.goodstartup"));
 }
 
 void TestPluginScanner::emptyRootDoesNotScanWorkingDirectory()

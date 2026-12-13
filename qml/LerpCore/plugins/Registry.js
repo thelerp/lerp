@@ -47,7 +47,7 @@ function onByDefault(descriptor) {
 function isEnabled(descriptor, state) {
     if (!isObject(descriptor) || descriptor.error !== "")
         return false;
-    if (descriptor.required === true)
+    if (descriptor.builtin === true && descriptor.required === true)
         return true;
     if (!isNonEmptyString(descriptor.id))
         return false;
@@ -67,7 +67,7 @@ function setEnabledState(state, descriptor, on) {
     current.enabled = without(current.enabled, id);
     current.disabled = without(current.disabled, id);
 
-    if (descriptor.required === true)
+    if (descriptor.builtin === true && descriptor.required === true)
         return current;
     if (onByDefault(descriptor)) {
         if (on === false)

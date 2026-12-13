@@ -288,12 +288,14 @@ function validateEntryPoints(manifest, errors) {
     }
 }
 
-function validateFlags(manifest, errors) {
+function validateFlags(manifest, errors, builtin) {
     var flags = ["keepLoaded", "required"];
     for (var i = 0; i < flags.length; i++) {
         if (hasOwn(manifest, flags[i]) && typeof manifest[flags[i]] !== "boolean")
             errors.push(flags[i] + " must be a boolean");
     }
+    if (builtin !== true && manifest.required === true)
+        errors.push("required is only allowed for built-in plugins");
 }
 
 function validateCapabilities(manifest, errors) {
@@ -369,7 +371,7 @@ function validate(manifest, dir, builtin) {
     validateIdentity(manifest, errors, builtin);
     validateKinds(manifest, errors);
     validateEntryPoints(manifest, errors);
-    validateFlags(manifest, errors);
+    validateFlags(manifest, errors, builtin);
     validateCapabilities(manifest, errors);
     validateSessionModes(manifest, errors);
     validateStartupCheck(manifest, errors);

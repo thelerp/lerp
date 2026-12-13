@@ -137,6 +137,37 @@ void collectRootWatch(const QString &root, QSet<QString> *dirs,
     }
 }
 
+QString checkSafeRelativePath(const QString &dirPath, const QString &canonicalRoot,
+                              const QString &rel, const QString &label)
+{
+    if (rel.isEmpty() || rel.startsWith(QLatin1Char('/'))
+        || rel.split(QLatin1Char('/')).contains(QStringLiteral("..")))
+        return {};
+    const QString target = dirPath + QLatin1Char('/') + rel;
+    const QFileInfo targetInfo(target);
+    if (!targetInfo.exists() && !targetInfo.isSymLink())
+        return {};
+    // Check every path component inside the plugin for symlinks escaping canonicalRoot.
+    QString walk = dirPath;
+    bool hasInternalSymlink = false;
+    for (const QString &part : rel.split(QLatin1Char('/'))) {
+        if (part.isEmpty() || part == QLatin1String("."))
+            continue;
+        walk += QLatin1Char('/') + part;
+        if (QFileInfo(walk).isSymLink()) {
+            hasInternalSymlink = true;
+            break;
+        }
+    }
+    const QString canonicalTarget = targetInfo.canonicalFilePath();
+    if (hasInternalSymlink || canonicalTarget.isEmpty()
+        || (canonicalTarget != canonicalRoot
+            && !canonicalTarget.startsWith(canonicalRoot + QLatin1Char('/')))) {
+        return label + QStringLiteral(" escapes plugin directory: ") + rel;
+    }
+    return {};
+}
+
 QVariantMap readManifestRow(const QString &dirPath, const QString &manifestPath, bool builtin)
 {
     QVariantMap row{
@@ -147,6 +178,13 @@ QVariantMap readManifestRow(const QString &dirPath, const QString &manifestPath,
         row.insert(QStringLiteral("error"), detail.isEmpty() ? fallback : detail);
         return row;
     };
+
+    if (QFileInfo(dirPath).isSymLink())
+        return fail(QStringLiteral("plugin directory must not be a symlink"),
+                    QStringLiteral("unsafe plugin directory"));
+    if (QFileInfo(manifestPath).isSymLink())
+        return fail(QStringLiteral("manifest.json must not be a symlink"),
+                    QStringLiteral("unsafe manifest"));
 
     QFile manifest(manifestPath);
     if (!manifest.open(QIODevice::ReadOnly))
@@ -172,32 +210,18 @@ QVariantMap readManifestRow(const QString &dirPath, const QString &manifestPath,
             for (auto it = eps.constBegin(); it != eps.constEnd(); ++it) {
                 if (!it.value().isString())
                     continue;
-                const QString rel = it.value().toString();
-                if (rel.isEmpty() || rel.startsWith(QLatin1Char('/'))
-                    || rel.split(QLatin1Char('/')).contains(QStringLiteral("..")))
-                    continue;
-                const QString target = dirPath + QLatin1Char('/') + rel;
-                const QFileInfo targetInfo(target);
-                if (!targetInfo.exists() && !targetInfo.isSymLink())
-                    continue;
-                // Check every path component inside the plugin for symlinks escaping canonicalRoot.
-                QString walk = dirPath;
-                bool hasInternalSymlink = false;
-                for (const QString &part : rel.split(QLatin1Char('/'))) {
-                    walk += QLatin1Char('/') + part;
-                    if (QFileInfo(walk).isSymLink()) {
-                        hasInternalSymlink = true;
-                        break;
-                    }
-                }
-                const QString canonicalTarget = targetInfo.canonicalFilePath();
-                if (hasInternalSymlink || canonicalTarget.isEmpty()
-                    || (canonicalTarget != canonicalRoot
-                        && !canonicalTarget.startsWith(canonicalRoot + QLatin1Char('/')))) {
-                    return fail(QStringLiteral("entry point escapes plugin directory: ") + rel,
-                                QStringLiteral("unsafe entry point"));
-                }
+                const QString err = checkSafeRelativePath(
+                    dirPath, canonicalRoot, it.value().toString(), QStringLiteral("entry point"));
+                if (!err.isEmpty())
+                    return fail(err, QStringLiteral("unsafe entry point"));
             }
+        }
+        const QJsonValue startupVal = obj.value(QStringLiteral("startupCheck"));
+        if (!canonicalRoot.isEmpty() && startupVal.isString()) {
+            const QString err = checkSafeRelativePath(
+                dirPath, canonicalRoot, startupVal.toString(), QStringLiteral("startupCheck"));
+            if (!err.isEmpty())
+                return fail(err, QStringLiteral("unsafe startupCheck"));
         }
     }
 
