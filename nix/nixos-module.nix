@@ -56,6 +56,13 @@ in
       pkgs.quicklerp
     ];
 
+    systemd.tmpfiles.rules = lib.mkIf cfg.greeter.enable [
+      "d /etc/lerp-greeter 0755 root root -"
+      "d /var/lib/lerp-greeter 0750 greeter greeter -"
+      "d /var/cache/lerp-greeter 0755 root root -"
+      "d /var/cache/lerp-greeter/users 0755 root root -"
+    ];
+
     services.greetd = lib.mkIf cfg.greeter.enable {
       enable = true;
       package = pkgs.greetlerp;

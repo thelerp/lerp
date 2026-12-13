@@ -107,15 +107,23 @@ stdenvNoCC.mkDerivation {
 
     printf 'nix-%s\n' "${lerpRev}" > "$out/share/lerp/.version"
 
+    if [ -x "$out/bin/hyprlerp-session" ]; then
+      wrapProgram "$out/bin/hyprlerp-session" \
+        --prefix PATH : "${runtimePath}:$out/bin:${lerp-core}/bin:${lerp-core}/libexec/lerp" \
+        --set HYPRLERP_PREFIX "${hyprlerp}" \
+        --set-default LERP_DESKTOP_DIR "$out/share/lerp/defaults" \
+        --set-default LERP_RUNTIME_PREFIX "${lerp-core}" \
+        --prefix QML_IMPORT_PATH : "${lerp-core}/lib/lerp/qml:${lerp-core}/share/lerp/qml"
+    fi
+
     for wrapbin in \
-      "$out/bin/hyprlerp-session" \
       "$out/bin/lerp-user-setup" \
       "$out/bin/lerp-start" \
       "$out/bin/lerp-settings" \
       "$out/bin/lerp"; do
       if [ -x "$wrapbin" ]; then
         wrapProgram "$wrapbin" \
-          --prefix PATH : "${runtimePath}:$out/bin:${lerp-core}/libexec/lerp" \
+          --prefix PATH : "${runtimePath}:$out/bin:${lerp-core}/bin:${lerp-core}/libexec/lerp" \
           --set-default LERP_DESKTOP_DIR "$out/share/lerp/defaults" \
           --set-default LERP_RUNTIME_PREFIX "${lerp-core}" \
           --prefix QML_IMPORT_PATH : "${lerp-core}/lib/lerp/qml:${lerp-core}/share/lerp/qml"

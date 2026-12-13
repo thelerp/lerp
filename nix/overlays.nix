@@ -25,6 +25,11 @@ in
   lerp-shell = final.callPackage ./lerp-shell.nix {
     macSrc = inputs.mac;
     greeterSrc = inputs.greeter;
+    inherit (final)
+      hyprlerp
+      quicklerp
+      lerp-core
+      ;
   };
 
   lerp = final.callPackage ./lerp.nix {
