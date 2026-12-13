@@ -1170,24 +1170,26 @@ void TestSystem::themeSyncAtomicIniPreservation()
     const QString qt6Path = cfgDir + QStringLiteral("/qt6ct/qt6ct.conf");
     const QString qt5Path = cfgDir + QStringLiteral("/qt5ct/qt5ct.conf");
 
-    writeFile(gtk3Path,
-              "# user gtk3 config\n"
-              "[Settings]\n"
-              "gtk-cursor-theme-name=Adwaita\n"
-              "gtk-application-prefer-dark-theme=0\n"
-              "gtk-application-prefer-dark-theme=0\n"
-              "gtk-enable-animations=1\n"
-              "\n"
-              "[Other]\n"
-              "custom-key=keep-me\n");
+    const QString origGtk3 =
+        "# user gtk3 config\n"
+        "[Settings]\n"
+        "gtk-cursor-theme-name=Adwaita\n"
+        "gtk-application-prefer-dark-theme=0\n"
+        "gtk-application-prefer-dark-theme=0\n"
+        "gtk-enable-animations=1\n"
+        "\n"
+        "[Other]\n"
+        "custom-key=keep-me\n";
+    writeFile(gtk3Path, origGtk3.toUtf8());
 
-    writeFile(qt6Path,
-              "[Appearance]\n"
-              "style=Fusion\n"
-              "icon_theme=OldTheme\n"
-              "\n"
-              "[Fonts]\n"
-              "general=\"Inter,11,-1,5,400,0,0,0,0,0\"\n");
+    const QString origQt6 =
+        "[Appearance]\n"
+        "style=Fusion\n"
+        "icon_theme=OldTheme\n"
+        "\n"
+        "[Fonts]\n"
+        "general=\"Inter,11,-1,5,400,0,0,0,0,0\"\n";
+    writeFile(qt6Path, origQt6.toUtf8());
 
     ScopedEnvVar envCfg("XDG_CONFIG_HOME", cfgDir.toUtf8());
     ScopedEnvVar envData("XDG_DATA_HOME", dataDir.toUtf8());
@@ -1195,6 +1197,10 @@ void TestSystem::themeSyncAtomicIniPreservation()
 
     ThemeSync sync;
     QVERIFY(sync.syncDesktopTheme(true, QString(), QStringLiteral("Papirus-Dark"), QString()));
+
+    QCOMPARE(readTextFile(gtk3Path + QStringLiteral(".lerp-backup")), origGtk3);
+    QCOMPARE(readTextFile(qt6Path + QStringLiteral(".lerp-backup")), origQt6);
+    QVERIFY(!QFileInfo::exists(gtk4Path + QStringLiteral(".lerp-backup")));
 
     const QString gtk3Dark = readTextFile(gtk3Path);
     QVERIFY(gtk3Dark.contains(QLatin1String("# user gtk3 config\n")));
@@ -1220,6 +1226,27 @@ void TestSystem::themeSyncAtomicIniPreservation()
 
     QVERIFY(sync.syncDesktopTheme(false, QStringLiteral("adw-gtk3"),
                                   QStringLiteral("Papirus-Light"), QStringLiteral("Inter 11")));
+    // Subsequent syncs must never overwrite the original .lerp-backup files.
+    QCOMPARE(readTextFile(gtk3Path + QStringLiteral(".lerp-backup")), origGtk3);
+    QCOMPARE(readTextFile(qt6Path + QStringLiteral(".lerp-backup")), origQt6);
+
+    // An empty file does not get a .lerp-backup.
+    const QString emptyIni = cfgDir + QStringLiteral("/empty.ini");
+    writeFile(emptyIni, "");
+    QVERIFY(sync.updateIniFile(emptyIni, QStringLiteral("Settings"),
+                               {{QStringLiteral("k"), QStringLiteral("v")}}));
+    QVERIFY(!QFileInfo::exists(emptyIni + QStringLiteral(".lerp-backup")));
+
+    // A symlinked .lerp-backup must be refused without overwriting the link target.
+    const QString symIni = cfgDir + QStringLiteral("/sym.ini");
+    const QString secretTarget = cfgDir + QStringLiteral("/secret.txt");
+    writeFile(symIni, "[Settings]\nk=old\n");
+    writeFile(secretTarget, "do-not-overwrite\n");
+    QVERIFY(QFile::link(secretTarget, symIni + QStringLiteral(".lerp-backup")));
+    QVERIFY(!sync.updateIniFile(symIni, QStringLiteral("Settings"),
+                                {{QStringLiteral("k"), QStringLiteral("new")}}));
+    QCOMPARE(readTextFile(secretTarget), QStringLiteral("do-not-overwrite\n"));
+    QCOMPARE(readTextFile(symIni), QStringLiteral("[Settings]\nk=old\n"));
     const QString gtk3Light = readTextFile(gtk3Path);
     QVERIFY(gtk3Light.contains(QLatin1String("gtk-application-prefer-dark-theme=0\n")));
     QVERIFY(gtk3Light.contains(QLatin1String("gtk-theme-name=adw-gtk3\n")));

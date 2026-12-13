@@ -58,6 +58,36 @@ void runGsettings(const QString &executable, const QString &key, const QString &
                              value});
 }
 
+bool backupOnce(const QString &filePath, const QByteArray &originalBytes)
+{
+    if (originalBytes.isEmpty())
+        return true;
+    const QString backupPath = filePath + QStringLiteral(".lerp-backup");
+    const QFileInfo backupInfo(backupPath);
+    if (backupInfo.isSymLink()) {
+        qCInfo(lcThemeSync) << "refusing symlinked backup" << backupPath;
+        return false;
+    }
+    if (backupInfo.exists())
+        return backupInfo.isFile();
+
+    QSaveFile backup(backupPath);
+    backup.setDirectWriteFallback(false);
+    if (!backup.open(QIODevice::WriteOnly)) {
+        qCInfo(lcThemeSync) << "cannot open backup" << backupPath << backup.errorString();
+        return false;
+    }
+    if (backup.write(originalBytes) != originalBytes.size()) {
+        backup.cancelWriting();
+        return false;
+    }
+    if (!backup.commit()) {
+        qCInfo(lcThemeSync) << "cannot commit backup" << backupPath << backup.errorString();
+        return false;
+    }
+    return true;
+}
+
 } // namespace
 
 ThemeSync::ThemeSync(QObject *parent)
@@ -89,12 +119,16 @@ bool ThemeSync::updateIniFile(const QString &filePath, const QString &section,
     if (!QDir().mkpath(parentDir))
         return false;
 
+    bool hadExisting = false;
+    QByteArray existingBytes;
     QStringList inputLines;
     QFile existing(filePath);
     if (existing.exists()) {
         if (!existing.open(QIODevice::ReadOnly))
             return false;
-        const QString text = QString::fromUtf8(existing.readAll());
+        hadExisting = true;
+        existingBytes = existing.readAll();
+        const QString text = QString::fromUtf8(existingBytes);
         inputLines = text.split(QLatin1Char('\n'));
         // Preserve lack of phantom empty line caused by trailing newline.
         if (!inputLines.isEmpty() && inputLines.last().isEmpty())
@@ -168,6 +202,11 @@ bool ThemeSync::updateIniFile(const QString &filePath, const QString &section,
         payload.append(line.toUtf8());
         payload.append('\n');
     }
+
+    if (hadExisting && existingBytes == payload)
+        return true;
+    if (hadExisting && !existingBytes.isEmpty() && !backupOnce(filePath, existingBytes))
+        return false;
 
     QSaveFile out(filePath);
     out.setDirectWriteFallback(false);
