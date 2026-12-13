@@ -231,13 +231,16 @@ package_greetlerp() {
     cat > "$pkgdir/usr/lib/systemd/system/greetlerp.service" <<'EOF'
 [Unit]
 Description=Greeter daemon (greetlerp)
-After=systemd-user-sessions.service plymouth-quit-wait.service
+After=systemd-user-sessions.service systemd-logind.service accounts-daemon.service plymouth-quit-wait.service
 After=getty@tty1.service kmsconvt@tty1.service
 Conflicts=greetd.service gdm.service sddm.service getty@tty1.service kmsconvt@tty1.service
+PartOf=graphical.target
+OnFailure=plymouth-quit.service
 
 [Service]
 Type=simple
 ExecStart=/usr/lib/greetlerp/bin/greetd
+KillMode=mixed
 IgnoreSIGPIPE=no
 SendSIGHUP=yes
 TimeoutStopSec=30s

@@ -141,25 +141,81 @@ if [ "${LERP_SESSION_SKIP_CLEANUP:-0}" != 1 ] \
     _lerp_top_level=1
 fi
 
-cleanup_user_session() {
+_lerp_env_snap=""
+
+prepare_user_session() {
     [ "$_lerp_top_level" = 1 ] || return 0
     command -v systemctl >/dev/null 2>&1 || return 0
-    systemctl --user stop --no-block \
-        lerp-session.target \
-        lerp-portal-globalshortcuts.service \
-        xdg-desktop-portal-hyprland.service 2>/dev/null || true
+    # Match gnome-session (leader-systemd.c) and Plasma (startplasma.cpp):
+    # clear failed unit counters and stale session vars left by a prior login.
+    systemctl --user reset-failed 2>/dev/null || true
     systemctl --user unset-environment \
+        DISPLAY \
+        XAUTHORITY \
         WAYLAND_DISPLAY \
+        WAYLAND_SOCKET \
         HYPRLAND_INSTANCE_SIGNATURE \
-        XDG_CURRENT_DESKTOP \
-        XDG_SESSION_TYPE \
-        XDG_SESSION_DESKTOP 2>/dev/null || true
+        KDE_FULL_SESSION \
+        KDE_SESSION_VERSION \
+        KDE_SESSION_UID 2>/dev/null || true
+    _snap_dir="${XDG_RUNTIME_DIR:-${TMPDIR:-/tmp}}"
+    _lerp_env_snap=$(mktemp "$_snap_dir/lerp-session-env.XXXXXX" 2>/dev/null || true)
+    if [ -n "$_lerp_env_snap" ]; then
+        chmod 600 "$_lerp_env_snap" 2>/dev/null || true
+        if ! systemctl --user show-environment > "$_lerp_env_snap" 2>/dev/null; then
+            rm -f "$_lerp_env_snap" 2>/dev/null || true
+            _lerp_env_snap=""
+        fi
+    fi
+}
+
+cleanup_user_session() {
+    [ "$_lerp_top_level" = 1 ] || return 0
+    if command -v systemctl >/dev/null 2>&1; then
+        systemctl --user stop --no-block \
+            lerp-session.target \
+            lerp-portal-globalshortcuts.service \
+            xdg-desktop-portal-hyprland.service 2>/dev/null || true
+        systemctl --user unset-environment \
+            WAYLAND_DISPLAY \
+            HYPRLAND_INSTANCE_SIGNATURE \
+            XDG_CURRENT_DESKTOP \
+            XDG_SESSION_TYPE \
+            XDG_SESSION_DESKTOP \
+            LERP_COMPOSITOR \
+            QT_QPA_PLATFORM \
+            QML_IMPORT_PATH \
+            XCURSOR_THEME \
+            HYPRCURSOR_THEME \
+            QS_ICON_THEME \
+            HYPRCURSOR_SIZE \
+            GBM_BACKEND \
+            __GLX_VENDOR_LIBRARY_NAME \
+            LIBVA_DRIVER_NAME \
+            NVD_BACKEND 2>/dev/null || true
+        # Restore any non-session baseline variables that existed in systemd --user
+        # before hyprlerp-session started (matching Plasma cleanupPlasmaEnvironment).
+        if [ -n "$_lerp_env_snap" ] && [ -r "$_lerp_env_snap" ]; then
+            while IFS= read -r _line; do
+                case "$_line" in
+                    PATH=*|PKG_CONFIG_PATH=*|XDG_DATA_DIRS=*|QML_IMPORT_PATH=*|QT_QPA_PLATFORM=*|XCURSOR_THEME=*|HYPRCURSOR_THEME=*|QS_ICON_THEME=*|HYPRCURSOR_SIZE=*|GBM_BACKEND=*|__GLX_VENDOR_LIBRARY_NAME=*|LIBVA_DRIVER_NAME=*|NVD_BACKEND=*|LANG=*|LC_ALL=*)
+                        systemctl --user set-environment -- "$_line" 2>/dev/null || true
+                        ;;
+                esac
+            done < "$_lerp_env_snap"
+        fi
+    fi
+    if [ -n "$_lerp_env_snap" ]; then
+        rm -f "$_lerp_env_snap" 2>/dev/null || true
+        _lerp_env_snap=""
+    fi
 }
 
 run_compositor() {
     if [ "$_lerp_top_level" != 1 ]; then
         exec "$@"
     fi
+    prepare_user_session
     "$@" &
     _child=$!
     # Close our duplicate of the greetd Frame-1 readiness pipe so only the

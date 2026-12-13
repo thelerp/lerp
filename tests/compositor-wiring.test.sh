@@ -121,28 +121,43 @@ env -u GBM_BACKEND -u __GLX_VENDOR_LIBRARY_NAME -u LIBVA_DRIVER_NAME -u NVD_BACK
     "$root/compositor/hyprlerp-session" > "$out_force"
 grep -qx 'GBM_BACKEND=nvidia-drm' "$out_force" || fail "LERP_FORCE_NVIDIA=1 did not set GBM_BACKEND"
 
-# 6. Top-level hyprlerp-session tears down lerp-session.target + activation env on exit,
-#    while nested sessions (WAYLAND_DISPLAY set) skip cleanup.
+# 6. Top-level hyprlerp-session resets failed units, scrubs stale session vars,
+#    snapshots/restores baseline systemd --user env, and tears down lerp-session.target
+#    on exit, while nested sessions (WAYLAND_DISPLAY set) skip all systemctl calls.
 mock_bin="$tmp/mock-systemctl-bin"
 mkdir -p "$mock_bin"
 sc_log="$tmp/systemctl.log"
 cat > "$mock_bin/systemctl" <<EOF
 #!/bin/sh
 printf '%s\n' "\$*" >> "$sc_log"
+if [ "\${1:-}" = "--user" ] && [ "\${2:-}" = "show-environment" ]; then
+    printf 'PATH=/usr/bin\nQT_QPA_PLATFORM=xcb\nLANG=en_US.UTF-8\n'
+fi
 EOF
 chmod +x "$mock_bin/systemctl"
 
 : > "$sc_log"
 env -u WAYLAND_DISPLAY -u DISPLAY -u HYPRLAND_INSTANCE_SIGNATURE -u LERP_SESSION_SKIP_CLEANUP \
-    PATH="$mock_bin:$PATH" XDG_DATA_HOME="$tmp/data" HYPRLERP_PREFIX="$prefix" \
+    XDG_RUNTIME_DIR="$tmp" PATH="$mock_bin:$PATH" XDG_DATA_HOME="$tmp/data" HYPRLERP_PREFIX="$prefix" \
     "$root/compositor/hyprlerp-session" >/dev/null
-grep -q '^--user stop --no-block lerp-session.target' "$sc_log" \
+grep -qx -- '--user reset-failed' "$sc_log" \
+    || fail "top-level hyprlerp-session did not call systemctl --user reset-failed on startup"
+grep -q -- '^--user unset-environment DISPLAY XAUTHORITY WAYLAND_DISPLAY WAYLAND_SOCKET HYPRLAND_INSTANCE_SIGNATURE KDE_FULL_SESSION' "$sc_log" \
+    || fail "top-level hyprlerp-session did not scrub stale session vars on startup"
+grep -qx -- '--user show-environment' "$sc_log" \
+    || fail "top-level hyprlerp-session did not snapshot systemd --user env on startup"
+grep -q -- '^--user stop --no-block lerp-session.target' "$sc_log" \
     || fail "top-level hyprlerp-session did not stop lerp-session.target on exit"
-grep -q '^--user unset-environment WAYLAND_DISPLAY HYPRLAND_INSTANCE_SIGNATURE' "$sc_log" \
+grep -q -- '^--user unset-environment WAYLAND_DISPLAY HYPRLAND_INSTANCE_SIGNATURE' "$sc_log" \
     || fail "top-level hyprlerp-session did not unset activation env on exit"
+grep -qx -- '--user set-environment -- QT_QPA_PLATFORM=xcb' "$sc_log" \
+    || fail "top-level hyprlerp-session did not restore baseline QT_QPA_PLATFORM on exit"
+if ls "$tmp"/lerp-session-env.* >/dev/null 2>&1; then
+    fail "top-level hyprlerp-session left temp env snapshot file behind"
+fi
 
 : > "$sc_log"
-WAYLAND_DISPLAY=wayland-0 PATH="$mock_bin:$PATH" XDG_DATA_HOME="$tmp/data" HYPRLERP_PREFIX="$prefix" \
+WAYLAND_DISPLAY=wayland-0 XDG_RUNTIME_DIR="$tmp" PATH="$mock_bin:$PATH" XDG_DATA_HOME="$tmp/data" HYPRLERP_PREFIX="$prefix" \
     "$root/compositor/hyprlerp-session" >/dev/null
 [ ! -s "$sc_log" ] || fail "nested hyprlerp-session unexpectedly ran systemctl cleanup"
 
