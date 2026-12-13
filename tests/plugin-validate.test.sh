@@ -249,4 +249,22 @@ fi
 printf '%s\n' "$lint_out" | grep -q '"code": "raw-window"' \
     || fail "plugin-lint missing raw-window error after regex literal: $lint_out"
 
+# 9. Non-builtin plugin cannot set required: true.
+p="$TMP/nonbuiltin-required"
+mkdir -p "$p"
+printf 'import QtQuick\nItem {}\n' >"$p/Widget.qml"
+cat >"$p/manifest.json" <<'JSON'
+{
+  "schemaVersion": 1,
+  "apiVersion": 1,
+  "id": "org.example.required",
+  "name": "Required Third-Party Test",
+  "version": "1.0.0",
+  "kinds": ["bar-widget"],
+  "entryPoints": { "barWidget": "Widget.qml" },
+  "required": true
+}
+JSON
+expect_err "$p" 'required is reserved for built-in plugins' 'non-builtin required: true rejected'
+
 echo "plugin-validate: ok"

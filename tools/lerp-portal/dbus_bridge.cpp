@@ -2,9 +2,11 @@
 #include "dbus_xml.h"
 #include "stores.h"
 
+#include <QDBusConnectionInterface>
 #include <QDBusMetaType>
 #include <QDBusPendingCallWatcher>
 #include <QDBusPendingReply>
+#include <QDBusReply>
 #include <QDBusUnixFileDescriptor>
 #include <QDBusVariant>
 
@@ -108,6 +110,13 @@ public:
             return false;
         message.setDelayedReply(true);
 
+        if (!isAuthorizedCaller(message, connection)) {
+            connection.send(message.createErrorReply(
+                QStringLiteral("org.freedesktop.DBus.Error.AccessDenied"),
+                QStringLiteral("Caller is not org.freedesktop.portal.Desktop")));
+            return true;
+        }
+
         if (iface == QLatin1String("org.freedesktop.DBus.Properties")) {
             return handlePropertiesCall(
                 message, connection,
@@ -134,7 +143,28 @@ public:
     }
 
 private:
+    bool isAuthorizedCaller(const QDBusMessage &message, const QDBusConnection &connection)
+    {
+        if (qgetenv("LERP_PORTAL_ALLOW_TEST_CALLER") == QByteArrayLiteral("1"))
+            return true;
+        const QString sender = message.service();
+        if (sender.isEmpty())
+            return false;
+        if (m_portalOwner.isEmpty() || sender != m_portalOwner) {
+            auto *busIface = connection.interface();
+            if (!busIface) {
+                m_portalOwner.clear();
+                return false;
+            }
+            const QDBusReply<QString> owner =
+                busIface->serviceOwner(QStringLiteral("org.freedesktop.portal.Desktop"));
+            m_portalOwner = owner.isValid() ? owner.value() : QString();
+        }
+        return !m_portalOwner.isEmpty() && sender == m_portalOwner;
+    }
+
     PortalBackend *m_backend;
+    QString m_portalOwner;
 };
 
 class ClosableVirtualObject : public QDBusVirtualObject {

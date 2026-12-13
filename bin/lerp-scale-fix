@@ -21,7 +21,36 @@ note() {
     printf '%s %s\n' "$stamp" "$*" >>"$log_file" 2>/dev/null || :
 }
 
+valid_output() {
+    case "$1" in
+        ""|*[!A-Za-z0-9._:/-]*) return 1 ;;
+    esac
+    return 0
+}
+
+valid_mode() {
+    case "$1" in
+        preferred|highres|highrr|auto) return 0 ;;
+    esac
+    printf '%s\n' "$1" | grep -Eq '^[0-9]+x[0-9]+@[0-9]+(\.[0-9]+)?$'
+}
+
+valid_pos() {
+    case "$1" in
+        auto) return 0 ;;
+    esac
+    printf '%s\n' "$1" | grep -Eq '^-?[0-9]+x-?[0-9]+$'
+}
+
+valid_scale() {
+    printf '%s\n' "$1" | grep -Eq '^[0-9]+(\.[0-9]+)?$'
+}
+
 push() {
+    if ! valid_output "$1" || ! valid_mode "$2" || ! valid_pos "$3" || ! valid_scale "$4"; then
+        note "skipped invalid monitor entry"
+        return 1
+    fi
     hyprctl eval "hl.monitor({ output = \"$1\", mode = \"$2\", position = \"$3\", scale = $4 })" \
         >/dev/null 2>&1 || :
 }
@@ -49,12 +78,16 @@ fi
 
 sep=$(printf '\t')
 while IFS="$sep" read -r output mode position scale; do
+    if ! valid_output "$output" || ! valid_mode "$mode" || ! valid_pos "$position" || ! valid_scale "$scale"; then
+        note "skipped invalid monitor entry"
+        continue
+    fi
     if [ "$flavour" = nudge ]; then
         lift=$(awk -v v="$scale" 'BEGIN { printf "%.2f\n", v + 0.05 }')
-        push "$output" "$mode" "$position" "$lift"
+        push "$output" "$mode" "$position" "$lift" || continue
         sleep 0.15
     fi
-    push "$output" "$mode" "$position" "$scale"
+    push "$output" "$mode" "$position" "$scale" || continue
     note "re-applied $output $mode $position scale $scale ($flavour)"
     sleep 0.15
 done <<EOF

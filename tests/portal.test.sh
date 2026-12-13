@@ -80,6 +80,35 @@ JSON
             /org/freedesktop/ScreenSaver \
             org.freedesktop.ScreenSaver.GetActive | grep -q "boolean false"
         if command -v gdbus >/dev/null 2>&1; then
+            if gdbus call --session \
+                --dest org.freedesktop.impl.portal.desktop.lerp \
+                --object-path /org/freedesktop/portal/desktop \
+                --method org.freedesktop.impl.portal.GlobalShortcuts.CreateSession \
+                /org/freedesktop/portal/desktop/request/1/t0 \
+                /org/freedesktop/portal/desktop/session/1/s0 \
+                "org.example.WireTest" "{}" >/dev/null 2>&1; then
+                echo "direct portal call without org.freedesktop.portal.Desktop unexpectedly succeeded" >&2
+                exit 1
+            fi
+        fi
+        kill "$pid" 2>/dev/null || true
+        wait "$pid" 2>/dev/null || true
+
+        export LERP_PORTAL_ALLOW_TEST_CALLER=1
+        "$4" >/dev/null 2>&1 &
+        pid=$!
+        i=0
+        while [ "$i" -lt 30 ]; do
+            if dbus-send --session --print-reply \
+                --dest=org.freedesktop.impl.portal.desktop.lerp \
+                /org/freedesktop/portal/desktop \
+                org.freedesktop.DBus.Peer.Ping >/dev/null 2>&1; then
+                break
+            fi
+            sleep 0.05
+            i=$((i + 1))
+        done
+        if command -v gdbus >/dev/null 2>&1; then
             gdbus call --session \
                 --dest org.freedesktop.impl.portal.desktop.lerp \
                 --object-path /org/freedesktop/portal/desktop \

@@ -191,6 +191,7 @@ private slots:
     void hyprRequestFallbackToNewestLiveSocket();
     void storesAtomic0600AndFallbackRuntimeDir();
     void keymapsAndRemoteDesktopInjection();
+    void remoteDesktopBlockedWhileScreenLocked();
     void backgroundDesktopExecEscapingAndAutostart();
     void shellBridgeFlushCancelAndCap();
     void globalShortcutsAndDbusXmlParity();
@@ -338,6 +339,59 @@ void TestPortal::keymapsAndRemoteDesktopInjection()
     QCOMPARE(injected[3].text, QStringLiteral("/"));
     QCOMPARE(injected[4].mods, QSet<QString>({QStringLiteral("ctrl")}));
     QCOMPARE(injected[4].key, QStringLiteral("a"));
+}
+
+void TestPortal::remoteDesktopBlockedWhileScreenLocked()
+{
+    QTemporaryDir tmp;
+    QVERIFY(tmp.isValid());
+    qputenv("XDG_CONFIG_HOME", (tmp.path() + QStringLiteral("/cfg")).toUtf8());
+    qputenv("XDG_RUNTIME_DIR", (tmp.path() + QStringLiteral("/rt")).toUtf8());
+    qunsetenv("HYPRLAND_INSTANCE_SIGNATURE");
+
+    FakeScreenSaverTransport ssTransport;
+    FakeLogindBridge logind;
+    logind.deliverAsyncFds = false;
+    ScreenSaverService ss(&ssTransport, &logind);
+
+    FakePortalTransport transport;
+    PortalBackend backend(&transport);
+    backend.setLockActiveChecker([&ss]() { return ss.getLockActive(); });
+
+    QStringList injectedKeys;
+    backend.setWtypeHook([&](const QSet<QString> &, const QString &k, const QString &t, bool ht) {
+        injectedKeys.append(ht ? t : k);
+    });
+
+    backend.insertStartedRdSessionForTest(QStringLiteral("/sess/rd-lock"), QStringLiteral("t"));
+
+    ss.setLockActive(true);
+    backend.injectRdKeysym(QStringLiteral("/sess/rd-lock"), 'a', 1);
+    backend.injectRdKeycode(QStringLiteral("/sess/rd-lock"), 30, 1);
+
+    auto invSym = std::make_shared<FakeInvocation>();
+    backend.handleRemoteDesktopCall(
+        QStringLiteral("NotifyKeyboardKeysym"),
+        {QStringLiteral("/sess/rd-lock"), QVariantMap(), 0x62, 1U},
+        invSym);
+    QVERIFY(invSym->replied);
+
+    auto invCode = std::make_shared<FakeInvocation>();
+    backend.handleRemoteDesktopCall(
+        QStringLiteral("NotifyKeyboardKeycode"),
+        {QStringLiteral("/sess/rd-lock"), QVariantMap(), 30, 1U},
+        invCode);
+    QVERIFY(invCode->replied);
+    QVERIFY(injectedKeys.isEmpty());
+
+    ss.setLockActive(false);
+    auto invUnlocked = std::make_shared<FakeInvocation>();
+    backend.handleRemoteDesktopCall(
+        QStringLiteral("NotifyKeyboardKeysym"),
+        {QStringLiteral("/sess/rd-lock"), QVariantMap(), 'b', 1U},
+        invUnlocked);
+    QVERIFY(invUnlocked->replied);
+    QCOMPARE(injectedKeys, QStringList({QStringLiteral("b")}));
 }
 
 void TestPortal::backgroundDesktopExecEscapingAndAutostart()

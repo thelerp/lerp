@@ -8,6 +8,7 @@
 #include <QDBusConnection>
 #include <QDBusConnectionInterface>
 #include <QDBusReply>
+#include <QPointer>
 #include <QSocketNotifier>
 
 #include <csignal>
@@ -99,6 +100,10 @@ int main(int argc, char **argv)
     QtLogindBridge logindBridge;
     ScreenSaverService ssService(&ssTransport, logindBridge.isConnected() ? &logindBridge : nullptr);
     ssTransport.registerServiceObjects(&ssService);
+    QPointer<ScreenSaverService> ssGuard(&ssService);
+    portalBackend.setLockActiveChecker([ssGuard]() {
+        return ssGuard ? ssGuard->getLockActive() : false;
+    });
 
     auto *iface = sessionBus.interface();
     const QDBusReply<QDBusConnectionInterface::RegisterServiceReply> portalReply =

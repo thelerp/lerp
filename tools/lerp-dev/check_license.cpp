@@ -76,7 +76,7 @@ int licenseCheckMain(const QStringList &arguments)
     };
     const QStringList fontDirs = {
         QStringLiteral("config/quickshell/") + shellDirName + QStringLiteral("/assets/fonts"),
-        QStringLiteral("config/quickshell/LerpLock/fonts"),
+        QStringLiteral("config/quickshell/LerpSettings/assets/fonts"),
     };
     const QStringList suffixes = {
         QStringLiteral("qml"), QStringLiteral("js"), QStringLiteral("cpp"),

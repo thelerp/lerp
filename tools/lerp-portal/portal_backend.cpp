@@ -891,18 +891,24 @@ void PortalBackend::handleRemoteDesktopCall(const QString &method,
         if (!requireArgs(args, 4, method, inv))
             return;
         inv->returnValue({});
-        rdKeyboardKeysym(extractObjectPath(args.at(0)),
-                         args.at(2).toInt(),
-                         static_cast<int>(args.at(3).toUInt()));
+        if (!isLockActive()) {
+            rdKeyboardKeysym(extractObjectPath(args.at(0)),
+                             args.at(2).toInt(),
+                             static_cast<int>(args.at(3).toUInt()));
+        }
     } else if (method == QLatin1String("NotifyKeyboardKeycode")) {
         if (!requireArgs(args, 4, method, inv))
             return;
         inv->returnValue({});
-        rdKeyboardKeycode(extractObjectPath(args.at(0)),
-                          args.at(2).toInt(),
-                          static_cast<int>(args.at(3).toUInt()));
+        if (!isLockActive()) {
+            rdKeyboardKeycode(extractObjectPath(args.at(0)),
+                              args.at(2).toInt(),
+                              static_cast<int>(args.at(3).toUInt()));
+        }
     } else if (PortalDbus::isRdNoopMethod(method)) {
         inv->returnValue({});
+        if (isLockActive())
+            return;
     } else {
         replyUnknownMethod(inv, method);
     }
@@ -941,6 +947,11 @@ void PortalBackend::doWtypeInject(const QSet<QString> &heldMods,
     m_wtype.inject(heldMods, xkbKey, text, hasText);
 }
 
+bool PortalBackend::isLockActive() const
+{
+    return m_lockActiveHook && m_lockActiveHook();
+}
+
 PortalBackend::RdSession *PortalBackend::findStartedRdSession(const QString &sessionHandle)
 {
     auto it = m_rdSessions.find(sessionHandle);
@@ -949,6 +960,8 @@ PortalBackend::RdSession *PortalBackend::findStartedRdSession(const QString &ses
 
 void PortalBackend::rdKeyboardKeysym(const QString &sessionHandle, int keysym, int state)
 {
+    if (isLockActive())
+        return;
     RdSession *sess = findStartedRdSession(sessionHandle);
     if (!sess)
         return;
@@ -982,6 +995,8 @@ void PortalBackend::rdKeyboardKeysym(const QString &sessionHandle, int keysym, i
 
 void PortalBackend::rdKeyboardKeycode(const QString &sessionHandle, int keycode, int state)
 {
+    if (isLockActive())
+        return;
     RdSession *sess = findStartedRdSession(sessionHandle);
     if (!sess)
         return;

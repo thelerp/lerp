@@ -56,6 +56,7 @@ public:
     bool connectHyprSocket2();
     void dropHyprSocket2();
     void setLockActive(bool active);
+    bool getLockActive();
     void releaseSleepInhibit();
 
     int sleepInhibitFd() const { return m_sleepInhibitFd; }
@@ -84,7 +85,6 @@ private:
     void ensureSocket2Connected();
     void onSocket2ReadyRead();
     void onSocket2Disconnected();
-    bool getLockActive();
     void acquireSleepInhibit();
     void lockBeforeSleep(int gen);
     void wakeDisplays();

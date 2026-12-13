@@ -158,6 +158,8 @@ QStringList validateManifest(const QJsonValue &value, bool builtin)
     for (const QString &key : {QStringLiteral("keepLoaded"), QStringLiteral("required")})
         if (m.contains(key) && !m.value(key).isBool())
             errors << key + QStringLiteral(" must be a boolean");
+    if (!builtin && m.value(QStringLiteral("required")).toBool())
+        errors << QStringLiteral("required is reserved for built-in plugins");
     if (m.contains(QStringLiteral("capabilities"))) {
         if (!m.value(QStringLiteral("capabilities")).isArray()) {
             errors << QStringLiteral("capabilities must be an array");

@@ -52,6 +52,8 @@ public:
                                          const QString &text,
                                          bool hasText)>;
 
+    using LockActiveHook = std::function<bool()>;
+
     explicit PortalBackend(PortalTransport *transport, QObject *parent = nullptr);
     ~PortalBackend() override;
 
@@ -86,6 +88,7 @@ public:
     void finishAcPrompt(const QString &reqId, bool accepted, const QString &appId, bool remember);
 
     void setWtypeHook(WtypeHook hook) { m_wtypeHook = std::move(hook); }
+    void setLockActiveChecker(LockActiveHook hook) { m_lockActiveHook = std::move(hook); }
 
     int pendingPromptCount() const { return m_pendingPrompts.size(); }
     QStringList pendingPromptIds() const { return m_pendingPrompts.keys(); }
@@ -179,6 +182,7 @@ private:
                            bool pressed,
                            quint64 timestamp);
 
+    bool isLockActive() const;
     RdSession *findStartedRdSession(const QString &sessionHandle);
     void rdKeyboardKeysym(const QString &sessionHandle, int keysym, int state);
     void rdKeyboardKeycode(const QString &sessionHandle, int keycode, int state);
@@ -192,6 +196,7 @@ private:
     PortalStores::RemoteGrantStore m_rdGrants;
     PortalStores::WtypeQueue m_wtype;
     WtypeHook m_wtypeHook;
+    LockActiveHook m_lockActiveHook;
 
     QMap<QString, GsSession> m_gsSessions;
     QMap<QString, RdSession> m_rdSessions;
