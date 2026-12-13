@@ -38,16 +38,6 @@ end
 
 require(hypr_dir .. "/lerp.lua")
 
--- Keep units and formats en_US without touching LANG or message catalogues.
-for _, name in ipairs({
-    "LC_TIME", "LC_NUMERIC", "LC_MONETARY", "LC_MEASUREMENT", "LC_PAPER",
-    "LC_NAME", "LC_ADDRESS", "LC_TELEPHONE", "LC_IDENTIFICATION",
-}) do
-    hl.env(name, "en_US.UTF-8")
-end
-
-hl.exec_cmd("gsettings set org.gnome.desktop.wm.preferences button-layout ':minimize,maximize,close'")
-
 if not windows_disabled then
     hl.exec_cmd("sh '" .. Paths.bin("lerp-titlebars"):gsub("'", "'\\''") .. "'")
 end
@@ -77,8 +67,16 @@ hl.config({
     },
 })
 
--- Only hyprlerp exposes this key; skip heavy Liquid Glass refraction passes inside VMs.
-local liquid = (not Paths.is_vm) and hl.get_config("decoration.lerp_liquid.enabled") ~= nil
+-- Only hyprlerp exposes this key; keep lock recovery enabled in VMs too, and skip Liquid Glass in VMs.
+local is_hyprlerp = hl.get_config("decoration.lerp_liquid.enabled") ~= nil
+if is_hyprlerp then
+    -- Safe on hyprlerp: dead-locker recovery only (live locks cannot be hijacked).
+    hl.config({
+        misc = { allow_session_lock_restore = true },
+    })
+end
+
+local liquid = (not Paths.is_vm) and is_hyprlerp
 if liquid then
     local liquid_cfg = {
         bezel_width = 36,
@@ -89,8 +87,6 @@ if liquid then
     end
     hl.config({
         decoration = { lerp_liquid = liquid_cfg },
-        -- Safe on hyprlerp: dead-locker recovery only (live locks cannot be hijacked).
-        misc = { allow_session_lock_restore = true },
     })
 end
 

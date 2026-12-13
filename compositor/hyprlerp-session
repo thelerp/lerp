@@ -88,11 +88,30 @@ if command -v locale >/dev/null 2>&1; then
     esac
 fi
 
-if [ -d /sys/module/nvidia_drm ] || [ -e /dev/nvidia0 ]; then
-    export GBM_BACKEND=nvidia-drm
-    export __GLX_VENDOR_LIBRARY_NAME=nvidia
-    export LIBVA_DRIVER_NAME=nvidia
-    export NVD_BACKEND=direct
+_apply_nvidia=0
+if [ "${LERP_FORCE_NVIDIA:-}" = 1 ]; then
+    _apply_nvidia=1
+elif [ -d "${LERP_NVIDIA_DRM_SYSFS:-/sys/module/nvidia_drm}" ] || [ -e /dev/nvidia0 ]; then
+    _has_nvidia=0
+    _has_other=0
+    for _vendor_file in "${LERP_DRM_SYSFS:-/sys/class/drm}"/card*/device/vendor; do
+        [ -r "$_vendor_file" ] || continue
+        read -r _vendor < "$_vendor_file" || _vendor=""
+        case "$_vendor" in
+            0x10de|0x10DE) _has_nvidia=1 ;;
+            "") ;;
+            *) _has_other=1 ;;
+        esac
+    done
+    if [ "$_has_nvidia" = 1 ] && [ "$_has_other" = 0 ]; then
+        _apply_nvidia=1
+    fi
+fi
+if [ "$_apply_nvidia" = 1 ]; then
+    export GBM_BACKEND="${GBM_BACKEND:-nvidia-drm}"
+    export __GLX_VENDOR_LIBRARY_NAME="${__GLX_VENDOR_LIBRARY_NAME:-nvidia}"
+    export LIBVA_DRIVER_NAME="${LIBVA_DRIVER_NAME:-nvidia}"
+    export NVD_BACKEND="${NVD_BACKEND:-direct}"
 fi
 
 if [ -n "${LERP_HYPR_CONFIG_DIR:-}" ] || { [ -z "$explicit_prefix" ] && { [ "$prefix" = "/usr/lib/hyprlerp" ] || [ "$prefix" = "/opt/lerp/current" ]; }; }; then

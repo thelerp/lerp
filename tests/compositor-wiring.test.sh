@@ -76,4 +76,49 @@ done
 dups=$(sort "$regress" | uniq -d)
 [ -z "$dups" ] || fail "regress.txt has duplicate entries: $dups"
 
+# 5. hyprlerp-session NVIDIA Optimus guard: skip NVIDIA env on hybrid GPUs,
+#    apply when NVIDIA is the only GPU (or LERP_FORCE_NVIDIA=1), and respect user overrides.
+cat > "$prefix/bin/start-hyprland" <<'EOF'
+#!/bin/sh
+printf 'GBM_BACKEND=%s\n' "${GBM_BACKEND:-}"
+printf '__GLX_VENDOR_LIBRARY_NAME=%s\n' "${__GLX_VENDOR_LIBRARY_NAME:-}"
+printf 'LIBVA_DRIVER_NAME=%s\n' "${LIBVA_DRIVER_NAME:-}"
+printf 'NVD_BACKEND=%s\n' "${NVD_BACKEND:-}"
+EOF
+chmod +x "$prefix/bin/start-hyprland"
+
+nv_mod="$tmp/nvidia_drm"
+mkdir -p "$nv_mod" "$tmp/drm-hybrid/card0/device" "$tmp/drm-hybrid/card1/device" \
+    "$tmp/drm-only/card0/device"
+printf '0x8086\n' > "$tmp/drm-hybrid/card0/device/vendor"
+printf '0x10de\n' > "$tmp/drm-hybrid/card1/device/vendor"
+printf '0x10de\n' > "$tmp/drm-only/card0/device/vendor"
+
+out_hybrid="$tmp/nvidia-hybrid.out"
+env -u GBM_BACKEND -u __GLX_VENDOR_LIBRARY_NAME -u LIBVA_DRIVER_NAME -u NVD_BACKEND -u LERP_FORCE_NVIDIA \
+    XDG_DATA_HOME="$tmp/data" HYPRLERP_PREFIX="$prefix" \
+    LERP_NVIDIA_DRM_SYSFS="$nv_mod" LERP_DRM_SYSFS="$tmp/drm-hybrid" \
+    "$root/compositor/hyprlerp-session" > "$out_hybrid"
+grep -qx 'GBM_BACKEND=' "$out_hybrid" || fail "hybrid Optimus unexpectedly forced GBM_BACKEND"
+grep -qx '__GLX_VENDOR_LIBRARY_NAME=' "$out_hybrid" || fail "hybrid Optimus unexpectedly forced __GLX_VENDOR_LIBRARY_NAME"
+
+out_only="$tmp/nvidia-only.out"
+env -u __GLX_VENDOR_LIBRARY_NAME -u LIBVA_DRIVER_NAME -u NVD_BACKEND -u LERP_FORCE_NVIDIA \
+    GBM_BACKEND=custom \
+    XDG_DATA_HOME="$tmp/data" HYPRLERP_PREFIX="$prefix" \
+    LERP_NVIDIA_DRM_SYSFS="$nv_mod" LERP_DRM_SYSFS="$tmp/drm-only" \
+    "$root/compositor/hyprlerp-session" > "$out_only"
+grep -qx 'GBM_BACKEND=custom' "$out_only" || fail "hyprlerp-session overwrote user GBM_BACKEND"
+grep -qx '__GLX_VENDOR_LIBRARY_NAME=nvidia' "$out_only" || fail "single NVIDIA did not set __GLX_VENDOR_LIBRARY_NAME"
+grep -qx 'LIBVA_DRIVER_NAME=nvidia' "$out_only" || fail "single NVIDIA did not set LIBVA_DRIVER_NAME"
+grep -qx 'NVD_BACKEND=direct' "$out_only" || fail "single NVIDIA did not set NVD_BACKEND"
+
+out_force="$tmp/nvidia-force.out"
+env -u GBM_BACKEND -u __GLX_VENDOR_LIBRARY_NAME -u LIBVA_DRIVER_NAME -u NVD_BACKEND \
+    LERP_FORCE_NVIDIA=1 \
+    XDG_DATA_HOME="$tmp/data" HYPRLERP_PREFIX="$prefix" \
+    LERP_NVIDIA_DRM_SYSFS="$nv_mod" LERP_DRM_SYSFS="$tmp/drm-hybrid" \
+    "$root/compositor/hyprlerp-session" > "$out_force"
+grep -qx 'GBM_BACKEND=nvidia-drm' "$out_force" || fail "LERP_FORCE_NVIDIA=1 did not set GBM_BACKEND"
+
 echo "compositor-wiring: ok"
