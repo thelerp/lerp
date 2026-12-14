@@ -3,7 +3,7 @@
 # Floor: Ubuntu 24.04 LTS (glibc 2.39) -> compatible with Ubuntu 24.04/26.04,
 # Debian 13+, Mint 22+, Pop!_OS 24.04+, Fedora 41-45+, Arch/CachyOS/EndeavourOS,
 # openSUSE Tumbleweed/Leap 16+, Void glibc.
-FROM ubuntu:24.04
+FROM ubuntu:24.04@sha256:168a88cc61bdd95c8f871e3903d4e0a525e340c2b28a70dadd6d1503ecc7c391
 
 ENV DEBIAN_FRONTEND=noninteractive \
     TZ=UTC
@@ -44,7 +44,7 @@ RUN echo 'Acquire::ForceIPv4 "true";' > /etc/apt/apt.conf.d/99force-ipv4 \
     && update-alternatives --install /usr/bin/g++ g++ /usr/bin/g++-15 100 \
     && update-alternatives --install /usr/bin/cc cc /usr/bin/gcc-15 100 \
     && update-alternatives --install /usr/bin/c++ c++ /usr/bin/g++-15 100 \
-    && pip install --break-system-packages --no-cache-dir "cmake>=3.31" aqtinstall \
+    && pip install --break-system-packages --no-cache-dir "cmake==4.5.1" "aqtinstall==3.3.0" \
     && rm -rf /var/lib/apt/lists/*
 
 # Install official Qt 6.12.1 SDK (built by Qt Project for Ubuntu glibc, LGPLv3)

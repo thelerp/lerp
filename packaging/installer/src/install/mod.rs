@@ -173,6 +173,14 @@ pub struct InstallOptions {
     #[arg(long)]
     pub allow_insecure_http: bool,
 
+    /// Require a valid Minisign signature (.minisig) on release-manifest.json
+    #[arg(long)]
+    pub require_signature: bool,
+
+    /// Override Minisign public key (base64 or 2-line minisign.pub) for manifest verification
+    #[arg(long)]
+    pub minisign_pubkey: Option<String>,
+
     /// Assume yes for confirmation prompts
     #[arg(long, short = 'y')]
     pub yes: bool,
@@ -215,6 +223,14 @@ pub struct UpdateOptions {
     /// Allow plaintext http:// URLs for manifest and artifact downloads
     #[arg(long)]
     pub allow_insecure_http: bool,
+
+    /// Require a valid Minisign signature (.minisig) on release-manifest.json
+    #[arg(long)]
+    pub require_signature: bool,
+
+    /// Override Minisign public key (base64 or 2-line minisign.pub) for manifest verification
+    #[arg(long)]
+    pub minisign_pubkey: Option<String>,
 
     /// Assume yes for confirmation prompts
     #[arg(long, short = 'y')]
@@ -300,6 +316,8 @@ pub fn run_install_with_context(
         &paths.state_dir.join("downloads"),
         opts.dry_run,
         opts.allow_insecure_http,
+        opts.minisign_pubkey.as_deref(),
+        opts.require_signature,
     )?;
 
     let effective_channel = opts

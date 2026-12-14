@@ -146,6 +146,8 @@ pub fn run_update_with_context(
         &paths.state_dir.join("downloads"),
         opts.dry_run,
         opts.allow_insecure_http,
+        opts.minisign_pubkey.as_deref(),
+        opts.require_signature,
     )?;
 
     if let Some(ref emoji_path) = opts.local_apple_emoji {

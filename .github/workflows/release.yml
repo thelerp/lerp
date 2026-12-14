@@ -19,7 +19,7 @@ on:
         required: false
         default: ""
       reuse_run_id:
-        description: "Reuse build artifacts from this run ID; skips both build jobs and runs verify (+ publish) only"
+        description: "Reuse build artifacts from this run ID; skips build jobs and runs verify (+ publish) only"
         required: false
         default: ""
   workflow_call:
@@ -56,14 +56,14 @@ jobs:
       tag: ${{ steps.meta.outputs.tag }}
       version: ${{ steps.meta.outputs.version }}
       lerp_ref: ${{ steps.meta.outputs.lerp_ref }}
-      core_ref: ${{ steps.meta.outputs.core_ref }}
       mac_ref: ${{ steps.meta.outputs.mac_ref }}
-      greeter_ref: ${{ steps.meta.outputs.greeter_ref }}
       hyprlerp_ref: ${{ steps.meta.outputs.hyprlerp_ref }}
       quicklerp_ref: ${{ steps.meta.outputs.quicklerp_ref }}
       greetlerp_ref: ${{ steps.meta.outputs.greetlerp_ref }}
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
       - name: Resolve release channel and component refs
         id: meta
         run: |
@@ -87,12 +87,10 @@ jobs:
 
           refs = {
               "lerp_ref": gh_sha or ref_name or "main",
-              "core_ref": "main",
               "mac_ref": "main",
-              "greeter_ref": "main",
               "hyprlerp_ref": "main",
-              "quicklerp_ref": "quicklerp",
-              "greetlerp_ref": "greetlerp",
+              "quicklerp_ref": "main",
+              "greetlerp_ref": "main",
           }
 
           lock_path = "channels/stable.lock"
@@ -100,10 +98,9 @@ jobs:
               with open(lock_path, "rb") as f:
                   lock = tomllib.load(f)
               if lock.get("lerp_release") == tag or not ref_full.startswith("refs/tags/"):
-                  for name in ("core", "mac", "greeter"):
-                      c = lock.get("repos", {}).get(name, {}).get("commit", "")
-                      if len(c) == 40:
-                          refs[f"{name}_ref"] = c
+                  c = lock.get("repos", {}).get("mac", {}).get("commit", "")
+                  if len(c) == 40:
+                      refs["mac_ref"] = c
                   for name in ("hyprlerp", "quicklerp", "greetlerp"):
                       c = lock.get("packages", {}).get(name, {}).get("commit", "")
                       if len(c) == 40:
@@ -119,20 +116,70 @@ jobs:
           IN_CHANNEL: ${{ inputs.channel }}
           IN_VERSION: ${{ inputs.version }}
 
-  build-installer:
+  verify-integration:
     if: inputs.reuse_run_id == ''
     needs: resolve-meta
     runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          ref: ${{ needs.resolve-meta.outputs.lerp_ref }}
+          path: src/lerp
+          persist-credentials: false
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          repository: thelerp/mac
+          ref: ${{ needs.resolve-meta.outputs.mac_ref }}
+          path: src/mac
+          persist-credentials: false
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          repository: thelerp/hyprlerp
+          ref: ${{ needs.resolve-meta.outputs.hyprlerp_ref }}
+          path: src/hyprlerp
+          persist-credentials: false
+      - name: Verify protocol XML sync (hyprlerp <-> lerp/core)
+        run: |
+          cmp -s src/hyprlerp/protocols/lerp-blur-v1.xml src/lerp/core/settings-core/protocols/lerp-blur-v1.xml \
+            || { echo "ERROR: lerp-blur-v1.xml drifted between hyprlerp and lerp/core" >&2; exit 1; }
+      - name: Install integration test dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            cmake ninja-build g++ pkg-config python3 \
+            qt6-base-dev qt6-base-private-dev qt6-declarative-dev qt6-declarative-dev-tools \
+            qt6-shadertools-dev qt6-wayland-dev libwayland-dev wayland-protocols \
+            libtomlplusplus-dev libnl-3-dev libnl-genl-3-dev
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: "22"
+      - name: Run platform & Look offline integration suites
+        run: |
+          python3 src/lerp/packaging/sync.py --check
+          (cd src/lerp && sh tests/run.sh)
+          (cd src/lerp/core && sh tests/run.sh)
+          (cd src/lerp/greeter && sh tests/run.sh)
+          (cd src/mac && LERP_DIR="$PWD/../lerp" LERP_CORE_DIR="$PWD/../lerp/core" LERP_GREETER_DIR="$PWD/../lerp/greeter" \
+            sh tests/sync-check.test.sh && sh tests/greeter-ui.test.sh && sh tests/shaders.test.sh && sh tests/arch-contract.test.sh)
+
+  build-installer:
+    if: inputs.reuse_run_id == ''
+    needs: [resolve-meta, verify-integration]
+    runs-on: ubuntu-24.04
     timeout-minutes: 25
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          ref: ${{ needs.resolve-meta.outputs.lerp_ref }}
+          persist-credentials: false
       - name: Install Rust musl toolchain
         run: |
           rustup target add x86_64-unknown-linux-musl
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends musl-tools
       - name: Cache Cargo registry & target
-        uses: actions/cache@v6
+        uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5
         with:
           path: |
             ~/.cargo/registry
@@ -143,9 +190,11 @@ jobs:
             ${{ runner.os }}-lerp-up-musl-
       - name: Test and build static lerp-up
         working-directory: packaging/installer
+        env:
+          LERP_MINISIGN_PUBKEY: ${{ vars.MINISIGN_PUBKEY }}
         run: |
-          cargo test --target x86_64-unknown-linux-musl
-          cargo build --release --target x86_64-unknown-linux-musl
+          cargo test --locked --target x86_64-unknown-linux-musl
+          cargo build --locked --release --target x86_64-unknown-linux-musl
       - name: Stage installer artifacts
         run: |
           mkdir -p out
@@ -154,14 +203,14 @@ jobs:
           cp packaging/verify-distro.sh out/verify-distro.sh
           chmod 755 out/lerp-up-x86_64-linux-musl out/install.sh out/verify-distro.sh
           (cd out && sha256sum lerp-up-x86_64-linux-musl > lerp-up-x86_64-linux-musl.sha256)
-      - uses: actions/upload-artifact@v7
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
         with:
           name: installer
           path: out/
 
   build-runtime-and-desktop:
     if: inputs.reuse_run_id == ''
-    needs: resolve-meta
+    needs: [resolve-meta, verify-integration]
     runs-on: ubuntu-24.04
     timeout-minutes: 120
     steps:
@@ -169,51 +218,47 @@ jobs:
         run: |
           sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL
           df -h
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
           ref: ${{ needs.resolve-meta.outputs.lerp_ref }}
           path: src/lerp
-      - uses: actions/checkout@v7
-        with:
-          repository: thelerp/core
-          ref: ${{ needs.resolve-meta.outputs.core_ref }}
-          path: src/core
-      - uses: actions/checkout@v7
+          persist-credentials: false
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
           repository: thelerp/mac
           ref: ${{ needs.resolve-meta.outputs.mac_ref }}
           path: src/mac
-      - uses: actions/checkout@v7
+          persist-credentials: false
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
           repository: thelerp/hyprlerp
           ref: ${{ needs.resolve-meta.outputs.hyprlerp_ref }}
           submodules: recursive
           path: src/hyprlerp
-      - uses: actions/checkout@v7
-        with:
-          repository: thelerp/greeter
-          ref: ${{ needs.resolve-meta.outputs.greeter_ref }}
-          path: src/greeter
-      - uses: actions/checkout@v7
+          persist-credentials: false
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
           repository: thelerp/quicklerp
           ref: ${{ needs.resolve-meta.outputs.quicklerp_ref }}
           path: src/quicklerp
-      - uses: actions/checkout@v7
+          persist-credentials: false
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
           repository: thelerp/greetlerp
           ref: ${{ needs.resolve-meta.outputs.greetlerp_ref }}
           path: src/greetlerp
-      - name: Resolve version
+          persist-credentials: false
+      - name: Resolve version and SOURCE_DATE_EPOCH
         id: ver
         env:
           RESOLVED_VERSION: ${{ needs.resolve-meta.outputs.version }}
         run: |
           echo "version=${RESOLVED_VERSION}" >> "$GITHUB_OUTPUT"
+          echo "source_date_epoch=$(git -C src/lerp log -1 --format=%ct)" >> "$GITHUB_OUTPUT"
       - name: Set up Docker Buildx
-        uses: docker/setup-buildx-action@v4
+        uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4
       - name: Build base builder image (cached)
-        uses: docker/build-push-action@v7
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7
         env:
           DOCKER_BUILD_NO_SUMMARY: "true"
         with:
@@ -251,7 +296,7 @@ jobs:
               print(f"{key}={rev}")
           PY
       - name: Build deps builder image (cached)
-        uses: docker/build-push-action@v7
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7
         env:
           DOCKER_BUILD_NO_SUMMARY: "true"
         with:
@@ -277,9 +322,12 @@ jobs:
       - name: Clean temporary base OCI layout
         run: rm -rf /tmp/lerp-builder-base-oci
       - name: Build and package lerp-runtime
+        env:
+          SOURCE_DATE_EPOCH: ${{ steps.ver.outputs.source_date_epoch }}
         run: |
           mkdir -p out
           docker run --rm \
+            -e SOURCE_DATE_EPOCH="$SOURCE_DATE_EPOCH" \
             -v "$PWD/src:/src:ro" \
             -v "$PWD/out:/out" \
             lerp-builder-deps:ubuntu2404 \
@@ -287,6 +335,7 @@ jobs:
       - name: Package lerp-desktop
         env:
           PKG_VERSION: ${{ steps.ver.outputs.version }}
+          SOURCE_DATE_EPOCH: ${{ steps.ver.outputs.source_date_epoch }}
         run: |
           sudo apt-get update && sudo apt-get install -y --no-install-recommends zstd
           OUT_DIR="$PWD/out" ROOT="$PWD/src" LERP_REPO_DIR="$PWD/src/lerp" \
@@ -294,6 +343,7 @@ jobs:
       - name: Package lerp-assets
         env:
           PKG_VERSION: ${{ steps.ver.outputs.version }}
+          SOURCE_DATE_EPOCH: ${{ steps.ver.outputs.source_date_epoch }}
         run: |
           sudo apt-get install -y --no-install-recommends adwaita-icon-theme hicolor-icon-theme unzip librsvg2-bin python3-pil
           mkdir -p assets-src/inter assets-src/mono assets-src/icons
@@ -318,16 +368,16 @@ jobs:
       - name: Record component commit SHAs
         run: |
           {
-            for r in lerp core mac hyprlerp greeter quicklerp greetlerp; do
+            for r in lerp mac hyprlerp quicklerp greetlerp; do
               printf '%s=%s\n' "$r" "$(git -C "src/$r" rev-parse --short HEAD)"
             done
           } | tee out/VERSIONS.txt
           {
-            for r in lerp core mac hyprlerp greeter quicklerp greetlerp; do
+            for r in lerp mac hyprlerp quicklerp greetlerp; do
               printf '%s=%s\n' "$r" "$(git -C "src/$r" rev-parse HEAD)"
             done
           } > out/VERSIONS_FULL.txt
-      - uses: actions/upload-artifact@v7
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
         with:
           name: bundles
           path: out/
@@ -354,12 +404,14 @@ jobs:
           - name: tumbleweed
             image: opensuse/tumbleweed:latest
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions/download-artifact@v8
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@018cc2cf5baa6db3ef3c5f8a56943fffe632ef53 # v6
         if: inputs.reuse_run_id == ''
         with:
           path: artifacts
-      - uses: actions/download-artifact@v8
+      - uses: actions/download-artifact@018cc2cf5baa6db3ef3c5f8a56943fffe632ef53 # v6
         if: inputs.reuse_run_id != ''
         with:
           path: artifacts
@@ -394,8 +446,8 @@ jobs:
           docker run --rm -v "$PWD/staging:/dist:ro" "$MATRIX_IMAGE" sh /dist/verify-distro.sh /dist
 
   verify-native:
-    if: ${{ always() && !cancelled() && inputs.reuse_run_id == '' && needs.resolve-meta.result == 'success' }}
-    needs: [resolve-meta]
+    if: ${{ always() && !cancelled() && inputs.reuse_run_id == '' && needs.verify-integration.result == 'success' }}
+    needs: [resolve-meta, verify-integration]
     runs-on: ubuntu-24.04
     timeout-minutes: 90
     strategy:
@@ -415,41 +467,36 @@ jobs:
             image: ubuntu:26.04
             label: Ubuntu 26.04 .deb packages
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
           ref: ${{ needs.resolve-meta.outputs.lerp_ref }}
           path: src/lerp
-      - uses: actions/checkout@v7
-        with:
-          repository: thelerp/core
-          ref: ${{ needs.resolve-meta.outputs.core_ref }}
-          path: src/core
-      - uses: actions/checkout@v7
+          persist-credentials: false
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
           repository: thelerp/mac
           ref: ${{ needs.resolve-meta.outputs.mac_ref }}
           path: src/mac
-      - uses: actions/checkout@v7
-        with:
-          repository: thelerp/greeter
-          ref: ${{ needs.resolve-meta.outputs.greeter_ref }}
-          path: src/greeter
-      - uses: actions/checkout@v7
+          persist-credentials: false
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
           repository: thelerp/hyprlerp
           ref: ${{ needs.resolve-meta.outputs.hyprlerp_ref }}
           submodules: recursive
           path: src/hyprlerp
-      - uses: actions/checkout@v7
+          persist-credentials: false
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
           repository: thelerp/quicklerp
           ref: ${{ needs.resolve-meta.outputs.quicklerp_ref }}
           path: src/quicklerp
-      - uses: actions/checkout@v7
+          persist-credentials: false
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
           repository: thelerp/greetlerp
           ref: ${{ needs.resolve-meta.outputs.greetlerp_ref }}
           path: src/greetlerp
+          persist-credentials: false
       - name: Build and verify native ${{ matrix.label }}
         env:
           MATRIX_IMAGE: ${{ matrix.image }}
@@ -465,17 +512,21 @@ jobs:
   publish-release:
     if: ${{ always() && !cancelled() && (startsWith(github.ref, 'refs/tags/v') || (github.event_name == 'workflow_dispatch' && (inputs.version == 'nightly' || inputs.channel == 'nightly')) || github.event_name == 'workflow_call') && needs.verify-distros.result == 'success' && (inputs.reuse_run_id != '' || (needs.verify-native.result == 'success' && needs.build-installer.result == 'success' && needs.build-runtime-and-desktop.result == 'success')) }}
     needs: [resolve-meta, build-installer, build-runtime-and-desktop, verify-distros, verify-native]
+    environment: release
     permissions:
       contents: write
+      pull-requests: write
       actions: read
+      id-token: write
+      attestations: write
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
-      - uses: actions/download-artifact@v8
+      - uses: actions/download-artifact@018cc2cf5baa6db3ef3c5f8a56943fffe632ef53 # v6
         if: inputs.reuse_run_id == ''
         with:
           path: artifacts
-      - uses: actions/download-artifact@v8
+      - uses: actions/download-artifact@018cc2cf5baa6db3ef3c5f8a56943fffe632ef53 # v6
         if: inputs.reuse_run_id != ''
         with:
           path: artifacts
@@ -524,11 +575,12 @@ jobs:
           }
           EOF
           jq -e '.channel == "stable" or .channel == "nightly"' release-files/release-manifest.json >/dev/null
+          if [ "${channel}" = "nightly" ]; then
+            sed -i 's/^DEFAULT_TAG=""$/DEFAULT_TAG="nightly"/; s/^DEFAULT_CHANNEL=""$/DEFAULT_CHANNEL="nightly"/' release-files/install.sh
+          fi
           (cd release-files && sha256sum install.sh lerp-up-x86_64-linux-musl lerp-runtime-x86_64.tar.zst "${dt_file}" "${as_file}" release-manifest.json > SHA256SUMS)
           echo "tag_name=${tag}" >> "$GITHUB_OUTPUT"
           if [ "${channel}" = "nightly" ]; then
-            sed -i 's/^DEFAULT_TAG=""$/DEFAULT_TAG="nightly"/; s/^DEFAULT_CHANNEL=""$/DEFAULT_CHANNEL="nightly"/' release-files/install.sh
-            (cd release-files && sha256sum install.sh lerp-up-x86_64-linux-musl lerp-runtime-x86_64.tar.zst "${dt_file}" "${as_file}" release-manifest.json > SHA256SUMS)
             echo "release_name=Nightly" >> "$GITHUB_OUTPUT"
             echo "prerelease=true" >> "$GITHUB_OUTPUT"
             echo "make_latest=false" >> "$GITHUB_OUTPUT"
@@ -580,7 +632,36 @@ jobs:
           \`\`\`
           EOF
           fi
-      - uses: softprops/action-gh-release@v3
+      - name: Sign release artifacts with Minisign (when configured)
+        env:
+          MINISIGN_SECRET_KEY: ${{ secrets.MINISIGN_SECRET_KEY }}
+          MINISIGN_PASSWORD: ${{ secrets.MINISIGN_PASSWORD }}
+          RELEASE_TAG: ${{ steps.meta.outputs.tag_name }}
+        run: |
+          if [ -z "${MINISIGN_SECRET_KEY}" ]; then
+            echo "MINISIGN_SECRET_KEY not configured; skipping Minisign signatures."
+            exit 0
+          fi
+          sudo apt-get update && sudo apt-get install -y --no-install-recommends minisign
+          key_file="$(mktemp)"
+          trap 'rm -f "$key_file"' EXIT
+          chmod 600 "$key_file"
+          printf '%s\n' "$MINISIGN_SECRET_KEY" > "$key_file"
+          for f in release-manifest.json SHA256SUMS lerp-up-x86_64-linux-musl install.sh; do
+            printf '%s\n' "$MINISIGN_PASSWORD" | \
+              minisign -S -s "$key_file" -m "release-files/${f}" -t "lerp ${RELEASE_TAG} ${f}"
+          done
+      - name: Attest build provenance
+        uses: actions/attest-build-provenance@977bb373ede98d70efdf65b84cb5f73e068dcc2a # v3
+        with:
+          subject-path: |
+            release-files/lerp-up-x86_64-linux-musl
+            release-files/lerp-runtime-x86_64.tar.zst
+            release-files/lerp-desktop-*.tar.zst
+            release-files/lerp-assets-*.tar.zst
+            release-files/release-manifest.json
+            release-files/SHA256SUMS
+      - uses: softprops/action-gh-release@76df9a0d4636bcedaa4271df5a97749b18adabf5 # v3
         with:
           tag_name: ${{ steps.meta.outputs.tag_name }}
           name: ${{ steps.meta.outputs.release_name }}
@@ -608,13 +689,14 @@ jobs:
           if [ "$MAKE_LATEST" = "true" ]; then
             curl -fsSL "https://github.com/${GITHUB_REPOSITORY}/releases/latest/download/install.sh" | sh -s -- --dry-run
           fi
-      - name: Update channels/nightly.lock after green nightly publish
+      - name: Checkout main for channels/nightly.lock PR
         if: needs.resolve-meta.outputs.channel == 'nightly' && inputs.reuse_run_id == '' && github.ref_name == 'main'
-        uses: actions/checkout@v7
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
           ref: main
           path: lerp-lock-checkout
-      - name: Commit updated channels/nightly.lock
+          persist-credentials: false
+      - name: Update channels/nightly.lock
         if: needs.resolve-meta.outputs.channel == 'nightly' && inputs.reuse_run_id == '' && github.ref_name == 'main'
         run: |
           if [ -f release-files/VERSIONS_FULL.txt ] && [ -f lerp-lock-checkout/channels/nightly.lock ]; then
@@ -637,7 +719,7 @@ jobs:
               return '"' + str(s).strip().replace("\\", "\\\\").replace('"', '\\"') + '"'
           tc = data.get("toolchain", {})
           lines = [
-              "# Rolling nightly snapshot of Lerp (all 7 repositories).",
+              "# Rolling nightly snapshot of Lerp (5 active repositories: lerp + mac + 3 upstream forks).",
               "# Updated automatically by .github/workflows/nightly.yml after all gates pass.",
               'channel = "nightly"',
               'lerp_release = "nightly"',
@@ -649,18 +731,23 @@ jobs:
           for name, e in data.get("repos", {}).items():
               lines += ["", f"[repos.{name}]", f"branch = {q(e.get('branch', 'main'))}", f"commit = {q(versions.get(name, e['commit']))}"]
           for name, e in data.get("packages", {}).items():
-              lines += ["", f"[packages.{name}]", f"branch = {q(e['branch'])}", f"commit = {q(versions.get(name, e['commit']))}", f"upstream_repo = {q(e['upstream_repo'])}", f"upstream_branch = {q(e['upstream_branch'])}", f"upstream_commit = {q(e['upstream_commit'])}"]
+              lines += ["", f"[packages.{name}]", f"branch = {q(e.get('branch', 'main'))}", f"commit = {q(versions.get(name, e['commit']))}", f"upstream_repo = {q(e['upstream_repo'])}", f"upstream_branch = {q(e['upstream_branch'])}", f"upstream_commit = {q(e['upstream_commit'])}"]
           rendered = "\n".join(lines) + "\n"
           tomllib.loads(rendered)
           with open(lock_path, "w", encoding="utf-8") as out:
               out.write(rendered)
           PY
-            cd lerp-lock-checkout
-            if ! git diff --quiet channels/nightly.lock; then
-              git config user.name "lerp-bot"
-              git config user.email "bot@thelerp.org"
-              git add channels/nightly.lock
-              git commit -m "chore(channels): update nightly.lock after green nightly build"
-              git push origin HEAD:main || true
-            fi
           fi
+      - name: Open PR with updated channels/nightly.lock
+        if: needs.resolve-meta.outputs.channel == 'nightly' && inputs.reuse_run_id == '' && github.ref_name == 'main'
+        uses: peter-evans/create-pull-request@22a9089034f40e5a961c8808d113e2c98fb63676 # v7
+        with:
+          path: lerp-lock-checkout
+          branch: bot/nightly-lock-update
+          base: main
+          commit-message: "chore(channels): update nightly.lock after green nightly build"
+          title: "chore(channels): update nightly.lock"
+          body: "Automated update of `channels/nightly.lock` after all nightly release verification gates passed."
+          author: "lerp-bot <bot@thelerp.org>"
+          committer: "lerp-bot <bot@thelerp.org>"
+          delete-branch: true

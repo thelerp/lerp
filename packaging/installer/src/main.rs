@@ -9,6 +9,7 @@ mod ledger;
 mod manifest;
 mod packages;
 mod session;
+mod signature;
 
 use clap::{Parser, Subcommand};
 use distro::probe_system;

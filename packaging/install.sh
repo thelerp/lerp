@@ -12,6 +12,8 @@ DEFAULT_TAG=""
 DEFAULT_CHANNEL=""
 CHANNEL="${LERP_CHANNEL:-$DEFAULT_CHANNEL}"
 LOCAL_DIR=""
+REQUIRE_SIGNATURE=0
+MINISIGN_PUBKEY="${LERP_MINISIGN_PUBKEY:-}"
 
 while [ "$#" -gt 0 ]; do
     case "$1" in
@@ -27,15 +29,28 @@ while [ "$#" -gt 0 ]; do
             CHANNEL="${1#--channel=}"
             shift
             ;;
+        --require-signature)
+            REQUIRE_SIGNATURE=1
+            shift
+            ;;
+        --minisign-pubkey)
+            MINISIGN_PUBKEY="${2:?--minisign-pubkey requires a key or file path}"
+            shift 2
+            ;;
+        --minisign-pubkey=*)
+            MINISIGN_PUBKEY="${1#--minisign-pubkey=}"
+            shift
+            ;;
         --)
             shift
             break
             ;;
         -h|--help)
             cat <<'EOF'
-Usage: install.sh [--channel <stable|nightly>] [--local-dir <dir>] [-- <lerp-up install args...>]
+Usage: install.sh [--channel <stable|nightly>] [--local-dir <dir>] [--require-signature] [--minisign-pubkey <key>] [-- <lerp-up install args...>]
 
-Downloads and verifies the static `lerp-up` binary for this architecture,
+Downloads and verifies the static `lerp-up` binary for this architecture
+(mandatory SHA-256 plus Minisign / GitHub attestation when available or required),
 then runs `lerp-up install` (forwarding any extra arguments).
 EOF
             exit 0
@@ -112,6 +127,43 @@ verify_sha256() {
     fi
 }
 
+verify_signature() {
+    file="$1"
+    sig_src="$2"
+    verified=0
+
+    if [ -n "$MINISIGN_PUBKEY" ] && command -v minisign >/dev/null 2>&1; then
+        sig_file="$tmp_dir/lerp-up.minisig"
+        if [ -f "$sig_src" ]; then
+            cp "$sig_src" "$sig_file"
+        elif fetch "$sig_src" "$sig_file" 2>/dev/null; then
+            :
+        else
+            rm -f "$sig_file"
+        fi
+        if [ -f "$sig_file" ]; then
+            if [ -f "$MINISIGN_PUBKEY" ]; then
+                minisign -Vm "$file" -x "$sig_file" -p "$MINISIGN_PUBKEY" >/dev/null
+            else
+                minisign -Vm "$file" -x "$sig_file" -P "$MINISIGN_PUBKEY" >/dev/null
+            fi
+            verified=1
+        fi
+    fi
+
+    if [ "$verified" -eq 0 ] && [ -z "$LOCAL_DIR" ] && command -v gh >/dev/null 2>&1; then
+        if gh attestation verify "$file" --repo "$REPO" >/dev/null 2>&1; then
+            verified=1
+        fi
+    fi
+
+    if [ "$REQUIRE_SIGNATURE" -eq 1 ] && [ "$verified" -eq 0 ]; then
+        printf 'error: --require-signature was requested, but cryptographic verification did not succeed\n' >&2
+        printf 'Install `minisign` (with LERP_MINISIGN_PUBKEY) or GitHub CLI `gh` to verify release provenance.\n' >&2
+        exit 1
+    fi
+}
+
 bin_path="$tmp_dir/lerp-up"
 sha_path="$tmp_dir/lerp-up.sha256"
 
@@ -124,6 +176,7 @@ if [ -n "$LOCAL_DIR" ]; then
         cp "${src_bin}.sha256" "$sha_path"
         verify_sha256 "$bin_path" "$sha_path"
     fi
+    verify_signature "$bin_path" "${src_bin}.minisig"
 else
     printf 'Fetching %s from %s...\n' "$bin_name" "$RELEASE_BASE"
     if ! fetch "$RELEASE_BASE/${bin_name}.sha256" "$sha_path"; then
@@ -133,6 +186,7 @@ else
     fi
     fetch "$RELEASE_BASE/$bin_name" "$bin_path"
     verify_sha256 "$bin_path" "$sha_path"
+    verify_signature "$bin_path" "$RELEASE_BASE/${bin_name}.minisig"
 fi
 
 chmod 755 "$bin_path"
@@ -159,6 +213,12 @@ run_installer() {
     fi
 }
 
+if [ "$REQUIRE_SIGNATURE" -eq 1 ]; then
+    set -- --require-signature "$@"
+fi
+if [ -n "$MINISIGN_PUBKEY" ] && [ ! -f "$MINISIGN_PUBKEY" ]; then
+    set -- --minisign-pubkey "$MINISIGN_PUBKEY" "$@"
+fi
 if [ -n "$CHANNEL" ] && [ "$has_channel" -eq 0 ]; then
     set -- --channel "$CHANNEL" "$@"
 fi

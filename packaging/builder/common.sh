@@ -16,15 +16,20 @@ die() {
 }
 
 # Pack directory $1 into zstd tarball $2 and emit a .sha256 sidecar alongside it.
+# Uses deterministic tar ordering, numeric owner, and SOURCE_DATE_EPOCH for reproducibility.
 pack_tar_zst() {
     local stage_dir=$1
     local out_file=$2
-    local out_parent out_name
+    local out_parent out_name epoch
     out_parent="$(dirname -- "$out_file")"
     out_name="$(basename -- "$out_file")"
+    epoch="${SOURCE_DATE_EPOCH:-$(git -C "$LERP_REPO" log -1 --format=%ct 2>/dev/null || printf '0')}"
 
     mkdir -p "$out_parent"
-    tar -C "$stage_dir" -cf - . | zstd -T0 -12 -f -o "$out_file"
+    tar --sort=name \
+        --mtime="@${epoch}" \
+        --owner=0 --group=0 --numeric-owner \
+        -C "$stage_dir" -cf - . | zstd -T0 -12 -f -o "$out_file"
     (cd "$out_parent" && sha256sum "$out_name" > "${out_name}.sha256")
     ls -lh "$out_file" "${out_file}.sha256"
 }

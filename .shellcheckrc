@@ -1,0 +1,5 @@
+# Shared ShellCheck policy for Lerp POSIX sh & bash scripts
+external-sources=true
+severity=warning
+# SC1091: sourced runtime files generated during install/session startup
+disable=SC1091

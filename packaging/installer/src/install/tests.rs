@@ -151,6 +151,8 @@ fn install_dry_run_and_lifecycle_update_rollback_uninstall() {
         greeter: false,
         dry_run: true,
         allow_insecure_http: false,
+        require_signature: false,
+        minisign_pubkey: None,
         yes: true,
     };
     run_install_with_context(&dry_opts, &paths, &catalog, &probe).unwrap();
@@ -193,6 +195,8 @@ fn install_dry_run_and_lifecycle_update_rollback_uninstall() {
         version: Some("0.2.0".to_string()),
         dry_run: false,
         allow_insecure_http: false,
+        require_signature: false,
+        minisign_pubkey: None,
         yes: true,
     };
     run_update_with_context(&upd_opts, &paths, &PrivilegeElevator::Root).unwrap();
@@ -293,6 +297,8 @@ fn merge_mode_creates_backup_and_new_fallback() {
         greeter: false,
         dry_run: false,
         allow_insecure_http: false,
+        require_signature: false,
+        minisign_pubkey: None,
         yes: true,
     };
     run_install_with_context(&opts, &paths, &catalog, &probe).unwrap();
@@ -407,6 +413,8 @@ fn local_assets_apple_emoji_user_wiring_and_portal_cleanup() {
         greeter: false,
         dry_run: false,
         allow_insecure_http: false,
+        require_signature: false,
+        minisign_pubkey: None,
         yes: true,
     };
     run_install_with_context(&opts, &paths, &catalog, &probe).unwrap();
@@ -549,6 +557,8 @@ fn user_portal_wiring_creates_and_cleans_default_portals_conf() {
         greeter: false,
         dry_run: false,
         allow_insecure_http: false,
+        require_signature: false,
+        minisign_pubkey: None,
         yes: true,
     };
     run_install_with_context(&opts, &paths, &catalog, &probe).unwrap();
@@ -806,6 +816,8 @@ fn persist_self_binary_and_manifest_url_update_fallback() {
         greeter: false,
         dry_run: false,
         allow_insecure_http: false,
+        require_signature: false,
+        minisign_pubkey: None,
         yes: true,
     };
     run_install_with_context(&opts, &paths, &catalog, &probe).unwrap();
@@ -835,6 +847,8 @@ fn persist_self_binary_and_manifest_url_update_fallback() {
         version: None,
         dry_run: false,
         allow_insecure_http: false,
+        require_signature: false,
+        minisign_pubkey: None,
         yes: true,
     };
     run_update_with_context(&upd_opts, &paths, &PrivilegeElevator::Root).unwrap();
@@ -891,6 +905,8 @@ fn immutable_os_fails_fast_with_layering_guidance() {
         greeter: false,
         dry_run: false,
         allow_insecure_http: false,
+        require_signature: false,
+        minisign_pubkey: None,
         yes: true,
     };
     let err = run_install_with_context(&opts, &paths, &catalog, &probe).unwrap_err();
@@ -943,6 +959,8 @@ fn update_preserves_original_backup_dir_and_records_synced_configs_for_uninstall
         greeter: false,
         dry_run: false,
         allow_insecure_http: false,
+        require_signature: false,
+        minisign_pubkey: None,
         yes: true,
     };
     run_install_with_context(&opts, &paths, &catalog, &probe).unwrap();
@@ -978,6 +996,8 @@ fn update_preserves_original_backup_dir_and_records_synced_configs_for_uninstall
         version: Some("1.1.0".to_string()),
         dry_run: false,
         allow_insecure_http: false,
+        require_signature: false,
+        minisign_pubkey: None,
         yes: true,
     };
     run_update_with_context(&upd, &paths, &PrivilegeElevator::Root).unwrap();
@@ -1032,6 +1052,8 @@ fn version_traversal_rejected_on_install_and_update() {
         greeter: false,
         dry_run: true,
         allow_insecure_http: false,
+        require_signature: false,
+        minisign_pubkey: None,
         yes: true,
     };
     assert!(run_install_with_context(&bad_opts, &paths, &catalog, &probe).is_err());
@@ -1051,6 +1073,8 @@ fn version_traversal_rejected_on_install_and_update() {
         version: Some("../pwn".to_string()),
         dry_run: true,
         allow_insecure_http: false,
+        require_signature: false,
+        minisign_pubkey: None,
         yes: true,
     };
     assert!(run_update_with_context(&bad_upd, &paths, &PrivilegeElevator::Root).is_err());
@@ -1183,6 +1207,8 @@ fn update_dry_run_remote_manifest_and_reuse_eisdir_and_same_version_prev() {
         greeter: false,
         dry_run: false,
         allow_insecure_http: false,
+        require_signature: false,
+        minisign_pubkey: None,
         yes: true,
     };
     run_install_with_context(&install_opts, &paths, &catalog, &probe).unwrap();
@@ -1210,6 +1236,8 @@ fn update_dry_run_remote_manifest_and_reuse_eisdir_and_same_version_prev() {
         version: None,
         dry_run: true,
         allow_insecure_http: false,
+        require_signature: false,
+        minisign_pubkey: None,
         yes: true,
     };
     run_update_with_context(&dry_upd, &paths, &PrivilegeElevator::Root).unwrap();
@@ -1229,6 +1257,8 @@ fn update_dry_run_remote_manifest_and_reuse_eisdir_and_same_version_prev() {
         version: Some("2.0.0".to_string()),
         dry_run: false,
         allow_insecure_http: false,
+        require_signature: false,
+        minisign_pubkey: None,
         yes: true,
     };
     run_update_with_context(&upd_v2, &paths, &PrivilegeElevator::Root).unwrap();
@@ -1253,6 +1283,8 @@ fn update_dry_run_remote_manifest_and_reuse_eisdir_and_same_version_prev() {
         version: Some("2.0.0".to_string()),
         dry_run: false,
         allow_insecure_http: false,
+        require_signature: false,
+        minisign_pubkey: None,
         yes: true,
     };
     run_update_with_context(&upd_same, &paths, &PrivilegeElevator::Root).unwrap();
@@ -1299,6 +1331,8 @@ fn partial_install_writes_ledger_checkpoint_for_uninstall() {
         greeter: false,
         dry_run: false,
         allow_insecure_http: false,
+        require_signature: false,
+        minisign_pubkey: None,
         yes: true,
     };
     assert!(run_install_with_context(&opts, &paths, &catalog, &probe).is_err());
@@ -1342,6 +1376,8 @@ fn channel_get_and_set_persists_and_switches_manifest_url() {
         greeter: false,
         dry_run: false,
         allow_insecure_http: false,
+        require_signature: false,
+        minisign_pubkey: None,
         yes: true,
     };
     run_install_with_context(&opts, &paths, &catalog, &probe).unwrap();
@@ -1414,6 +1450,8 @@ fn install_update_channel_switch_and_rollback_with_manifest_channel() {
         greeter: false,
         dry_run: false,
         allow_insecure_http: false,
+        require_signature: false,
+        minisign_pubkey: None,
         yes: true,
     };
     run_install_with_context(&install_opts, &paths, &catalog, &probe).unwrap();
@@ -1431,6 +1469,8 @@ fn install_update_channel_switch_and_rollback_with_manifest_channel() {
         version: None,
         dry_run: false,
         allow_insecure_http: false,
+        require_signature: false,
+        minisign_pubkey: None,
         yes: true,
     };
     run_update_with_context(&upd_nightly, &paths, &PrivilegeElevator::Root).unwrap();
@@ -1499,6 +1539,8 @@ fn greeter_update_syncs_assets_and_uninstall_removes_current_before_greeter_scri
         greeter: true,
         dry_run: false,
         allow_insecure_http: false,
+        require_signature: false,
+        minisign_pubkey: None,
         yes: true,
     };
     run_install_with_context(&install_opts, &paths, &catalog, &probe).unwrap();
@@ -1528,6 +1570,8 @@ fn greeter_update_syncs_assets_and_uninstall_removes_current_before_greeter_scri
         version: Some("0.2.0".to_string()),
         dry_run: false,
         allow_insecure_http: false,
+        require_signature: false,
+        minisign_pubkey: None,
         yes: true,
     };
     run_update_with_context(&upd_opts, &paths, &PrivilegeElevator::Root).unwrap();

@@ -9,7 +9,7 @@ use std::fs::{self, File, OpenOptions};
 use std::io::{BufReader, Read, Seek};
 use std::os::unix::fs::{OpenOptionsExt, PermissionsExt};
 use std::path::{Component, Path, PathBuf};
-use std::sync::{Arc, OnceLock};
+use std::sync::OnceLock;
 use std::time::Duration;
 use tar::{Archive, EntryType};
 
@@ -40,8 +40,6 @@ pub struct ManifestArtifact {
 
 fn http_agent() -> &'static ureq::Agent {
     HTTP_AGENT.get_or_init(|| {
-        let _ = rustls_rustcrypto::provider().install_default();
-        let provider = Arc::new(rustls_rustcrypto::provider());
         ureq::Agent::config_builder()
             .https_only(true)
             .timeout_connect(Some(Duration::from_secs(15)))
@@ -51,7 +49,6 @@ fn http_agent() -> &'static ureq::Agent {
             .tls_config(
                 ureq::tls::TlsConfig::builder()
                     .provider(ureq::tls::TlsProvider::Rustls)
-                    .unversioned_rustls_crypto_provider(provider)
                     .build(),
             )
             .build()
@@ -224,23 +221,38 @@ pub fn http_download_file_with_limit(
     })
 }
 
+#[cfg(test)]
 pub fn load_manifest(
     source: &str,
     allow_insecure_http: bool,
 ) -> Result<(Manifest, Option<PathBuf>), String> {
-    let (manifest, base) = if source.starts_with("http://") || source.starts_with("https://") {
+    load_manifest_verified(source, allow_insecure_http, None, false)
+}
+
+pub fn load_manifest_verified(
+    source: &str,
+    allow_insecure_http: bool,
+    minisign_pubkey: Option<&str>,
+    require_signature: bool,
+) -> Result<(Manifest, Option<PathBuf>), String> {
+    let (bytes, base) = if source.starts_with("http://") || source.starts_with("https://") {
         let bytes = http_get_bytes_with_policy(source, allow_insecure_http)?;
-        let manifest: Manifest = serde_json::from_slice(&bytes)
-            .map_err(|e| format!("failed to parse manifest from {source}: {e}"))?;
-        (manifest, None)
+        (bytes, None)
     } else {
         let p = Path::new(source);
-        let raw = fs::read_to_string(p)
+        let bytes = fs::read(p)
             .map_err(|e| format!("failed to read manifest {}: {e}", p.display()))?;
-        let manifest: Manifest = serde_json::from_str(&raw)
-            .map_err(|e| format!("failed to parse manifest {}: {e}", p.display()))?;
-        (manifest, p.parent().map(Path::to_path_buf))
+        (bytes, p.parent().map(Path::to_path_buf))
     };
+    crate::signature::verify_manifest_bytes(
+        source,
+        &bytes,
+        allow_insecure_http,
+        minisign_pubkey,
+        require_signature,
+    )?;
+    let manifest: Manifest = serde_json::from_slice(&bytes)
+        .map_err(|e| format!("failed to parse manifest from {source}: {e}"))?;
     if let Some(ref version) = manifest.version {
         validate_version(version)?;
     }

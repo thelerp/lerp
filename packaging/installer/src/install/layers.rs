@@ -1,6 +1,8 @@
 use super::lifecycle::flip_current_symlink_with_elevation;
 use super::{InstallPaths, ReleaseInputs};
-use crate::archive::{load_manifest, resolve_artifact, unpack_archive_atomic_with_elevation};
+use crate::archive::{
+    load_manifest_verified, resolve_artifact, unpack_archive_atomic_with_elevation,
+};
 use crate::config_sync::sync_desktop_configs;
 use crate::distro::{find_cmd_in_path, PrivilegeElevator};
 use crate::fs_ops::{
@@ -15,6 +17,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
+#[allow(clippy::too_many_arguments)]
 pub(super) fn resolve_release_inputs(
     manifest_src: Option<&str>,
     local_runtime: Option<&Path>,
@@ -23,10 +26,17 @@ pub(super) fn resolve_release_inputs(
     download_dir: &Path,
     dry_run: bool,
     allow_insecure_http: bool,
+    minisign_pubkey: Option<&str>,
+    require_signature: bool,
 ) -> Result<ReleaseInputs, String> {
     let (manifest, manifest_base) = match manifest_src {
         Some(m) => {
-            let (parsed, base) = load_manifest(m, allow_insecure_http)?;
+            let (parsed, base) = load_manifest_verified(
+                m,
+                allow_insecure_http,
+                minisign_pubkey,
+                require_signature,
+            )?;
             (Some(parsed), base)
         }
         None => (None, None),
