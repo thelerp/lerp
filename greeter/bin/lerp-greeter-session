@@ -77,6 +77,28 @@ export XDG_CACHE_HOME="$xdg_cache_dir"
 export QT_QPA_PLATFORM="wayland"
 export QT_WAYLAND_DISABLE_WINDOWDECORATION="1"
 export XCURSOR_SIZE="${XCURSOR_SIZE:-24}"
+export HYPRCURSOR_SIZE="${HYPRCURSOR_SIZE:-$XCURSOR_SIZE}"
+_cursor_search=""
+for _idir in "$greeter_dir/icons" /usr/local/share/icons /usr/share/icons; do
+    if [ -d "$_idir" ]; then
+        _cursor_search="${_cursor_search:+$_cursor_search:}$_idir"
+    fi
+done
+if [ -n "$_cursor_search" ]; then
+    export XCURSOR_PATH="${_cursor_search}${XCURSOR_PATH:+:$XCURSOR_PATH}"
+fi
+if [ -d "$greeter_dir/icons" ]; then
+    export XDG_DATA_DIRS="$greeter_dir:${XDG_DATA_DIRS:-/usr/local/share:/usr/share}"
+fi
+if [ -z "${XCURSOR_THEME:-}" ]; then
+    for _idir in "$greeter_dir/icons" /usr/local/share/icons /usr/share/icons; do
+        if [ -d "$_idir/MacOS-Like-Dark/cursors" ] || [ -d "$_idir/MacOS-Like-Dark/cursors_scalable" ] || [ -f "$_idir/MacOS-Like-Dark/index.theme" ]; then
+            export XCURSOR_THEME="MacOS-Like-Dark"
+            export HYPRCURSOR_THEME="${HYPRCURSOR_THEME:-MacOS-Like-Dark}"
+            break
+        fi
+    done
+fi
 # Prevent the pre-auth greeter compositor from starting user systemd targets or desktop portals.
 export HYPRLAND_NO_SD_TARGET=1
 export HYPRLAND_NO_SD_VARS=1

@@ -66,11 +66,15 @@ fn run_greeter_install_script(
     prefix: &Path,
     script_path: &Path,
     theme_dir: &Path,
+    icons_src: Option<&Path>,
     no_enable: bool,
 ) -> Result<(), String> {
     let mut cmd = Command::new("bash");
     cmd.arg(script_path)
         .env("LERP_RUNTIME_PREFIX", prefix.join("current"));
+    if let Some(src) = icons_src {
+        cmd.env("LERP_GREETER_ICONS_SRC", src);
+    }
     if is_regular_non_symlink_file(&theme_dir.join("shell.qml")).unwrap_or(false) {
         cmd.arg("--theme").arg(theme_dir);
     }
@@ -124,10 +128,16 @@ pub(super) fn install_bundled_greeter(
         installed_packages.push("greetd".to_string());
     }
 
+    let icons_opt = script_path
+        .ancestors()
+        .nth(5)
+        .map(|rel| rel.join("assets/share/icons/MacOS-Like-Dark"))
+        .filter(|p| p.is_dir());
     run_greeter_install_script(
         prefix,
         script_path,
         theme_dir,
+        icons_opt.as_deref(),
         !Path::new("/run/systemd/system").is_dir(),
     )?;
     run_greeter_sync_if_non_root(sys_bin_dir, elevator);
@@ -147,10 +157,15 @@ pub(super) fn update_bundled_greeter(
     let release_desktop = prefix.join("releases").join(version).join("desktop");
     let greeter_script = release_desktop.join("share/lerp/greeter/scripts/install.sh");
     let greeter_theme = release_desktop.join("config/quickshell/LerpGreeter");
+    let icons_src = prefix
+        .join("releases")
+        .join(version)
+        .join("assets/share/icons/MacOS-Like-Dark");
+    let icons_opt = icons_src.is_dir().then_some(icons_src.as_path());
     match is_regular_non_symlink_file(&greeter_script) {
         Ok(true) => {
             if let Err(e) =
-                run_greeter_install_script(prefix, &greeter_script, &greeter_theme, true)
+                run_greeter_install_script(prefix, &greeter_script, &greeter_theme, icons_opt, true)
             {
                 eprintln!("Warning: failed updating greeter assets ({e})");
                 return;

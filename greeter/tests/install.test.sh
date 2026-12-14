@@ -368,4 +368,52 @@ disc_fb=$(PATH="$MOCK_GETENT_BIN:$PATH" sh "$ROOT/qml/Lerp/Greeter/discover.sh" 
 printf '%s' "$disc_fb" | jq -e '(.passwd | length) > 0' >/dev/null \
     || fail "discover.sh did not fall back to /etc/passwd when getent failed"
 
+# Verify greeter installer copies cursor assets without app icons and lerp-greeter-session exports cursor env.
+STAGE_CURSOR="$TMP/stage-cursor"
+CURSOR_SRC="$TMP/assets-icons/MacOS-Like-Dark"
+mkdir -p "$CURSOR_SRC/cursors" "$CURSOR_SRC/cursors_scalable/default" "$CURSOR_SRC/apps"
+printf 'cursor-bin' >"$CURSOR_SRC/cursors/default"
+ln -sfn default "$CURSOR_SRC/cursors/left_ptr"
+printf '<svg/>' >"$CURSOR_SRC/cursors_scalable/default/default.svg"
+printf '[Icon Theme]\nName=MacOS-Like-Dark\n' >"$CURSOR_SRC/index.theme"
+printf 'GPLv3\n' >"$CURSOR_SRC/COPYING"
+printf 'heavy-app-icon' >"$CURSOR_SRC/apps/big.svg"
+
+LERP_GREETER_ICONS_SRC="$CURSOR_SRC" \
+    bash "$ROOT/scripts/install.sh" --root "$STAGE_CURSOR" >/dev/null
+INSTALLED_CUR="$STAGE_CURSOR/usr/share/lerp-greeter/icons/MacOS-Like-Dark"
+[ -f "$INSTALLED_CUR/cursors/default" ] || fail "installer did not copy greeter cursors"
+[ -L "$INSTALLED_CUR/cursors/left_ptr" ] || fail "installer broke cursor relative symlink"
+[ -f "$INSTALLED_CUR/cursors_scalable/default/default.svg" ] || fail "installer did not copy cursors_scalable"
+[ -f "$INSTALLED_CUR/index.theme" ] || fail "installer did not copy cursor index.theme"
+[ ! -e "$INSTALLED_CUR/apps" ] || fail "installer unnecessarily copied app icon tree into greeter"
+
+MOCK_HYPR="$TMP/mock-hypr"
+mkdir -p "$MOCK_HYPR/bin" "$TMP/empty-runtime/bin"
+cat >"$MOCK_HYPR/bin/Hyprland" <<'EOF'
+#!/bin/sh
+if [ "${1:-}" = "--version" ]; then
+    exit 0
+fi
+printf 'XCURSOR_THEME=%s\nHYPRCURSOR_THEME=%s\nXCURSOR_SIZE=%s\nXCURSOR_PATH=%s\nXDG_DATA_DIRS=%s\n' \
+    "${XCURSOR_THEME:-}" "${HYPRCURSOR_THEME:-}" "${XCURSOR_SIZE:-}" "${XCURSOR_PATH:-}" "${XDG_DATA_DIRS:-}"
+EOF
+chmod 755 "$MOCK_HYPR/bin/Hyprland"
+
+env_out=$(env -u XCURSOR_THEME -u HYPRCURSOR_THEME -u XCURSOR_PATH -u XDG_DATA_DIRS \
+    HYPRLERP_PREFIX="$MOCK_HYPR" \
+    LERP_GREETER_DIR="$STAGE_CURSOR/usr/share/lerp-greeter" \
+    LERP_GREETER_HYPR_CONFIG="$STAGE_CURSOR/usr/share/lerp-greeter/hyprland.lua" \
+    LERP_GREETER_STATE="$TMP/cur-state" \
+    XDG_RUNTIME_DIR="$TMP/cur-run" \
+    sh "$ROOT/bin/lerp-greeter-session")
+printf '%s\n' "$env_out" | grep -q '^XCURSOR_THEME=MacOS-Like-Dark$' \
+    || fail "lerp-greeter-session did not export XCURSOR_THEME=MacOS-Like-Dark: $env_out"
+printf '%s\n' "$env_out" | grep -q '^HYPRCURSOR_THEME=MacOS-Like-Dark$' \
+    || fail "lerp-greeter-session did not export HYPRCURSOR_THEME=MacOS-Like-Dark: $env_out"
+printf '%s\n' "$env_out" | grep -q "^XCURSOR_PATH=$STAGE_CURSOR/usr/share/lerp-greeter/icons" \
+    || fail "lerp-greeter-session did not prepend greeter icons to XCURSOR_PATH: $env_out"
+printf '%s\n' "$env_out" | grep -q "^XDG_DATA_DIRS=$STAGE_CURSOR/usr/share/lerp-greeter:" \
+    || fail "lerp-greeter-session did not prepend greeter dir to XDG_DATA_DIRS: $env_out"
+
 echo "install-test: ok"

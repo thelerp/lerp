@@ -518,6 +518,35 @@ elif [[ -d "$SURFACE_KIT_DIR" ]]; then
     fi
 fi
 run_priv install -m 0644 "$HYPR_SRC" "$TARGET_SHARE/hyprland.lua"
+
+# Install MacOS-Like-Dark cursors into $TARGET_SHARE/icons so the unprivileged greeter
+# user gets the same cursor on every machine without reading user $HOME.
+cursor_src=""
+for cand in \
+    "${LERP_GREETER_ICONS_SRC:-}" \
+    "$GREETER_ROOT/../../../../assets/share/icons/MacOS-Like-Dark" \
+    "${LERP_RUNTIME_PREFIX:+$LERP_RUNTIME_PREFIX/../assets/share/icons/MacOS-Like-Dark}" \
+    "${XDG_DATA_HOME:-${HOME:-/nonexistent}/.local/share}/icons/MacOS-Like-Dark" \
+    "${ROOT_PREFIX}/usr/local/share/icons/MacOS-Like-Dark" \
+    "${ROOT_PREFIX}/usr/share/icons/MacOS-Like-Dark"; do
+    if [[ -n "$cand" ]] && { [[ -d "$cand/cursors" ]] || [[ -d "$cand/cursors_scalable" ]]; }; then
+        if command -v readlink >/dev/null 2>&1; then
+            cursor_src=$(readlink -f -- "$cand" 2>/dev/null || printf '%s' "$cand")
+        else
+            cursor_src="$cand"
+        fi
+        break
+    fi
+done
+if [[ -n "$cursor_src" ]]; then
+    run_priv install -d -m 0755 "$TARGET_SHARE/icons/MacOS-Like-Dark"
+    for item in index.theme COPYING AUTHORS cursors cursors_scalable hyprcursors manifest.hl; do
+        if [[ -e "$cursor_src/$item" ]]; then
+            run_priv cp -RP --no-preserve=ownership,mode "$cursor_src/$item" "$TARGET_SHARE/icons/MacOS-Like-Dark/"
+        fi
+    done
+fi
+
 run_priv chmod -R u=rwX,go=rX "$TARGET_SHARE"
 run_priv chmod 0755 "$TARGET_SHARE/qml/Lerp/Greeter/discover.sh"
 if [[ -z "$ROOT_PREFIX" ]]; then
