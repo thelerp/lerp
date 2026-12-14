@@ -152,7 +152,7 @@ target_link_libraries(lerp-icon-cache PRIVATE lerpfiles_common lerp_clear_icon Q
 set_target_properties(lerp-icon-cache PROPERTIES
     RUNTIME_OUTPUT_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/qml/Lerp/Files"
 )
-install(TARGETS lerp-icon-cache RUNTIME DESTINATION "${SETTINGSCORE_QML_INSTALL_DIR}/LerpFiles" COMPONENT Runtime)
+install(TARGETS lerp-icon-cache RUNTIME DESTINATION "${SETTINGSCORE_QML_INSTALL_DIR}/Lerp/Files" COMPONENT Runtime)
 
 qt_add_qml_module(lerpplugins
     URI Lerp.Plugins
