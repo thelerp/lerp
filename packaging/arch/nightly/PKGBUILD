@@ -79,7 +79,7 @@ source=(
     "quicklerp::git+https://github.com/thelerp/quicklerp.git#branch=main"
     "greetlerp::git+https://github.com/thelerp/greetlerp.git#branch=main"
 )
-sha256sums=('SKIP' 'SKIP' 'SKIP' 'SKIP' 'SKIP' 'SKIP' 'SKIP')
+sha256sums=('SKIP' 'SKIP' 'SKIP' 'SKIP' 'SKIP')
 
 if [[ -n "${LERP_LOCAL_SRC_ROOT:-}" ]]; then
     source=()

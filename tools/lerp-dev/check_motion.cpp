@@ -191,17 +191,28 @@ int motionCheckMain(const QStringList &arguments)
     root = QDir(root).absolutePath();
 
     QStringList paths = optionValues(arguments, QStringLiteral("--path"));
-    QString defaultShellRel = QStringLiteral("config/quickshell/Mac");
+    QString defaultShellRel = QStringLiteral("desktop");
     if (paths.isEmpty()) {
-        if (!QFileInfo::exists(QDir(root).absoluteFilePath(defaultShellRel)) && rootArgs.isEmpty()) {
+        auto resolveShellRel = [](const QString &base) -> QString {
+            if (QFileInfo::exists(QDir(base).absoluteFilePath(QStringLiteral("desktop"))))
+                return QStringLiteral("desktop");
+            if (QFileInfo::exists(QDir(base).absoluteFilePath(QStringLiteral("config/quickshell/Mac"))))
+                return QStringLiteral("config/quickshell/Mac");
+            return {};
+        };
+        QString rel = resolveShellRel(root);
+        if (rel.isEmpty() && rootArgs.isEmpty()) {
             const QString macRoot = Manifest::repoRoot(QStringLiteral("mac"), root);
-            if (QFileInfo::exists(QDir(macRoot).absoluteFilePath(defaultShellRel))) {
+            rel = resolveShellRel(macRoot);
+            if (!rel.isEmpty()) {
                 root = macRoot;
             } else {
                 out() << "SKIP: motion-literal-check: mac not present (set LERP_MAC_DIR)\n";
                 return 0;
             }
         }
+        if (!rel.isEmpty())
+            defaultShellRel = rel;
         paths << defaultShellRel;
     } else {
         defaultShellRel = paths.first();

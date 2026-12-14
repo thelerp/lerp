@@ -74,7 +74,6 @@ done
 
 [ -f "$ROOT/manifest.toml" ] || die "manifest.toml missing from $ROOT"
 
-CORE_REPO="${LERP_CORE_DIR:-$ROOT/../core}"
 SHELL_REPO="${LERP_MAC_DIR:-$ROOT/../mac}"
 
 DEV=$(lerp_find_dev "$ROOT" 1 1) ||
@@ -82,13 +81,12 @@ DEV=$(lerp_find_dev "$ROOT" 1 1) ||
 
 # repository scan
 # This is a gate, not a warning. It covers every shipped text root across lerp
-# and any present sibling repos (core, mac).
+# (including in-tree core/ and greeter/) and any present sibling look repo (mac).
 scan_repo() {
     local failed=0
     local label repo
     for pair in \
         "lerp:$ROOT" \
-        "core:$CORE_REPO" \
         "mac:$SHELL_REPO"; do
         label=${pair%%:*}
         repo=${pair#*:}
@@ -153,7 +151,7 @@ sync_tree() {
 
 if [ -d "$SHELL_REPO" ]; then
     if [ -d "$LIVE_SHELL" ]; then
-        sync_tree "shell" "$LIVE_SHELL" "$SHELL_REPO/config/quickshell/Mac" \
+        sync_tree "shell" "$LIVE_SHELL" "$SHELL_REPO/desktop" \
             --exclude=.git --exclude='*.qsb' --exclude=__pycache__ \
             --exclude='*.pyc' --exclude='*.log' --exclude='*.bak'
     else
@@ -161,7 +159,7 @@ if [ -d "$SHELL_REPO" ]; then
     fi
 
     if [ -d "$LIVE_LOCK" ]; then
-        sync_tree "LerpLock" "$LIVE_LOCK" "$SHELL_REPO/config/quickshell/LerpLock" \
+        sync_tree "LerpLock" "$LIVE_LOCK" "$SHELL_REPO/lock" \
             --exclude=.git --exclude=__pycache__ --exclude='*.pyc' \
             --exclude='*.log' --exclude='*.bak' --exclude='*.tmp'
     else
@@ -169,7 +167,7 @@ if [ -d "$SHELL_REPO" ]; then
     fi
 
     if [ -d "$LIVE_SURFACE_KIT" ]; then
-        sync_tree "LerpSurfaceKit" "$LIVE_SURFACE_KIT" "$SHELL_REPO/config/quickshell/LerpSurfaceKit" \
+        sync_tree "LerpSurfaceKit" "$LIVE_SURFACE_KIT" "$SHELL_REPO/surface" \
             --exclude=.git --exclude=__pycache__ --exclude='*.pyc' \
             --exclude='*.log' --exclude='*.bak' --exclude='*.tmp'
     fi

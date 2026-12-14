@@ -13,16 +13,16 @@ other without extra setup:
 
 ```text
 lerp-workspace/
-├── lerp/       # Hyprland Lua config, themes, helpers, installer, manifest, lerp-dev, docs
-├── core/       # Shared LerpCore QML module, settings schema, built-in plugins, SettingsCore C++ plugin
-├── mac/        # Mac shell (`Mac`), standalone LerpSettings, LerpLock, shaders, UI kit
-├── greeter/    # greetd Wayland greeter backend and PAM keyring setup
+├── lerp/       # Desktop engine: Hyprland Lua config, core/ (Lerp.* SDK + SettingsCore), greeter/ (Lerp.Greeter backend), themes, helpers, installer, lerp-dev, docs
+├── mac/        # Swappable macOS-inspired Look (`desktop/`, `settings/`, `lock/`, `greeter/`, `surface/`, `compositor/`)
 ├── hyprlerp/   # Hyprland fork
-└── quicklerp/  # Quickshell fork
+├── quicklerp/  # Quickshell fork
+└── greetlerp/  # greetd fork
 ```
 
-Environment variables (`LERP_DIR`, `LERP_CORE_DIR`, `LERP_MAC_DIR`,
-`HYPRLERP_DIR`, `LERP_DEV`) override the default `../<repo>` sibling lookup.
+Environment variables (`LERP_DIR`, `LERP_MAC_DIR`, `HYPRLERP_DIR`, `LERP_DEV`) override the default
+`../<repo>` sibling lookup (`LERP_CORE_DIR` and `LERP_GREETER_DIR` default to in-tree `core/` and
+`greeter/`).
 
 ## Ground rules
 
@@ -43,7 +43,7 @@ Environment variables (`LERP_DIR`, `LERP_CORE_DIR`, `LERP_MAC_DIR`,
    calls, no service enablement.
 5. **Keep docs accurate and links valid.** Relative Markdown links in `lerp` must point to files
    inside `lerp`; refer to paths in sibling repos with inline code spans naming the repo
-   (for example, `` `mac/config/quickshell/Mac/docs/UI-KIT.md` `` or
+   (for example, `` `mac/desktop/docs/UI-KIT.md` `` or
    `` `compositor/build.sh` ``).
 
 ## Adding a component
@@ -72,8 +72,8 @@ commit with a small, coherent message.
 - **Shell:** POSIX `sh` for `bin/*`, `lib/*`, and `compositor/*`; `bash` only where arrays or
   `[[ ]]` are needed (`install.sh`, `uninstall.sh`, `scripts/export.sh`); shellcheck-clean.
 - **Lua:** four spaces, `hl.*` APIs, one bind or rule per line with a brief comment.
-- **QML (`core`, `mac`):** four spaces, UI tokens, not raw colours or durations
-  (`mac/config/quickshell/Mac/docs/UI-KIT.md`).
+- **QML (`core/`, `mac`):** four spaces, UI tokens, not raw colours or durations
+  (`mac/desktop/docs/UI-KIT.md`).
 - **C++ (`tools/lerp-dev/`):** Qt 6 Core/Gui/Network/Test, CMake + Ninja; follow `core/settings-core` conventions for sibling C++ code, and test compositor changes against
   a live or nested session before claiming a fix.
 - **Markdown:** one sentence per line where practical, fenced commands, valid relative links.
@@ -104,14 +104,17 @@ sh tests/docs-claims.test.sh
 ./scripts/export.sh --check
 ```
 
-Sibling repositories (`LERP_CORE_DIR`, `LERP_MAC_DIR`, `HYPRLERP_DIR`) are
+Sibling repositories (`LERP_MAC_DIR`, `HYPRLERP_DIR`) are
 optional for standalone checks; when present, cross-repo assertions run automatically.
 
-Sibling test suites:
+Component & sibling test suites:
 
 ```sh
-# core
-cd ../core && sh settings-core/build.sh --test
+# core (in-tree)
+sh core/settings-core/build.sh --test
+
+# greeter (in-tree)
+(cd greeter && sh tests/run.sh)
 
 # mac
 cd ../mac && sh tests/run.sh

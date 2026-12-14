@@ -86,7 +86,7 @@ source=(
     "quicklerp::git+https://github.com/thelerp/quicklerp.git#commit=${_quicklerp_commit}"
     "greetlerp::git+https://github.com/thelerp/greetlerp.git#commit=${_greetlerp_commit}"
 )
-sha256sums=('SKIP' 'SKIP' 'SKIP' 'SKIP' 'SKIP' 'SKIP' 'SKIP')
+sha256sums=('SKIP' 'SKIP' 'SKIP' 'SKIP' 'SKIP')
 
 if [[ -n "${LERP_LOCAL_SRC_ROOT:-}" ]]; then
     source=()

@@ -19,9 +19,7 @@ JSON
 defaults_file="${LERP_DEFAULTS:-}"
 if [ -z "$defaults_file" ]; then
     for candidate in \
-        "${LERP_CORE_DIR:-$PWD/../core}/qml/Lerp/Core/settings/schema/defaults.json" \
-        "${LERP_MAC_DIR:-$PWD/../mac}/config/quickshell/Mac/settings/schema/defaults.json" \
-        "${LERP_CORE_DIR:-$PWD/../core}/qml/Lerp/Core/settings/schema/defaults.json"; do
+        "${LERP_CORE_DIR:-$PWD/core}/qml/Lerp/Core/settings/schema/defaults.json"; do
         if [ -f "$candidate" ]; then
             defaults_file="$candidate"
             break

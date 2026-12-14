@@ -1,6 +1,6 @@
 # Contributing to core
 
-`thelerp/core` provides the shared `LerpCore` QML services, the `SettingsCore` C++ plugin (`config.json` store and `ThemeIconCache`), built-in plugins, translations, and core helpers used by `thelerp/mac` and `thelerp/lerp`.
+`core/` (in-tree under `thelerp/lerp`) provides the shared `Lerp.Core` QML services, the `SettingsCore` C++ plugin (`config.json` store and `ThemeIconCache`), built-in plugins, translations, and core helpers used by `thelerp/mac` and `thelerp/lerp`.
 
 ## Ground rules
 
@@ -27,5 +27,5 @@ sh settings-core/build.sh --test
 When touching shared QML services, also run the sibling `mac` suite against your local checkout:
 
 ```sh
-cd ../mac && LERP_CORE_DIR=../core sh tests/run.sh
+cd ../../mac && sh tests/run.sh
 ```

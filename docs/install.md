@@ -128,7 +128,6 @@ fail.
 ```sh
 mkdir -p ~/lerp && cd ~/lerp
 git clone https://github.com/thelerp/lerp.git
-git clone https://github.com/thelerp/core.git
 git clone https://github.com/thelerp/mac.git
 cd lerp
 ./install.sh --dry-run --skip-deps
@@ -226,7 +225,7 @@ capture sources, and a live screencopy surface can lose the Wayland connection
 ```sh
 qs -c Lerp ipc call bar toggle                             # shell answers IPC
 hyprctl getoption decoration:lerp_titlebars:enabled        # native title bars (hyprlerp)
-../mac/config/quickshell/Mac/tools/verify-live.sh          # read-only smoke test
+../mac/desktop/tools/verify-live.sh                        # read-only smoke test
 ./bin/lerp-repo doctor
 ./bin/lerp-repo status
 ```

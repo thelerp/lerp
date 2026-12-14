@@ -4,11 +4,10 @@ This repository (`lerp`: Hyprland Lua config, session/CLI helpers, `lerp-dev`, i
 `setup.sh`, `compositor/` scripts, and docs) is authored for Lerp and licensed under the
 GNU General Public License v3.0 or later (`GPL-3.0-or-later`); see [`LICENSE`](LICENSE).
 
-`lerp` contains no vendored third-party source trees. Third-party derived material and
-bundled assets live in their owning sibling repositories, each with its own
-`THIRD_PARTY_NOTICES.md` and `LICENSES/` directory:
+`lerp` contains in-tree `core/` notices (`core/THIRD_PARTY_NOTICES.md` and `core/LICENSES/`)
+alongside sibling repositories, each with its own `THIRD_PARTY_NOTICES.md` and `LICENSES/`:
 
-- [`core`](https://github.com/thelerp/core) — `gemoji` emoji metadata (MIT) and derived core QML/JS helpers & translations (MIT)
+- [`core/`](core/THIRD_PARTY_NOTICES.md) (in-tree under `thelerp/lerp`) — `gemoji` emoji metadata (MIT) and derived core QML/JS helpers & translations (MIT)
 - [`mac`](https://github.com/thelerp/mac) — derived Mac shell, Settings, and Lock UI components (MIT), Open Runde fonts (SIL OFL-1.1), Hugeicons outlines (MIT)
 - [`hyprlerp`](https://github.com/thelerp/hyprlerp) — Hyprland fork (BSD-3-Clause); includes native title bars with Hugeicons button outlines (MIT)
 

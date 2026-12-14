@@ -12,27 +12,17 @@
     };
 
     quicklerp = {
-      url = "github:thelerp/quicklerp/quicklerp";
+      url = "github:thelerp/quicklerp";
       inputs.nixpkgs.follows = "nixpkgs";
     };
 
     greetlerp = {
-      url = "github:thelerp/greetlerp/greetlerp";
-      flake = false;
-    };
-
-    core = {
-      url = "github:thelerp/core";
+      url = "github:thelerp/greetlerp";
       flake = false;
     };
 
     mac = {
       url = "github:thelerp/mac";
-      flake = false;
-    };
-
-    greeter = {
-      url = "github:thelerp/greeter";
       flake = false;
     };
   };

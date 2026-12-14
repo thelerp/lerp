@@ -55,7 +55,7 @@ need "$XDG_DATA_HOME/applications/mimeapps.list"
 need "$XDG_DATA_HOME/xdg-terminals.list"
 need "$XDG_DATA_HOME/applications/user-mine.desktop"
 
-CORE_ROOT="${LERP_CORE_DIR:-$ROOT/../core}"
+CORE_ROOT="${LERP_CORE_DIR:-$ROOT/core}"
 if [ -d "$CORE_ROOT/qml/Lerp/Core" ]; then
     need "$XDG_DATA_HOME/lerp/qml/Lerp/Core/qmldir"
     need "$XDG_BIN_HOME/lerp-plugin"
@@ -65,7 +65,7 @@ else
 fi
 
 SHELL_ROOT="${LERP_MAC_DIR:-${LERP_SHELL_DIR:-$ROOT/../mac}}"
-if [ -d "$SHELL_ROOT/config/quickshell/Mac" ]; then
+if [ -d "$SHELL_ROOT/desktop" ] || [ -d "$SHELL_ROOT/config/quickshell/Mac" ]; then
     need "$XDG_CONFIG_HOME/quickshell/Mac/shell.qml"
     [ -L "$XDG_CONFIG_HOME/quickshell/Lerp" ] || fail 'Lerp is not a symlink to the active shell'
     [ "$(readlink "$XDG_CONFIG_HOME/quickshell/Lerp")" = "Mac" ] \

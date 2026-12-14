@@ -41,8 +41,12 @@ case "$out" in
     *) fail "dry-run did not default to hyprlerp: $out" ;;
 esac
 case "$out" in
-    *"git clone https://github.com/thelerp/core.git"*) ok ;;
-    *) fail "dry-run missing core clone: $out" ;;
+    *"core.git"*) fail "dry-run unexpectedly cloned core: $out" ;;
+    *) ok ;;
+esac
+case "$out" in
+    *"greeter.git"*) fail "dry-run unexpectedly cloned greeter: $out" ;;
+    *) ok ;;
 esac
 case "$out" in
     *"git clone https://github.com/thelerp/mac.git"*) ok ;;

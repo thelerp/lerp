@@ -75,7 +75,7 @@ makedepends=(
 source=(
 @SOURCE_LINES@
 )
-sha256sums=('SKIP' 'SKIP' 'SKIP' 'SKIP' 'SKIP' 'SKIP' 'SKIP')
+sha256sums=(@SHA256SUMS@)
 
 if [[ -n "${LERP_LOCAL_SRC_ROOT:-}" ]]; then
     source=()

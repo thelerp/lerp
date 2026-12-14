@@ -18,13 +18,13 @@ in
   };
 
   lerp-core = final.callPackage ./lerp-core.nix {
-    coreSrc = inputs.core;
+    coreSrc = "${lerpSrc}/core";
     inherit lerpSrc;
   };
 
   lerp-shell = final.callPackage ./lerp-shell.nix {
     macSrc = inputs.mac;
-    greeterSrc = inputs.greeter;
+    greeterSrc = "${lerpSrc}/greeter";
     inherit (final)
       hyprlerp
       quicklerp

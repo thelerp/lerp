@@ -1,6 +1,6 @@
 # Contributing to greeter
 
-`thelerp/greeter` provides the `greetd` backend (`LerpGreeterBackend`), session launcher scripts, Hyprland greeter config, fallback shell, and installer for Lerp's login screen. Visual UI changes for the Mac theme live in `thelerp/mac` (`config/quickshell/LerpGreeter/`).
+`greeter/` (in-tree under `thelerp/lerp`) provides the `greetd` backend (`Lerp.Greeter`), session launcher scripts, Hyprland greeter config, fallback shell, and installer for Lerp's login screen. Visual UI changes for the Mac look live in `thelerp/mac` (`greeter/`).
 
 ## Ground rules
 

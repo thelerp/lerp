@@ -326,6 +326,8 @@ QString shellVersion()
         shellDir() + QStringLiteral("/VERSION"),
         Manifest::repoRoot(QStringLiteral("core"), repo) + QStringLiteral("/VERSION"),
         Manifest::repoRoot(QStringLiteral("mac"), repo)
+            + QStringLiteral("/desktop/VERSION"),
+        Manifest::repoRoot(QStringLiteral("mac"), repo)
             + QStringLiteral("/config/quickshell/Mac/VERSION"),
         dataHome() + QStringLiteral("/lerp/qml/Lerp/Core/VERSION"),
     };
@@ -383,6 +385,8 @@ QString findLint()
         return override;
     const QString repo = Manifest::rootFromExecutable();
     const QStringList candidates = {
+        Manifest::repoRoot(QStringLiteral("mac"), repo)
+            + QStringLiteral("/desktop/tools/plugin-lint"),
         Manifest::repoRoot(QStringLiteral("mac"), repo)
             + QStringLiteral("/config/quickshell/Mac/tools/plugin-lint"),
         shellDir() + QStringLiteral("/tools/plugin-lint"),

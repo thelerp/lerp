@@ -67,22 +67,21 @@ Verify the installer mapping with `./install.sh --dry-run --skip-deps | grep -i 
 
 ## Lerp Greeter (`greetd`, recommended)
 
-Lerp's native Wayland display manager splits cleanly into a presentation-agnostic backend in the
-sibling [`greeter`](https://github.com/thelerp/greeter) repository (`../greeter`, providing the
-`LerpGreeterBackend` QML module) and swappable visual frontends (currently the macOS look in
-`../mac/config/quickshell/LerpGreeter`).
+Lerp's native Wayland display manager splits cleanly into a presentation-agnostic backend in
+`greeter/` (in-tree under `thelerp/lerp`, providing the `Lerp.Greeter` QML module) and swappable
+visual frontends (currently the macOS look in `../mac/greeter`).
 
 Preview inside your current desktop without touching `/etc/greetd`:
 
 ```sh
-QML_IMPORT_PATH=../greeter/qml:../mac/config/quickshell LERP_GREETER_DEBUG=1 LERP_GREETER_PREVIEW=1 \
-  qs -p ../mac/config/quickshell/LerpGreeter
+QML_IMPORT_PATH=greeter/qml:../mac LERP_GREETER_DEBUG=1 LERP_GREETER_PREVIEW=1 \
+  qs -p ../mac/greeter
 ```
 
-Install system-wide (opt-in root step; backs up `/etc/greetd/config.toml` and `/etc/pam.d/greetd`, wires `pam_gnome_keyring.so` for automatic login keyring unlock, and auto-selects `../mac/config/quickshell/LerpGreeter` or accepts `--theme DIR`):
+Install system-wide (opt-in root step; backs up `/etc/greetd/config.toml` and `/etc/pam.d/greetd`, wires `pam_gnome_keyring.so` for automatic login keyring unlock, and auto-selects `../mac/greeter` or accepts `--theme DIR`):
 
 ```sh
-cd ../greeter
+cd greeter
 ./scripts/install.sh --dry-run
 ./scripts/install.sh              # or --seamless for LUKS auto-login + greeter on logout
 ```

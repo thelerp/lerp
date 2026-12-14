@@ -21,11 +21,7 @@ stdenv.mkDerivation {
   pname = "lerp-core";
   version = "0.1.0";
 
-  srcs = [
-    coreSrc
-    lerpSrc
-  ];
-  sourceRoot = ".";
+  dontUnpack = true;
 
   dontWrapQtApps = true;
 
@@ -94,7 +90,7 @@ stdenv.mkDerivation {
 
   meta = with lib; {
     description = "Lerp C++ QML modules, LerpCore services, and native CLI/portal helpers";
-    homepage = "https://github.com/thelerp/core";
+    homepage = "https://github.com/thelerp/lerp";
     license = licenses.gpl3Plus;
     platforms = platforms.linux;
   };

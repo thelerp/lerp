@@ -1,6 +1,6 @@
 # AGENTS.md
 
-**greeter** — presentation-agnostic `greetd` Wayland greeter backend (`qml/Lerp/Greeter/`, minimal `qml/fallback/`, `config/hyprland.lua`, `bin/lerp-greeter-*`, and `scripts/install.sh`). Visual frontends live in shell repos (e.g. `../mac/config/quickshell/LerpGreeter`).
+**greeter** — presentation-agnostic `greetd` Wayland greeter backend (`qml/Lerp/Greeter/`, minimal `qml/fallback/`, `config/hyprland.lua`, `bin/lerp-greeter-*`, and `scripts/install.sh`). Visual frontends live in look repos (e.g. `../../mac/greeter`).
 
 ## Map & Verify
 

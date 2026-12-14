@@ -72,7 +72,6 @@ for r in $manifest_repos; do
 done
 
 core_dir=${LERP_CORE_DIR:-$root/core}
-[ -d "$core_dir/settings-core" ] || core_dir="$root/../core"
 mac_dir=${LERP_MAC_DIR:-$root/../mac}
 
 # Derived check: every C++ QML module URI in core/settings-core/CMakeLists.txt is documented.

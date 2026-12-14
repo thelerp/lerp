@@ -300,7 +300,6 @@ clone_repos() {
     else
         clone_one lerp
     fi
-    clone_one core
     clone_one mac
     if [ "$COMPOSITOR" = hyprlerp ]; then
         clone_one hyprlerp
@@ -327,7 +326,6 @@ apply_desktop() {
     [ "$DRY_RUN" = 1 ] && flags+=(--dry-run --skip-deps)
 
     run env \
-        LERP_CORE_DIR="$WORKSPACE/core" \
         LERP_MAC_DIR="$WORKSPACE/mac" \
         HYPRLERP_DIR="$WORKSPACE/hyprlerp" \
         PKG_CONFIG_PATH="$pkg_path" \
@@ -366,7 +364,7 @@ main() {
 
     gather_choices
 
-    local repos="lerp, core, mac"
+    local repos="lerp, mac"
     [ "$COMPOSITOR" = hyprlerp ] && repos="$repos, hyprlerp"
     printf '\n%splan%s\n' "$B" "$Z"
     printf '  %-12s %s\n' "workspace" "$WORKSPACE"

@@ -131,7 +131,7 @@ mounts IPC adapters.
 | Polkit | `ui/PolkitApp.qml` | PolicyKit authentication agent surface. |
 
 Shared primitives live in `ui/` (the **UI** QML module); the design contract is
-`mac/config/quickshell/Mac/docs/UI-KIT.md`.
+`mac/desktop/docs/UI-KIT.md`.
 
 ### Geometry, state and glass
 
@@ -194,8 +194,8 @@ A manifest-driven, in-process plugin platform (`services/Plugin*.qml`, `plugins/
 **10 built-in plugins** and **14 manifest kinds**; 13 kinds have hosts, and `bar` is reserved. Verify with:
 
 ```sh
-ls ../core/qml/Lerp/Core/plugins/builtin           # 10 plugins + index.json
-sed -n '8,23p' ../core/qml/Lerp/Core/plugins/Manifest.js  # KIND_ENTRY_POINT
+ls core/qml/Lerp/Core/plugins/builtin           # 10 plugins + index.json
+sed -n '8,23p' core/qml/Lerp/Core/plugins/Manifest.js  # KIND_ENTRY_POINT
 ```
 
 - discovery: `$XDG_CONFIG_HOME/lerp/plugins/*` and `plugins/builtin/*`; validation in
@@ -212,7 +212,7 @@ sed -n '8,23p' ../core/qml/Lerp/Core/plugins/Manifest.js  # KIND_ENTRY_POINT
   (verify by listing unique `target:` values in shell QML).
 
 The host owns windows, surfaces and lifetimes; plugins own content through `ctx`. See
-`mac/config/quickshell/Mac/docs/PLUGINS.md`.
+`mac/desktop/docs/PLUGINS.md`.
 
 ### Built-in utility plugins
 
@@ -385,4 +385,4 @@ This table is the configuration-ownership reference.
 
 ## More
 
-- `mac/config/quickshell/Mac/docs/`: `SETTINGS.md`, `PLUGINS.md`, `UI-KIT.md`, `TRUST.md`.
+- `mac/desktop/docs/`: `SETTINGS.md`, `PLUGINS.md`, `UI-KIT.md`, `TRUST.md`.

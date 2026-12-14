@@ -1,14 +1,11 @@
 blank_issues_enabled: false
 contact_links:
-  - name: Shell UI / Settings / Lock Screen / Greeter UI (thelerp/mac)
+  - name: Mac Look UI / Settings / Lock Screen / Greeter UI (thelerp/mac)
     url: https://github.com/thelerp/mac/issues/new/choose
     about: Report Menu Bar, Dock, Control Center, Spotlight, Alt-Tab, Lerp Settings, LerpLock, or LerpGreeter UI bugs.
-  - name: Core Services / Icons / Settings Store (thelerp/core)
-    url: https://github.com/thelerp/core/issues/new/choose
-    about: Report LerpCore service bugs, SettingsCore, ThemeIconCache, built-in plugins, or translations.
-  - name: Login Greeter Backend / greetd (thelerp/greeter)
-    url: https://github.com/thelerp/greeter/issues/new/choose
-    about: Report greetd PAM authentication, session launch, or greeter install script issues.
+  - name: Compositor / Titlebars / Liquid Glass (thelerp/hyprlerp)
+    url: https://github.com/thelerp/hyprlerp/issues/new/choose
+    about: Report Hyprland compositor, native titlebar, Liquid Glass, or Lua config issues.
   - name: Security Vulnerability (Private Advisory)
     url: https://github.com/thelerp/lerp/security/advisories/new
     about: Report security issues privately instead of opening a public issue.

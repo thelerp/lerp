@@ -219,12 +219,10 @@ for r in lerp mac hyprlerp quicklerp greetlerp; do
 done
 %else
 tar -xf %{SOURCE0} -C src-tree && mv src-tree/lerp-* src-tree/lerp
-tar -xf %{SOURCE1} -C src-tree && mv src-tree/core-* src-tree/core
-tar -xf %{SOURCE2} -C src-tree && mv src-tree/mac-* src-tree/mac
-tar -xf %{SOURCE3} -C src-tree && mv src-tree/greeter-* src-tree/greeter
-tar -xf %{SOURCE4} -C src-tree && mv src-tree/hyprlerp-* src-tree/hyprlerp
-tar -xf %{SOURCE5} -C src-tree && mv src-tree/quicklerp-* src-tree/quicklerp
-tar -xf %{SOURCE6} -C src-tree && mv src-tree/greetlerp-* src-tree/greetlerp
+tar -xf %{SOURCE1} -C src-tree && mv src-tree/mac-* src-tree/mac
+tar -xf %{SOURCE2} -C src-tree && mv src-tree/hyprlerp-* src-tree/hyprlerp
+tar -xf %{SOURCE3} -C src-tree && mv src-tree/quicklerp-* src-tree/quicklerp
+tar -xf %{SOURCE4} -C src-tree && mv src-tree/greetlerp-* src-tree/greetlerp
 %endif
 
 %build

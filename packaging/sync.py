@@ -168,6 +168,7 @@ def render_arch_pkgbuild(
         "PKGVER": pkgver,
         "PIN_BLOCK": pin_block,
         "SOURCE_LINES": source_lines,
+        "SHA256SUMS": " ".join("'SKIP'" for _ in repos),
         "PKGVER_FUNC": pkgver_func,
         "REPO_LIST": repo_list,
         "DISTRIBUTOR": distributor,
@@ -252,11 +253,17 @@ def render_fedora_spec(
             "CHANGELOG": f"* Fri Dec 11 2026 dpejoh <me@dpejoh.com> - {rel}-1\n- Nightly /usr native packaging for Fedora",
         }
 
+    prep_unpack_lines = "\n".join(
+        f"tar -xf %{{SOURCE{i}}} -C src-tree && mv src-tree/{r}-* src-tree/{r}"
+        for i, r in enumerate(repos)
+    )
+
     mapping = {
         "PIN_BLOCK": pin_block,
         "VERSION": rel,
         "RELEASE": release,
         "SOURCE_LINES": source_lines,
+        "PREP_UNPACK_LINES": prep_unpack_lines,
         "REPO_LIST": repo_list,
         "DISTRIBUTOR": distributor,
         "SHELL_CONFIGS": shell_configs,
@@ -352,9 +359,14 @@ def main() -> int:
         ),
         (
             root / "packaging/aur/lerp-bin/THIRD_PARTY_NOTICES.md",
-            read_text(root / "THIRD_PARTY_NOTICES.md").replace(
+            read_text(root / "THIRD_PARTY_NOTICES.md")
+            .replace(
                 "[`LICENSE`](LICENSE)",
                 "[`LICENSE`](https://github.com/thelerp/lerp/blob/main/LICENSE)",
+            )
+            .replace(
+                "[`core/`](core/THIRD_PARTY_NOTICES.md)",
+                "[`core/`](https://github.com/thelerp/lerp/blob/main/core/THIRD_PARTY_NOTICES.md)",
             ),
             0o644,
         ),

@@ -1,6 +1,6 @@
 # greeter
 
-Wayland [`greetlerp`](https://github.com/thelerp/greetlerp) / `greetd` greeter backend for [Lerp](https://github.com/thelerp). Pairs with a visual frontend like [`mac/config/quickshell/LerpGreeter`](https://github.com/thelerp/mac), or falls back to a minimal built-in UI.
+Wayland [`greetlerp`](https://github.com/thelerp/greetlerp) / `greetd` greeter backend for [Lerp](https://github.com/thelerp/lerp). Pairs with a visual frontend like [`mac/greeter`](https://github.com/thelerp/mac), or falls back to a minimal built-in UI.
 
 | Path | Contents |
 | --- | --- |
@@ -16,13 +16,13 @@ Wayland [`greetlerp`](https://github.com/thelerp/greetlerp) / `greetd` greeter b
 Preview without touching `/etc/greetd`:
 
 ```sh
-QML_IMPORT_PATH=$PWD/qml:$PWD/../mac/config/quickshell LERP_GREETER_DEBUG=1 LERP_GREETER_PREVIEW=1 \
-  qs -p ../mac/config/quickshell/LerpGreeter
+QML_IMPORT_PATH=$PWD/qml:$PWD/../../mac LERP_GREETER_DEBUG=1 LERP_GREETER_PREVIEW=1 \
+  qs -p ../../mac/greeter
 ```
 
 ## Install
 
-Needs `greetd`, `quickshell` (`>= 0.3.2`), `hyprland`, and `jq`. Picks up `../mac/config/quickshell/LerpGreeter` automatically (or pass `--theme DIR`):
+Needs `greetd`, `quickshell` (`>= 0.3.2`), `hyprland`, and `jq`. Picks up `../../mac/greeter` automatically (or pass `--theme DIR`):
 
 ```sh
 ./scripts/install.sh --dry-run

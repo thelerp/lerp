@@ -10,7 +10,7 @@
 #   @state@   ${XDG_STATE_HOME:-$HOME/.local/state}
 #   @bin@     ${XDG_BIN_HOME:-$HOME/.local/bin}
 #   @cache@   ${XDG_CACHE_HOME:-$HOME/.cache}
-#   @core@    ${LERP_CORE_DIR:-../core}
+#   @core@    ${LERP_CORE_DIR:-core}
 #   @shell@   ${LERP_MAC_DIR:-../mac}
 #
 # This is a dotfiles manifest, not a package manager. It installs files and

@@ -7,7 +7,7 @@ set -euo pipefail
 VM_DIR=$(CDPATH='' cd -- "$(dirname -- "$0")" && pwd)
 LERP_ROOT=$(CDPATH='' cd -- "$VM_DIR/../.." && pwd)
 WORKSPACE_ROOT=$(CDPATH='' cd -- "$LERP_ROOT/.." && pwd)
-GREETER_DIR="${LERP_GREETER_DIR:-$WORKSPACE_ROOT/greeter}"
+GREETER_DIR="${LERP_GREETER_DIR:-$LERP_ROOT/greeter}"
 GREETLERP_DIR="${LERP_GREETLERP_DIR:-$WORKSPACE_ROOT/greetlerp}"
 
 # shellcheck source=lib/distros.sh

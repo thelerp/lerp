@@ -58,8 +58,8 @@ for pat in \
     grep -q -- "$pat" "$sess" || fail "hyprlerp-session missing expected lifecycle guard: $pat"
 done
 
-# 5. If sibling greeter checkout exists, verify Debian PAM stack + no live DM switch there too.
-GREETER_DIR="${LERP_GREETER_DIR:-$ROOT/../greeter}"
+# 5. Verify in-tree greeter installer keeps Debian PAM stack + no live DM switch.
+GREETER_DIR="${LERP_GREETER_DIR:-$ROOT/greeter}"
 if [ -f "$GREETER_DIR/scripts/install.sh" ]; then
     for pat in 'pam_loginuid\.so' 'pam_limits\.so' 'pam_keyinit\.so' 'pam_env\.so' 'pam_kwallet5\.so' 'xdm_exec_t'; do
         grep -q "$pat" "$GREETER_DIR/scripts/install.sh" \
