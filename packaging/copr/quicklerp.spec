@@ -43,7 +43,7 @@ Quickshell with Lerp session, PAM, and Hyprland IPC fixes.
     -DCMAKE_BUILD_TYPE=Release \
     -DCMAKE_INSTALL_LIBDIR=%{_libdir} \
     -DINSTALL_QML_PREFIX=%{_libdir}/qt6/qml \
-    -DCRASH_REPORTER=OFF \
+    -DCRASH_HANDLER=OFF \
     -DBUILD_TESTING=OFF
 %cmake_build
 
