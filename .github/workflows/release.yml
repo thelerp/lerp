@@ -39,6 +39,13 @@ on:
         required: false
         type: string
         default: ""
+    secrets:
+      MINISIGN_SECRET_KEY:
+        required: false
+      MINISIGN_PASSWORD:
+        required: false
+      LERP_CI_PRIVATE_KEY:
+        required: false
 
 permissions:
   contents: read
@@ -156,9 +163,10 @@ jobs:
             libqt6svg6 qt6-image-formats-plugins \
             qml6-module-qtqml-workerscript qml6-module-qtqml-models qml6-module-qtquick \
             libtomlplusplus-dev libnl-3-dev libnl-genl-3-dev
-      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: "22"
+          package-manager-cache: false
       - name: Run platform & Look offline integration suites
         run: |
           python3 src/lerp/packaging/sync.py --check
@@ -192,16 +200,6 @@ jobs:
           sudo rm -f /etc/apt/sources.list.d/microsoft-prod.list
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends musl-tools
-      - name: Cache Cargo registry & target
-        uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5
-        with:
-          path: |
-            ~/.cargo/registry
-            ~/.cargo/git
-            packaging/installer/target
-          key: ${{ runner.os }}-lerp-up-musl-${{ hashFiles('packaging/installer/Cargo.toml', 'packaging/installer/Cargo.lock') }}
-          restore-keys: |
-            ${{ runner.os }}-lerp-up-musl-
       - name: Test and build static lerp-up
         working-directory: packaging/installer
         env:
@@ -781,6 +779,9 @@ jobs:
         with:
           app-id: "6209634"
           private-key: ${{ secrets.LERP_CI_PRIVATE_KEY }}
+          repositories: lerp
+          permission-contents: write
+          permission-pull-requests: write
       - name: Open PR with updated channels/nightly.lock
         if: needs.resolve-meta.outputs.channel == 'nightly' && inputs.reuse_run_id == '' && github.ref_name == 'main'
         uses: peter-evans/create-pull-request@3ffccacd46053766916f087ce41d627c0b8cf2d1 # v8.1.3

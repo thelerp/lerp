@@ -30,4 +30,7 @@ jobs:
       channel: nightly
       version: nightly
       reuse_run_id: ${{ inputs.reuse_run_id || '' }}
-    secrets: inherit
+    secrets:
+      MINISIGN_SECRET_KEY: ${{ secrets.MINISIGN_SECRET_KEY }}
+      MINISIGN_PASSWORD: ${{ secrets.MINISIGN_PASSWORD }}
+      LERP_CI_PRIVATE_KEY: ${{ secrets.LERP_CI_PRIVATE_KEY }}
