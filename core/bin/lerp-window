@@ -1,0 +1,241 @@
+#!/bin/sh
+# Live Hyprland window actions for Lerp (no config or state files written).
+
+set -u
+
+NAME=lerp-window
+POP_TAG=lerp-pop
+
+usage() {
+	cat <<'EOF'
+lerp-window - Hyprland window actions for Lerp
+
+usage:
+  lerp-window pop [WIDTH HEIGHT [X Y]]   float, resize, place, pin and tag
+  lerp-window unpop                      undo a pop made by this helper
+  lerp-window minimize [ADDRESS]         minimize the focused or given window
+  lerp-window restore-minimized          restore every minimized window
+  lerp-window show-minimized             show/toggle the minimized windows
+  lerp-window tiled-fullscreen           toggle client-side fullscreen
+  lerp-window transparency               toggle the opaque property
+  lerp-window close-all                  ask every client to close
+  lerp-window --state | state            print the focused window state as JSON
+  lerp-window -h | --help | help         show this help
+
+pop defaults to 1300x900 and centres the window. Changes are live for this
+session only and are never written to configuration files.
+EOF
+}
+
+die() {
+	printf '%s: %s\n' "$NAME" "$*" >&2
+	exit 1
+}
+
+have_jq() { command -v jq >/dev/null 2>&1; }
+query() { hyprctl "$1" -j 2>/dev/null; }
+jq_get() { printf '%s' "$1" | jq -r "$2" 2>/dev/null; }
+is_array() { printf '%s' "$1" | jq -e 'type == "array"' >/dev/null 2>&1; }
+
+dispatch() {
+	hyprctl dispatch "$1" </dev/null >/dev/null 2>&1 || die "dispatch failed: $1"
+}
+
+need_address() {
+	case "$1" in
+	0x) ;;
+	0x*[!0-9a-fA-F]*) ;;
+	0x*) return 0 ;;
+	esac
+	die "no valid window address (a focused window is required)"
+}
+
+is_integer() {
+	case "${1#-}" in
+	'' | *[!0-9]*) return 1 ;;
+	esac
+}
+
+# Missing jq or invalid JSON degrades to silent success; missing address fails.
+active_address() {
+	aw=$(query activewindow)
+	have_jq || exit 0
+	addr=$(jq_get "$aw" '.address // empty') || exit 0
+	need_address "$addr"
+}
+
+active_pop_state() {
+	active_address
+	vals=$(jq_get "$aw" '[
+		(if .floating == true then "1" else "0" end),
+		(if .pinned == true then "1" else "0" end),
+		(if ((.tags // []) | type) == "array" and (((.tags // []) | index("lerp-pop")) != null) then "1" else "0" end)
+	] | join(" ")') || exit 0
+	read -r floating pinned tagged <<EOF
+$vals
+EOF
+}
+
+undo_pop() {
+	w="address:$addr"
+	dispatch "hl.dsp.window.tag({ tag = \"-$POP_TAG\", window = \"$w\" })"
+	[ "$pinned" = 1 ] && dispatch "hl.dsp.window.pin({ action = \"toggle\", window = \"$w\" })"
+	[ "$floating" = 1 ] && dispatch "hl.dsp.window.float({ action = \"toggle\", window = \"$w\" })"
+	return 0
+}
+
+cmd_pop() {
+	active_pop_state
+	if [ "$tagged" = 1 ]; then
+		undo_pop
+		exit 0
+	fi
+
+	width=${1:-1300}
+	height=${2:-900}
+	x=${3:-}
+	y=${4:-}
+
+	is_integer "$width" && is_integer "$height" || die "width and height must be integers"
+	if { [ -n "$x" ] && [ -z "$y" ]; } || { [ -z "$x" ] && [ -n "$y" ]; }; then
+		die "both X and Y must be supplied together"
+	fi
+	if [ -n "$x" ]; then
+		is_integer "$x" && is_integer "$y" || die "X and Y must be integers"
+	fi
+
+	w="address:$addr"
+	[ "$floating" != 1 ] && dispatch "hl.dsp.window.float({ action = \"enable\", window = \"$w\" })"
+	dispatch "hl.dsp.window.resize({ window = \"$w\", x = $width, y = $height })"
+	if [ -n "$x" ]; then
+		dispatch "hl.dsp.window.move({ window = \"$w\", x = $x, y = $y })"
+	else
+		dispatch "hl.dsp.window.center({ window = \"$w\" })"
+	fi
+	[ "$pinned" != 1 ] && dispatch "hl.dsp.window.pin({ action = \"toggle\", window = \"$w\" })"
+	dispatch "hl.dsp.window.tag({ tag = \"+$POP_TAG\", window = \"$w\" })"
+}
+
+cmd_unpop() {
+	active_pop_state
+	[ "$tagged" = 1 ] && undo_pop
+	return 0
+}
+
+cmd_minimize() {
+	addr=${1:-}
+	if [ -z "$addr" ]; then
+		active_address
+	else
+		need_address "$addr"
+	fi
+
+	clients=$(query clients)
+	have_jq || die "jq is required to inspect window clients"
+	is_array "$clients" || die "could not parse the client list"
+
+	client=$(printf '%s' "$clients" | jq -c --arg a "$addr" \
+		'first(.[] | select(type == "object" and (.address // "") == $a)) // empty' 2>/dev/null)
+	[ -n "$client" ] || exit 0
+
+	dispatch "hl.dsp.window.minimize({ action = \"set\", window = \"address:$addr\" })"
+}
+
+# Prefix each row so empty addresses still enter the loop and trigger need_address.
+restore_minimized_rows() {
+	rows=$(jq_get "$1" '.[] | select(type == "object" and .minimized == true) | "row:\(.address // "")"')
+	[ -n "$rows" ] || return 0
+	while IFS= read -r line; do
+		addr=${line#row:}
+		need_address "$addr"
+		dispatch "hl.dsp.window.minimize({ action = \"unset\", window = \"address:$addr\" })"
+	done <<EOF
+$rows
+EOF
+}
+
+cmd_restore_minimized() {
+	clients=$(query clients)
+	have_jq && is_array "$clients" || exit 0
+	restore_minimized_rows "$clients"
+}
+
+cmd_show_minimized() {
+	cmd_restore_minimized
+}
+
+cmd_tiled_fullscreen() {
+	active_address
+	fullscreen=$(jq_get "$aw" '((.fullscreenClient // 0) | floor)') || fullscreen=0
+	client_state=2
+	[ "$fullscreen" = 2 ] && client_state=0
+	dispatch "hl.dsp.window.fullscreen_state({ internal = 0, client = $client_state, window = \"address:$addr\" })"
+}
+
+cmd_transparency() {
+	active_address
+	dispatch "hl.dsp.window.set_prop({ window = \"address:$addr\", prop = \"opaque\", value = \"toggle\" })"
+}
+
+cmd_close_all() {
+	clients=$(query clients)
+	have_jq && is_array "$clients" || exit 0
+	rows=$(jq_get "$clients" '.[] | "row:\(if type == "object" then (.address // "") else "" end)"')
+	[ -n "$rows" ] || return 0
+	while IFS= read -r line; do
+		addr=${line#row:}
+		need_address "$addr"
+		dispatch "hl.dsp.window.close({ window = \"address:$addr\" })"
+	done <<EOF
+$rows
+EOF
+}
+
+cmd_state() {
+	aw=$(query activewindow)
+	have_jq || exit 0
+	if [ -z "$aw" ]; then
+		printf '%s\n' '{"address":"","class":"","floating":false,"fullscreenClient":0,"pinned":false,"tags":[],"title":""}'
+		exit 0
+	fi
+	printf '%s' "$aw" | jq -e . >/dev/null 2>&1 || exit 0
+	state=$(printf '%s' "$aw" | jq -c '{
+		address: (.address // ""),
+		class: (.class // ""),
+		floating: (.floating == true),
+		fullscreenClient: ((.fullscreenClient // 0) | floor),
+		pinned: (.pinned == true),
+		tags: (.tags // []),
+		title: (.title // "")
+	}' 2>/dev/null) || die "could not read the focused window state"
+	printf '%s\n' "$state"
+}
+
+cmd=${1:-}
+[ "$#" -gt 0 ] && shift
+
+case "$cmd" in
+'' | -h | --help | help)
+	usage
+	exit 0
+	;;
+pop | unpop | minimize | restore-minimized | show-minimized | tiled-fullscreen | transparency | close-all | --state | state)
+	command -v hyprctl >/dev/null 2>&1 || die "hyprctl is required (run inside a Hyprland session)"
+	;;
+*)
+	usage >&2
+	exit 2
+	;;
+esac
+
+case "$cmd" in
+pop)               cmd_pop "$@" ;;
+unpop)             cmd_unpop "$@" ;;
+minimize)          cmd_minimize "$@" ;;
+restore-minimized) cmd_restore_minimized ;;
+show-minimized)    cmd_show_minimized ;;
+tiled-fullscreen)  cmd_tiled_fullscreen ;;
+transparency)      cmd_transparency ;;
+close-all)         cmd_close_all ;;
+--state | state)   cmd_state ;;
+esac

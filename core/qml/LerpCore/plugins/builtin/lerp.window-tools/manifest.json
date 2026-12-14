@@ -1,0 +1,20 @@
+{
+  "schemaVersion": 1,
+  "apiVersion": 1,
+  "id": "lerp.window-tools",
+  "name": "Window tools",
+  "version": "1.0.0",
+  "author": "Lerp",
+  "license": "MIT",
+  "description": "Focused-window actions: pop out and back in, minimize and restore, tiled fullscreen, per-window transparency, and close all. Uses Hyprland 0.57 Lua dispatchers.",
+  "kinds": [
+    "command"
+  ],
+  "entryPoints": {
+    "command": "Commands.qml"
+  },
+  "capabilities": [
+    "exec"
+  ],
+  "defaultEnabled": false
+}

@@ -1,0 +1,15 @@
+{
+  "schemaVersion": 1,
+  "apiVersion": 1,
+  "id": "lerp.gallery",
+  "name": "UI Gallery",
+  "version": "1.0.0",
+  "author": "Lerp",
+  "license": "MIT",
+  "description": "A first-party panel gallery of selected UI kit primitives: labels and tags, buttons, selection controls, text and colour fields, swatches, surfaces and visuals. Used to review the kit and to anchor golden screenshots.",
+  "kinds": ["panel"],
+  "entryPoints": { "panel": "Gallery.qml" },
+  "defaultEnabled": false,
+  "keepLoaded": true,
+  "panel": { "width": 860, "height": 620 }
+}

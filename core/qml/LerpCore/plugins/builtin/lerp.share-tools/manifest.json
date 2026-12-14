@@ -1,0 +1,14 @@
+{
+  "schemaVersion": 1,
+  "apiVersion": 1,
+  "id": "lerp.share-tools",
+  "name": "Share tools",
+  "version": "1.0.0",
+  "author": "Lerp",
+  "license": "MIT",
+  "description": "Copy a region, focused window, or screen screenshot to the clipboard using grim, slurp and wl-clipboard. These commands are separate from Lerp’s screenshot picker.",
+  "kinds": ["command"],
+  "entryPoints": { "command": "Commands.qml" },
+  "capabilities": ["exec", "clipboard", "capture"],
+  "defaultEnabled": false
+}

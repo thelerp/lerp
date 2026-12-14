@@ -1,0 +1,62 @@
+name: Bug Report
+description: Report a bug in LerpCore QML services, SettingsCore C++, ThemeIconCache, built-in plugins, or i18n.
+title: "[Bug]: "
+labels: ["bug"]
+body:
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: Before submitting
+      options:
+        - label: I searched existing open and closed issues and this is not a duplicate.
+          required: true
+        - label: I tested on the latest release or `nightly` build.
+          required: true
+
+  - type: dropdown
+    id: area
+    attributes:
+      label: Affected module
+      options:
+        - SettingsCore C++ / config.json schema
+        - ThemeIconCache / icon resolution
+        - Display / Wallpaper / GlassPolicy service
+        - Audio / Network / Bluetooth / Battery / Power service
+        - Built-in plugins (`lerp.*`)
+        - Translations (i18n)
+        - CLI helpers (`core/bin/*`)
+        - Other
+    validations:
+      required: true
+
+  - type: input
+    id: env
+    attributes:
+      label: Distro and Lerp version or commit
+      placeholder: "e.g., Debian 13, nightly (47ded80)"
+    validations:
+      required: true
+
+  - type: textarea
+    id: description
+    attributes:
+      label: What happened vs expected behavior
+    validations:
+      required: true
+
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. ...
+        2. ...
+    validations:
+      required: true
+
+  - type: textarea
+    id: logs
+    attributes:
+      label: Relevant logs or config snippet
+      description: Paste relevant lines from `~/.local/state/lerp/Lerp.log` as text (no screenshots of terminal logs). Strip personal paths or secrets.
+      render: text

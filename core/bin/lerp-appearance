@@ -1,0 +1,317 @@
+#!/bin/bash
+# Adjust Hyprland appearance options and remember restore values per login.
+
+set -u
+
+if [ -n "${XDG_RUNTIME_DIR:-}" ]; then
+    STATE_DIR="$XDG_RUNTIME_DIR/lerp"
+else
+    STATE_DIR="${XDG_CACHE_HOME:-$HOME/.cache}/lerp/runtime"
+fi
+STATE_FILE="$STATE_DIR/appearance.state"
+
+print_help() {
+    cat <<'USAGE'
+lerp-appearance - change Hyprland appearance settings
+
+Usage:
+  lerp-appearance
+  lerp-appearance status
+  lerp-appearance animations [on|off|toggle]
+  lerp-appearance blur [on|off|toggle]
+  lerp-appearance shadows [on|off|toggle]
+  lerp-appearance reduce-motion [on|off|toggle]
+  lerp-appearance gaps [on|off|toggle]
+  lerp-appearance corners [theme|sharp|rounded|toggle]
+  lerp-appearance aspect [on|off|toggle]
+  lerp-appearance --help
+USAGE
+}
+
+die() {
+    printf 'lerp-appearance: %s\n' "$*" >&2
+    exit 1
+}
+
+valid_bool() {
+    case "${1:-}" in
+        true | false) return 0 ;;
+        *) return 1 ;;
+    esac
+}
+
+valid_int() {
+    [[ "${1:-}" =~ ^-?[0-9]+$ ]]
+}
+
+valid_float() {
+    [[ "${1:-}" =~ ^-?([0-9]+(\.[0-9]+)?|\.[0-9]+)$ ]]
+}
+
+state_get() {
+    [ -f "$STATE_FILE" ] && [ -r "$STATE_FILE" ] || return 1
+    local line
+    line=$(grep -m1 "^${1}=" "$STATE_FILE" 2>/dev/null) || return 1
+    printf '%s\n' "${line#*=}"
+}
+
+state_get_bool() {
+    local val
+    if val=$(state_get "$1"); then
+        valid_bool "$val" || die "invalid saved $1 state: $val"
+        printf '%s\n' "$val"
+    else
+        printf '%s\n' "$2"
+    fi
+}
+
+state_update() {
+    local key=$1 mode=$2 value=${3:-} tmp
+    if [ "$mode" = set ]; then
+        (umask 077 && mkdir -p "$STATE_DIR") || return 1
+    elif [ ! -f "$STATE_FILE" ]; then
+        return 0
+    fi
+    tmp=$(mktemp "$STATE_DIR/.appearance.XXXXXX") || return 1
+    [ -f "$STATE_FILE" ] && grep -v "^${key}=" "$STATE_FILE" >"$tmp" 2>/dev/null
+    if [ "$mode" = set ]; then
+        printf '%s=%s\n' "$key" "$value" >>"$tmp" || { rm -f "$tmp"; return 1; }
+    fi
+    chmod 600 "$tmp" 2>/dev/null || true
+    mv "$tmp" "$STATE_FILE" || { rm -f "$tmp"; return 1; }
+}
+
+state_set() { state_update "$1" set "$2"; }
+state_del() { state_update "$1" del; }
+
+read_bool() {
+    hyprctl getoption "$1" -j 2>/dev/null |
+        jq -er 'if (.bool | type) == "boolean" then (.bool | tostring) else error("boolean expected") end'
+}
+
+read_int() {
+    hyprctl getoption "$1" -j 2>/dev/null | jq -er '
+        if (.int | type) == "number" then (.int | floor | tostring)
+        else
+            ([.css | tostring | scan("\\S+")] | .[0]) as $t
+            | if $t != null and ($t | test("^-?[0-9]+$")) then $t else error("integer expected") end
+        end'
+}
+
+read_power() {
+    hyprctl getoption "$1" -j 2>/dev/null |
+        jq -r 'if (.float | type) == "number" then .float else empty end' 2>/dev/null || true
+}
+
+read_vec2() {
+    hyprctl getoption "$1" -j 2>/dev/null |
+        jq -er 'if (.vec2 | type) == "array" and (.vec2 | length) == 2 then "\(.vec2[0]) \(.vec2[1])" else error("vec2 expected") end'
+}
+
+apply_expr() {
+    hyprctl eval "$1" >/dev/null 2>&1 || die "eval failed: $1"
+}
+
+do_switch() {
+    local command=$1 option=$2 mode=$3 value target expr
+    value=$(read_bool "$option") || exit $?
+    case "$mode" in
+        on) target=true ;;
+        off) target=false ;;
+        toggle) [ "$value" = true ] && target=false || target=true ;;
+        *) die "$command expects on, off or toggle" ;;
+    esac
+    case "$command" in
+        animations) expr="hl.config({ animations = { enabled = $target } })" ;;
+        blur)       expr="hl.config({ decoration = { blur = { enabled = $target } } })" ;;
+        shadows)    expr="hl.config({ decoration = { shadow = { enabled = $target } } })" ;;
+    esac
+    apply_expr "$expr"
+    printf '%s %s\n' "$command" "$target"
+}
+
+do_reduce_motion() {
+    local mode=$1 a b c sa sb sc
+    a=$(read_bool animations:enabled) || exit $?
+    b=$(read_bool decoration:blur:enabled) || exit $?
+    c=$(read_bool decoration:shadow:enabled) || exit $?
+
+    case "$mode" in
+        on)
+            sa=$(state_get_bool animations true) || exit $?
+            sb=$(state_get_bool blur true) || exit $?
+            sc=$(state_get_bool shadow true) || exit $?
+            apply_expr "hl.config({ animations = { enabled = $sa } })"
+            apply_expr "hl.config({ decoration = { blur = { enabled = $sb } } })"
+            apply_expr "hl.config({ decoration = { shadow = { enabled = $sc } } })"
+            state_del animations && state_del blur && state_del shadow || exit 1
+            printf 'reduce-motion restore\n'
+            ;;
+        off)
+            if [ "$a" != false ] || [ "$b" != false ] || [ "$c" != false ]; then
+                state_set animations "$a" && state_set blur "$b" && state_set shadow "$c" || exit 1
+            fi
+            apply_expr 'hl.config({ animations = { enabled = false } })'
+            apply_expr 'hl.config({ decoration = { blur = { enabled = false } } })'
+            apply_expr 'hl.config({ decoration = { shadow = { enabled = false } } })'
+            printf 'reduce-motion reduced\n'
+            ;;
+        toggle)
+            if [ "$a" = false ] && [ "$b" = false ] && [ "$c" = false ]; then
+                do_reduce_motion on
+            else
+                do_reduce_motion off
+            fi
+            ;;
+        *) die 'reduce-motion expects on, off or toggle' ;;
+    esac
+}
+
+gaps_restore() {
+    local gi go bs
+    if ! gi=$(state_get gaps_in); then gi=${LERP_GAPS_IN:-4}; fi
+    if ! go=$(state_get gaps_out); then go=${LERP_GAPS_OUT:-8}; fi
+    if ! bs=$(state_get border_size); then bs=${LERP_BORDER_SIZE:-2}; fi
+    valid_int "$gi" || die "invalid gaps_in value: $gi"
+    valid_int "$go" || die "invalid gaps_out value: $go"
+    valid_int "$bs" || die "invalid border_size value: $bs"
+    apply_expr "hl.config({ general = { gaps_in = $gi, gaps_out = $go, border_size = $bs } })"
+}
+
+gaps_disable() {
+    state_set gaps_in "$1" && state_set gaps_out "$2" && state_set border_size "$3" || exit 1
+    apply_expr 'hl.config({ general = { gaps_in = 0, gaps_out = 0, border_size = 0 } })'
+}
+
+do_gaps() {
+    local mode=$1 gi go bs all_zero=0
+    gi=$(read_int general:gaps_in) || exit $?
+    go=$(read_int general:gaps_out) || exit $?
+    bs=$(read_int general:border_size) || exit $?
+    [ "$gi" = 0 ] && [ "$go" = 0 ] && [ "$bs" = 0 ] && all_zero=1
+
+    case "$mode" in
+        on)
+            [ "$all_zero" -eq 1 ] && gaps_restore
+            printf 'gaps on\n'
+            ;;
+        off)
+            [ "$all_zero" -eq 0 ] && gaps_disable "$gi" "$go" "$bs"
+            printf 'gaps off\n'
+            ;;
+        toggle)
+            if [ "$all_zero" -eq 1 ]; then
+                gaps_restore
+                printf 'gaps on\n'
+            else
+                gaps_disable "$gi" "$go" "$bs"
+                printf 'gaps off\n'
+            fi
+            ;;
+        *) die 'gaps expects on, off or toggle' ;;
+    esac
+}
+
+save_corner_baseline() {
+    local rounding=$1 power=$2 saved
+    saved=$(state_get rounding) || saved=
+    [ -n "$saved" ] || state_set rounding "$rounding" || exit 1
+    if [ -n "$power" ]; then
+        state_set rounding_power "$power" || exit 1
+    fi
+}
+
+do_corners() {
+    local mode=$1 rounding power saved_rounding saved_power
+    rounding=$(read_int decoration:rounding) || exit $?
+    power=$(read_power decoration:rounding_power)
+
+    case "$mode" in
+        sharp)
+            save_corner_baseline "$rounding" "$power"
+            apply_expr 'hl.config({ decoration = { rounding = 0 } })'
+            printf 'corners sharp\n'
+            ;;
+        rounded)
+            save_corner_baseline "$rounding" "$power"
+            apply_expr 'hl.config({ decoration = { rounding = 6, rounding_power = 3 } })'
+            printf 'corners rounded\n'
+            ;;
+        theme)
+            saved_rounding=$(state_get rounding) || saved_rounding=
+            if [ -z "$saved_rounding" ]; then
+                printf 'corners theme (no saved rounding)\n'
+                return 0
+            fi
+            valid_int "$saved_rounding" || die "invalid saved rounding value: $saved_rounding"
+            saved_power=$(state_get rounding_power) || saved_power=
+            if [ -n "$saved_power" ]; then
+                valid_float "$saved_power" || die "invalid saved rounding_power value: $saved_power"
+                apply_expr "hl.config({ decoration = { rounding = $saved_rounding, rounding_power = $saved_power } })"
+            else
+                apply_expr "hl.config({ decoration = { rounding = $saved_rounding } })"
+            fi
+            printf 'corners theme\n'
+            ;;
+        toggle)
+            if [ "$rounding" = 0 ]; then
+                do_corners theme
+            else
+                do_corners sharp
+            fi
+            ;;
+        *) die 'corners expects theme, sharp, rounded or toggle' ;;
+    esac
+}
+
+do_aspect() {
+    local mode=$1 live target
+    live=$(read_vec2 layout:single_window_aspect_ratio) || exit $?
+    case "$mode" in
+        on) target='1 1' ;;
+        off) target='0 0' ;;
+        toggle) [ "$live" = '1 1' ] && target='0 0' || target='1 1' ;;
+        *) die 'aspect expects on, off or toggle' ;;
+    esac
+    apply_expr "hl.config({ layout = { single_window_aspect_ratio = { ${target%% *}, ${target#* } } } })"
+    printf 'aspect %s\n' "$target"
+}
+
+do_status() {
+    local animations blur shadows gaps_in gaps_out border_size rounding aspect
+    animations=$(read_bool animations:enabled) || die 'cannot read animations:enabled'
+    blur=$(read_bool decoration:blur:enabled) || die 'cannot read decoration:blur:enabled'
+    shadows=$(read_bool decoration:shadow:enabled) || die 'cannot read decoration:shadow:enabled'
+    gaps_in=$(read_int general:gaps_in) || die 'cannot read general:gaps_in'
+    gaps_out=$(read_int general:gaps_out) || die 'cannot read general:gaps_out'
+    border_size=$(read_int general:border_size) || die 'cannot read general:border_size'
+    rounding=$(read_int decoration:rounding) || die 'cannot read decoration:rounding'
+    aspect=$(read_vec2 layout:single_window_aspect_ratio) || die 'cannot read layout:single_window_aspect_ratio'
+    printf '{"animations":%s,"blur":%s,"shadows":%s,"gaps_in":%s,"gaps_out":%s,"border_size":%s,"rounding":%s,"aspect":"%s"}\n' \
+        "$animations" "$blur" "$shadows" "$gaps_in" "$gaps_out" "$border_size" "$rounding" "$aspect"
+}
+
+case "${1:-}" in
+    '' | -h | --help | help)
+        print_help
+        exit 0
+        ;;
+    status | animations | blur | shadows | reduce-motion | gaps | corners | aspect)
+        command -v hyprctl >/dev/null 2>&1 || die 'hyprctl not found (is this a Hyprland session?)'
+        ;;
+    *)
+        print_help >&2
+        exit 2
+        ;;
+esac
+
+case "$1" in
+    status)        do_status ;;
+    animations)    do_switch animations animations:enabled "${2:-toggle}" ;;
+    blur)          do_switch blur decoration:blur:enabled "${2:-toggle}" ;;
+    shadows)       do_switch shadows decoration:shadow:enabled "${2:-toggle}" ;;
+    reduce-motion) do_reduce_motion "${2:-toggle}" ;;
+    gaps)          do_gaps "${2:-toggle}" ;;
+    corners)       do_corners "${2:-toggle}" ;;
+    aspect)        do_aspect "${2:-toggle}" ;;
+esac

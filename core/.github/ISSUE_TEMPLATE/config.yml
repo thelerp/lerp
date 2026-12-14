@@ -1,0 +1,14 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Installer / Hyprland Config / CLI Helpers (thelerp/lerp)
+    url: https://github.com/thelerp/lerp/issues/new/choose
+    about: Report install.sh, lerp-up, Hyprland Lua config, or session issues.
+  - name: Shell UI / Settings / Lock / Greeter UI (thelerp/mac)
+    url: https://github.com/thelerp/mac/issues/new/choose
+    about: Report visual or interaction issues in the Mac shell, LerpSettings, LerpLock, or LerpGreeter.
+  - name: Login Greeter Backend / greetd (thelerp/greeter)
+    url: https://github.com/thelerp/greeter/issues/new/choose
+    about: Report greetd PAM or session launch backend issues.
+  - name: Security Vulnerability (Private Advisory)
+    url: https://github.com/thelerp/core/security/advisories/new
+    about: Report security issues privately instead of opening a public issue.

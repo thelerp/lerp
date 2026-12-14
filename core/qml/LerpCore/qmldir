@@ -1,0 +1,65 @@
+module LerpCore
+singleton Paths Paths.qml
+singleton Surfaces 1.0 Surfaces.qml
+singleton AppHelpers 1.0 AppHelpers.qml
+singleton Icons 1.0 Icons.qml
+singleton ClipboardService 1.0 ClipboardService.qml
+singleton Settings Settings.qml
+singleton State State.qml
+singleton Plugins Plugins.qml
+PluginSettings 1.0 PluginSettings.qml
+PluginState 1.0 PluginState.qml
+PluginStateRegistry 1.0 PluginStateRegistry.qml
+PluginErrorTile 1.0 PluginErrorTile.qml
+PluginContext 1.0 PluginContext.qml
+PluginLoader 1.0 PluginLoader.qml
+PluginPanel 1.0 PluginPanel.qml
+PluginCommands 1.0 PluginCommands.qml
+PluginOverlay 1.0 PluginOverlay.qml
+PluginMenu 1.0 PluginMenu.qml
+PluginService 1.0 PluginService.qml
+PluginIpc 1.0 PluginIpc.qml
+PluginTheme 1.0 PluginTheme.qml
+PluginSearchProviders 1.0 PluginSearchProviders.qml
+PluginControlTiles 1.0 PluginControlTiles.qml
+singleton DesktopLayout 1.0 DesktopLayout.qml
+Idle 1.0 Idle.qml
+TitleBars 1.0 TitleBars.qml
+SettingsIpc 1.0 SettingsIpc.qml
+LiveStateIpc 1.0 LiveStateIpc.qml
+ShellState 1.0 ShellState.qml
+PluginControlIpc 1.0 PluginControlIpc.qml
+PluginSettingsRegistry 1.0 PluginSettingsRegistry.qml
+SurfaceIpc 1.0 SurfaceIpc.qml
+GlobalShortcuts 1.0 GlobalShortcuts.qml
+singleton Variant 1.0 Variant.qml
+singleton GlassPolicy 1.0 GlassPolicy.qml
+singleton BluetoothService 1.0 BluetoothService.qml
+singleton NetworkService 1.0 NetworkService.qml
+singleton ImeService 1.0 ImeService.qml
+singleton AudioService 1.0 AudioService.qml
+singleton KeyboardLayoutService 1.0 KeyboardLayoutService.qml
+singleton DesktopToolsService 1.0 DesktopToolsService.qml
+singleton PrivacyService 1.0 PrivacyService.qml
+singleton DisplayService 1.0 DisplayService.qml
+singleton ToneService 1.0 ToneService.qml
+singleton SwitcherService 1.0 SwitcherService.qml
+singleton OverviewService 1.0 OverviewService.qml
+singleton WallpaperService 1.0 WallpaperService.qml
+singleton MenuService 1.0 MenuService.qml
+singleton MediaKeys 1.0 MediaKeys.qml
+singleton NotificationService 1.0 NotificationService.qml
+singleton ScreenshotService 1.0 ScreenshotService.qml
+singleton PortalBridge 1.0 PortalBridge.qml
+singleton AppearanceService 1.0 AppearanceService.qml
+singleton BrightnessService 1.0 BrightnessService.qml
+singleton GamingService 1.0 GamingService.qml
+singleton HyprConfigService 1.0 HyprConfigService.qml
+singleton WorkspaceService 1.0 WorkspaceService.qml
+singleton BatteryService 1.0 BatteryService.qml
+singleton ForceQuitService 1.0 ForceQuitService.qml
+singleton StorageService 1.0 StorageService.qml
+SettingsSig 1.0 lib/SettingsSig.js
+ToneMap 1.0 lib/ToneMap.js
+Recording 1.0 lib/Recording.js
+I18n 1.0 lib/I18n.js

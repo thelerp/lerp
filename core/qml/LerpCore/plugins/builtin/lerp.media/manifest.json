@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "apiVersion": 1,
+  "id": "lerp.media",
+  "name": "Media",
+  "version": "1.0.0",
+  "author": "Lerp",
+  "license": "MIT",
+  "description": "Owns MPRIS player discovery and selection for the shell. The Menu Bar's now-playing tile and the desktop Player widgets bind this service instead of each repeating the playing-first rule.",
+  "kinds": ["service"],
+  "entryPoints": { "service": "Service.qml" },
+  "capabilities": ["audio"]
+}

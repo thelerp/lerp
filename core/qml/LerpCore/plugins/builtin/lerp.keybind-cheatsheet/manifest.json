@@ -1,0 +1,15 @@
+{
+  "schemaVersion": 1,
+  "apiVersion": 1,
+  "id": "lerp.keybind-cheatsheet",
+  "name": "Keybind cheatsheet",
+  "version": "1.0.0",
+  "author": "Lerp",
+  "license": "MIT",
+  "description": "A display-only menu of live Hyprland keybindings. lerp-keybinds reads the chords and descriptions from hyprctl binds -j.",
+  "kinds": ["menu"],
+  "entryPoints": { "menu": "Menu.qml" },
+  "capabilities": ["exec"],
+  "keepLoaded": true,
+  "defaultEnabled": false
+}

@@ -1,0 +1,46 @@
+#!/bin/sh
+# Locate lerp-dev, expose checkout built-in plugins via LERP_DIR, and exec it.
+
+set -u
+
+self=$(readlink -f "$0" 2>/dev/null) || self=$0
+bindir=$(dirname "${self:-$0}")
+
+# A non-empty LERP_DEV is terminal even when unusable so a bad override never falls through.
+dev=${LERP_DEV:-}
+if [ -z "$dev" ]; then
+    core_root=$(CDPATH='' cd "$bindir/.." 2>/dev/null && pwd -P) || core_root=
+    if [ -n "${LERP_DIR:-}" ] && [ -f "$LERP_DIR/manifest.toml" ]; then
+        lerp_dir=$LERP_DIR
+    elif [ -n "$core_root" ] && [ -d "$core_root/../lerp" ]; then
+        lerp_dir=$core_root/../lerp
+    else
+        lerp_dir=
+    fi
+    path_dev=$(command -v lerp-dev 2>/dev/null) || path_dev=
+    for cand in "$path_dev" "${lerp_dir:+$lerp_dir/build/tools/lerp-dev}"; do
+        if [ -n "$cand" ] && [ -x "$cand" ]; then
+            dev=$cand
+            break
+        fi
+    done
+fi
+
+if [ -z "$dev" ] || [ ! -x "$dev" ]; then
+    printf '%s\n' 'lerp-plugin: lerp-dev not found (run tools/build-dev.sh or install.sh)' >&2
+    exit 1
+fi
+
+# Point lerp-dev at this checkout's built-in plugins unless LERP_DIR is set to something other than the sibling lerp repo.
+if [ -z "${LERP_DIR:-}" ] || [ -f "$LERP_DIR/manifest.toml" ]; then
+    unset LERP_DIR
+    if [ -d "$bindir/../plugins/builtin" ]; then
+        LERP_DIR=$(CDPATH='' cd -P "$bindir/.." 2>/dev/null && pwd -P)
+        export LERP_DIR
+    elif [ -d "$bindir/../qml/LerpCore/plugins/builtin" ]; then
+        LERP_DIR=$(CDPATH='' cd -P "$bindir/../qml/LerpCore" 2>/dev/null && pwd -P)
+        export LERP_DIR
+    fi
+fi
+
+exec "$dev" plugin "$@"

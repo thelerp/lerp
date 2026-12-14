@@ -1,0 +1,14 @@
+{
+  "schemaVersion": 1,
+  "apiVersion": 1,
+  "id": "lerp.notifications",
+  "name": "Notifications",
+  "version": "1.0.0",
+  "author": "Lerp",
+  "license": "MIT",
+  "description": "Owns the org.freedesktop.Notifications D-Bus name for the shell; the Menu Bar renders its history, popups and sounds.",
+  "kinds": ["service"],
+  "required": true,
+  "entryPoints": { "service": "Service.qml" },
+  "capabilities": ["notifications"]
+}

@@ -1,0 +1,156 @@
+#!/bin/sh
+# Copy screenshots, text or files to the Wayland clipboard.
+
+set -u
+
+PROG=lerp-share
+tmp=
+shotdir=
+
+usage() {
+  cat <<'EOF'
+lerp-share - copy a screenshot, text or files to the clipboard
+
+Usage:
+  lerp-share
+  lerp-share -h | --help | help
+  lerp-share screenshot [region|window|screen]
+  lerp-share text
+  lerp-share file PATH...
+
+  screenshot   Capture the screen (default: region) and copy it as image/png.
+  text         Copy standard input as text/plain.
+  file         Copy one or more existing paths as a text/uri-list.
+
+Environment:
+  LERP_SCREENSHOT_DIR  Also save screenshots to this directory (absolute or ~).
+  LERP_SHARE_NOTIFY    Set to 0 to disable notification-send messages.
+  XDG_RUNTIME_DIR      Directory for temporary capture files (default: /tmp).
+EOF
+}
+
+die() {
+  printf '%s: %s\n' "$PROG" "$*" >&2
+  exit 1
+}
+
+need_cmd() {
+  command -v "$1" >/dev/null 2>&1 || die "$1 is required"
+}
+
+cleanup() {
+  [ -n "$tmp" ] && [ -e "$tmp" ] && rm -f -- "$tmp"
+  tmp=
+}
+
+trap 'cleanup' 0
+trap 'cleanup; exit 129' 1
+trap 'cleanup; exit 130' 2
+trap 'cleanup; exit 143' 15
+
+notify() {
+  [ "${LERP_SHARE_NOTIFY:-}" = 0 ] && return 0
+  command -v notify-send >/dev/null 2>&1 || return 0
+  notify-send -a Lerp -- "$1" "$2" >/dev/null 2>&1 || :
+}
+
+share_text() {
+  need_cmd wl-copy
+  # Unwrapped so text mode preserves wl-copy's exit status and stderr.
+  wl-copy || exit $?
+  notify "Copied" "Copied to the clipboard"
+}
+
+share_file() {
+  [ "$#" -gt 0 ] || die "file requires at least one path"
+  need_cmd wl-copy
+  for path in "$@"; do
+    [ -e "$path" ] || die "path does not exist: $path"
+  done
+
+  tmp=$(mktemp "${XDG_RUNTIME_DIR:-/tmp}/lerp-share-XXXXXX.uri") || exit $?
+  for path in "$@"; do
+    absolute=$(realpath -- "$path" 2>/dev/null || readlink -f -- "$path" 2>/dev/null) || exit 1
+    [ -n "$absolute" ] || exit 1
+    uri=$(jq -rn --arg p "$absolute" '$p | split("/") | map(@uri) | join("/")') || exit $?
+    printf 'file://%s\n' "$uri" >>"$tmp" || exit 1
+  done
+
+  wl-copy --type text/uri-list <"$tmp" || die "wl-copy failed to copy the file list"
+  cleanup
+  notify "Copied" "Copied the file list to the clipboard"
+}
+
+share_screenshot() {
+  mode=${1:-region}
+  need_cmd grim
+  tmp=$(mktemp "${XDG_RUNTIME_DIR:-/tmp}/lerp-share-XXXXXX.png") || exit $?
+
+  case $mode in
+    region)
+      need_cmd slurp
+      geometry=$(slurp) || exit 0
+      [ -n "$geometry" ] || exit 0
+      grim -g "$geometry" "$tmp" || die "grim could not capture the selected region"
+      ;;
+    window)
+      need_cmd hyprctl
+      active=$(hyprctl activewindow -j 2>/dev/null) || active=
+      geometry=
+      if command -v jq >/dev/null 2>&1; then
+        geometry=$(printf '%s' "$active" | jq -r '
+          if (.at | type) == "array" and (.at | length) == 2 and
+             (.size | type) == "array" and (.size | length) == 2
+          then "\(.at[0]),\(.at[1]) \(.size[0])x\(.size[1])"
+          else empty end' 2>/dev/null) || geometry=
+      fi
+      [ -n "$geometry" ] || die "no focused window"
+      grim -g "$geometry" "$tmp" || die "grim could not capture the focused window"
+      ;;
+    screen)
+      grim "$tmp" || die "grim could not capture the screen"
+      ;;
+    *)
+      die "unknown screenshot mode '$mode' (expected region, window or screen)"
+      ;;
+  esac
+
+  [ -s "$tmp" ] || die "screenshot capture is empty"
+
+  # Validate save directory before touching the clipboard.
+  if [ -n "${LERP_SCREENSHOT_DIR:-}" ]; then
+    case $LERP_SCREENSHOT_DIR in
+      '~') shotdir=${HOME:-} ;;
+      '~/'*) shotdir=${HOME:-}/${LERP_SCREENSHOT_DIR#'~/'} ;;
+      /*) shotdir=$LERP_SCREENSHOT_DIR ;;
+      *) die "LERP_SCREENSHOT_DIR must be an absolute path or start with ~" ;;
+    esac
+  fi
+
+  need_cmd wl-copy
+  wl-copy --type image/png <"$tmp" || die "wl-copy failed to copy the screenshot"
+
+  if [ -n "$shotdir" ]; then
+    dir=$shotdir
+    while [ "$dir" != / ] && [ "${dir%/}" != "$dir" ]; do
+      dir=${dir%/}
+    done
+    stamp=$(date +%F_%H-%M-%S) || exit 1
+    target="${dir%/}/Screenshot-$stamp.png"
+    mkdir -p "$dir" || die "could not create screenshot directory: $dir"
+    cp -f "$tmp" "$target" || die "could not save screenshot: $target"
+    cleanup
+    notify "Screenshot saved" "$target"
+  else
+    cleanup
+    notify "Screenshot copied" "Copied to the clipboard"
+  fi
+}
+
+case ${1:-} in
+  ''|-h|--help|help) usage; exit 0 ;;
+  screenshot) shift; share_screenshot "$@" ;;
+  text)       shift; share_text "$@" ;;
+  file)       shift; share_file "$@" ;;
+  *)          usage >&2; exit 2 ;;
+esac

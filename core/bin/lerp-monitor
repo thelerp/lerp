@@ -1,0 +1,243 @@
+#!/bin/bash
+# Inspect Hyprland outputs and apply live monitor actions via hyprctl.
+
+set -u
+
+prog=lerp-monitor
+
+usage() {
+    cat <<'EOF'
+lerp-monitor - inspect and switch Hyprland monitor outputs
+
+Usage:
+  lerp-monitor
+  lerp-monitor list
+  lerp-monitor focused
+  lerp-monitor internal
+  lerp-monitor internal on|off|toggle
+  lerp-monitor external-active
+  lerp-monitor external-only
+  lerp-monitor recover
+  lerp-monitor status
+  lerp-monitor --help
+
+Commands:
+  list             One line per enabled output with size, scale and focus.
+  focused          Print the name of the focused output.
+  internal         Print the built-in panel output name.
+  internal MODE    Enable or disable the built-in panel (on, off, toggle).
+  external-active  Print the first enabled external output name.
+  external-only    Disable the built-in panel for an external output.
+  recover          Re-apply preferred mode and position to a zero-sized output.
+  status           Print a JSON array describing every output.
+
+Modes are on, off or toggle; a missing mode means toggle.
+EOF
+}
+
+die() {
+    printf '%s: %s\n' "$prog" "$*" >&2
+    exit 1
+}
+
+require_valid_name() {
+    case $1 in
+        '' | *[!A-Za-z0-9._-]*) die "refusing unsafe monitor name: $1" ;;
+    esac
+}
+
+snapshot() { hyprctl monitors all -j 2>/dev/null; }
+apply_eval() { hyprctl eval "$1" >/dev/null 2>&1; }
+run_eval() { apply_eval "$1" || die "eval failed: $1"; }
+
+internal_name() {
+    local data names
+    data=$(snapshot) || return $?
+    names=$(printf '%s' "$data" | jq -r '
+        .[] | select((.name // "") | test("^(eDP-|LVDS-|DSI-)")) | (.name // "")
+    ') || return $?
+    [ -n "$names" ] || return 0
+    printf '%s\n' "$names" | head -n 1
+}
+
+monitor_field() {
+    local name=$1 field=$2 data
+    require_valid_name "$name"
+    data=$(snapshot) || return $?
+    printf '%s' "$data" | jq -r --arg name "$name" --arg field "$field" '
+        .[] | select((.name // "") == $name) | (.[$field] // "")
+    ' | head -n 1
+}
+
+external_name() {
+    printf '%s' "$1" | jq -e -r '
+        first(
+            .[] | (.name // "") as $name
+            | select(.disabled != true)
+            | select($name != "FALLBACK")
+            | select(($name | test("^(eDP-|LVDS-|DSI-)")) | not)
+            | $name
+        ) // empty
+    '
+}
+
+check_external_query() {
+    local data rc=0
+    data=$(snapshot) || die "$1"
+    external_name "$data" >/dev/null || rc=$?
+    case $rc in
+        0 | 4) ;;
+        *) die "$1" ;;
+    esac
+}
+
+apply_internal_on() {
+    local name=$1
+    apply_eval "hl.monitor({ output = \"$name\", disabled = false })" && return 0
+    run_eval "hl.monitor({ output = \"$name\", mode = \"preferred\", position = \"auto\", scale = \"auto\", disabled = false })"
+}
+
+command_list() {
+    local data
+    data=$(snapshot) || exit $?
+    printf '%s' "$data" | jq -r '
+        .[] | select(.disabled != true)
+        | [
+            (if .name == null then "?" else .name end),
+            (((.width // 0) | tostring) + "x" + ((.height // 0) | tostring)),
+            ("scale=" + ((.scale // 0) | tostring)),
+            ("focused=" + (if .focused == true then "yes" else "no" end))
+          ]
+        | @tsv
+    '
+}
+
+command_focused() {
+    local data result rc=0
+    data=$(snapshot) || exit $?
+    result=$(printf '%s' "$data" | jq -e -r 'first(.[] | select(.focused == true) | (.name // "")) // empty') || rc=$?
+    case $rc in
+        0) printf '%s\n' "$result" | head -n 1 ;;
+        4) return 0 ;;
+        *) exit "$rc" ;;
+    esac
+}
+
+command_internal_on() {
+    local name
+    name=$(internal_name) || die 'no built-in display found'
+    require_valid_name "$name"
+    apply_internal_on "$name"
+    printf 'internal on\n'
+}
+
+command_internal_off() {
+    local name
+    name=$(internal_name) || die 'no built-in display found'
+    require_valid_name "$name"
+    check_external_query 'refusing to disable the only display'
+    run_eval "hl.monitor({ output = \"$name\", disabled = true })"
+    printf 'internal off\n'
+}
+
+command_internal_toggle() {
+    local name disabled
+    name=$(internal_name) || die 'no built-in display found'
+    require_valid_name "$name"
+    disabled=$(monitor_field "$name" disabled) || disabled=
+    if [ "$disabled" = true ]; then
+        apply_internal_on "$name"
+        printf 'internal on\n'
+    fi
+}
+
+command_external_active() {
+    local data result rc=0
+    data=$(snapshot) || exit $?
+    result=$(external_name "$data") || rc=$?
+    case $rc in
+        0) printf '%s\n' "$result" | head -n 1 ;;
+        4) return 0 ;;
+        *) exit "$rc" ;;
+    esac
+}
+
+command_external_only() {
+    local name
+    name=$(internal_name) || die 'no built-in display found'
+    require_valid_name "$name"
+    check_external_query 'no enabled external display'
+    run_eval "hl.monitor({ output = \"$name\", disabled = true })"
+    printf 'disabled %s\n' "$name"
+}
+
+command_recover() {
+    local data rows name failed=0
+    data=$(snapshot) || die 'cannot read the monitor list'
+    rows=$(printf '%s' "$data" | jq -r '
+        .[] | select(.disabled != true)
+        | select(((.width // 0) == 0) or ((.height // 0) == 0))
+        | (.name // "")
+    ') || die 'cannot read the monitor list'
+    while IFS= read -r name; do
+        [ -n "$name" ] || continue
+        require_valid_name "$name"
+        if apply_eval "hl.monitor({ output = \"$name\", mode = \"preferred\", position = \"auto\" })"; then
+            printf 'recovered %s\n' "$name"
+        else
+            failed=1
+        fi
+    done <<<"$rows"
+    return "$failed"
+}
+
+command_status() {
+    local data
+    data=$(snapshot) || exit $?
+    printf '%s' "$data" | jq -c -S '
+        map({
+            name: (.name // ""),
+            disabled: (.disabled == true),
+            width: (.width // 0),
+            height: (.height // 0),
+            scale: (.scale // 0),
+            focused: (.focused == true),
+            description: (.description // "")
+        })
+    '
+}
+
+case ${1:-} in
+    '' | -h | --help | help)
+        usage
+        exit 0
+        ;;
+    list | focused | internal | external-active | external-only | recover | status)
+        command -v hyprctl >/dev/null 2>&1 || die 'hyprctl not found (is this a Hyprland session?)'
+        ;;
+    *)
+        usage >&2
+        exit 2
+        ;;
+esac
+
+case $1 in
+    list)            command_list ;;
+    focused)         command_focused ;;
+    external-active) command_external_active ;;
+    external-only)   command_external_only ;;
+    recover)         command_recover ;;
+    status)          command_status ;;
+    internal)
+        if [ "$#" -eq 1 ]; then
+            internal_name
+            exit $?
+        fi
+        case ${2:-} in
+            on)          command_internal_on ;;
+            off)         command_internal_off ;;
+            '' | toggle) command_internal_toggle ;;
+            *)           die 'internal expects on, off or toggle' ;;
+        esac
+        ;;
+esac

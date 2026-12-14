@@ -1,0 +1,236 @@
+#include "IconCache.h"
+
+#include "ThemeIconCache.h"
+
+#include <QFileInfo>
+#include <QIcon>
+#include <QProcess>
+#include <QStandardPaths>
+#include <QStringList>
+#include <QTimer>
+#include <QUrl>
+
+#include <utility>
+
+namespace {
+
+QString requestKey(const QString &name, int px)
+{
+    return QString::number(px) + QLatin1Char('|') + name;
+}
+
+} // namespace
+
+IconCache::IconCache(QObject *parent)
+    : QObject(parent)
+    , m_theme(ThemeIconCache::currentTheme())
+    , m_helper(findHelper())
+    , m_flushTimer(new QTimer(this))
+{
+    m_flushTimer->setSingleShot(true);
+    m_flushTimer->setInterval(30);
+    connect(m_flushTimer, &QTimer::timeout, this, &IconCache::flush);
+}
+
+IconCache::~IconCache()
+{
+    if (m_process) {
+        m_process->disconnect(this);
+        m_process->kill();
+        m_process->waitForFinished(1000);
+    }
+    if (m_clearProcess) {
+        m_clearProcess->disconnect(this);
+        m_clearProcess->kill();
+        m_clearProcess->waitForFinished(1000);
+    }
+}
+
+QString IconCache::cacheDir() const
+{
+    return ThemeIconCache::themeDir(m_theme);
+}
+
+void IconCache::setTheme(const QString &theme)
+{
+    const QString next = theme.trimmed();
+    if (next.isEmpty() || next == m_theme)
+        return;
+
+    if (m_process) {
+        m_process->disconnect(this);
+        m_process->kill();
+        m_process->deleteLater();
+        m_process = nullptr;
+    }
+    m_flushTimer->stop();
+    m_queued.clear();
+    m_tried.clear();
+    m_queue.clear();
+
+    m_theme = next;
+    QIcon::setThemeName(m_theme);
+    ++m_revision;
+    emit themeChanged();
+    emit revisionChanged();
+}
+
+QString IconCache::setThemeForDark(bool dark)
+{
+    const QString resolved = ThemeIconCache::resolveVariant(m_theme, dark);
+    setTheme(resolved);
+    return m_theme;
+}
+
+QString IconCache::setThemeForStyle(const QString &style, bool dark)
+{
+    const QString resolved = ThemeIconCache::resolveStyle(m_theme, style, dark);
+    setTheme(resolved);
+    return m_theme;
+}
+
+void IconCache::refresh()
+{
+    if (m_process) {
+        m_process->disconnect(this);
+        m_process->kill();
+        m_process->deleteLater();
+        m_process = nullptr;
+    }
+    m_flushTimer->stop();
+    m_queued.clear();
+    m_tried.clear();
+    m_queue.clear();
+    ++m_revision;
+    emit revisionChanged();
+}
+
+void IconCache::ensureClearThemes()
+{
+    if (m_clearProcess || m_helper.isEmpty())
+        return;
+
+    auto *process = new QProcess(this);
+    m_clearProcess = process;
+    process->setProcessChannelMode(QProcess::SeparateChannels);
+    connect(process, &QProcess::errorOccurred, this, [this, process](QProcess::ProcessError error) {
+        if (error != QProcess::FailedToStart)
+            return;
+        if (m_clearProcess == process)
+            m_clearProcess = nullptr;
+        process->deleteLater();
+    });
+    connect(process, &QProcess::finished, this, [this, process](int, QProcess::ExitStatus) {
+        const QByteArray out = process->readAllStandardOutput();
+        if (m_clearProcess == process)
+            m_clearProcess = nullptr;
+        process->deleteLater();
+        if (out.contains("synced "))
+            emit clearThemesSynced();
+    });
+    process->start(m_helper, {QStringLiteral("--ensure-clear")});
+}
+
+QString IconCache::url(const QString &name, int px)
+{
+    if (name.isEmpty() || px <= 0)
+        return QString();
+
+    const int size = qBound(1, px, 1024);
+    const QString png = ThemeIconCache::pngPath(m_theme, size, name);
+    const QString meta = ThemeIconCache::metaPath(m_theme, size, name);
+    if (ThemeIconCache::fresh(png, meta, m_theme, name, size))
+        return QUrl::fromLocalFile(png).toString();
+
+    queue({name, size});
+    return QString();
+}
+
+void IconCache::queue(const Request &request)
+{
+    const QString key = requestKey(request.name, request.px);
+    if (m_queued.contains(key) || m_tried.contains(key))
+        return;
+    m_queued.insert(key);
+    m_queue << request;
+    m_flushTimer->start();
+}
+
+void IconCache::flush()
+{
+    if (m_process || m_queue.isEmpty())
+        return;
+
+    if (m_helper.isEmpty()) {
+        if (!m_warnedMissingHelper) {
+            qWarning("LerpFiles.IconCache: lerp-icon-cache helper not found; icons stay on image://icon");
+            m_warnedMissingHelper = true;
+        }
+        for (const Request &request : std::as_const(m_queue))
+            m_tried.insert(requestKey(request.name, request.px));
+        m_queue.clear();
+        m_queued.clear();
+        return;
+    }
+
+    QStringList arguments{QStringLiteral("--theme"), m_theme};
+    for (const Request &request : std::as_const(m_queue)) {
+        m_tried.insert(requestKey(request.name, request.px));
+        arguments << QStringLiteral("--icon") << request.name << QStringLiteral("--px") << QString::number(request.px);
+    }
+    m_queue.clear();
+    m_queued.clear();
+
+    auto *process = new QProcess(this);
+    m_process = process;
+    process->setProcessChannelMode(QProcess::SeparateChannels);
+    connect(process, &QProcess::errorOccurred, this, [this, process](QProcess::ProcessError error) {
+        if (error != QProcess::FailedToStart)
+            return;
+        qWarning("LerpFiles.IconCache: cannot start %s", qPrintable(m_helper));
+        if (m_process == process)
+            helperFinished();
+        process->deleteLater();
+    });
+    connect(process, &QProcess::finished, this, [this, process](int, QProcess::ExitStatus) {
+        if (m_process == process)
+            helperFinished();
+        process->deleteLater();
+    });
+    process->start(m_helper, arguments);
+}
+
+void IconCache::helperFinished()
+{
+    m_process = nullptr;
+    ++m_revision;
+    emit revisionChanged();
+    if (!m_queue.isEmpty())
+        m_flushTimer->start();
+}
+
+QString IconCache::findHelper()
+{
+    const QString fromEnv = qEnvironmentVariable("LERP_ICON_CACHE_BIN");
+    if (!fromEnv.isEmpty() && QFileInfo(fromEnv).isExecutable())
+        return fromEnv;
+
+    const QStringList importPaths =
+        qEnvironmentVariable("QML_IMPORT_PATH").split(QLatin1Char(':'), Qt::SkipEmptyParts);
+    for (const QString &dir : importPaths) {
+        const QString candidate = dir + QStringLiteral("/LerpFiles/lerp-icon-cache");
+        if (QFileInfo(candidate).isExecutable())
+            return candidate;
+    }
+
+    const QString dataHome = QStandardPaths::writableLocation(QStandardPaths::GenericDataLocation);
+    for (const QString &candidate : {
+             dataHome + QStringLiteral("/lerp/qml/LerpFiles/lerp-icon-cache"),
+             dataHome + QStringLiteral("/lerp/bin/lerp-icon-cache"),
+         }) {
+        if (QFileInfo(candidate).isExecutable())
+            return candidate;
+    }
+
+    return QStandardPaths::findExecutable(QStringLiteral("lerp-icon-cache"));
+}

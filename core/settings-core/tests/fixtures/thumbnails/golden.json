@@ -1,0 +1,68 @@
+{
+  "_comment": "Captured from assets/thumbnails.py before the native port (2026-11-21). Paths are relative to settings-core/tests/fixtures/thumbnails; 'cache' means a fresh JPEG under --cache, 'src' means the caller should show the original.",
+  "entries": [
+    {
+      "name": "landscape.png",
+      "thumb": "cache",
+      "keyLength": 20,
+      "suffix": "-768-q88.jpg",
+      "size": [
+        400,
+        200
+      ],
+      "key": "8ad7548374f9ad192913"
+    },
+    {
+      "name": "portrait.jpg",
+      "thumb": "cache",
+      "keyLength": 20,
+      "suffix": "-768-q88.jpg",
+      "size": [
+        300,
+        600
+      ],
+      "key": "8aabb2b9a18bd748c67a"
+    },
+    {
+      "name": "big.jpg",
+      "thumb": "cache",
+      "keyLength": 20,
+      "suffix": "-768-q88.jpg",
+      "size": [
+        768,
+        576
+      ],
+      "key": "b4cf53f66a79e3c8799b"
+    },
+    {
+      "name": "rotated.jpg",
+      "thumb": "cache",
+      "keyLength": 20,
+      "suffix": "-768-q88.jpg",
+      "size": [
+        200,
+        400
+      ],
+      "key": "00093d6d4d028f1b8165"
+    },
+    {
+      "name": "gray.png",
+      "thumb": "cache",
+      "keyLength": 20,
+      "suffix": "-768-q88.jpg",
+      "size": [
+        100,
+        80
+      ],
+      "key": "b62ecdc1efbbaf9f3433"
+    },
+    {
+      "name": "broken.jpg",
+      "thumb": "src"
+    }
+  ],
+  "ignored": [
+    "notes.txt",
+    "missing.jpg"
+  ]
+}

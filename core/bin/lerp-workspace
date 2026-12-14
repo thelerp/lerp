@@ -1,0 +1,110 @@
+#!/bin/sh
+# Change the active Hyprland workspace's tiled layout for the current session.
+
+set -u
+
+PROG=lerp-workspace
+
+usage() {
+  cat <<'EOF'
+lerp-workspace - change the active workspace layout
+
+usage:
+  lerp-workspace current
+  lerp-workspace set LAYOUT
+  lerp-workspace cycle [next|back]
+  lerp-workspace list
+  lerp-workspace -h | --help | help
+
+LAYOUT is dwindle or scrolling (other [A-Za-z0-9_-]+ names pass through).
+Changes are live for the session; no configuration is written.
+EOF
+}
+
+die() {
+  printf '%s: %s\n' "$PROG" "$*" >&2
+  exit 1
+}
+
+apply_layout() {
+  hyprctl eval "hl.workspace_rule({ workspace = \"$1\", layout = \"$2\" })" >/dev/null 2>&1 ||
+    die "could not apply layout $2 to workspace $1"
+}
+
+read_active_numbered() {
+  json=$(hyprctl activeworkspace -j 2>/dev/null) || json=
+  id=$(printf '%s\n' "$json" | jq -r '.id // empty' 2>/dev/null) || id=
+  case $id in
+    [1-9]|[1-9][0-9]*) ;;
+    *) die 'active workspace is not a numbered workspace; named and special workspaces are not changed' ;;
+  esac
+}
+
+current_layout() {
+  json=$(hyprctl activeworkspace -j 2>/dev/null) || die 'could not read the active workspace'
+  layout=$(printf '%s\n' "$json" |
+    jq -r 'if (.tiledLayout // "") == "" then "dwindle" else (.tiledLayout | tostring) end') || exit 1
+  printf '%s\n' "${layout:-dwindle}"
+}
+
+set_layout() {
+  layout=${1:-}
+  [ -n "$layout" ] || die 'missing layout name (expected dwindle or scrolling)'
+  read_active_numbered
+  case $layout in
+    *[!A-Za-z0-9_-]*) die "invalid layout name: $layout" ;;
+  esac
+  apply_layout "$id" "$layout"
+  printf '%s\n' "$layout"
+}
+
+cycle_layout() {
+  case ${1:-next} in
+    next|back) ;;
+    *) die 'cycle direction must be next or back' ;;
+  esac
+  read_active_numbered
+  current=$(printf '%s\n' "$json" |
+    jq -r 'if (.tiledLayout // "") == "" then "dwindle" else (.tiledLayout | tostring) end' 2>/dev/null) || current=
+  [ "${current:-dwindle}" = dwindle ] && next=scrolling || next=dwindle
+  apply_layout "$id" "$next"
+  printf '%s\n' "$next"
+}
+
+list_workspaces() {
+  json=$(hyprctl workspaces -j 2>/dev/null) || die 'could not list workspaces'
+  out=$(printf '%s\n' "$json" | jq -r '
+    map({
+      nid: (if (.id | type) == "number" then .id else null end),
+      id: (if (.id | type) == "number" then (.id | tostring)
+           elif .name != null then (.name | tostring) else "" end),
+      name: (if .name == null then "" else (.name | tostring) end),
+      layout: (if .tiledLayout == null then "dwindle" else (.tiledLayout | tostring) end),
+      windows: (if .windows == null then 0 else .windows end)
+    })
+    | sort_by(if .nid == null then [1, 0] else [0, .nid] end)
+    | .[] | "\(.id)\t\(.name)\t\(.layout)\t\(.windows)"
+  ') || exit 1
+  [ -z "$out" ] || printf '%s\n' "$out"
+}
+
+case ${1:-} in
+  ''|-h|--help|help)
+    usage
+    exit 0
+    ;;
+  current|set|cycle|list)
+    command -v hyprctl >/dev/null 2>&1 || die 'hyprctl is required; start a Hyprland session first'
+    ;;
+  *)
+    usage >&2
+    exit 2
+    ;;
+esac
+
+case $1 in
+  current) current_layout ;;
+  set)     set_layout "${2:-}" ;;
+  cycle)   cycle_layout "${2:-next}" ;;
+  list)    list_workspaces ;;
+esac

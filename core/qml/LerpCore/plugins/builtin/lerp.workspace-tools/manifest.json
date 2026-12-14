@@ -1,0 +1,20 @@
+{
+  "schemaVersion": 1,
+  "apiVersion": 1,
+  "id": "lerp.workspace-tools",
+  "name": "Workspace tools",
+  "version": "1.0.0",
+  "author": "Lerp",
+  "license": "MIT",
+  "description": "Set the active workspace layout to dwindle or scrolling, or cycle between them. Uses Hyprland 0.57 hl.workspace_rule().",
+  "kinds": [
+    "command"
+  ],
+  "entryPoints": {
+    "command": "Commands.qml"
+  },
+  "capabilities": [
+    "exec"
+  ],
+  "defaultEnabled": false
+}

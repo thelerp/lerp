@@ -1,0 +1,19 @@
+{
+  "schemaVersion": 1,
+  "apiVersion": 1,
+  "id": "lerp.clock",
+  "name": "Clock",
+  "version": "1.0.0",
+  "author": "Lerp",
+  "license": "MIT",
+  "description": "The menu-bar clock: date and time, following the system's 24-hour, date and seconds settings. Clicking it opens the calendar.",
+  "kinds": ["bar-widget"],
+  "entryPoints": { "barWidget": "BarWidget.qml" },
+  "barWidget": { "displayName": "Clock", "category": "Time", "defaultSection": "right", "defaultIndex": 1000, "allowMultiple": false },
+  "settings": {
+    "defaults": { "format": "" },
+    "schema": [
+      { "key": "format", "type": "string", "label": "Date and time format (empty follows the system)", "placeholder": "ddd d MMM  HH:mm" }
+    ]
+  }
+}

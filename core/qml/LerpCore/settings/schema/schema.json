@@ -1,0 +1,572 @@
+{
+  "_comment": "Validation rules layered over defaults.json. Types are inferred from the defaults; this file adds ranges, enums and per-monitor policy. Unknown keys are preserved in a quarantine map, not dropped.",
+  "schemaVersion": 1,
+  "sections": {
+    "appearance": {
+      "globalOnly": true,
+      "fields": {
+        "variant": {
+          "type": "string",
+          "enum": [
+            "mac",
+            "lerp"
+          ]
+        },
+        "trafficLights": {
+          "type": "string",
+          "enum": [
+            "liquid",
+            "flat"
+          ]
+        },
+        "iconStyle": {
+          "type": "string",
+          "enum": [
+            "default",
+            "dark",
+            "clear",
+            "tinted"
+          ]
+        },
+        "accentMode": {
+          "type": "string",
+          "enum": [
+            "multicolor",
+            "custom"
+          ]
+        },
+        "highlightColor": {
+          "type": "string"
+        }
+      }
+    },
+    "glass": {
+      "globalOnly": true,
+      "fields": {
+        "enabled": {
+          "type": "bool"
+        },
+        "style": {
+          "type": "string",
+          "enum": [
+            "liquid",
+            "frost"
+          ]
+        },
+        "blurEnabled": {
+          "type": "bool"
+        },
+        "reduceTransparency": {
+          "type": "bool"
+        },
+        "opacity": {
+          "type": "number",
+          "min": 0,
+          "max": 1
+        },
+        "rim": {
+          "type": "number",
+          "min": 0,
+          "max": 1
+        },
+        "grain": {
+          "type": "number",
+          "min": 0,
+          "max": 0.2
+        },
+        "liquid": {
+          "type": "number",
+          "min": 0,
+          "max": 2.5
+        },
+        "blur": {
+          "type": "number",
+          "min": 0,
+          "max": 80
+        },
+        "tintColor": {
+          "type": "string"
+        },
+        "windowBlur": {
+          "type": "number",
+          "min": 0,
+          "max": 80
+        },
+        "liveWindows": {
+          "type": "bool"
+        },
+        "liveWallpaper": {
+          "type": "bool"
+        },
+        "debug": {
+          "type": "bool"
+        }
+      }
+    },
+    "bar": {
+      "globalOnly": false,
+      "globalOnlyKeys": [
+        "profile",
+        "reduceMotion",
+        "darkMode",
+        "appearanceMode",
+        "accent",
+        "fontFamily",
+        "uiScaleAuto",
+        "uiScaleManual",
+        "wallpaperPath",
+        "wallpaperDir",
+        "wallpaperFavs",
+        "wallpaperCmd",
+        "wallpaperVideo",
+        "wpRestorePath",
+        "wallpaperAppearance",
+        "wpPairLight",
+        "wpPairDark",
+        "use24h",
+        "weekStartsMonday",
+        "autoContrast",
+        "highContrast"
+      ],
+      "fields": {
+        "profile": {
+          "enum": [
+            "full",
+            "lite"
+          ]
+        },
+        "appearanceMode": {
+          "enum": [
+            "light",
+            "dark",
+            "auto"
+          ]
+        },
+        "ccStyle": {
+          "enum": [
+            "tiles",
+            "grouped"
+          ]
+        },
+        "barBackgroundMode": {
+          "enum": [
+            "transparent",
+            "solid"
+          ]
+        },
+        "barLogoMode": {
+          "enum": [
+            "lerp",
+            "arch",
+            "custom"
+          ]
+        },
+        "wallpaperAppearance": {
+          "enum": [
+            "auto",
+            "light",
+            "dark",
+            "dynamic"
+          ]
+        },
+        "barHeight": {
+          "type": "number",
+          "min": 18,
+          "max": 48
+        },
+        "uiScaleManual": {
+          "type": "number",
+          "min": 0.5,
+          "max": 1.25
+        }
+      }
+    },
+    "input": {
+      "globalOnly": true,
+      "fields": {
+        "kbLayout": {
+          "type": "string"
+        },
+        "kbOptions": {
+          "type": "string"
+        },
+        "kbRepeatRate": {
+          "type": "number",
+          "min": 10,
+          "max": 80
+        },
+        "kbRepeatDelay": {
+          "type": "number",
+          "min": 150,
+          "max": 800
+        },
+        "mouseSens": {
+          "type": "number",
+          "min": -1,
+          "max": 1
+        },
+        "tpScroll": {
+          "type": "number",
+          "min": 0.2,
+          "max": 2
+        },
+        "tpClickfinger": {
+          "type": "bool"
+        },
+        "tpTapAndDrag": {
+          "type": "bool"
+        },
+        "tpDragLock": {
+          "type": "number",
+          "min": 0,
+          "max": 2
+        },
+        "tpThreeFingerDrag": {
+          "type": "bool"
+        },
+        "tpDisableOnMouse": {
+          "type": "bool"
+        },
+        "tpSwipeDistance": {
+          "type": "number",
+          "min": 250,
+          "max": 1100
+        },
+        "tpSwipeInvert": {
+          "type": "bool"
+        },
+        "tpThreeFingerTap": {
+          "enum": [
+            "middle",
+            "spotlight",
+            "off"
+          ]
+        },
+        "tpGestureSpaces": {
+          "type": "bool"
+        },
+        "tpGestureMissionControl": {
+          "type": "bool"
+        },
+        "tpGestureAppExpose": {
+          "type": "bool"
+        },
+        "tpGestureSwitcher": {
+          "type": "bool"
+        },
+        "tpGestureVolume": {
+          "type": "bool"
+        },
+        "tpGestureAppsGrid": {
+          "type": "bool"
+        },
+        "tpGestureShowDesktop": {
+          "type": "bool"
+        },
+        "tpGestureNotifications": {
+          "type": "bool"
+        }
+      }
+    },
+    "power": {
+      "globalOnly": true,
+      "fields": {
+        "idleLockMinutes": {
+          "type": "number",
+          "min": 0,
+          "max": 1440
+        },
+        "idleBlankMinutes": {
+          "type": "number",
+          "min": 0,
+          "max": 1440
+        },
+        "idleSuspendMinutes": {
+          "type": "number",
+          "min": 0,
+          "max": 1440
+        },
+        "lockShowMedia": {
+          "type": "bool"
+        },
+        "lockAllowControls": {
+          "type": "bool"
+        },
+        "lockClockStyle": {
+          "enum": [
+            "glass",
+            "classic",
+            "serif",
+            "liquid",
+            "thin",
+            "custom"
+          ]
+        },
+        "lockClockFont": {
+          "enum": [
+            "rounded",
+            "serif",
+            "inter"
+          ]
+        },
+        "lockClockWeight": {
+          "type": "number",
+          "min": 100,
+          "max": 1000
+        },
+        "lockClockMaterial": {
+          "enum": [
+            "solid",
+            "glass"
+          ]
+        },
+        "lockClockIntensity": {
+          "type": "number",
+          "min": 0,
+          "max": 1
+        },
+        "lockClockDate": {
+          "enum": [
+            "long",
+            "short"
+          ]
+        }
+      }
+    },
+    "notifications": {
+      "globalOnly": true,
+      "fields": {}
+    },
+    "spotlight": {
+      "globalOnly": true,
+      "fields": {}
+    },
+    "system": {
+      "globalOnly": true,
+      "fields": {
+        "nightTemp": {
+          "type": "number",
+          "min": 2500,
+          "max": 6000
+        },
+        "recordAudio": {
+          "type": "bool"
+        },
+        "recordDir": {
+          "type": "string"
+        },
+        "recordAllOutputs": {
+          "type": "bool"
+        },
+        "centerNewWindows": {
+          "type": "bool"
+        },
+        "gamingClassRegex": {
+          "type": "string"
+        }
+      }
+    },
+    "dock": {
+      "globalOnly": false,
+      "globalOnlyKeys": [
+        "settingsEnabled",
+        "monitor"
+      ],
+      "fields": {
+        "hideMode": {
+          "enum": [
+            "smart",
+            "always",
+            "never"
+          ]
+        },
+        "desktopIconSize": {
+          "type": "number",
+          "min": 32,
+          "max": 128
+        },
+        "iconSize": {
+          "type": "number",
+          "min": 32,
+          "max": 128
+        },
+        "magnification": {
+          "type": "number",
+          "min": 1.1,
+          "max": 2.5
+        },
+        "spacing": {
+          "type": "number",
+          "min": 0,
+          "max": 20
+        },
+        "margin": {
+          "type": "number",
+          "min": 0,
+          "max": 40
+        },
+        "cornerRadius": {
+          "type": "number",
+          "min": 0,
+          "max": 32
+        },
+        "hideDelay": {
+          "type": "number",
+          "min": 0,
+          "max": 1500
+        },
+        "iconTintStrength": {
+          "type": "number",
+          "min": 0.1,
+          "max": 1
+        }
+      }
+    },
+    "widgets": {
+      "globalOnly": true,
+      "fields": {
+        "tempUnit": {
+          "enum": [
+            "C",
+            "F"
+          ]
+        },
+        "locMode": {
+          "enum": [
+            "auto",
+            "city"
+          ]
+        },
+        "widgetScale": {
+          "type": "number",
+          "min": 0.6,
+          "max": 1.5
+        }
+      }
+    },
+    "tokens": {
+      "globalOnly": true,
+      "fields": {
+        "space.xs": {
+          "type": "number",
+          "min": 0,
+          "max": 128
+        },
+        "space.sm": {
+          "type": "number",
+          "min": 0,
+          "max": 128
+        },
+        "space.md": {
+          "type": "number",
+          "min": 0,
+          "max": 128
+        },
+        "space.lg": {
+          "type": "number",
+          "min": 0,
+          "max": 128
+        },
+        "space.xl": {
+          "type": "number",
+          "min": 0,
+          "max": 128
+        },
+        "space.xxl": {
+          "type": "number",
+          "min": 0,
+          "max": 128
+        },
+        "radius.sm": {
+          "type": "number",
+          "min": 0,
+          "max": 200
+        },
+        "radius.md": {
+          "type": "number",
+          "min": 0,
+          "max": 200
+        },
+        "radius.lg": {
+          "type": "number",
+          "min": 0,
+          "max": 200
+        },
+        "radius.xl": {
+          "type": "number",
+          "min": 0,
+          "max": 200
+        },
+        "radius.pill": {
+          "type": "number",
+          "min": 0,
+          "max": 999
+        },
+        "motion.fast": {
+          "type": "number",
+          "min": 0,
+          "max": 2000
+        },
+        "motion.base": {
+          "type": "number",
+          "min": 0,
+          "max": 2000
+        },
+        "motion.slow": {
+          "type": "number",
+          "min": 0,
+          "max": 2000
+        },
+        "motion.easeOut": {
+          "type": "string"
+        },
+        "motion.easeInOut": {
+          "type": "string"
+        },
+        "type.caption": {
+          "type": "number",
+          "min": 6,
+          "max": 48
+        },
+        "type.small": {
+          "type": "number",
+          "min": 6,
+          "max": 48
+        },
+        "type.footnote": {
+          "type": "number",
+          "min": 6,
+          "max": 48
+        },
+        "type.body": {
+          "type": "number",
+          "min": 6,
+          "max": 48
+        },
+        "type.nav": {
+          "type": "number",
+          "min": 6,
+          "max": 48
+        },
+        "type.title": {
+          "type": "number",
+          "min": 6,
+          "max": 48
+        },
+        "type.large": {
+          "type": "number",
+          "min": 6,
+          "max": 48
+        }
+      }
+    },
+    "plugins": {
+      "globalOnly": true,
+      "fields": {}
+    },
+    "titlebars": {
+      "globalOnly": true,
+      "fields": {}
+    }
+  }
+}

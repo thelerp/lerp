@@ -1,0 +1,52 @@
+#!/bin/bash
+# lerp-keybinds -- print the live Hyprland keybindings; lerp-dev builds the rows.
+
+case ${1:-} in
+  ''|-p|--print|print)
+    mode=table
+    ;;
+  -j|--json|json)
+    mode=json
+    ;;
+  -h|--help|help)
+    printf '%s\n' 'lerp-keybinds -- print the live Hyprland keybindings as a table or JSON.
+
+Descriptions come from the live binding metadata; a binding without one gets a
+label derived from its dispatcher. Labels are never guessed from the source.
+
+The table pads each chord to 30 columns before " -> ". JSON is one line.
+See docs/keybinds.md for the rest of the keymap.
+
+  lerp-keybinds            aligned table: CHORD -> ACTION
+  lerp-keybinds --print    same as no argument
+  lerp-keybinds --json     JSON array of {chord, action, dispatcher, arg}
+  lerp-keybinds --help'
+    exit 0
+    ;;
+  *)
+    printf '%s\n' 'usage: lerp-keybinds [--print|--json|--help]' >&2
+    exit 2
+    ;;
+esac
+
+if ! type -P hyprctl >/dev/null 2>&1; then
+  printf '%s\n' 'lerp-keybinds: hyprctl not found (is this a Hyprland session?)' >&2
+  exit 1
+fi
+
+formatter=${LERP_DEV:-$(type -P lerp-dev 2>/dev/null)}
+if [ -z "$formatter" ]; then
+  here=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
+  core_root=$(CDPATH= cd -- "$here/.." 2>/dev/null && pwd || true)
+  lerp_dir=${LERP_DIR:-${core_root:+$core_root/../lerp}}
+  if [ -n "$lerp_dir" ] && [ -x "$lerp_dir/build/tools/lerp-dev" ]; then
+    formatter=$lerp_dir/build/tools/lerp-dev
+  fi
+fi
+if [ -z "$formatter" ]; then
+  printf '%s\n' 'lerp-keybinds: lerp-dev not found (run tools/build-dev.sh)' >&2
+  exit 1
+fi
+
+set -o pipefail
+hyprctl binds -j | "$formatter" keybinds "$mode"
