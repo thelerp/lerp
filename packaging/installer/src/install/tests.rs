@@ -712,21 +712,21 @@ fn seed_default_wallpapers_copies_missing_and_preserves_existing() {
     let dt_dest = tmp.path().join("desktop");
     let src_dir = dt_dest.join("config/quickshell/Mac/assets/wallpapers");
     fs::create_dir_all(&src_dir).unwrap();
-    fs::write(src_dir.join("Golden Gate-dark.png"), b"dark-default").unwrap();
-    fs::write(src_dir.join("Golden Gate-light.png"), b"light-default").unwrap();
+    fs::write(src_dir.join("lerp-dark.svg"), b"dark-default").unwrap();
+    fs::write(src_dir.join("lerp-light.svg"), b"light-default").unwrap();
 
     let wp_dir = tmp.path().join("Pictures/Wallpapers");
     fs::create_dir_all(&wp_dir).unwrap();
-    fs::write(wp_dir.join("Golden Gate-dark.png"), b"user-custom").unwrap();
+    fs::write(wp_dir.join("lerp-dark.svg"), b"user-custom").unwrap();
 
     seed_default_wallpapers(&dt_dest, &wp_dir).unwrap();
 
     assert_eq!(
-        fs::read(wp_dir.join("Golden Gate-dark.png")).unwrap(),
+        fs::read(wp_dir.join("lerp-dark.svg")).unwrap(),
         b"user-custom"
     );
     assert_eq!(
-        fs::read(wp_dir.join("Golden Gate-light.png")).unwrap(),
+        fs::read(wp_dir.join("lerp-light.svg")).unwrap(),
         b"light-default"
     );
 }

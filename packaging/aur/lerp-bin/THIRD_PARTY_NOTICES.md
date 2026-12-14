@@ -18,6 +18,10 @@ bundled assets live in their owning sibling repositories, each with its own
 | --- | --- | --- | --- |
 | [Quickshell](https://github.com/quickshell-mirror/quickshell) | LGPL-3.0 | Shell and lock runtime | Runtime dependency; GPL-3.0 compatible. |
 | [Hyprland](https://github.com/hyprwm/Hyprland) | BSD-3-Clause | Compositor; `hyprlerp` fork | Retain `LICENSES/BSD-3-Hyprland.txt`; do not imply endorsement. |
+| [greetd](https://git.sr.ht/~kennylevinsen/greetd) | GPL-3.0-only | Login daemon; `greetlerp` fork | Compatible with GPL-3.0-or-later (`GPL-3.0-only` on `greetlerp` binary). |
+| [Scrimas/MacOS-Like](https://github.com/Scrimas/MacOS-Like) | GPL-3.0 | Bundled icon pack in `lerp-assets` (`mac` Look) | Retain upstream GPL-3.0 license and attribution in release assets. |
+| [Inter](https://rsms.me/inter/) & [JetBrains Mono](https://www.jetbrains.com/lp/mono/) | SIL OFL-1.1 | Bundled UI & monospace fonts in `lerp-assets` | Retain SIL OFL-1.1 license text in release assets. |
+| `ext-data-control-v1.xml` & `wlr-data-control-unstable-v1.xml` | MIT (`wayland-protocols` / `wlr-protocols`) | Clipboard protocol XML definitions used by `SettingsCore` | Retain MIT copyright notice in protocol XML files. |
 | Qt 6 | LGPL-3.0 / GPL-3.0 | QML and C++ runtime | Compatible with GPL-3.0-or-later. |
 | PipeWire, BlueZ, NetworkManager, UPower, PAM | Various system licenses | System services over documented interfaces | No code incorporation. |
 

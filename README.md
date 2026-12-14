@@ -16,17 +16,17 @@ Includes a menu bar, dock, Control Center, Spotlight, notifications, desktop ico
 
 ## Install
 
-Prebuilt multi-distro release for `x86_64` Linux (Ubuntu 24.04/26.04, Debian 13, Fedora, Arch Linux, openSUSE Tumbleweed):
+Prebuilt multi-distro **`nightly`** release for `x86_64` Linux (Ubuntu 24.04/26.04, Debian 13, Fedora, Arch Linux, openSUSE Tumbleweed). Stable `v0.1.0` is upcoming once pre-release hardening completes:
 
 ```sh
-curl -fsSL https://github.com/thelerp/lerp/releases/latest/download/install.sh | sh
+curl -fsSL https://github.com/thelerp/lerp/releases/download/nightly/install.sh | sh
 ```
 
-Dry run, optional greeter (`--greeter`, reboot to activate), or rolling `nightly` channel:
+Dry run or optional greeter (`--greeter`, reboot to activate):
 
 ```sh
-curl -fsSL https://github.com/thelerp/lerp/releases/latest/download/install.sh | sh -s -- --dry-run
-curl -fsSL https://github.com/thelerp/lerp/releases/download/nightly/install.sh | sh
+curl -fsSL https://github.com/thelerp/lerp/releases/download/nightly/install.sh | sh -s -- --dry-run
+curl -fsSL https://github.com/thelerp/lerp/releases/download/nightly/install.sh | sh -s -- --greeter
 ```
 
 Build from source on Arch Linux:

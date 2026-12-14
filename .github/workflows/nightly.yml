@@ -11,9 +11,7 @@ on:
         type: string
         default: ""
 
-permissions:
-  contents: write
-  actions: read
+permissions: {}
 
 concurrency:
   group: nightly-release
@@ -21,6 +19,12 @@ concurrency:
 
 jobs:
   nightly:
+    permissions:
+      contents: write
+      pull-requests: write
+      actions: read
+      id-token: write
+      attestations: write
     uses: ./.github/workflows/release.yml
     with:
       channel: nightly

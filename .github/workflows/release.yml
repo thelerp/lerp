@@ -206,8 +206,10 @@ jobs:
           path: src/greetlerp
       - name: Resolve version
         id: ver
+        env:
+          RESOLVED_VERSION: ${{ needs.resolve-meta.outputs.version }}
         run: |
-          echo "version=${{ needs.resolve-meta.outputs.version }}" >> "$GITHUB_OUTPUT"
+          echo "version=${RESOLVED_VERSION}" >> "$GITHUB_OUTPUT"
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@v4
       - name: Build base builder image (cached)
@@ -283,11 +285,15 @@ jobs:
             lerp-builder-deps:ubuntu2404 \
             bash -lc '/src/lerp/packaging/builder/build-runtime.sh && /src/lerp/packaging/builder/package-runtime.sh'
       - name: Package lerp-desktop
+        env:
+          PKG_VERSION: ${{ steps.ver.outputs.version }}
         run: |
           sudo apt-get update && sudo apt-get install -y --no-install-recommends zstd
           OUT_DIR="$PWD/out" ROOT="$PWD/src" LERP_REPO_DIR="$PWD/src/lerp" \
-            bash src/lerp/packaging/builder/package-desktop.sh "${{ steps.ver.outputs.version }}"
+            bash src/lerp/packaging/builder/package-desktop.sh "$PKG_VERSION"
       - name: Package lerp-assets
+        env:
+          PKG_VERSION: ${{ steps.ver.outputs.version }}
         run: |
           sudo apt-get install -y --no-install-recommends adwaita-icon-theme hicolor-icon-theme unzip librsvg2-bin python3-pil
           mkdir -p assets-src/inter assets-src/mono assets-src/icons
@@ -308,7 +314,7 @@ jobs:
           cp -a /tmp/macos-like-out/icons/MacOS-Like-Dark /tmp/macos-like-out/icons/MacOS-Like-Light assets-src/icons/
           OUT_DIR="$PWD/out" INTER_FONT_DIR="$PWD/assets-src/inter" \
             JETBRAINS_FONT_DIR="$PWD/assets-src/mono" ICONS_USER_DIR="$PWD/assets-src/icons" \
-            bash src/lerp/packaging/builder/package-assets.sh "${{ steps.ver.outputs.version }}"
+            bash src/lerp/packaging/builder/package-assets.sh "$PKG_VERSION"
       - name: Record component commit SHAs
         run: |
           {
@@ -360,6 +366,9 @@ jobs:
           run-id: ${{ inputs.reuse_run_id }}
           github-token: ${{ secrets.GITHUB_TOKEN }}
       - name: Run full headless E2E install + runtime + Clear icon + uninstall check
+        env:
+          RELEASE_CHANNEL: ${{ needs.resolve-meta.outputs.channel }}
+          MATRIX_IMAGE: ${{ matrix.image }}
         run: |
           mkdir -p staging
           cp artifacts/installer/* artifacts/bundles/* staging/
@@ -371,7 +380,7 @@ jobs:
           as_sha=$(awk '{print $1}' "staging/${as_file}.sha256")
           ver="${dt_file#lerp-desktop-}"
           ver="${ver%.tar.zst}"
-          channel="${{ needs.resolve-meta.outputs.channel }}"
+          channel="$RELEASE_CHANNEL"
           cat > staging/release-manifest.json <<EOF
           {
             "version": "${ver}",
@@ -382,7 +391,7 @@ jobs:
           }
           EOF
           jq -e '.channel == "stable" or .channel == "nightly"' staging/release-manifest.json >/dev/null
-          docker run --rm -v "$PWD/staging:/dist:ro" "${{ matrix.image }}" sh /dist/verify-distro.sh /dist
+          docker run --rm -v "$PWD/staging:/dist:ro" "$MATRIX_IMAGE" sh /dist/verify-distro.sh /dist
 
   verify-native:
     if: ${{ always() && !cancelled() && inputs.reuse_run_id == '' && needs.resolve-meta.result == 'success' }}
@@ -442,11 +451,15 @@ jobs:
           ref: ${{ needs.resolve-meta.outputs.greetlerp_ref }}
           path: src/greetlerp
       - name: Build and verify native ${{ matrix.label }}
+        env:
+          MATRIX_IMAGE: ${{ matrix.image }}
+          MATRIX_DISTRO: ${{ matrix.distro }}
+          RELEASE_CHANNEL: ${{ needs.resolve-meta.outputs.channel }}
         run: |
-          docker run --rm -v "$PWD/src:/src:ro" "${{ matrix.image }}" \
+          docker run --rm -v "$PWD/src:/src:ro" "$MATRIX_IMAGE" \
             bash /src/lerp/packaging/verify-native.sh \
-              --distro "${{ matrix.distro }}" \
-              --channel "${{ needs.resolve-meta.outputs.channel }}" \
+              --distro "$MATRIX_DISTRO" \
+              --channel "$RELEASE_CHANNEL" \
               --src-root /src
 
   publish-release:
@@ -470,13 +483,17 @@ jobs:
           github-token: ${{ secrets.GITHUB_TOKEN }}
       - name: Generate release-manifest.json and checksums
         id: meta
+        env:
+          RELEASE_CHANNEL: ${{ needs.resolve-meta.outputs.channel }}
+          RELEASE_TAG: ${{ needs.resolve-meta.outputs.tag }}
+          RELEASE_VERSION: ${{ needs.resolve-meta.outputs.version }}
         run: |
           mkdir -p release-files
           cp artifacts/installer/* artifacts/bundles/* release-files/
           rm -f release-files/verify-distro.sh
-          channel="${{ needs.resolve-meta.outputs.channel }}"
-          tag="${{ needs.resolve-meta.outputs.tag }}"
-          ver="${{ needs.resolve-meta.outputs.version }}"
+          channel="$RELEASE_CHANNEL"
+          tag="$RELEASE_TAG"
+          ver="$RELEASE_VERSION"
           base="https://github.com/${GITHUB_REPOSITORY}/releases/download/${tag}"
           rt_sha=$(awk '{print $1}' release-files/lerp-runtime-x86_64.tar.zst.sha256)
           dt_file=$(basename "$(ls release-files/lerp-desktop-*.tar.zst | head -n 1)")
@@ -573,8 +590,11 @@ jobs:
           make_latest: ${{ steps.meta.outputs.make_latest }}
           generate_release_notes: ${{ steps.meta.outputs.tag_name != 'nightly' }}
       - name: Verify published release URLs
+        env:
+          RELEASE_TAG: ${{ steps.meta.outputs.tag_name }}
+          MAKE_LATEST: ${{ steps.meta.outputs.make_latest }}
         run: |
-          tag="${{ steps.meta.outputs.tag_name }}"
+          tag="$RELEASE_TAG"
           base="https://github.com/${GITHUB_REPOSITORY}/releases/download/${tag}"
           for attempt in 1 2 3 4 5; do
             if curl -fsSL "${base}/install.sh" -o /tmp/published-install.sh \
@@ -585,7 +605,7 @@ jobs:
             sleep 5
           done
           sh /tmp/published-install.sh --dry-run
-          if [ "${{ steps.meta.outputs.make_latest }}" = "true" ]; then
+          if [ "$MAKE_LATEST" = "true" ]; then
             curl -fsSL "https://github.com/${GITHUB_REPOSITORY}/releases/latest/download/install.sh" | sh -s -- --dry-run
           fi
       - name: Update channels/nightly.lock after green nightly publish

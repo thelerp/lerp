@@ -324,20 +324,20 @@ mode = "644"
 
 [[components]]
 id = "wallpapers"
-name = "Default wallpapers (Golden Gate light & dark)"
+name = "Default wallpapers (Lerp light & dark)"
 type = "files"
 group = "shell"
 repo = "mac"
 backup = false
-description = "Ships the default Golden Gate light/dark wallpaper pair into ~/Pictures/Wallpapers when absent."
+description = "Ships the default original Lerp light/dark SVG wallpaper pair into ~/Pictures/Wallpapers when absent."
 [[components.entries]]
-source = "config/quickshell/Mac/assets/wallpapers/Golden Gate-dark.png"
-destination = "@home@/Pictures/Wallpapers/Golden Gate-dark.png"
+source = "config/quickshell/Mac/assets/wallpapers/lerp-dark.svg"
+destination = "@home@/Pictures/Wallpapers/lerp-dark.svg"
 mode = "644"
 only_if_missing = true
 [[components.entries]]
-source = "config/quickshell/Mac/assets/wallpapers/Golden Gate-light.png"
-destination = "@home@/Pictures/Wallpapers/Golden Gate-light.png"
+source = "config/quickshell/Mac/assets/wallpapers/lerp-light.svg"
+destination = "@home@/Pictures/Wallpapers/lerp-light.svg"
 mode = "644"
 only_if_missing = true
 

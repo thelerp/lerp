@@ -17,7 +17,7 @@ Lerp ships in **two delivery modes** and **two release channels** (`stable` and 
 
 | Mode & Distro | Channel | Status (`v0.1.0`) | Install command | Layout |
 | --- | --- | --- | --- | --- |
-| **Universal Bundled (`lerp-up`)** | `stable` | Available | `curl -fsSL https://github.com/thelerp/lerp/releases/latest/download/install.sh \| sh` | `/opt/lerp/current` + `/usr/{local/bin,share/wayland-sessions}` |
+| **Universal Bundled (`lerp-up`)** | `stable` | Upcoming (`v0.1.0`) | `curl -fsSL https://github.com/thelerp/lerp/releases/latest/download/install.sh \| sh` *(active once `v0.1.0` is published)* | `/opt/lerp/current` + `/usr/{local/bin,share/wayland-sessions}` |
 | **Universal Bundled (`lerp-up`)** | `nightly` | Available | `curl -fsSL https://github.com/thelerp/lerp/releases/download/nightly/install.sh \| sh` | `/opt/lerp/current` + `/usr/{local/bin,share/wayland-sessions}` |
 | **NixOS / Nix Flake** | `rolling` / pinned | Available | `nix run github:thelerp/lerp` or `nixosModules.lerp` (`services.lerp.enable = true;`) | `/nix/store` + wrapped session & `QML_IMPORT_PATH` |
 | **Arch Linux Native (AUR)** | `stable` / `nightly` | Packaging spec (`packaging/arch/`) | `paru -S lerp` / `paru -S lerp-git` *(once published; build locally today)* | `/usr` (system Qt 6 + private `/usr/lib/hyprlerp/lib`) |
