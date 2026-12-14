@@ -459,7 +459,15 @@ jobs:
           }
           EOF
           jq -e '.channel == "stable" or .channel == "nightly"' staging/release-manifest.json >/dev/null
-          docker run --rm -v "$PWD/staging:/dist:ro" "$MATRIX_IMAGE" sh /dist/verify-distro.sh /dist
+          if [[ "$MATRIX_IMAGE" == opensuse/* ]]; then
+            docker run --rm -v "$PWD/staging:/dist:ro" "$MATRIX_IMAGE" sh -eu -c '
+              sed -i "s|http://download\.opensuse\.org|https://cdn.opensuse.org|g" /etc/zypp/repos.d/*.repo || true
+              zypper --non-interactive mr -d repo-openh264 repo-non-oss repo-update 2>/dev/null || true
+              exec sh /dist/verify-distro.sh /dist
+            '
+          else
+            docker run --rm -v "$PWD/staging:/dist:ro" "$MATRIX_IMAGE" sh /dist/verify-distro.sh /dist
+          fi
 
   verify-native:
     if: ${{ always() && !cancelled() && inputs.reuse_run_id == '' && needs.verify-integration.result == 'success' }}
