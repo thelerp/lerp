@@ -553,12 +553,12 @@ public:
     bool lastPolkit = false;
 
 public slots:
-    QMap<QString, QVariantMap> GetSettings() const
+    QMap<QString, QMap<QString, QVariant>> GetSettings() const
     {
         return initialSettings;
     }
 
-    QVariantMap Update2(const QMap<QString, QVariantMap> &settings, quint32 flags,
+    QVariantMap Update2(const QMap<QString, QMap<QString, QVariant>> &settings, quint32 flags,
                         const QVariantMap &args)
     {
         Q_UNUSED(args)
@@ -703,7 +703,7 @@ public slots:
         return devices;
     }
 
-    QDBusObjectPath AddAndActivateConnection(const QMap<QString, QVariantMap> &settings,
+    QDBusObjectPath AddAndActivateConnection(const QMap<QString, QMap<QString, QVariant>> &settings,
                                              const QDBusObjectPath &device,
                                              const QDBusObjectPath &specificObject)
     {

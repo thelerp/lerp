@@ -131,7 +131,7 @@ run_pty() { # reply_line [args...]
     shift
     : > "$CALLS"
     python3 - "$r_reply" "$OUT" "$ROOT/bin/lerp-update" "$@" <<'PY'
-import os, pty, select, subprocess, sys
+import os, pty, select, subprocess, sys, time
 
 reply = sys.argv[1].encode()
 out_path = sys.argv[2]
@@ -150,7 +150,8 @@ os.close(slave)
 
 buf = bytearray()
 sent = False
-while True:
+deadline = time.monotonic() + 30.0
+while time.monotonic() < deadline:
     rlist, _, _ = select.select([master], [], [], 0.2)
     if master in rlist:
         try:
@@ -165,6 +166,8 @@ while True:
             sent = True
     elif proc.poll() is not None:
         break
+else:
+    proc.kill()
 
 os.close(master)
 rc = proc.wait()

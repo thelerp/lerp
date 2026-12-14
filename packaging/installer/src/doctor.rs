@@ -120,7 +120,11 @@ pub fn run_doctor(explicit_prefix: Option<PathBuf>) -> Result<DoctorReport, Stri
                     shims_dir.display()
                 )
             } else {
-                format!("{} active shims: {}", shims_dir.display(), entries.join(", "))
+                format!(
+                    "{} active shims: {}",
+                    shims_dir.display(),
+                    entries.join(", ")
+                )
             };
             checks.push(DoctorCheck {
                 name: "ABI shims".to_string(),
@@ -176,7 +180,10 @@ pub fn run_doctor(explicit_prefix: Option<PathBuf>) -> Result<DoctorReport, Stri
         checks.push(DoctorCheck {
             name: "Tier-A host capabilities".to_string(),
             status: CheckStatus::Fail,
-            detail: format!("missing required capabilities: {}", missing_required.join(", ")),
+            detail: format!(
+                "missing required capabilities: {}",
+                missing_required.join(", ")
+            ),
         });
     }
 
@@ -211,7 +218,10 @@ pub fn run_doctor(explicit_prefix: Option<PathBuf>) -> Result<DoctorReport, Stri
     }
 
     // 6. /etc/pam.d/lerp-lock present and readable (unless user_only)
-    checks.push(check_pam_config(Path::new("/etc/pam.d/lerp-lock"), user_only));
+    checks.push(check_pam_config(
+        Path::new("/etc/pam.d/lerp-lock"),
+        user_only,
+    ));
 
     // 7. Wayland session entry valid (unless user_only)
     if user_only {
@@ -451,7 +461,10 @@ pub fn check_user_portal_wiring(config_home: &Path, data_home: &Path) -> DoctorC
     }
 }
 
-pub fn check_nvidia_modeset(sys_module_nvidia_drm: &Path, dev_nvidia0: &Path) -> Option<DoctorCheck> {
+pub fn check_nvidia_modeset(
+    sys_module_nvidia_drm: &Path,
+    dev_nvidia0: &Path,
+) -> Option<DoctorCheck> {
     if !sys_module_nvidia_drm.exists() && !dev_nvidia0.exists() {
         return None;
     }
@@ -527,7 +540,11 @@ fn check_font_resolution() -> Option<DoctorCheck> {
         let detail = if resolved.is_empty() {
             warnings.join(", ")
         } else {
-            format!("{} (fallback/missing: {})", resolved.join(", "), warnings.join(", "))
+            format!(
+                "{} (fallback/missing: {})",
+                resolved.join(", "),
+                warnings.join(", ")
+            )
         };
         Some(DoctorCheck {
             name: "Font resolution".to_string(),
@@ -598,7 +615,10 @@ mod tests {
         // User portal wiring missing -> Warn; present -> Pass
         let cfg = dir.join("config");
         let data = dir.join("data");
-        assert_eq!(check_user_portal_wiring(&cfg, &data).status, CheckStatus::Warn);
+        assert_eq!(
+            check_user_portal_wiring(&cfg, &data).status,
+            CheckStatus::Warn
+        );
         fs::create_dir_all(data.join("dbus-1/services")).unwrap();
         fs::write(
             data.join("dbus-1/services/org.freedesktop.impl.portal.desktop.hyprland.service"),
@@ -611,7 +631,10 @@ mod tests {
             "[Service]\n",
         )
         .unwrap();
-        assert_eq!(check_user_portal_wiring(&cfg, &data).status, CheckStatus::Pass);
+        assert_eq!(
+            check_user_portal_wiring(&cfg, &data).status,
+            CheckStatus::Pass
+        );
 
         // PAM check
         let pam = dir.join("lerp-lock");

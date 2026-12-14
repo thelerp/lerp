@@ -249,7 +249,10 @@ fn enable_fedora_ghostty_copr(probe: &ProbeReport) -> Result<(), String> {
     );
     let bytes = http_get_bytes(&url)?;
     install_elevated_file(repo_path, &bytes, 0o644, &probe.privilege_elevator)?;
-    println!("Enabled Fedora COPR scottames/ghostty ({})", repo_path.display());
+    println!(
+        "Enabled Fedora COPR scottames/ghostty ({})",
+        repo_path.display()
+    );
     Ok(())
 }
 
@@ -346,7 +349,9 @@ pub(crate) fn validate_ghostty_deb_url(url: &str) -> Result<(), String> {
     Ok(())
 }
 
-pub(crate) fn parse_github_asset_sha256(asset: &serde_json::Value) -> Result<Option<String>, String> {
+pub(crate) fn parse_github_asset_sha256(
+    asset: &serde_json::Value,
+) -> Result<Option<String>, String> {
     let Some(raw) = asset.get("digest").and_then(|v| v.as_str()) else {
         return Ok(None);
     };
@@ -479,8 +484,9 @@ fn install_apt_ghostty(probe: &ProbeReport, download_dir: &Path) -> Result<(), S
     let suffix = ghostty_deb_suffix(probe).ok_or_else(|| {
         "cannot determine Debian/Ubuntu version suffix for mkasberg/ghostty-ubuntu .deb".to_string()
     })?;
-    let api_bytes =
-        http_get_bytes("https://api.github.com/repos/mkasberg/ghostty-ubuntu/releases?per_page=30")?;
+    let api_bytes = http_get_bytes(
+        "https://api.github.com/repos/mkasberg/ghostty-ubuntu/releases?per_page=30",
+    )?;
     let releases: serde_json::Value = serde_json::from_slice(&api_bytes)
         .map_err(|e| format!("failed to parse ghostty-ubuntu releases JSON: {e}"))?;
 

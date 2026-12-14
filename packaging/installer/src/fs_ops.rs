@@ -212,11 +212,7 @@ pub fn ensure_prefix_dir(
 }
 
 /// Returns true if a non-`--user-only` prefix should be mutated via root-owned elevated commands.
-pub fn prefix_needs_elevation(
-    dir: &Path,
-    user_only: bool,
-    elevator: &PrivilegeElevator,
-) -> bool {
+pub fn prefix_needs_elevation(dir: &Path, user_only: bool, elevator: &PrivilegeElevator) -> bool {
     !user_only && matches!(elevator, PrivilegeElevator::Tool(_)) && !is_dir_writable(dir)
 }
 
@@ -417,8 +413,7 @@ pub fn atomic_replace_dir_elevated(
             }
         }
         Ok(_) => {
-            if let Err(e) =
-                run_elevated_cmd(elevator, "mv", &["-T", "--", &final_str, &backup_str])
+            if let Err(e) = run_elevated_cmd(elevator, "mv", &["-T", "--", &final_str, &backup_str])
             {
                 rm_stage();
                 return Err(e);
@@ -453,10 +448,7 @@ pub fn atomic_replace_dir(tmp_dir: &Path, final_dir: &Path) -> Result<(), String
         }
         Ok(_) => {
             fs::rename(final_dir, &backup_old).map_err(|e| {
-                format!(
-                    "failed to move aside existing {}: {e}",
-                    final_dir.display()
-                )
+                format!("failed to move aside existing {}: {e}", final_dir.display())
             })?;
         }
         Err(e) if e.kind() == io::ErrorKind::NotFound => {}
