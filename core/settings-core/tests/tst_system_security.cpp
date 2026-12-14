@@ -392,6 +392,19 @@ void TestSystem::sysHelperValidatorsAndPolkitAuth()
     QCOMPARE(SysHelper::ufwDefaultIncomingArgs(false),
              (QStringList{QStringLiteral("default"), QStringLiteral("allow"), QStringLiteral("incoming")}));
 
+    QCOMPARE(SysHelper::firewalldDefaultZoneArgs(true),
+             (QStringList{QStringLiteral("--set-default-zone=drop")}));
+    QCOMPARE(SysHelper::firewalldDefaultZoneArgs(false),
+             (QStringList{QStringLiteral("--set-default-zone=public")}));
+    QCOMPARE(SysHelper::firewalldLogDeniedArgs(true),
+             (QStringList{QStringLiteral("--set-log-denied=all")}));
+    QCOMPARE(SysHelper::firewalldLogDeniedArgs(false),
+             (QStringList{QStringLiteral("--set-log-denied=off")}));
+    QCOMPARE(SysHelper::firewalldIcmpBlockArgs(true),
+             (QStringList{QStringLiteral("--permanent"), QStringLiteral("--add-icmp-block=echo-request")}));
+    QCOMPARE(SysHelper::firewalldIcmpBlockArgs(false),
+             (QStringList{QStringLiteral("--permanent"), QStringLiteral("--remove-icmp-block=echo-request")}));
+
     {
         ScopedEnvVar envBus("LERP_SYSHELPER_BUS", "session");
         QCOMPARE(SysHelper::defaultBus().name(), QDBusConnection::sessionBus().name());

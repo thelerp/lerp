@@ -80,6 +80,8 @@ private slots:
     void adminPolicyLocksEnforceImmutabilityAndSystemBase();
     void adminPolicyLocksIgnoreMissingInvalidSymlinkAndOversizedFiles();
     void generatedSchemaKeysMatchRuntimeSchema();
+    void olderSchemaCreatesBackupAndMigrates();
+    void newerSchemaDowngradeGuardPreservesFile();
 };
 
 void TestStore::missingFileUsesDefaultsAndDoesNotWrite()
@@ -1558,6 +1560,61 @@ void TestStore::generatedSchemaKeysMatchRuntimeSchema()
     QCOMPARE(LerpSchema::Power::IdleLockMinutes, QLatin1StringView("idleLockMinutes"));
     QCOMPARE(LerpSchema::Tokens::SpaceXs, QLatin1StringView("space.xs"));
     QCOMPARE(LerpSchema::Notifications::NotifDnd, QLatin1StringView("notifDnd"));
+}
+
+void TestStore::olderSchemaCreatesBackupAndMigrates()
+{
+    StoreFixture fixture;
+    QVERIFY(fixture.isValid());
+
+    const QJsonObject legacy{
+        {QStringLiteral("_version"), 0},
+        {QStringLiteral("bar"), QJsonObject{{QStringLiteral("barHeight"), 34}}},
+    };
+    QVERIFY(StoreFixture::writeJson(fixture.configPath(), legacy));
+
+    SettingsStore store;
+    QCOMPARE(store.ready(), true);
+    QCOMPARE(store.bar().value(QStringLiteral("barHeight")).toInt(), 34);
+    store.flush();
+
+    const QString bakPath = fixture.configPath() + QStringLiteral(".bak");
+    QVERIFY(QFile::exists(bakPath));
+    const QJsonObject backup = StoreFixture::readJson(bakPath);
+    QCOMPARE(backup.value(QStringLiteral("_version")).toInt(-1), 0);
+    QCOMPARE(backup.value(QStringLiteral("bar")).toObject().value(QStringLiteral("barHeight")).toInt(), 34);
+
+    const QJsonObject upgraded = StoreFixture::readJson(fixture.configPath());
+    QCOMPARE(upgraded.value(QStringLiteral("_version")).toInt(-1), Defaults::instance().schemaVersion());
+    QCOMPARE(upgraded.value(QStringLiteral("bar")).toObject().value(QStringLiteral("barHeight")).toInt(), 34);
+}
+
+void TestStore::newerSchemaDowngradeGuardPreservesFile()
+{
+    StoreFixture fixture;
+    QVERIFY(fixture.isValid());
+
+    const int futureVer = Defaults::instance().schemaVersion() + 5;
+    const QJsonObject futureConfig{
+        {QStringLiteral("_version"), futureVer},
+        {QStringLiteral("bar"), QJsonObject{{QStringLiteral("barHeight"), 40}}},
+        {QStringLiteral("futureSection"), QJsonObject{{QStringLiteral("flag"), true}}},
+    };
+    QVERIFY(StoreFixture::writeJson(fixture.configPath(), futureConfig));
+
+    SettingsStore store;
+    QCOMPARE(store.ready(), true);
+    QCOMPARE(store.bar().value(QStringLiteral("barHeight")).toInt(), 40);
+    QCOMPARE(diagnosticsWithCode(store, QStringLiteral("config.schema_newer")).size(), 1);
+
+    // Attempting a write + flush must NOT clobber the newer schema file on disk.
+    store.set(QStringLiteral("bar"), QStringLiteral("barHeight"), 30);
+    store.flush();
+
+    const QJsonObject onDisk = StoreFixture::readJson(fixture.configPath());
+    QCOMPARE(onDisk.value(QStringLiteral("_version")).toInt(-1), futureVer);
+    QCOMPARE(onDisk.value(QStringLiteral("bar")).toObject().value(QStringLiteral("barHeight")).toInt(), 40);
+    QVERIFY(onDisk.contains(QStringLiteral("futureSection")));
 }
 
 QTEST_GUILESS_MAIN(TestStore)

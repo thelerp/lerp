@@ -140,6 +140,11 @@ QString findUfwBinary()
     return findTrustedExecutable({"/usr/bin/ufw", "/usr/sbin/ufw"});
 }
 
+QString findFirewallCmdBinary()
+{
+    return findTrustedExecutable({"/usr/bin/firewall-cmd", "/usr/sbin/firewall-cmd"});
+}
+
 QString findSystemctlBinary()
 {
     return findTrustedExecutable({"/usr/bin/systemctl", "/bin/systemctl"});
@@ -695,6 +700,91 @@ void SysHelper::SetUfwOptions(bool blockAll, bool stealth, bool logging)
     }
 
     if (!runFixedCommand(ufwBin, {QStringLiteral("reload")}, &err)) {
+        sendErrorReply(QDBusError::Failed, err);
+        return;
+    }
+}
+
+QStringList SysHelper::firewalldDefaultZoneArgs(bool blockAll)
+{
+    return {
+        QStringLiteral("--set-default-zone=%1")
+            .arg(blockAll ? QStringLiteral("drop") : QStringLiteral("public")),
+    };
+}
+
+QStringList SysHelper::firewalldLogDeniedArgs(bool logging)
+{
+    return {
+        QStringLiteral("--set-log-denied=%1")
+            .arg(logging ? QStringLiteral("all") : QStringLiteral("off")),
+    };
+}
+
+QStringList SysHelper::firewalldIcmpBlockArgs(bool stealth)
+{
+    return {
+        QStringLiteral("--permanent"),
+        stealth ? QStringLiteral("--add-icmp-block=echo-request")
+                : QStringLiteral("--remove-icmp-block=echo-request"),
+    };
+}
+
+void SysHelper::SetFirewalldEnabled(bool enabled)
+{
+    IdleTimerGuard guard(m_idleTimer, m_idleTimeoutMs);
+
+    if (!checkPolkitAuth(QString::fromLatin1(kActionFirewall)))
+        return;
+
+    const QString systemctlBin = findSystemctlBinary();
+    if (systemctlBin.isEmpty()) {
+        sendErrorReply(QDBusError::Failed, QStringLiteral("systemctl is not installed."));
+        return;
+    }
+
+    QString err;
+    const QStringList args = enabled
+        ? QStringList{QStringLiteral("enable"), QStringLiteral("--now"), QStringLiteral("firewalld.service")}
+        : QStringList{QStringLiteral("disable"), QStringLiteral("--now"), QStringLiteral("firewalld.service")};
+    if (!runFixedCommand(systemctlBin, args, &err)) {
+        sendErrorReply(QDBusError::Failed, err);
+        return;
+    }
+}
+
+void SysHelper::SetFirewalldOptions(bool blockAll, bool stealth, bool logging)
+{
+    IdleTimerGuard guard(m_idleTimer, m_idleTimeoutMs);
+
+    if (!checkPolkitAuth(QString::fromLatin1(kActionFirewall)))
+        return;
+
+    const QString fwBin = findFirewallCmdBinary();
+    if (fwBin.isEmpty()) {
+        sendErrorReply(QDBusError::Failed, QStringLiteral("firewall-cmd is not installed."));
+        return;
+    }
+
+    QString err;
+    if (!runFixedCommand(fwBin, firewalldDefaultZoneArgs(blockAll), &err)) {
+        sendErrorReply(QDBusError::Failed, err);
+        return;
+    }
+    if (!runFixedCommand(fwBin, firewalldLogDeniedArgs(logging), &err)) {
+        sendErrorReply(QDBusError::Failed, err);
+        return;
+    }
+    if (!runFixedCommand(fwBin, firewalldIcmpBlockArgs(stealth), &err)) {
+        // firewall-cmd exits non-zero if the ICMP block is already in the desired state;
+        // tolerate ALREADY_ENABLED / NOT_ENABLED idempotently.
+        if (!err.contains(QStringLiteral("ALREADY_ENABLED"), Qt::CaseInsensitive)
+            && !err.contains(QStringLiteral("NOT_ENABLED"), Qt::CaseInsensitive)) {
+            sendErrorReply(QDBusError::Failed, err);
+            return;
+        }
+    }
+    if (!runFixedCommand(fwBin, {QStringLiteral("--reload")}, &err)) {
         sendErrorReply(QDBusError::Failed, err);
         return;
     }

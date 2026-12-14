@@ -21,6 +21,9 @@
 #include <QJsonValue>
 #include <QMetaType>
 #include <QRegularExpression>
+#include <QSaveFile>
+
+#include <algorithm>
 
 namespace SettingsCore {
 namespace {
@@ -1329,9 +1332,37 @@ void SettingsStore::loadFromDisk(bool initial, bool fromExternalWatch)
 
     const bool pending = m_file->hasPendingSave();
     const QJsonObject local = pending ? buildObject() : QJsonObject();
+    const int currentVersion = Defaults::instance().schemaVersion();
     const QJsonValue storedVersion = raw.value(QStringLiteral("_version"));
-    bool changed = !storedVersion.isDouble()
-        || storedVersion.toInt(0) < Defaults::instance().schemaVersion();
+    const bool hasStoredVersion = storedVersion.isDouble();
+    const int fileVersion = hasStoredVersion ? storedVersion.toInt(0) : 0;
+
+    if (hasStoredVersion && fileVersion > currentVersion) {
+        // Downgrade guard: load compatible values into memory, but never overwrite
+        // a newer schema file on disk with an older version.
+        m_schemaTooNew = true;
+        m_file->setSavePaused(true);
+        addDiagnostic(
+            QStringLiteral("config.schema_newer"), m_path,
+            QStringLiteral("config.json uses schema version %1 (this build supports %2); "
+                           "preserving the file on disk without overwriting")
+                .arg(fileVersion)
+                .arg(currentVersion));
+        bool ignored = false;
+        applyObject(raw, &ignored);
+        finish(!initial);
+        return;
+    }
+
+    m_schemaTooNew = false;
+    bool changed = false;
+    if (!hasStoredVersion || fileVersion < currentVersion) {
+        if (!m_readOnly)
+            backupConfigBeforeMigration();
+        bool migrated = false;
+        raw = migrateObject(raw, fileVersion, currentVersion, &migrated);
+        changed = true;
+    }
     applyObject(raw, &changed);
     if (pending && (!m_dirtyKeys.isEmpty() || !m_resetSections.isEmpty())) {
         QJsonObject merged = buildObject();
@@ -1356,6 +1387,50 @@ void SettingsStore::loadFromDisk(bool initial, bool fromExternalWatch)
         scheduleSave();
     m_file->setSavePaused(false);
     finish(!initial);
+}
+
+QJsonObject SettingsStore::migrateObject(const QJsonObject &raw, int fromVersion,
+                                         int toVersion, bool *migrated)
+{
+    QJsonObject out = raw;
+    bool didMigrate = false;
+    int version = std::max(0, fromVersion);
+
+    // Sequential per-version migration pipeline (v0 -> v1, future v1 -> v2, ...).
+    while (version < toVersion) {
+        if (version == 0) {
+            // Legacy unversioned config -> v1: stamp _version while preserving all keys.
+            out.insert(QStringLiteral("_version"), 1);
+            didMigrate = true;
+        } else {
+            out.insert(QStringLiteral("_version"), version + 1);
+            didMigrate = true;
+        }
+        ++version;
+    }
+
+    if (migrated)
+        *migrated = didMigrate;
+    return out;
+}
+
+bool SettingsStore::backupConfigBeforeMigration() const
+{
+    QFile src(m_path);
+    if (!src.open(QIODevice::ReadOnly))
+        return false;
+    const QByteArray bytes = src.readAll();
+    src.close();
+
+    QSaveFile bak(m_path + QStringLiteral(".bak"));
+    if (!bak.open(QIODevice::WriteOnly | QIODevice::Truncate))
+        return false;
+    bak.setPermissions(QFileDevice::ReadOwner | QFileDevice::WriteOwner);
+    if (bak.write(bytes) != bytes.size()) {
+        bak.cancelWriting();
+        return false;
+    }
+    return bak.commit();
 }
 
 void SettingsStore::resetToDefaults()
@@ -1625,7 +1700,7 @@ void SettingsStore::emitSectionSignal(const QString &section)
 
 void SettingsStore::scheduleSave()
 {
-    if (m_readOnly)
+    if (m_readOnly || m_schemaTooNew)
         return;
     m_file->scheduleSave(buildObject());
 }

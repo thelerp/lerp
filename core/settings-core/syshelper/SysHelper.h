@@ -31,6 +31,9 @@ public:
     static bool isValidBatteryName(const QString &name);
     static QByteArray rewriteUfwBeforeRules(const QByteArray &content, bool stealth);
     static QStringList ufwDefaultIncomingArgs(bool blockAll);
+    static QStringList firewalldDefaultZoneArgs(bool blockAll);
+    static QStringList firewalldLogDeniedArgs(bool logging);
+    static QStringList firewalldIcmpBlockArgs(bool stealth);
 
     void setIdleTimeoutMs(int timeoutMs);
     void resetIdleTimer();
@@ -39,6 +42,8 @@ public Q_SLOTS:
     Q_SCRIPTABLE void SetChargeThreshold(const QString &batteryName, uint limitPercent);
     Q_SCRIPTABLE void SetUfwEnabled(bool enabled);
     Q_SCRIPTABLE void SetUfwOptions(bool blockAll, bool stealth, bool logging);
+    Q_SCRIPTABLE void SetFirewalldEnabled(bool enabled);
+    Q_SCRIPTABLE void SetFirewalldOptions(bool blockAll, bool stealth, bool logging);
 
 protected:
     bool checkPolkitAuth(const QString &actionId);

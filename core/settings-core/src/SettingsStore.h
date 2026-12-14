@@ -110,6 +110,10 @@ public:
     Q_INVOKABLE QStringList globalOnly(const QString &section) const;
     Q_INVOKABLE QString monitorPath(const QString &screenName) const;
 
+    // Pure schema migration runner (vN -> vN+1 ... -> toVersion).
+    static QJsonObject migrateObject(const QJsonObject &raw, int fromVersion,
+                                     int toVersion, bool *migrated = nullptr);
+
 signals:
     void appearanceChanged();
     void glassChanged();
@@ -147,6 +151,7 @@ private:
     bool isSectionFullyLocked(const QString &section) const;
     QVariantMap effectiveDefaults(const QString &section) const;
     void loadFromDisk(bool initial, bool fromExternalWatch = false);
+    bool backupConfigBeforeMigration() const;
     void resetToDefaults();
     void applyObject(const QJsonObject &object, bool *changed);
     bool applySectionPatch(const QString &section, const QVariantMap &values,
@@ -194,6 +199,7 @@ private:
     QString m_systemConfigPath;
     QString m_locksFilePath;
     bool m_readOnly = false;
+    bool m_schemaTooNew = false;
     QHash<QString, QVariantMap> m_effectiveDefaults;
     QSet<QString> m_lockedSections;
     QHash<QString, QSet<QString>> m_lockedKeys;

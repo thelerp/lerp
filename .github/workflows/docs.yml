@@ -1,0 +1,142 @@
+name: Docs Site
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "docs/**"
+      - "README.md"
+      - "ROADMAP.md"
+      - "MAINTAIN.md"
+      - ".github/workflows/docs.yml"
+  pull_request:
+    paths:
+      - "docs/**"
+      - "README.md"
+      - "ROADMAP.md"
+      - "MAINTAIN.md"
+      - ".github/workflows/docs.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - name: Verify documentation links
+        run: sh tests/docs-links.test.sh
+      - name: Build static docs site
+        run: |
+          mkdir -p _site/docs
+          cp -a docs/* _site/docs/
+          python3 - <<'PY'
+          import html, pathlib, re
+
+          root = pathlib.Path(".")
+          out = pathlib.Path("_site")
+          docs = sorted((root / "docs").glob("*.md"))
+
+          def render_md(md_text: str) -> str:
+              # Minimal dependency-free Markdown-to-HTML renderer for static Pages preview.
+              lines = md_text.splitlines()
+              buf = []
+              in_code = False
+              in_list = False
+              for line in lines:
+                  if line.startswith("```"):
+                      if in_list:
+                          buf.append("</ul>")
+                          in_list = False
+                      buf.append("</pre>" if in_code else "<pre><code>")
+                      in_code = not in_code
+                      continue
+                  if in_code:
+                      buf.append(html.escape(line))
+                      continue
+                  m = re.match(r"^(#{1,4})\s+(.*)$", line)
+                  if m:
+                      if in_list:
+                          buf.append("</ul>")
+                          in_list = False
+                      lvl = len(m.group(1))
+                      buf.append(f"<h{lvl}>{html.escape(m.group(2))}</h{lvl}>")
+                  elif line.startswith("- "):
+                      if not in_list:
+                          buf.append("<ul>")
+                          in_list = True
+                      buf.append(f"<li>{html.escape(line[2:])}</li>")
+                  elif not line.strip():
+                      if in_list:
+                          buf.append("</ul>")
+                          in_list = False
+                  else:
+                      if in_list:
+                          buf.append("</ul>")
+                          in_list = False
+                      buf.append(f"<p>{html.escape(line)}</p>")
+              if in_list:
+                  buf.append("</ul>")
+              if in_code:
+                  buf.append("</code></pre>")
+              return "\n".join(buf)
+
+          nav = "".join(
+              f'<li><a href="docs/{p.stem}.html">{html.escape(p.stem)}</a></li>'
+              for p in docs
+          )
+          template = """<!doctype html>
+          <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+          <title>{title} — Lerp Docs</title>
+          <style>body{{font-family:system-ui,sans-serif;max-width:860px;margin:2rem auto;padding:0 1rem;line-height:1.6;color:#1b1f23}}pre{{background:#f6f8fa;padding:1rem;overflow:auto;border-radius:6px}}nav ul{{display:flex;flex-wrap:wrap;gap:.75rem;list-style:none;padding:0}}a{{color:#0969da}}</style>
+          </head><body><nav><ul><li><a href="{home}">Home</a></li>{nav}</ul></nav><main>{body}</main></body></html>"""
+
+          (out / "index.html").write_text(
+              template.format(
+                  title="Lerp",
+                  home="index.html",
+                  nav=nav,
+                  body=render_md((root / "README.md").read_text(encoding="utf-8")),
+              ),
+              encoding="utf-8",
+          )
+          for p in docs:
+              sub_nav = nav.replace('href="docs/', 'href="')
+              (out / "docs" / f"{p.stem}.html").write_text(
+                  template.format(
+                      title=p.stem,
+                      home="../index.html",
+                      nav=sub_nav,
+                      body=render_md(p.read_text(encoding="utf-8")),
+                  ),
+                  encoding="utf-8",
+              )
+          PY
+      - uses: actions/configure-pages@983d7736d9b0ae728b81ab479565c72886d7745b # v5
+        if: github.event_name != 'pull_request'
+      - uses: actions/upload-pages-artifact@56afc609e74202658d3ffba0e8f6dda462b719fa # v3
+        if: github.event_name != 'pull_request'
+        with:
+          path: _site
+
+  deploy:
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    needs: build
+    runs-on: ubuntu-24.04
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@d6db90164ac5ed86f2b6aed7e0febac5b3c0c03e # v4

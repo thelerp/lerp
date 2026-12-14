@@ -2,14 +2,24 @@
 # Update packaging/aur/lerp-bin/{PKGBUILD,.SRCINFO} from a tagged GitHub Release.
 #
 # Usage:
-#   ./update-aur.sh v0.1.0             # updates PKGBUILD + .SRCINFO locally
-#   ./update-aur.sh v0.1.0 --push      # also commits and pushes to aur.archlinux.org/lerp-bin.git
+#   ./update-aur.sh v0.1.0                             # fetches SHA256SUMS from GitHub Release
+#   ./update-aur.sh v0.1.0 --local-sha256sums <file>   # reads SHA256SUMS from a local file
+#   ./update-aur.sh v0.1.0 --push                      # also commits and pushes to AUR
 set -euo pipefail
 
 TAG="${1:-}"
-[ -n "$TAG" ] || { printf 'Usage: %s <vX.Y.Z> [--push]\n' "$0" >&2; exit 2; }
+[ -n "$TAG" ] || { printf 'Usage: %s <vX.Y.Z> [--local-sha256sums <file>] [--push]\n' "$0" >&2; exit 2; }
+shift
+
 PUSH=0
-[ "${2:-}" = "--push" ] && PUSH=1
+LOCAL_SUMS=""
+while [ "$#" -gt 0 ]; do
+    case "$1" in
+        --push) PUSH=1; shift ;;
+        --local-sha256sums) LOCAL_SUMS="${2:?--local-sha256sums requires a file path}"; shift 2 ;;
+        *) printf 'error: unknown argument: %s\n' "$1" >&2; exit 2 ;;
+    esac
+done
 
 VER="${TAG#v}"
 case "$VER" in
@@ -28,13 +38,18 @@ REPO="${LERP_REPO:-thelerp/lerp}"
 BASE_URL="https://github.com/${REPO}/releases/download/${TAG}"
 
 command -v makepkg >/dev/null 2>&1 || { printf 'error: makepkg is required\n' >&2; exit 1; }
-command -v curl >/dev/null 2>&1 || { printf 'error: curl is required\n' >&2; exit 1; }
 
 tmp=$(mktemp -d "${TMPDIR:-/tmp}/lerp-aur.XXXXXX")
 trap 'rm -rf "$tmp"' EXIT
 
-echo "==> Fetching SHA256SUMS from ${BASE_URL}/SHA256SUMS..."
-curl -fsSL "${BASE_URL}/SHA256SUMS" -o "$tmp/SHA256SUMS"
+if [ -n "$LOCAL_SUMS" ]; then
+    [ -f "$LOCAL_SUMS" ] || { printf 'error: SHA256SUMS file not found: %s\n' "$LOCAL_SUMS" >&2; exit 1; }
+    cp "$LOCAL_SUMS" "$tmp/SHA256SUMS"
+else
+    command -v curl >/dev/null 2>&1 || { printf 'error: curl is required\n' >&2; exit 1; }
+    echo "==> Fetching SHA256SUMS from ${BASE_URL}/SHA256SUMS..."
+    curl --proto '=https' --tlsv1.2 -fsSL "${BASE_URL}/SHA256SUMS" -o "$tmp/SHA256SUMS"
+fi
 
 sha_for() {
     local name="$1" h
@@ -71,6 +86,10 @@ open(path, "w").write(text)
 PY
 
 bash -n "$PKG_DIR/PKGBUILD"
+if grep -q "'SKIP'" "$PKG_DIR/PKGBUILD"; then
+    printf 'error: %s still contains SKIP checksums after update\n' "$PKG_DIR/PKGBUILD" >&2
+    exit 1
+fi
 (cd "$PKG_DIR" && makepkg --printsrcinfo > .SRCINFO)
 echo "==> Updated $PKG_DIR/PKGBUILD and .SRCINFO for v${VER}"
 
