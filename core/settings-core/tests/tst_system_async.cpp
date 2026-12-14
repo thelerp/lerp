@@ -1054,6 +1054,13 @@ void TestSystem::asyncRefreshAndReactiveModels()
             }
         };
 
+        ScopedEnvVar envMockAccounts("LERP_ACCOUNTS_SERVICE", mockAccountsSvc.toUtf8());
+        ScopedEnvVar envMockNm("LERP_NM_SERVICE", mockNmSvc.toUtf8());
+        ScopedEnvVar envMockBluez("LERP_BLUEZ_SERVICE", mockBluezSvc.toUtf8());
+        ScopedEnvVar envMockSystemd("LERP_SYSTEMD_SERVICE", mockSystemdSvc.toUtf8());
+        ScopedEnvVar envMockTimedate("LERP_TIMEDATE_SERVICE", mockTimedateSvc.toUtf8());
+        ScopedEnvVar envEmptyZone("LERP_ZONEINFO_DIR", QByteArray());
+
         RichMockServerThread server;
         server.connName =
             QStringLiteral("lerp-rich-async-p%1").arg(pidStr);
@@ -1064,6 +1071,8 @@ void TestSystem::asyncRefreshAndReactiveModels()
         server.timedateSvc = mockTimedateSvc;
         server.start();
         auto stopServer = qScopeGuard([&]() {
+            QThreadPool::globalInstance()->waitForDone(5000);
+            QCoreApplication::processEvents();
             server.quit();
             server.wait(3000);
         });
@@ -1074,13 +1083,6 @@ void TestSystem::asyncRefreshAndReactiveModels()
                 server.readyCond.wait(&server.readyMutex, 3000);
         }
         QVERIFY(server.ready);
-
-        ScopedEnvVar envMockAccounts("LERP_ACCOUNTS_SERVICE", mockAccountsSvc.toUtf8());
-        ScopedEnvVar envMockNm("LERP_NM_SERVICE", mockNmSvc.toUtf8());
-        ScopedEnvVar envMockBluez("LERP_BLUEZ_SERVICE", mockBluezSvc.toUtf8());
-        ScopedEnvVar envMockSystemd("LERP_SYSTEMD_SERVICE", mockSystemdSvc.toUtf8());
-        ScopedEnvVar envMockTimedate("LERP_TIMEDATE_SERVICE", mockTimedateSvc.toUtf8());
-        ScopedEnvVar envEmptyZone("LERP_ZONEINFO_DIR", QByteArray());
 
         auto mutateServer = [&](auto fn) {
             QMetaObject::invokeMethod(server.accounts, std::move(fn), Qt::BlockingQueuedConnection);

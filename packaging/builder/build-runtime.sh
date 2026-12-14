@@ -105,6 +105,9 @@ if [ "${SKIP_SETTINGSCORE:-0}" != 1 ]; then
         -DSETTINGSCORE_BUILD_TESTS=OFF \
         -DSETTINGSCORE_SCHEMA_DIR="$CORE_SRC/qml/Lerp/Core/settings/schema"
     cmake --build "$WORK/settings-core-build" -j"$JOBS"
+    rm -f "$PREFIX/lib"/libsettingscore*.so* "$PREFIX/lib"/liblerpfiles*.so* \
+          "$PREFIX/lib"/liblerpplugins*.so* "$PREFIX/lib"/liblerpsystem*.so* \
+          "$PREFIX/lib"/liblerpsettingsbackend*.so*
     for mod in Lerp/Settings Lerp/Files Lerp/Plugins Lerp/System Lerp/SettingsBackend; do
         mkdir -p "$(dirname -- "$PREFIX/qml/$mod")"
         rm -rf "$PREFIX/qml/$mod"

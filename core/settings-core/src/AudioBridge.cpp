@@ -19,6 +19,7 @@
 #include <unistd.h>
 
 #ifdef LERP_HAVE_PULSE
+#include <mutex>
 #include <pulse/pulseaudio.h>
 #endif
 
@@ -137,7 +138,15 @@ public:
             return false;
 
         pa_mainloop_api *api = pa_mainloop_get_api(m_ml);
-        m_ctx = pa_context_new(api, "lerp-system-info");
+        {
+            // pa_context_new() loads client.conf and probes X11 via libxcb/libXau,
+            // where XauFileName() mutates an unlocked process-global static buffer.
+            // Serialize context creation so concurrent QThreadPool refreshes never
+            // race inside libXau.
+            static std::mutex pulseContextNewMutex;
+            std::lock_guard<std::mutex> lock(pulseContextNewMutex);
+            m_ctx = pa_context_new(api, "lerp-system-info");
+        }
         if (!m_ctx) {
             close();
             return false;

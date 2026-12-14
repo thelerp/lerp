@@ -81,7 +81,7 @@ EOF
 if [ -d "$STAGE/qml/Lerp/Files" ]; then
     cat > "$STAGE/qml/Lerp/Files/qt.conf" <<'EOF'
 [Paths]
-Prefix = ../..
+Prefix = ../../..
 Libraries = lib
 Plugins = plugins
 QmlImports = qml

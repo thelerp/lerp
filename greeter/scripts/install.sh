@@ -509,8 +509,13 @@ if [[ -d "$SURFACE_DIR" && -f "$SURFACE_DIR/qmldir" ]]; then
     run_priv install -d -m 0755 "$TARGET_SHARE/qml/Look/Surface"
     copy_tree "$SURFACE_DIR" "$TARGET_SHARE/qml/Look/Surface"
 elif [[ -d "$SURFACE_KIT_DIR" ]]; then
-    run_priv install -d -m 0755 "$TARGET_SHARE/qml/LerpSurfaceKit"
-    copy_tree "$SURFACE_KIT_DIR" "$TARGET_SHARE/qml/LerpSurfaceKit"
+    if [[ -f "$SURFACE_KIT_DIR/qmldir" ]] && grep -qE '^module[[:space:]]+Look\.Surface([[:space:]]|$)' "$SURFACE_KIT_DIR/qmldir"; then
+        run_priv install -d -m 0755 "$TARGET_SHARE/qml/Look/Surface"
+        copy_tree "$SURFACE_KIT_DIR" "$TARGET_SHARE/qml/Look/Surface"
+    else
+        run_priv install -d -m 0755 "$TARGET_SHARE/qml/LerpSurfaceKit"
+        copy_tree "$SURFACE_KIT_DIR" "$TARGET_SHARE/qml/LerpSurfaceKit"
+    fi
 fi
 run_priv install -m 0644 "$HYPR_SRC" "$TARGET_SHARE/hyprland.lua"
 run_priv chmod -R u=rwX,go=rX "$TARGET_SHARE"

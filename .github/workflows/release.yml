@@ -176,6 +176,7 @@ jobs:
       - name: Install Rust musl toolchain
         run: |
           rustup target add x86_64-unknown-linux-musl
+          sudo rm -f /etc/apt/sources.list.d/microsoft-prod.list
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends musl-tools
       - name: Cache Cargo registry & target
@@ -192,6 +193,7 @@ jobs:
         working-directory: packaging/installer
         env:
           LERP_MINISIGN_PUBKEY: ${{ vars.MINISIGN_PUBKEY }}
+          CC_x86_64_unknown_linux_musl: musl-gcc
         run: |
           cargo test --locked --target x86_64-unknown-linux-musl
           cargo build --locked --release --target x86_64-unknown-linux-musl

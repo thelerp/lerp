@@ -98,7 +98,7 @@ for greq in \
     /usr/share/lerp-greeter/ui/shell.qml \
     /usr/share/lerp-greeter/qml/Lerp/Greeter/qmldir \
     /usr/share/lerp-greeter/qml/Lerp/Greeter/discover.sh \
-    /usr/share/lerp-greeter/qml/LerpSurfaceKit/qmldir \
+    /usr/share/lerp-greeter/qml/Look/Surface/qmldir \
     /usr/share/lerp-greeter/hyprland.lua \
     /usr/local/bin/lerp-greeter-session \
     /usr/local/bin/lerp-greeter-run \
