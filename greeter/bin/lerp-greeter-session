@@ -1,0 +1,93 @@
+#!/bin/sh
+# greetd default_session entrypoint for LerpGreeter.
+# Starts a locked-down Hyprland compositor dedicated to the login screen.
+set -eu
+
+greeter_dir=${LERP_GREETER_DIR:-/usr/share/lerp-greeter}
+etc_dir=${LERP_GREETER_ETC:-/etc/lerp-greeter}
+state_dir=${LERP_GREETER_STATE:-/var/lib/lerp-greeter}
+cache_dir=${LERP_GREETER_CACHE:-/var/cache/lerp-greeter}
+hypr_cfg=${LERP_GREETER_HYPR_CONFIG:-$greeter_dir/hyprland.lua}
+
+export LERP_GREETER_DIR="$greeter_dir"
+export LERP_GREETER_UI="${LERP_GREETER_UI:-$greeter_dir/ui}"
+export LERP_GREETER_ETC="$etc_dir"
+export LERP_GREETER_STATE="$state_dir"
+export LERP_GREETER_CACHE="$cache_dir"
+_rt_path=""
+for _rt_bin in \
+    "${LERP_RUNTIME_PREFIX:+$LERP_RUNTIME_PREFIX/bin}" \
+    "${HYPRLERP_PREFIX:+$HYPRLERP_PREFIX/bin}" \
+    /usr/lib/hyprlerp/bin \
+    /usr/lib/quicklerp/bin \
+    /opt/lerp/current/bin; do
+    if [ -n "$_rt_bin" ] && [ -d "$_rt_bin" ]; then
+        _rt_path="${_rt_path:+$_rt_path:}$_rt_bin"
+    fi
+done
+export PATH="${_rt_path:+$_rt_path:}$PATH"
+
+_qml_path="$greeter_dir/qml"
+for _qml_dir in \
+    "${LERP_RUNTIME_PREFIX:+$LERP_RUNTIME_PREFIX/qml}" \
+    /usr/lib/lerp/qml \
+    /usr/share/lerp/qml \
+    /opt/lerp/current/qml; do
+    if [ -n "$_qml_dir" ] && [ -d "$_qml_dir" ]; then
+        _qml_path="$_qml_path:$_qml_dir"
+    fi
+done
+export QML_IMPORT_PATH="$_qml_path${QML_IMPORT_PATH:+:$QML_IMPORT_PATH}"
+export XDG_CONFIG_HOME="$greeter_dir"
+export XDG_STATE_HOME="$state_dir"
+if [ -n "${XDG_RUNTIME_DIR:-}" ] && [ -d "$XDG_RUNTIME_DIR" ] && [ -w "$XDG_RUNTIME_DIR" ]; then
+    xdg_cache_dir="$XDG_RUNTIME_DIR/lerp-greeter-cache"
+    mkdir -p "$xdg_cache_dir" 2>/dev/null || true
+elif [ -d "$state_dir" ] && [ -w "$state_dir" ] && mkdir -p "$state_dir/cache" 2>/dev/null; then
+    xdg_cache_dir="$state_dir/cache"
+else
+    xdg_cache_dir=$(mktemp -d "${TMPDIR:-/tmp}/lerp-greeter-cache.XXXXXX")
+fi
+chmod 0700 "$xdg_cache_dir" 2>/dev/null || true
+export XDG_CACHE_HOME="$xdg_cache_dir"
+export QT_QPA_PLATFORM="wayland"
+export QT_WAYLAND_DISABLE_WINDOWDECORATION="1"
+export XCURSOR_SIZE="${XCURSOR_SIZE:-24}"
+# Prevent the pre-auth greeter compositor from starting user systemd targets or desktop portals.
+export HYPRLAND_NO_SD_TARGET=1
+export HYPRLAND_NO_SD_VARS=1
+export HYPRLAND_NO_SD_NOTIFY=1
+# Never inherit debug/preview flags in a real greetd session.
+unset LERP_GREETER_DEBUG LERP_GREETER_PREVIEW LERP_GREETER_MOCK_FAIL LERP_GREETER_MOCK_2FA LERP_GREETER_CLOCK
+
+pick_compositor() {
+    for cand in \
+        "${HYPRLERP_PREFIX:+$HYPRLERP_PREFIX/bin/Hyprland}" \
+        "${LERP_RUNTIME_PREFIX:+$LERP_RUNTIME_PREFIX/bin/Hyprland}" \
+        /usr/lib/hyprlerp/bin/Hyprland \
+        /opt/lerp/current/bin/Hyprland \
+        /usr/local/lib/hyprlerp/bin/Hyprland \
+        /opt/hyprlerp/bin/Hyprland \
+        /usr/bin/Hyprland; do
+        if [ -n "$cand" ] && [ -x "$cand" ]; then
+            # --version checks exec + shared libs without triggering SELinux xdm_t denials on ldd.
+            if env -u LD_LIBRARY_PATH "$cand" --version >/dev/null 2>&1; then
+                printf '%s\n' "$cand"
+                return 0
+            fi
+        fi
+    done
+    command -v Hyprland 2>/dev/null || return 1
+}
+
+compositor=$(pick_compositor) || {
+    echo "lerp-greeter-session: Hyprland executable not found" >&2
+    exit 1
+}
+
+[ -r "$hypr_cfg" ] || {
+    echo "lerp-greeter-session: missing greeter config: $hypr_cfg" >&2
+    exit 1
+}
+
+exec "$compositor" -c "$hypr_cfg"

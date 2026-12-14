@@ -1,0 +1,100 @@
+#!/bin/sh
+# Runs LerpGreeter inside the greeter Hyprland session, retries with safe Qt
+# render fallbacks on crash, and exits the compositor cleanly on handoff.
+set -eu
+
+greeter_dir=${LERP_GREETER_DIR:-/usr/share/lerp-greeter}
+ui_dir=${LERP_GREETER_UI:-$greeter_dir/ui}
+if [ ! -r "$ui_dir/shell.qml" ]; then
+    if [ -r "$greeter_dir/shell.qml" ]; then
+        ui_dir="$greeter_dir"
+    else
+        ui_dir="$greeter_dir/qml/fallback"
+    fi
+fi
+state_dir=${LERP_GREETER_STATE:-/var/lib/lerp-greeter}
+_rt_path=""
+for _rt_bin in \
+    "${LERP_RUNTIME_PREFIX:+$LERP_RUNTIME_PREFIX/bin}" \
+    /usr/lib/quicklerp/bin \
+    /usr/lib/hyprlerp/bin \
+    /opt/lerp/current/bin; do
+    if [ -n "$_rt_bin" ] && [ -d "$_rt_bin" ]; then
+        _rt_path="${_rt_path:+$_rt_path:}$_rt_bin"
+    fi
+done
+export PATH="${_rt_path:+$_rt_path:}$PATH"
+qs_bin=${LERP_GREETER_QS:-}
+if [ -z "$qs_bin" ]; then
+    for cand in \
+        "${LERP_RUNTIME_PREFIX:+$LERP_RUNTIME_PREFIX/bin/qs}" \
+        /usr/lib/quicklerp/bin/qs \
+        /opt/lerp/current/bin/qs \
+        /usr/local/bin/qs \
+        /usr/bin/qs; do
+        if [ -n "$cand" ] && [ -x "$cand" ]; then
+            qs_bin=$cand
+            break
+        fi
+    done
+    [ -n "$qs_bin" ] || qs_bin=$(command -v qs 2>/dev/null || printf '/usr/bin/qs')
+fi
+
+_qml_path="$greeter_dir/qml"
+for _qml_dir in \
+    "${LERP_RUNTIME_PREFIX:+$LERP_RUNTIME_PREFIX/qml}" \
+    /usr/lib/lerp/qml \
+    /usr/share/lerp/qml \
+    /opt/lerp/current/qml; do
+    if [ -n "$_qml_dir" ] && [ -d "$_qml_dir" ]; then
+        _qml_path="$_qml_path:$_qml_dir"
+    fi
+done
+export QML_IMPORT_PATH="$_qml_path${QML_IMPORT_PATH:+:$QML_IMPORT_PATH}"
+QSG_DISTANCEFIELD_ANTIALIASING=${QSG_DISTANCEFIELD_ANTIALIASING:-gray}
+export QSG_DISTANCEFIELD_ANTIALIASING
+MALLOC_CONF=${MALLOC_CONF:-narenas:2,dirty_decay_ms:1000,muzzy_decay_ms:1000}
+export MALLOC_CONF
+QSG_NO_DEPTH_BUFFER=${QSG_NO_DEPTH_BUFFER-1}
+export QSG_NO_DEPTH_BUFFER
+
+if [ -w "$state_dir" ]; then
+    exec >>"$state_dir/greeter.log" 2>&1
+fi
+
+exit_compositor() {
+    if command -v hyprctl >/dev/null 2>&1; then
+        out=$(hyprctl dispatch 'hl.dsp.exit()' 2>/dev/null || true)
+        [ "$out" = "ok" ] && return 0
+    fi
+    if command -v pkill >/dev/null 2>&1; then
+        pkill -TERM -u "$(id -u)" -x Hyprland 2>/dev/null || true
+    fi
+}
+
+trap 'exit_compositor' EXIT HUP INT TERM
+
+attempt=1
+while [ "$attempt" -le 3 ]; do
+    rc=0
+    case "$attempt" in
+        1)
+            "$qs_bin" -p "$ui_dir" || rc=$?
+            ;;
+        2)
+            QSG_RHI_BACKEND=opengl "$qs_bin" -p "$ui_dir" || rc=$?
+            ;;
+        3)
+            QT_QUICK_BACKEND=software QSG_RHI_BACKEND=software "$qs_bin" -p "$ui_dir" || rc=$?
+            ;;
+    esac
+
+    if [ "$rc" -eq 0 ]; then
+        exit 0
+    fi
+    echo "lerp-greeter-run: qs exited with status $rc (attempt $attempt/3)" >&2
+    attempt=$((attempt + 1))
+    sleep 1
+done
+
+exit 1

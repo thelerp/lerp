@@ -1,0 +1,74 @@
+name: Bug Report
+description: Report a bug in LerpGreeterBackend, greetd PAM auth, session discovery/launch, or greeter installation.
+title: "[Bug]: "
+labels: ["bug"]
+body:
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: Before submitting
+      options:
+        - label: I searched existing open and closed issues and this is not a duplicate.
+          required: true
+        - label: I tested on the latest release or `nightly` build.
+          required: true
+
+  - type: dropdown
+    id: area
+    attributes:
+      label: Affected area
+      options:
+        - greetd PAM / login authentication
+        - Session detection or launch (Wayland / X11)
+        - Keyboard layouts / Caps Lock / Accessibility
+        - Install script (`scripts/install.sh`) / systemd target
+        - Wallpaper / avatar sync (`lerp-greeter-sync`)
+        - Fallback greeter shell
+        - Other
+    validations:
+      required: true
+
+  - type: dropdown
+    id: distro
+    attributes:
+      label: Distribution
+      options:
+        - Arch Linux (or derivative)
+        - Debian 13 (Trixie)
+        - Ubuntu 24.04 / 26.04
+        - Fedora
+        - openSUSE Tumbleweed
+        - Other
+    validations:
+      required: true
+
+  - type: input
+    id: env
+    attributes:
+      label: Greeter version/commit and hardware (bare metal or VM)
+      placeholder: "e.g., nightly (8762520), QEMU/KVM VM"
+    validations:
+      required: true
+
+  - type: textarea
+    id: description
+    attributes:
+      label: What happened vs expected behavior
+    validations:
+      required: true
+
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+    validations:
+      required: true
+
+  - type: textarea
+    id: logs
+    attributes:
+      label: greetd / journalctl logs
+      description: Paste `journalctl -u greetd -b --no-pager` output as text (strip usernames/secrets if needed).
+      render: text
+    validations:
+      required: true

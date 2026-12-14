@@ -1,0 +1,11 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Greeter UI / Visuals (thelerp/mac)
+    url: https://github.com/thelerp/mac/issues/new/choose
+    about: Report visual, layout, or liquid glass bugs in LerpGreeter QML UI.
+  - name: Main Installer / Session Launch (thelerp/lerp)
+    url: https://github.com/thelerp/lerp/issues/new/choose
+    about: Report lerp-up installer or Hyprland desktop session issues.
+  - name: Security Vulnerability (Private Advisory)
+    url: https://github.com/thelerp/greeter/security/advisories/new
+    about: Report PAM, greetd privilege, or authentication vulnerabilities privately.
