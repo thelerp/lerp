@@ -2,6 +2,10 @@
 
 #ifdef LERP_HAVE_WAYLAND_CLIENT
 #include <QGuiApplication>
+#include <QtGlobal>
+#if QT_VERSION < QT_VERSION_CHECK(6, 5, 0) && __has_include(<qpa/qplatformnativeinterface.h>)
+#include <qpa/qplatformnativeinterface.h>
+#endif
 #include <algorithm>
 #include <cstring>
 #include <unistd.h>
@@ -10,6 +14,26 @@
 
 #ifdef LERP_HAVE_WAYLAND_CLIENT
 namespace {
+
+wl_display *waylandDisplay()
+{
+    if (!qGuiApp)
+        return nullptr;
+#if QT_VERSION >= QT_VERSION_CHECK(6, 5, 0)
+    auto *wayland = qGuiApp->nativeInterface<QNativeInterface::QWaylandApplication>();
+    return wayland ? wayland->display() : nullptr;
+#elif __has_include(<qpa/qplatformnativeinterface.h>)
+    auto *pni = QGuiApplication::platformNativeInterface();
+    if (!pni)
+        return nullptr;
+    auto *disp = static_cast<wl_display *>(pni->nativeResourceForIntegration(QByteArrayLiteral("wl_display")));
+    if (!disp)
+        disp = static_cast<wl_display *>(pni->nativeResourceForIntegration(QByteArrayLiteral("display")));
+    return disp;
+#else
+    return nullptr;
+#endif
+}
 
 void handleKeymap(void *, wl_keyboard *, uint32_t, int32_t fd, uint32_t)
 {
@@ -31,12 +55,12 @@ CapsLock::CapsLock(QObject *parent)
 #ifdef LERP_HAVE_WAYLAND_CLIENT
     if (!qGuiApp)
         return;
-    auto *wayland = qGuiApp->nativeInterface<QNativeInterface::QWaylandApplication>();
-    if (!wayland || !wayland->display())
+    wl_display *display = waylandDisplay();
+    if (!display)
         return;
 
     // Bind our own wl_seat via wl_registry because Qt already owns the listener on wayland->seat().
-    m_registry = wl_display_get_registry(wayland->display());
+    m_registry = wl_display_get_registry(display);
     if (!m_registry)
         return;
 
@@ -49,7 +73,7 @@ CapsLock::CapsLock(QObject *parent)
         },
     };
     wl_registry_add_listener(m_registry, &registryListener, this);
-    wl_display_flush(wayland->display());
+    wl_display_flush(display);
     connect(qGuiApp, &QCoreApplication::aboutToQuit, this, &CapsLock::releaseAll);
 #endif
 }
@@ -57,8 +81,7 @@ CapsLock::CapsLock(QObject *parent)
 CapsLock::~CapsLock()
 {
 #ifdef LERP_HAVE_WAYLAND_CLIENT
-    auto *wayland = qGuiApp ? qGuiApp->nativeInterface<QNativeInterface::QWaylandApplication>() : nullptr;
-    if (!wayland || !wayland->display()) {
+    if (!waylandDisplay()) {
         m_keyboard = nullptr;
         m_seat = nullptr;
         m_registry = nullptr;

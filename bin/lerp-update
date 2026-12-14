@@ -465,10 +465,10 @@ show_incoming_changes() {
     to=$2
     say ""
     say "Incoming commits ($from..$to)"
-    git -C "$ROOT" log --oneline "$from..$to" || true
+    git -C "$ROOT" --no-pager log --oneline "$from..$to" || true
     say ""
     say "Incoming file changes"
-    git -C "$ROOT" diff --stat "$from..$to" || true
+    git -C "$ROOT" --no-pager diff --stat "$from..$to" || true
     changed=$(git -C "$ROOT" diff --name-only "$from..$to" 2>/dev/null || true)
     sensitive=""
     for label in install.sh manifest.toml; do
