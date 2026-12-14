@@ -139,11 +139,7 @@ pub fn http_get_bytes_with_policy(url: &str, allow_insecure_http: bool) -> Resul
         .map_err(|e| format!("failed reading HTTP body from {url}: {e}"))
 }
 
-pub fn http_download_file(
-    url: &str,
-    dest: &Path,
-    allow_insecure_http: bool,
-) -> Result<(), String> {
+pub fn http_download_file(url: &str, dest: &Path, allow_insecure_http: bool) -> Result<(), String> {
     http_download_file_with_limit(url, dest, allow_insecure_http, MAX_DOWNLOAD_BYTES)
 }
 
@@ -193,7 +189,10 @@ pub fn http_download_file_with_limit(
         .open(&tmp)
         .map_err(|e| format!("failed to create {}: {e}", tmp.display()))?;
 
-    let mut limited = resp.body_mut().as_reader().take(max_bytes.saturating_add(1));
+    let mut limited = resp
+        .body_mut()
+        .as_reader()
+        .take(max_bytes.saturating_add(1));
     let copied = match std::io::copy(&mut limited, &mut out) {
         Ok(n) => n,
         Err(e) => {
@@ -240,8 +239,8 @@ pub fn load_manifest_verified(
         (bytes, None)
     } else {
         let p = Path::new(source);
-        let bytes = fs::read(p)
-            .map_err(|e| format!("failed to read manifest {}: {e}", p.display()))?;
+        let bytes =
+            fs::read(p).map_err(|e| format!("failed to read manifest {}: {e}", p.display()))?;
         (bytes, p.parent().map(Path::to_path_buf))
     };
     crate::signature::verify_manifest_bytes(
@@ -357,11 +356,13 @@ pub fn verify_sha256(path: &Path, expected: Option<&str>) -> Result<String, Stri
     Ok(actual)
 }
 
+pub type PostExtractHook = fn(&Path) -> Result<(), String>;
+
 #[cfg(test)]
 pub fn unpack_archive_atomic(
     archive: &Path,
     final_dir: &Path,
-    post_extract: Option<fn(&Path) -> Result<(), String>>,
+    post_extract: Option<PostExtractHook>,
 ) -> Result<(), String> {
     unpack_archive_atomic_with_elevation(
         archive,
@@ -375,7 +376,7 @@ pub fn unpack_archive_atomic(
 pub fn unpack_archive_atomic_with_elevation(
     archive: &Path,
     final_dir: &Path,
-    post_extract: Option<fn(&Path) -> Result<(), String>>,
+    post_extract: Option<PostExtractHook>,
     elevated: bool,
     elevator: &PrivilegeElevator,
 ) -> Result<(), String> {
@@ -704,8 +705,12 @@ fn unpack_tar_reader_with_limits<R: Read>(
                 archive_path.display()
             ));
         }
-        let mut entry = entry_res
-            .map_err(|e| format!("failed reading tar entry in {}: {e}", archive_path.display()))?;
+        let mut entry = entry_res.map_err(|e| {
+            format!(
+                "failed reading tar entry in {}: {e}",
+                archive_path.display()
+            )
+        })?;
         let entry_type = entry.header().entry_type();
         let raw_path = entry
             .path()
@@ -739,7 +744,10 @@ fn unpack_tar_reader_with_limits<R: Read>(
             }
             EntryType::Regular | EntryType::Continuous => {
                 if rel_path.as_os_str().is_empty() {
-                    return Err(format!("empty regular file path in {}", archive_path.display()));
+                    return Err(format!(
+                        "empty regular file path in {}",
+                        archive_path.display()
+                    ));
                 }
                 let declared_size = entry.size();
                 if declared_size > max_entry_bytes {
@@ -813,7 +821,9 @@ fn unpack_tar_reader_with_limits<R: Read>(
                 ensure_no_symlink_ancestors(dest_dir, &rel_path, archive_path)?;
                 let link_target = entry
                     .link_name()
-                    .map_err(|e| format!("invalid symlink target in {}: {e}", archive_path.display()))?
+                    .map_err(|e| {
+                        format!("invalid symlink target in {}: {e}", archive_path.display())
+                    })?
                     .ok_or_else(|| {
                         format!(
                             "symlink entry {} missing target in {}",
@@ -848,7 +858,9 @@ fn unpack_tar_reader_with_limits<R: Read>(
                 ensure_no_symlink_ancestors(dest_dir, &rel_path, archive_path)?;
                 let link_target = entry
                     .link_name()
-                    .map_err(|e| format!("invalid hardlink target in {}: {e}", archive_path.display()))?
+                    .map_err(|e| {
+                        format!("invalid hardlink target in {}: {e}", archive_path.display())
+                    })?
                     .ok_or_else(|| {
                         format!(
                             "hardlink entry {} missing target in {}",
@@ -974,8 +986,11 @@ mod tests {
         assert!(validate_sha256_hex(&"z".repeat(64)).is_err());
 
         assert_eq!(
-            sanitize_download_filename("https://example.com/dl/runtime-1.0.tar.zst?sig=1#top", "runtime")
-                .unwrap(),
+            sanitize_download_filename(
+                "https://example.com/dl/runtime-1.0.tar.zst?sig=1#top",
+                "runtime"
+            )
+            .unwrap(),
             "runtime-1.0.tar.zst"
         );
         assert_eq!(
@@ -1005,7 +1020,10 @@ mod tests {
             false,
         )
         .unwrap_err();
-        assert!(err.contains("missing a required sha256"), "unexpected err: {err}");
+        assert!(
+            err.contains("missing a required sha256"),
+            "unexpected err: {err}"
+        );
 
         let art_http = ManifestArtifact {
             url: "http://example.com/runtime.tar.zst".to_string(),
@@ -1054,7 +1072,9 @@ mod tests {
             h.set_size(4);
             h.set_mode(0o6755);
             h.set_cksum();
-            builder.append_data(&mut h, "bin/tool", &b"data"[..]).unwrap();
+            builder
+                .append_data(&mut h, "bin/tool", &b"data"[..])
+                .unwrap();
 
             let mut link_h = tar::Header::new_gnu();
             link_h.set_entry_type(EntryType::Symlink);
@@ -1074,9 +1094,16 @@ mod tests {
         }
         let ok_dest = tmp.path().join("ok");
         unpack_tar_reader(buf.as_slice(), &ok_dest, Path::new("ok.tar")).unwrap();
-        let mode = fs::metadata(ok_dest.join("bin/tool")).unwrap().permissions().mode() & 0o7777;
+        let mode = fs::metadata(ok_dest.join("bin/tool"))
+            .unwrap()
+            .permissions()
+            .mode()
+            & 0o7777;
         assert_eq!(mode, 0o755);
-        assert_eq!(fs::read_link(ok_dest.join("bin/alias")).unwrap(), PathBuf::from("../bin/tool"));
+        assert_eq!(
+            fs::read_link(ok_dest.join("bin/alias")).unwrap(),
+            PathBuf::from("../bin/tool")
+        );
         assert_eq!(fs::read(ok_dest.join("bin/hard")).unwrap(), b"data");
 
         // Symlink escaping destination root.
@@ -1105,9 +1132,7 @@ mod tests {
             let mut h = tar::Header::new_gnu();
             h.set_entry_type(EntryType::Symlink);
             h.set_size(0);
-            builder
-                .append_link(&mut h, "abs", "/etc/passwd")
-                .unwrap();
+            builder.append_link(&mut h, "abs", "/etc/passwd").unwrap();
             builder.finish().unwrap();
         }
         assert!(unpack_tar_reader(
@@ -1196,7 +1221,9 @@ mod tests {
             f.set_size(3);
             f.set_mode(0o644);
             f.set_cksum();
-            builder.append_data(&mut f, "aliasdir/file", &b"abc"[..]).unwrap();
+            builder
+                .append_data(&mut f, "aliasdir/file", &b"abc"[..])
+                .unwrap();
             builder.finish().unwrap();
         }
         assert!(unpack_tar_reader(
@@ -1218,7 +1245,9 @@ mod tests {
             f.set_size(4);
             f.set_mode(0o755);
             f.set_cksum();
-            builder.append_data(&mut f, "bin/app", &b"exec"[..]).unwrap();
+            builder
+                .append_data(&mut f, "bin/app", &b"exec"[..])
+                .unwrap();
             builder.finish().unwrap();
         }
         let final_dir = tmp.path().join("releases/1.0/runtime");
@@ -1248,8 +1277,12 @@ mod tests {
                 .unwrap();
             builder.finish().unwrap();
         }
-        let err = unpack_tar_reader(fwd.as_slice(), &tmp.path().join("fwd"), Path::new("fwd.tar"))
-            .unwrap_err();
+        let err = unpack_tar_reader(
+            fwd.as_slice(),
+            &tmp.path().join("fwd"),
+            Path::new("fwd.tar"),
+        )
+        .unwrap_err();
         assert!(
             err.contains("traversing another symlink"),
             "expected symlink traversal rejection, got: {err}"
@@ -1271,8 +1304,12 @@ mod tests {
             builder.append_link(&mut l1, "a/b/c", "../..").unwrap();
             builder.finish().unwrap();
         }
-        let err = unpack_tar_reader(rev.as_slice(), &tmp.path().join("rev"), Path::new("rev.tar"))
-            .unwrap_err();
+        let err = unpack_tar_reader(
+            rev.as_slice(),
+            &tmp.path().join("rev"),
+            Path::new("rev.tar"),
+        )
+        .unwrap_err();
         assert!(
             err.contains("traversing another symlink"),
             "expected reverse-order symlink traversal rejection, got: {err}"
@@ -1321,12 +1358,16 @@ mod tests {
             h1.set_size(64);
             h1.set_mode(0o644);
             h1.set_cksum();
-            builder.append_data(&mut h1, "a.bin", &[b'a'; 64][..]).unwrap();
+            builder
+                .append_data(&mut h1, "a.bin", &[b'a'; 64][..])
+                .unwrap();
             let mut h2 = tar::Header::new_gnu();
             h2.set_size(64);
             h2.set_mode(0o644);
             h2.set_cksum();
-            builder.append_data(&mut h2, "b.bin", &[b'b'; 64][..]).unwrap();
+            builder
+                .append_data(&mut h2, "b.bin", &[b'b'; 64][..])
+                .unwrap();
             builder.finish().unwrap();
         }
         // Per-entry limit fails

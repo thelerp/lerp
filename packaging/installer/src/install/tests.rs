@@ -208,12 +208,10 @@ fn install_dry_run_and_lifecycle_update_rollback_uninstall() {
         fs::read_to_string(paths.config_home.join("lerp/hypr/hyprland.lua")).unwrap(),
         "-- lerp desktop v2\n"
     );
-    assert!(
-        fs::symlink_metadata(prefix.join("releases/0.2.0/runtime"))
-            .unwrap()
-            .file_type()
-            .is_symlink()
-    );
+    assert!(fs::symlink_metadata(prefix.join("releases/0.2.0/runtime"))
+        .unwrap()
+        .file_type()
+        .is_symlink());
 
     run_rollback_with_context(&paths, false, true).unwrap();
     let ledger_rb = InstallLedger::load(&paths.ledger_path).unwrap();
@@ -349,7 +347,9 @@ fn local_assets_apple_emoji_user_wiring_and_portal_cleanup() {
     fs::write(user_adwaita.join("user-marker"), "keep-me\n").unwrap();
 
     // Pre-existing user hyprland-portals.conf should NOT be overwritten
-    let portals_conf = paths.config_home.join("xdg-desktop-portal/hyprland-portals.conf");
+    let portals_conf = paths
+        .config_home
+        .join("xdg-desktop-portal/hyprland-portals.conf");
     fs::create_dir_all(portals_conf.parent().unwrap()).unwrap();
     fs::write(&portals_conf, "[preferred]\ndefault=custom\n").unwrap();
 
@@ -386,7 +386,11 @@ fn local_assets_apple_emoji_user_wiring_and_portal_cleanup() {
         &[
             ("share/fonts/inter/Inter.ttc", "font-bytes", 0o644),
             ("share/fonts/jetbrains-mono/JB.ttf", "mono-bytes", 0o644),
-            ("share/icons/MacOS-Like-Dark/index.theme", "[Icon Theme]\n", 0o644),
+            (
+                "share/icons/MacOS-Like-Dark/index.theme",
+                "[Icon Theme]\n",
+                0o644,
+            ),
             ("share/icons/Adwaita/index.theme", "[Icon Theme]\n", 0o644),
         ],
     );
@@ -475,7 +479,12 @@ fn local_assets_apple_emoji_user_wiring_and_portal_cleanup() {
         "keep-me\n"
     );
     assert_eq!(
-        fs::read(paths.data_home.join("fonts/apple-emoji/AppleColorEmoji.ttf")).unwrap(),
+        fs::read(
+            paths
+                .data_home
+                .join("fonts/apple-emoji/AppleColorEmoji.ttf")
+        )
+        .unwrap(),
         b"fake-emoji-ttf"
     );
 
@@ -513,7 +522,10 @@ fn local_assets_apple_emoji_user_wiring_and_portal_cleanup() {
     assert!(fs::symlink_metadata(paths.local_bin_dir.join("lerp-start")).is_err());
     assert!(fs::symlink_metadata(paths.data_home.join("fonts/lerp-inter")).is_err());
     assert!(fs::symlink_metadata(paths.data_home.join("icons/MacOS-Like-Dark")).is_err());
-    assert!(!paths.data_home.join("fonts/apple-emoji/AppleColorEmoji.ttf").exists());
+    assert!(!paths
+        .data_home
+        .join("fonts/apple-emoji/AppleColorEmoji.ttf")
+        .exists());
     assert!(fs::symlink_metadata(paths.config_home.join("quickshell/Lerp")).is_err());
     assert!(fs::symlink_metadata(paths.data_home.join("lerp/qml/UI")).is_err());
     assert!(fs::symlink_metadata(paths.data_home.join("lerp/qml/Lerp/Settings")).is_err());
@@ -563,7 +575,9 @@ fn user_portal_wiring_creates_and_cleans_default_portals_conf() {
     };
     run_install_with_context(&opts, &paths, &catalog, &probe).unwrap();
 
-    let portals_conf = paths.config_home.join("xdg-desktop-portal/hyprland-portals.conf");
+    let portals_conf = paths
+        .config_home
+        .join("xdg-desktop-portal/hyprland-portals.conf");
     let conf_text = fs::read_to_string(&portals_conf).unwrap();
     assert!(conf_text.contains("default=hyprland;gtk"));
     assert!(conf_text.contains("org.freedesktop.impl.portal.ScreenCast=hyprland"));
@@ -575,9 +589,8 @@ fn user_portal_wiring_creates_and_cleans_default_portals_conf() {
 
 #[test]
 fn session_script_nvidia_and_isolated_config_generation() {
-    let iso =
-        crate::session::render_session_script(Path::new("/opt/lerp"), ConfigMode::Isolated)
-            .unwrap();
+    let iso = crate::session::render_session_script(Path::new("/opt/lerp"), ConfigMode::Isolated)
+        .unwrap();
     assert!(iso.contains("default_prefix='/opt/lerp/current'"));
     assert!(iso.contains("default_config_mode='isolated'"));
     assert!(iso.contains(r#"export PATH="$prefix/bin:/usr/libexec/lerp:$PATH""#));
@@ -596,14 +609,18 @@ fn session_script_nvidia_and_isolated_config_generation() {
     assert!(iso.contains("LERP_FORCE_NVIDIA"));
     assert!(iso.contains("0x10de"));
     assert!(iso.contains(r#"export GBM_BACKEND="${GBM_BACKEND:-nvidia-drm}""#));
-    assert!(iso.contains(r#"export __GLX_VENDOR_LIBRARY_NAME="${__GLX_VENDOR_LIBRARY_NAME:-nvidia}""#));
+    assert!(
+        iso.contains(r#"export __GLX_VENDOR_LIBRARY_NAME="${__GLX_VENDOR_LIBRARY_NAME:-nvidia}""#)
+    );
     assert!(iso.contains(r#"export LIBVA_DRIVER_NAME="${LIBVA_DRIVER_NAME:-nvidia}""#));
     assert!(iso.contains(r#"export NVD_BACKEND="${NVD_BACKEND:-direct}""#));
     assert!(iso.contains(
         r#"export LERP_HYPR_CONFIG_DIR="${LERP_HYPR_CONFIG_DIR:-${XDG_CONFIG_HOME:-$HOME/.config}/lerp/hypr}""#
     ));
     assert!(iso.contains(r#"-- -c "$LERP_HYPR_CONFIG_DIR/hyprland.lua""#));
-    assert!(iso.contains(r#"run_compositor "$prefix/bin/Hyprland" -c "$LERP_HYPR_CONFIG_DIR/hyprland.lua""#));
+    assert!(iso.contains(
+        r#"run_compositor "$prefix/bin/Hyprland" -c "$LERP_HYPR_CONFIG_DIR/hyprland.lua""#
+    ));
     assert!(iso.contains("cleanup_user_session"));
 
     let merge =
@@ -632,7 +649,10 @@ fn gpu_vendor_detection_and_vaapi_package_resolution_across_all_distros() {
     assert!(crate::distro::detect_gpu_vendors_in(pci).is_empty());
 
     add_pci("0000:03:00.0", "0x1002", "0x030000");
-    assert_eq!(crate::distro::detect_gpu_vendors_in(pci), vec![GpuVendor::Amd]);
+    assert_eq!(
+        crate::distro::detect_gpu_vendors_in(pci),
+        vec![GpuVendor::Amd]
+    );
 
     add_pci("0000:01:00.0", "0x10de", "0x030200");
     assert_eq!(
@@ -681,13 +701,8 @@ fn gpu_vendor_detection_and_vaapi_package_resolution_across_all_distros() {
     fake_fedora.gpu_vendors = vec![GpuVendor::Intel, GpuVendor::Amd];
     let mut fake_spec = catalog.distro("fedora").unwrap().clone();
     fake_spec.query_cmd = vec!["nonexistent-query-tool-for-test".to_string()];
-    let missing = compute_missing_packages(
-        &fake_fedora,
-        &catalog,
-        "fedora",
-        &fake_spec,
-        Profile::Core,
-    );
+    let missing =
+        compute_missing_packages(&fake_fedora, &catalog, "fedora", &fake_spec, Profile::Core);
     assert!(missing.contains(&"libva-intel-media-driver".to_string()));
     assert!(missing.contains(&"mesa-va-drivers".to_string()));
 
@@ -699,7 +714,10 @@ fn gpu_vendor_detection_and_vaapi_package_resolution_across_all_distros() {
     assert_eq!(rec.tier, Tier::Required);
     for d in ["arch", "fedora", "ubuntu", "debian", "opensuse"] {
         let pkgs = rec.packages_for(d);
-        assert!(pkgs.iter().any(|p| p == "wf-recorder"), "{d} missing wf-recorder");
+        assert!(
+            pkgs.iter().any(|p| p == "wf-recorder"),
+            "{d} missing wf-recorder"
+        );
         assert!(
             pkgs.iter().any(|p| p == "ffmpeg" || p == "ffmpeg-free"),
             "{d} missing ffmpeg"
@@ -708,7 +726,9 @@ fn gpu_vendor_detection_and_vaapi_package_resolution_across_all_distros() {
     for cap in &catalog.capabilities {
         for d in ["arch", "fedora", "ubuntu", "debian", "opensuse"] {
             assert!(
-                !cap.packages_for(d).iter().any(|p| p.contains("gpu-screen-recorder")),
+                !cap.packages_for(d)
+                    .iter()
+                    .any(|p| p.contains("gpu-screen-recorder")),
                 "gpu-screen-recorder must not be auto-installed ({}/{d})",
                 cap.id
             );
@@ -790,7 +810,10 @@ fn persist_self_binary_and_manifest_url_update_fallback() {
     let rt_tar = root.join("artifacts/runtime.tar");
     make_tar_file(&rt_tar, &[("bin/Hyprland", "#!/bin/sh\necho ok\n", 0o755)]);
     let dt_tar = root.join("artifacts/desktop.tar");
-    make_tar_file(&dt_tar, &[("config/lerp/settings.json", "{\"v\":1}\n", 0o644)]);
+    make_tar_file(
+        &dt_tar,
+        &[("config/lerp/settings.json", "{\"v\":1}\n", 0o644)],
+    );
     let manifest_path = root.join("artifacts/release-manifest.json");
     fs::write(
         &manifest_path,
@@ -823,7 +846,10 @@ fn persist_self_binary_and_manifest_url_update_fallback() {
     run_install_with_context(&opts, &paths, &catalog, &probe).unwrap();
 
     let persisted = paths.local_bin_dir.join("lerp-up");
-    assert!(persisted.is_file(), "lerp-up should be persisted to local_bin_dir");
+    assert!(
+        persisted.is_file(),
+        "lerp-up should be persisted to local_bin_dir"
+    );
 
     let ledger = InstallLedger::load(&paths.ledger_path).unwrap();
     assert_eq!(
@@ -860,12 +886,18 @@ fn persist_self_binary_and_manifest_url_update_fallback() {
     persist_self_binary(&paths, false, &PrivilegeElevator::Root, &mut files).unwrap();
     assert!(files.iter().any(|f| f.path == persisted));
     let sys_persisted = paths.sys_bin_dir.join("lerp-up");
-    assert!(sys_persisted.is_file(), "lerp-up should also be installed to sys_bin_dir");
+    assert!(
+        sys_persisted.is_file(),
+        "lerp-up should also be installed to sys_bin_dir"
+    );
     assert!(files.iter().any(|f| f.path == sys_persisted));
 
     // Uninstall removes persisted lerp-up cleanly
     run_uninstall_with_context(&paths, true, false, true, &PrivilegeElevator::Root).unwrap();
-    assert!(!persisted.exists(), "uninstall should remove persisted lerp-up");
+    assert!(
+        !persisted.exists(),
+        "uninstall should remove persisted lerp-up"
+    );
 }
 
 #[test]
@@ -910,9 +942,18 @@ fn immutable_os_fails_fast_with_layering_guidance() {
         yes: true,
     };
     let err = run_install_with_context(&opts, &paths, &catalog, &probe).unwrap_err();
-    assert!(err.contains("immutable OS detected"), "unexpected err: {err}");
-    assert!(err.contains("rpm-ostree install"), "missing rpm-ostree guidance: {err}");
-    assert!(err.contains("--skip-packages --user-only"), "missing re-run guidance: {err}");
+    assert!(
+        err.contains("immutable OS detected"),
+        "unexpected err: {err}"
+    );
+    assert!(
+        err.contains("rpm-ostree install"),
+        "missing rpm-ostree guidance: {err}"
+    );
+    assert!(
+        err.contains("--skip-packages --user-only"),
+        "missing re-run guidance: {err}"
+    );
 }
 
 #[test]
@@ -1007,7 +1048,9 @@ fn update_preserves_original_backup_dir_and_records_synced_configs_for_uninstall
         Some(original_backup),
         "update must preserve original pre-Lerp backup_dir"
     );
-    let new_fc = paths.config_home.join("fontconfig/conf.d/55-lerp-fonts.conf");
+    let new_fc = paths
+        .config_home
+        .join("fontconfig/conf.d/55-lerp-fonts.conf");
     assert!(new_fc.is_file());
     assert!(
         ledger_v2.installed_files.iter().any(|f| f.path == new_fc),
@@ -1085,16 +1128,19 @@ fn ghostty_release_url_and_sha256_verification_rules() {
     let trusted_url =
         "https://github.com/mkasberg/ghostty-ubuntu/releases/download/1.2.3/ghostty_1.2.3_amd64_24.04.deb";
     assert!(validate_ghostty_deb_url(trusted_url).is_ok());
-    assert!(
-        validate_ghostty_deb_url("https://objects.githubusercontent.com/github-production/x.deb")
-            .is_ok()
-    );
+    assert!(validate_ghostty_deb_url(
+        "https://objects.githubusercontent.com/github-production/x.deb"
+    )
+    .is_ok());
     assert!(validate_ghostty_deb_url("https://evil.example.com/ghostty.deb").is_err());
     assert!(
         validate_ghostty_deb_url("https://github.com/other/repo/releases/download/v1/a.deb")
             .is_err()
     );
-    assert!(validate_ghostty_deb_url("http://github.com/mkasberg/ghostty-ubuntu/releases/download/1/a.deb").is_err());
+    assert!(validate_ghostty_deb_url(
+        "http://github.com/mkasberg/ghostty-ubuntu/releases/download/1/a.deb"
+    )
+    .is_err());
 
     let digest_hex = "a".repeat(64);
     let rels_with_digest = serde_json::json!([{
@@ -1160,11 +1206,17 @@ fn system_prefix_never_chowns_to_unprivileged_uid() {
     let elev = PrivilegeElevator::Tool(fake_sudo.to_string_lossy().to_string());
     let target = tmp.path().join("opt/lerp");
     let use_elev = crate::fs_ops::ensure_prefix_dir(&target, false, &elev).unwrap();
-    assert!(use_elev, "non-user-only with Tool elevator must use elevated ops");
+    assert!(
+        use_elev,
+        "non-user-only with Tool elevator must use elevated ops"
+    );
 
     let logged = fs::read_to_string(&log_file).unwrap();
     assert!(logged.contains("mkdir -p -m 0755 --"), "log: {logged}");
-    assert!(logged.contains("chown -- 0:0"), "must chown only to 0:0, log: {logged}");
+    assert!(
+        logged.contains("chown -- 0:0"),
+        "must chown only to 0:0, log: {logged}"
+    );
     if let Some((real_uid, _)) = crate::fs_ops::proc_uids() {
         if real_uid != 0 {
             assert!(
@@ -1187,7 +1239,10 @@ fn update_dry_run_remote_manifest_and_reuse_eisdir_and_same_version_prev() {
     let rt_tar = root.join("artifacts/runtime.tar");
     make_tar_file(&rt_tar, &[("bin/Hyprland", "#!/bin/sh\necho v1\n", 0o755)]);
     let dt_v1 = root.join("artifacts/desktop-v1.tar");
-    make_tar_file(&dt_v1, &[("config/lerp/settings.json", "{\"v\":1}\n", 0o644)]);
+    make_tar_file(
+        &dt_v1,
+        &[("config/lerp/settings.json", "{\"v\":1}\n", 0o644)],
+    );
 
     let install_opts = InstallOptions {
         local_runtime: Some(rt_tar.clone()),
@@ -1265,12 +1320,10 @@ fn update_dry_run_remote_manifest_and_reuse_eisdir_and_same_version_prev() {
     let ledger_v2 = InstallLedger::load(&paths.ledger_path).unwrap();
     assert_eq!(ledger_v2.version, "2.0.0");
     assert_eq!(ledger_v2.previous_version.as_deref(), Some("1.0.0"));
-    assert!(
-        fs::symlink_metadata(&stale_rt_dir)
-            .unwrap()
-            .file_type()
-            .is_symlink()
-    );
+    assert!(fs::symlink_metadata(&stale_rt_dir)
+        .unwrap()
+        .file_type()
+        .is_symlink());
 
     // Re-updating to the same version must preserve the existing previous_version.
     let upd_same = UpdateOptions {
@@ -1311,7 +1364,11 @@ fn partial_install_writes_ledger_checkpoint_for_uninstall() {
     // Desktop tarball with wrong SHA-256 sidecar fails AFTER runtime has already deployed.
     let dt_tar = root.join("artifacts/desktop-bad.tar");
     make_tar_file(&dt_tar, &[("config/lerp/settings.json", "{}\n", 0o644)]);
-    fs::write(format!("{}.sha256", dt_tar.display()), format!("{}\n", "0".repeat(64))).unwrap();
+    fs::write(
+        format!("{}.sha256", dt_tar.display()),
+        format!("{}\n", "0".repeat(64)),
+    )
+    .unwrap();
 
     let opts = InstallOptions {
         local_runtime: Some(rt_tar),
@@ -1381,7 +1438,10 @@ fn channel_get_and_set_persists_and_switches_manifest_url() {
         yes: true,
     };
     run_install_with_context(&opts, &paths, &catalog, &probe).unwrap();
-    assert_eq!(run_channel_get_at(&paths.ledger_path).unwrap(), ReleaseChannel::Stable);
+    assert_eq!(
+        run_channel_get_at(&paths.ledger_path).unwrap(),
+        ReleaseChannel::Stable
+    );
 
     let switched = run_channel_set_at(&paths.ledger_path, ReleaseChannel::Nightly).unwrap();
     assert_eq!(switched.channel, ReleaseChannel::Nightly);
@@ -1389,7 +1449,10 @@ fn channel_get_and_set_persists_and_switches_manifest_url() {
         switched.manifest_url.as_deref(),
         Some("https://github.com/thelerp/lerp/releases/download/nightly/release-manifest.json")
     );
-    assert_eq!(run_channel_get_at(&paths.ledger_path).unwrap(), ReleaseChannel::Nightly);
+    assert_eq!(
+        run_channel_get_at(&paths.ledger_path).unwrap(),
+        ReleaseChannel::Nightly
+    );
 
     let back = run_channel_set_at(&paths.ledger_path, ReleaseChannel::Stable).unwrap();
     assert_eq!(back.channel, ReleaseChannel::Stable);
@@ -1409,9 +1472,15 @@ fn install_update_channel_switch_and_rollback_with_manifest_channel() {
     let probe = fake_probe(root);
 
     let rt_v1 = root.join("artifacts/rt-v1.tar");
-    make_tar_file(&rt_v1, &[("bin/Hyprland", "#!/bin/sh\necho stable\n", 0o755)]);
+    make_tar_file(
+        &rt_v1,
+        &[("bin/Hyprland", "#!/bin/sh\necho stable\n", 0o755)],
+    );
     let rt_nightly = root.join("artifacts/rt-nightly.tar");
-    make_tar_file(&rt_nightly, &[("bin/Hyprland", "#!/bin/sh\necho nightly\n", 0o755)]);
+    make_tar_file(
+        &rt_nightly,
+        &[("bin/Hyprland", "#!/bin/sh\necho nightly\n", 0o755)],
+    );
 
     let stable_manifest = root.join("artifacts/stable-manifest.json");
     fs::write(
@@ -1517,7 +1586,11 @@ fn greeter_update_syncs_assets_and_uninstall_removes_current_before_greeter_scri
         &[
             ("config/hypr/hyprland.lua", "-- v1\n", 0o644),
             ("config/quickshell/LerpGreeter/shell.qml", "// v1\n", 0o644),
-            ("share/lerp/greeter/scripts/install.sh", &greeter_script_v1, 0o755),
+            (
+                "share/lerp/greeter/scripts/install.sh",
+                &greeter_script_v1,
+                0o755,
+            ),
         ],
     );
 
@@ -1544,7 +1617,11 @@ fn greeter_update_syncs_assets_and_uninstall_removes_current_before_greeter_scri
         yes: true,
     };
     run_install_with_context(&install_opts, &paths, &catalog, &probe).unwrap();
-    assert!(InstallLedger::load(&paths.ledger_path).unwrap().greeter_installed);
+    assert!(
+        InstallLedger::load(&paths.ledger_path)
+            .unwrap()
+            .greeter_installed
+    );
 
     let greeter_script_v2 = format!(
         "#!/bin/sh\nprintf 'v2 args=%s rt=%s bundled=%s agreety_exists=%s\\n' \"$*\" \"${{LERP_RUNTIME_PREFIX:-}}\" \"${{LERP_UNINSTALL_BUNDLED:-}}\" \"$([ -e '{prefix}/current/bin/agreety' ] && echo yes || echo no)\" >> '{log}'\n",
@@ -1557,7 +1634,11 @@ fn greeter_update_syncs_assets_and_uninstall_removes_current_before_greeter_scri
         &[
             ("config/hypr/hyprland.lua", "-- v2\n", 0o644),
             ("config/quickshell/LerpGreeter/shell.qml", "// v2\n", 0o644),
-            ("share/lerp/greeter/scripts/install.sh", &greeter_script_v2, 0o755),
+            (
+                "share/lerp/greeter/scripts/install.sh",
+                &greeter_script_v2,
+                0o755,
+            ),
         ],
     );
     let upd_opts = UpdateOptions {
@@ -1598,7 +1679,10 @@ fn greeter_update_syncs_assets_and_uninstall_removes_current_before_greeter_scri
     let stub_systemctl = root.join("systemctl");
     fs::write(
         &stub_systemctl,
-        format!("#!/bin/sh\nprintf '%s\\n' \"$*\" >> '{}'\n", sys_log.display()),
+        format!(
+            "#!/bin/sh\nprintf '%s\\n' \"$*\" >> '{}'\n",
+            sys_log.display()
+        ),
     )
     .unwrap();
     fs::set_permissions(&stub_systemctl, fs::Permissions::from_mode(0o755)).unwrap();

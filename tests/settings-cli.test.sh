@@ -143,7 +143,8 @@ if printf '%s\n' "$schema" | grep -q '"mac"'; then
 fi
 "$cli" open wifi >/dev/null || { echo "open failed" >&2; exit 1; }
 
-mv "$tmp/bin/qs" "$tmp/bin/qs.off"
+printf '#!/bin/sh\nexit 1\n' >"$tmp/bin/qs"
+chmod +x "$tmp/bin/qs"
 if "$cli" set bar accent '#000000' >"$tmp/off.out" 2>&1; then
     echo "set succeeded without a running shell" >&2
     exit 1

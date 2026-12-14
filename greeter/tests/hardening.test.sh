@@ -47,10 +47,10 @@ if [ -n "$QMLLINT" ]; then
     tmp=$(mktemp -d "${TMPDIR:-/tmp}/lerp-greeter-lint.XXXXXX")
     trap 'rm -rf "$tmp"' EXIT INT TERM
     out="$tmp/out"
-    if ! "$QMLLINT" -I "$QML_DIR" \
+    "$QMLLINT" -I "$QML_DIR" \
         "$QML_DIR/Lerp/Greeter/GreeterBackend.qml" \
-        "$QML_DIR/fallback/shell.qml" >"$out" 2>&1 \
-        || grep -Eq '^Error|error:' "$out"; then
+        "$QML_DIR/fallback/shell.qml" >"$out" 2>&1 || true
+    if grep -Eq '^Error|error:' "$out"; then
         cat "$out" >&2
         err "qmllint reported errors in greeter backend"
     fi

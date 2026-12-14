@@ -240,7 +240,10 @@ mod tests {
             assert!(!spec.id_matches.is_empty(), "{distro} id_matches empty");
             assert!(!spec.install_cmd.is_empty(), "{distro} install_cmd empty");
             assert!(!spec.query_cmd.is_empty(), "{distro} query_cmd empty");
-            assert!(!spec.pam_auth_include.is_empty(), "{distro} pam_auth_include empty");
+            assert!(
+                !spec.pam_auth_include.is_empty(),
+                "{distro} pam_auth_include empty"
+            );
         }
 
         assert!(
@@ -280,7 +283,10 @@ mod tests {
         }
 
         assert!(required_count >= 10, "expected >= 10 required capabilities");
-        assert!(recommended_count >= 2, "expected >= 2 recommended capabilities");
+        assert!(
+            recommended_count >= 2,
+            "expected >= 2 recommended capabilities"
+        );
         assert!(optional_count >= 2, "expected >= 2 optional capabilities");
     }
 

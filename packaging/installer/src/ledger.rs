@@ -41,7 +41,8 @@ impl ReleaseChannel {
     pub fn infer_from_manifest_url(url: &str) -> Option<Self> {
         if url.contains("/releases/download/nightly/") {
             Some(ReleaseChannel::Nightly)
-        } else if url.contains("/releases/latest/download/") || url.contains("/releases/download/v") {
+        } else if url.contains("/releases/latest/download/") || url.contains("/releases/download/v")
+        {
             Some(ReleaseChannel::Stable)
         } else {
             None
@@ -49,7 +50,11 @@ impl ReleaseChannel {
     }
 
     /// Rewrites a GitHub releases manifest URL to target `self`, preserving custom repo if matched.
-    pub fn rewrite_manifest_url(self, existing: Option<&str>, default_repo: &str) -> Option<String> {
+    pub fn rewrite_manifest_url(
+        self,
+        existing: Option<&str>,
+        default_repo: &str,
+    ) -> Option<String> {
         let Some(url) = existing else {
             return Some(self.default_manifest_url(default_repo));
         };
@@ -119,9 +124,7 @@ pub struct InstallLedger {
 
 pub fn validate_version(v: &str) -> Result<(), String> {
     if v.is_empty() || v.len() > 128 {
-        return Err(format!(
-            "invalid version {v:?}: must be 1..=128 characters"
-        ));
+        return Err(format!("invalid version {v:?}: must be 1..=128 characters"));
     }
     let bytes = v.as_bytes();
     if !bytes[0].is_ascii_alphanumeric() {
@@ -372,7 +375,8 @@ mod tests {
             assert!(validate_version(bad).is_err(), "should reject {bad:?}");
         }
 
-        let dir = std::env::temp_dir().join(format!("lerp-up-ledger-badver-{}", std::process::id()));
+        let dir =
+            std::env::temp_dir().join(format!("lerp-up-ledger-badver-{}", std::process::id()));
         let _ = fs::remove_dir_all(&dir);
         fs::create_dir_all(&dir).unwrap();
         let bad_ledger = dir.join("ledger.json");
@@ -431,7 +435,10 @@ mod tests {
                 Some("https://github.com/fork/lerp/releases/latest/download/release-manifest.json"),
                 DEFAULT_RELEASE_REPO
             ),
-            Some("https://github.com/fork/lerp/releases/download/nightly/release-manifest.json".to_string())
+            Some(
+                "https://github.com/fork/lerp/releases/download/nightly/release-manifest.json"
+                    .to_string()
+            )
         );
         assert_eq!(
             ReleaseChannel::Nightly.rewrite_manifest_url(
