@@ -763,16 +763,35 @@ jobs:
               out.write(rendered)
           PY
           fi
+      - name: Check lerp-ci App secret availability
+        id: app-key-check
+        if: needs.resolve-meta.outputs.channel == 'nightly' && inputs.reuse_run_id == '' && github.ref_name == 'main'
+        env:
+          LERP_CI_PRIVATE_KEY: ${{ secrets.LERP_CI_PRIVATE_KEY }}
+        run: |
+          if [ -n "$LERP_CI_PRIVATE_KEY" ]; then
+            echo "enabled=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "enabled=false" >> "$GITHUB_OUTPUT"
+          fi
+      - name: Generate lerp-ci[bot] token
+        id: app-token
+        if: needs.resolve-meta.outputs.channel == 'nightly' && inputs.reuse_run_id == '' && github.ref_name == 'main' && steps.app-key-check.outputs.enabled == 'true'
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        with:
+          app-id: "6209634"
+          private-key: ${{ secrets.LERP_CI_PRIVATE_KEY }}
       - name: Open PR with updated channels/nightly.lock
         if: needs.resolve-meta.outputs.channel == 'nightly' && inputs.reuse_run_id == '' && github.ref_name == 'main'
         uses: peter-evans/create-pull-request@3ffccacd46053766916f087ce41d627c0b8cf2d1 # v8.1.3
         with:
+          token: ${{ steps.app-token.outputs.token || github.token }}
           path: lerp-lock-checkout
           branch: bot/nightly-lock-update
           base: main
           commit-message: "chore(channels): update nightly.lock after green nightly build"
           title: "chore(channels): update nightly.lock"
           body: "Automated update of `channels/nightly.lock` after all nightly release verification gates passed."
-          author: "lerp-bot <bot@thelerp.org>"
-          committer: "lerp-bot <bot@thelerp.org>"
+          author: "lerp-ci[bot] <368927970+lerp-ci[bot]@users.noreply.github.com>"
+          committer: "lerp-ci[bot] <368927970+lerp-ci[bot]@users.noreply.github.com>"
           delete-branch: true
