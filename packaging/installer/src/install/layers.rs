@@ -31,12 +31,8 @@ pub(super) fn resolve_release_inputs(
 ) -> Result<ReleaseInputs, String> {
     let (manifest, manifest_base) = match manifest_src {
         Some(m) => {
-            let (parsed, base) = load_manifest_verified(
-                m,
-                allow_insecure_http,
-                minisign_pubkey,
-                require_signature,
-            )?;
+            let (parsed, base) =
+                load_manifest_verified(m, allow_insecure_http, minisign_pubkey, require_signature)?;
             (Some(parsed), base)
         }
         None => (None, None),
@@ -252,8 +248,8 @@ pub(super) fn seed_default_wallpapers(dt_dest: &Path, wallpapers_dir: &Path) -> 
     }
     fs::create_dir_all(wallpapers_dir)
         .map_err(|e| format!("failed to create {}: {e}", wallpapers_dir.display()))?;
-    let entries = fs::read_dir(&src_dir)
-        .map_err(|e| format!("failed to read {}: {e}", src_dir.display()))?;
+    let entries =
+        fs::read_dir(&src_dir).map_err(|e| format!("failed to read {}: {e}", src_dir.display()))?;
     for entry in entries {
         let entry = entry.map_err(|e| e.to_string())?;
         let ty = entry.file_type().map_err(|e| e.to_string())?;
@@ -283,10 +279,7 @@ pub(super) fn seed_default_wallpapers(dt_dest: &Path, wallpapers_dir: &Path) -> 
         }
         fs::rename(&tmp, &dest).map_err(|e| {
             let _ = fs::remove_file(&tmp);
-            format!(
-                "failed to place default wallpaper {}: {e}",
-                dest.display()
-            )
+            format!("failed to place default wallpaper {}: {e}", dest.display())
         })?;
     }
     Ok(())
@@ -334,7 +327,8 @@ pub(super) fn deploy_desktop_layer(
     let dt_dest = paths.prefix.join("releases").join(version).join("desktop");
     unpack_archive_atomic_with_elevation(dt_path, &dt_dest, None, elevated_prefix, elevator)?;
 
-    let backup = sync_and_record_desktop_configs(&dt_dest, paths, config_mode, "", installed_files)?;
+    let backup =
+        sync_and_record_desktop_configs(&dt_dest, paths, config_mode, "", installed_files)?;
     wire_desktop_links(&dt_dest, paths, installed_files)?;
     seed_default_wallpapers(&dt_dest, &paths.wallpapers_dir)?;
     Ok(backup)
@@ -350,7 +344,13 @@ pub(super) fn deploy_assets_layer(
 ) -> Result<(), String> {
     validate_version(version)?;
     let assets_dest = paths.prefix.join("releases").join(version).join("assets");
-    unpack_archive_atomic_with_elevation(assets_path, &assets_dest, None, elevated_prefix, elevator)?;
+    unpack_archive_atomic_with_elevation(
+        assets_path,
+        &assets_dest,
+        None,
+        elevated_prefix,
+        elevator,
+    )?;
 
     let src_fonts = assets_dest.join("share/fonts");
     if src_fonts.is_dir() {
@@ -455,7 +455,13 @@ pub(super) fn persist_self_binary(
             .zip(fs::canonicalize(&sys_dest).ok())
             .is_some_and(|(a, b)| a == b);
         if same_sys {
-            record_installed_file(installed_files, InstalledFile { path: sys_dest, sha256 });
+            record_installed_file(
+                installed_files,
+                InstalledFile {
+                    path: sys_dest,
+                    sha256,
+                },
+            );
         } else if let Ok(rec) = install_elevated_file(&sys_dest, &bytes, 0o755, elevator) {
             record_installed_file(installed_files, rec);
         }

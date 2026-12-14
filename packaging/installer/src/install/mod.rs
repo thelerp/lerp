@@ -6,9 +6,7 @@ mod lifecycle;
 mod tests;
 mod ui;
 
-pub use lifecycle::{
-    run_channel_get, run_channel_set, run_rollback, run_uninstall, run_update,
-};
+pub use lifecycle::{run_channel_get, run_channel_set, run_rollback, run_uninstall, run_update};
 
 use crate::archive::{verify_sha256, Manifest};
 use crate::codecs::{self, CodecAction};
@@ -98,8 +96,7 @@ impl InstallPaths {
     }
 
     pub(super) fn is_usr_read_only(&self) -> bool {
-        self.usr_read_only_override
-            .unwrap_or_else(is_usr_read_only)
+        self.usr_read_only_override.unwrap_or_else(is_usr_read_only)
     }
 }
 
@@ -296,9 +293,8 @@ pub fn run_install_with_context(
         .distro(distro_key)
         .ok_or_else(|| format!("missing distro spec for {distro_key}"))?;
 
-    let has_local_tarballs = opts.local_runtime.is_some()
-        || opts.local_desktop.is_some()
-        || opts.local_assets.is_some();
+    let has_local_tarballs =
+        opts.local_runtime.is_some() || opts.local_desktop.is_some() || opts.local_assets.is_some();
     let effective_manifest = opts.manifest.clone().or_else(|| {
         if has_local_tarballs {
             None
@@ -579,7 +575,10 @@ pub fn run_install_with_context(
             )?;
             system_files.push(desktop_entry);
 
-            if matches!(probe.selinux, SelinuxMode::Enforcing | SelinuxMode::Permissive) {
+            if matches!(
+                probe.selinux,
+                SelinuxMode::Enforcing | SelinuxMode::Permissive
+            ) {
                 run_restorecon(&system_files, &probe.privilege_elevator);
                 run_restorecon_paths(
                     &[paths.prefix.clone(), paths.sys_bin_dir.join("lerp-up")],
@@ -638,7 +637,10 @@ pub fn run_install_with_context(
                 &probe.privilege_elevator,
                 &mut ledger.installed_packages,
             )?;
-            if matches!(probe.selinux, SelinuxMode::Enforcing | SelinuxMode::Permissive) {
+            if matches!(
+                probe.selinux,
+                SelinuxMode::Enforcing | SelinuxMode::Permissive
+            ) {
                 run_restorecon_paths(
                     &[
                         PathBuf::from("/usr/share/lerp-greeter"),
@@ -659,7 +661,11 @@ pub fn run_install_with_context(
 
     let greeter_installed = ledger.greeter_installed;
 
-    println!("Lerp {} installed at {}", ledger.version, paths.prefix.display());
+    println!(
+        "Lerp {} installed at {}",
+        ledger.version,
+        paths.prefix.display()
+    );
     if show_codec_followup {
         if let Some(note) = codecs::followup_note(distro_key) {
             println!("{note}");

@@ -737,6 +737,8 @@ void TestSystem::mockDBusWritePathsAndPolkitAuth()
         QSKIP("session D-Bus is unavailable");
 
     qDBusRegisterMetaType<QMap<QString, QVariantMap>>();
+    qRegisterMetaType<QMap<QString, QVariantMap>>("QMap<QString,QVariantMap>");
+    qRegisterMetaType<QMap<QString, QMap<QString, QVariant>>>("QMap<QString,QMap<QString,QVariant>>");
     qDBusRegisterMetaType<QList<QDBusObjectPath>>();
     qDBusRegisterMetaType<QList<quint32>>();
 
@@ -1225,7 +1227,7 @@ void TestSystem::mockDBusWritePathsAndPolkitAuth()
             });
         QTRY_COMPARE_WITH_TIMEOUT(opSpy.count(), 1, 2000);
         QCOMPARE(opSpy.at(0).at(0).toString(), QStringLiteral("applyWifiDetails"));
-        QCOMPARE(opSpy.at(0).at(1).toBool(), true);
+        QVERIFY2(opSpy.at(0).at(1).toBool(), qPrintable(opSpy.at(0).at(2).toString()));
         QCOMPARE(opSpy.at(0).at(2).toString(), QString());
 
         int update2Calls = 0;

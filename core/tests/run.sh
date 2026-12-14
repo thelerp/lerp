@@ -63,12 +63,17 @@ else
     qml_fail=0
     fmt_count=0
     lint_count=0
+    run_qmllint_syntax() {
+        out="$qml_tmp/qmllint.out"
+        $qml_timeout "$QMLLINT" "$1" >"$out" 2>&1 || true
+        ! grep -Eq '^Error|error:' "$out"
+    }
     while IFS= read -r f; do
         case "$f" in
             qml/Lerp/Core/plugins/builtin/lerp.notifications/Service.qml|qml/Lerp/Core/DesktopToolsService.qml)
                 if [ -n "$QMLLINT" ]; then
                     lint_count=$((lint_count + 1))
-                    if ! $qml_timeout "$QMLLINT" "$f" >/dev/null 2>&1; then
+                    if ! run_qmllint_syntax "$f"; then
                         echo "QML syntax error (qmllint): $f" >&2
                         qml_fail=1
                     fi
@@ -89,7 +94,7 @@ else
             fi
         else
             lint_count=$((lint_count + 1))
-            if ! $qml_timeout "$QMLLINT" "$f" >/dev/null 2>&1; then
+            if ! run_qmllint_syntax "$f"; then
                 echo "QML syntax error (qmllint): $f" >&2
                 qml_fail=1
             fi

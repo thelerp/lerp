@@ -1,5 +1,7 @@
 use super::host_pkgs::install_host_packages;
-use crate::distro::{detect_selinux, find_cmd_in_path, is_executable, PrivilegeElevator, SelinuxMode};
+use crate::distro::{
+    detect_selinux, find_cmd_in_path, is_executable, PrivilegeElevator, SelinuxMode,
+};
 use crate::fs_ops::{is_regular_non_symlink_file, run_elevated_cmd};
 use crate::ledger::validate_version;
 use crate::packages::DistroSpec;
@@ -75,9 +77,12 @@ fn run_greeter_install_script(
     if no_enable {
         cmd.arg("--no-enable");
     }
-    let status = cmd
-        .status()
-        .map_err(|e| format!("failed to launch greeter installer {}: {e}", script_path.display()))?;
+    let status = cmd.status().map_err(|e| {
+        format!(
+            "failed to launch greeter installer {}: {e}",
+            script_path.display()
+        )
+    })?;
     if !status.success() {
         return Err(format!(
             "greeter installer failed with status {}",
@@ -96,6 +101,7 @@ fn run_greeter_sync_if_non_root(sys_bin_dir: &Path, elevator: &PrivilegeElevator
     }
 }
 
+#[allow(clippy::too_many_arguments)]
 pub(super) fn install_bundled_greeter(
     prefix: &Path,
     sys_bin_dir: &Path,
@@ -143,11 +149,16 @@ pub(super) fn update_bundled_greeter(
     let greeter_theme = release_desktop.join("config/quickshell/LerpGreeter");
     match is_regular_non_symlink_file(&greeter_script) {
         Ok(true) => {
-            if let Err(e) = run_greeter_install_script(prefix, &greeter_script, &greeter_theme, true) {
+            if let Err(e) =
+                run_greeter_install_script(prefix, &greeter_script, &greeter_theme, true)
+            {
                 eprintln!("Warning: failed updating greeter assets ({e})");
                 return;
             }
-            if matches!(detect_selinux(), SelinuxMode::Enforcing | SelinuxMode::Permissive) {
+            if matches!(
+                detect_selinux(),
+                SelinuxMode::Enforcing | SelinuxMode::Permissive
+            ) {
                 run_restorecon_paths(
                     &[
                         PathBuf::from("/usr/share/lerp-greeter"),
@@ -259,50 +270,74 @@ mod tests {
         let missing_sys_unit = dir.join("missing-greetlerp.service");
 
         // Host greetd fallback when neither bundled greetd nor system greetlerp.service exists.
-        assert_eq!(greeter_systemd_unit_at(&dir, &missing_sys_unit), "greetd.service");
+        assert_eq!(
+            greeter_systemd_unit_at(&dir, &missing_sys_unit),
+            "greetd.service"
+        );
         let host_notice = format_greeter_dm_notice("sddm", "greetd.service").unwrap();
-        assert!(host_notice.contains("sudo systemctl disable sddm.service && sudo systemctl enable greetd.service"));
+        assert!(host_notice.contains(
+            "sudo systemctl disable sddm.service && sudo systemctl enable greetd.service"
+        ));
         assert!(host_notice.contains("reboot"));
         assert_eq!(format_greeter_dm_notice("greetd", "greetd.service"), None);
 
         // System greetlerp.service present -> greetlerp.service.
         let present_sys_unit = dir.join("greetlerp.service");
         fs::write(&present_sys_unit, "[Unit]\n").unwrap();
-        assert_eq!(greeter_systemd_unit_at(&dir, &present_sys_unit), "greetlerp.service");
+        assert_eq!(
+            greeter_systemd_unit_at(&dir, &present_sys_unit),
+            "greetlerp.service"
+        );
 
         // Bundled /opt/lerp/current/bin/greetd present -> greetlerp.service even without system unit.
         let bin = dir.join("current/bin/greetd");
         fs::create_dir_all(bin.parent().unwrap()).unwrap();
         fs::write(&bin, "#!/bin/sh\nexit 0\n").unwrap();
         fs::set_permissions(&bin, fs::Permissions::from_mode(0o755)).unwrap();
-        assert_eq!(greeter_systemd_unit_at(&dir, &missing_sys_unit), "greetlerp.service");
+        assert_eq!(
+            greeter_systemd_unit_at(&dir, &missing_sys_unit),
+            "greetlerp.service"
+        );
 
         let bundled_notice = format_greeter_dm_notice("gdm", "greetlerp.service").unwrap();
         assert!(bundled_notice.contains("greetlerp was installed but NOT enabled."));
-        assert!(bundled_notice.contains("sudo systemctl disable gdm.service && sudo systemctl enable greetlerp.service"));
+        assert!(bundled_notice.contains(
+            "sudo systemctl disable gdm.service && sudo systemctl enable greetlerp.service"
+        ));
 
         // Existing greetd.service conflicts with bundled greetlerp.service, so notice is still printed.
-        let conflict_notice = format_greeter_dm_notice("greetd.service", "greetlerp.service").unwrap();
-        assert!(conflict_notice.contains("sudo systemctl disable greetd.service && sudo systemctl enable greetlerp.service"));
+        let conflict_notice =
+            format_greeter_dm_notice("greetd.service", "greetlerp.service").unwrap();
+        assert!(conflict_notice.contains(
+            "sudo systemctl disable greetd.service && sudo systemctl enable greetlerp.service"
+        ));
 
         // Already running greetlerp -> no notice.
-        assert_eq!(format_greeter_dm_notice("greetlerp", "greetlerp.service"), None);
+        assert_eq!(
+            format_greeter_dm_notice("greetlerp", "greetlerp.service"),
+            None
+        );
 
         let _ = fs::remove_dir_all(&dir);
     }
 
     #[test]
     fn uninstall_bundled_greeter_disables_greetlerp_sets_env_and_reloads() {
-        let dir = std::env::temp_dir().join(format!("lerp-up-greeter-uninst-{}", std::process::id()));
+        let dir =
+            std::env::temp_dir().join(format!("lerp-up-greeter-uninst-{}", std::process::id()));
         let _ = fs::remove_dir_all(&dir);
         let log = dir.join("calls.log");
         let stub_systemctl = dir.join("systemctl");
-        let greeter_script = dir.join("releases/1.0.0/desktop/share/lerp/greeter/scripts/install.sh");
+        let greeter_script =
+            dir.join("releases/1.0.0/desktop/share/lerp/greeter/scripts/install.sh");
         fs::create_dir_all(greeter_script.parent().unwrap()).unwrap();
 
         fs::write(
             &stub_systemctl,
-            format!("#!/bin/sh\nprintf 'systemctl %s\\n' \"$*\" >> '{}'\n", log.display()),
+            format!(
+                "#!/bin/sh\nprintf 'systemctl %s\\n' \"$*\" >> '{}'\n",
+                log.display()
+            ),
         )
         .unwrap();
         fs::set_permissions(&stub_systemctl, fs::Permissions::from_mode(0o755)).unwrap();

@@ -85,11 +85,12 @@ fn enable_opensuse_packman(probe: &ProbeReport) -> Result<(), String> {
         None => {
             let alias = "packman-essentials".to_string();
             let url = if probe.os_release.id == "opensuse-leap" {
-                let ver = validated_version_id(probe.os_release.version_id.as_deref())?
-                    .unwrap_or("15.6");
+                let ver =
+                    validated_version_id(probe.os_release.version_id.as_deref())?.unwrap_or("15.6");
                 format!("https://ftp.gwdg.de/pub/linux/misc/packman/suse/openSUSE_Leap_{ver}/Essentials/")
             } else {
-                "https://ftp.gwdg.de/pub/linux/misc/packman/suse/openSUSE_Tumbleweed/Essentials/".to_string()
+                "https://ftp.gwdg.de/pub/linux/misc/packman/suse/openSUSE_Tumbleweed/Essentials/"
+                    .to_string()
             };
             run_elevated_cmd(
                 elev,
@@ -103,12 +104,23 @@ fn enable_opensuse_packman(probe: &ProbeReport) -> Result<(), String> {
     run_elevated_cmd(
         elev,
         "zypper",
-        &["--non-interactive", "--gpg-auto-import-keys", "refresh", &alias],
+        &[
+            "--non-interactive",
+            "--gpg-auto-import-keys",
+            "refresh",
+            &alias,
+        ],
     )?;
     run_elevated_cmd(
         elev,
         "zypper",
-        &["--non-interactive", "dist-upgrade", "--from", &alias, "--allow-vendor-change"],
+        &[
+            "--non-interactive",
+            "dist-upgrade",
+            "--from",
+            &alias,
+            "--allow-vendor-change",
+        ],
     )?;
     println!("Enabled openSUSE Packman Essentials codecs (repo: {alias}).");
     Ok(())
@@ -145,7 +157,11 @@ fn enable_fedora_rpmfusion(probe: &ProbeReport) -> Result<(), String> {
     }
 
     if rpm_query_ok(&["-q", "ffmpeg-free"]) {
-        run_elevated_cmd(elev, "dnf", &["swap", "-y", "ffmpeg-free", "ffmpeg", "--allowerasing"])?;
+        run_elevated_cmd(
+            elev,
+            "dnf",
+            &["swap", "-y", "ffmpeg-free", "ffmpeg", "--allowerasing"],
+        )?;
     } else {
         run_elevated_cmd(elev, "dnf", &["install", "-y", "--allowerasing", "ffmpeg"])?;
     }
@@ -164,11 +180,7 @@ fn enable_fedora_rpmfusion(probe: &ProbeReport) -> Result<(), String> {
     Ok(())
 }
 
-fn dnf_swap_or_install(
-    elev: &PrivilegeElevator,
-    from: &str,
-    to: &str,
-) -> Result<(), String> {
+fn dnf_swap_or_install(elev: &PrivilegeElevator, from: &str, to: &str) -> Result<(), String> {
     run_elevated_cmd(elev, "dnf", &["swap", "-y", from, to, "--allowerasing"])
         .or_else(|_| run_elevated_cmd(elev, "dnf", &["install", "-y", "--allowerasing", to]))
 }
@@ -197,18 +209,42 @@ mod tests {
     #[test]
     fn third_party_codecs_are_strictly_opt_in() {
         for distro in ["arch", "ubuntu", "debian"] {
-            assert_eq!(decide_action(distro, false, false, true), CodecAction::NotNeeded);
-            assert_eq!(decide_action(distro, true, true, false), CodecAction::NotNeeded);
+            assert_eq!(
+                decide_action(distro, false, false, true),
+                CodecAction::NotNeeded
+            );
+            assert_eq!(
+                decide_action(distro, true, true, false),
+                CodecAction::NotNeeded
+            );
             assert!(followup_note(distro).is_none());
         }
 
         for distro in ["fedora", "opensuse"] {
-            assert_eq!(decide_action(distro, false, true, false), CodecAction::SkipWithHint);
-            assert_eq!(decide_action(distro, false, true, true), CodecAction::SkipWithHint);
-            assert_eq!(decide_action(distro, false, false, false), CodecAction::SkipWithHint);
-            assert_eq!(decide_action(distro, false, false, true), CodecAction::PromptInteractive);
-            assert_eq!(decide_action(distro, true, true, false), CodecAction::Enable);
-            assert_eq!(decide_action(distro, true, false, true), CodecAction::Enable);
+            assert_eq!(
+                decide_action(distro, false, true, false),
+                CodecAction::SkipWithHint
+            );
+            assert_eq!(
+                decide_action(distro, false, true, true),
+                CodecAction::SkipWithHint
+            );
+            assert_eq!(
+                decide_action(distro, false, false, false),
+                CodecAction::SkipWithHint
+            );
+            assert_eq!(
+                decide_action(distro, false, false, true),
+                CodecAction::PromptInteractive
+            );
+            assert_eq!(
+                decide_action(distro, true, true, false),
+                CodecAction::Enable
+            );
+            assert_eq!(
+                decide_action(distro, true, false, true),
+                CodecAction::Enable
+            );
         }
 
         assert!(followup_note("opensuse").unwrap().contains("opi codecs"));
