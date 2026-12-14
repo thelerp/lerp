@@ -61,7 +61,7 @@ jobs:
       quicklerp_ref: ${{ steps.meta.outputs.quicklerp_ref }}
       greetlerp_ref: ${{ steps.meta.outputs.greetlerp_ref }}
     steps:
-      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
       - name: Resolve release channel and component refs
@@ -122,18 +122,18 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
-      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ needs.resolve-meta.outputs.lerp_ref }}
           path: src/lerp
           persist-credentials: false
-      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: thelerp/mac
           ref: ${{ needs.resolve-meta.outputs.mac_ref }}
           path: src/mac
           persist-credentials: false
-      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: thelerp/hyprlerp
           ref: ${{ needs.resolve-meta.outputs.hyprlerp_ref }}
@@ -169,7 +169,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 25
     steps:
-      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ needs.resolve-meta.outputs.lerp_ref }}
           persist-credentials: false
@@ -218,31 +218,31 @@ jobs:
         run: |
           sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL
           df -h
-      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ needs.resolve-meta.outputs.lerp_ref }}
           path: src/lerp
           persist-credentials: false
-      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: thelerp/mac
           ref: ${{ needs.resolve-meta.outputs.mac_ref }}
           path: src/mac
           persist-credentials: false
-      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: thelerp/hyprlerp
           ref: ${{ needs.resolve-meta.outputs.hyprlerp_ref }}
           submodules: recursive
           path: src/hyprlerp
           persist-credentials: false
-      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: thelerp/quicklerp
           ref: ${{ needs.resolve-meta.outputs.quicklerp_ref }}
           path: src/quicklerp
           persist-credentials: false
-      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: thelerp/greetlerp
           ref: ${{ needs.resolve-meta.outputs.greetlerp_ref }}
@@ -404,7 +404,7 @@ jobs:
           - name: tumbleweed
             image: opensuse/tumbleweed:latest
     steps:
-      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
       - uses: actions/download-artifact@018cc2cf5baa6db3ef3c5f8a56943fffe632ef53 # v6
@@ -467,31 +467,31 @@ jobs:
             image: ubuntu:26.04
             label: Ubuntu 26.04 .deb packages
     steps:
-      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ needs.resolve-meta.outputs.lerp_ref }}
           path: src/lerp
           persist-credentials: false
-      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: thelerp/mac
           ref: ${{ needs.resolve-meta.outputs.mac_ref }}
           path: src/mac
           persist-credentials: false
-      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: thelerp/hyprlerp
           ref: ${{ needs.resolve-meta.outputs.hyprlerp_ref }}
           submodules: recursive
           path: src/hyprlerp
           persist-credentials: false
-      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: thelerp/quicklerp
           ref: ${{ needs.resolve-meta.outputs.quicklerp_ref }}
           path: src/quicklerp
           persist-credentials: false
-      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: thelerp/greetlerp
           ref: ${{ needs.resolve-meta.outputs.greetlerp_ref }}
@@ -691,7 +691,7 @@ jobs:
           fi
       - name: Checkout main for channels/nightly.lock PR
         if: needs.resolve-meta.outputs.channel == 'nightly' && inputs.reuse_run_id == '' && github.ref_name == 'main'
-        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: main
           path: lerp-lock-checkout
