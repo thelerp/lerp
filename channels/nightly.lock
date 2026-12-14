@@ -9,11 +9,11 @@ bundled_qt = "6.12.1"
 
 [repos.lerp]
 branch = "main"
-commit = "724bd3073d8fa49f5a915b32223a6f3aa24933ff"
+commit = "adc7e49ae69d72b95a1de550edb96cb7be32ad08"
 
 [repos.mac]
 branch = "main"
-commit = "1163907ee7aff7ae13546414d6a7dfa10bf4caa1"
+commit = "3de282699376e88f2833c3663daa47584a74cf70"
 
 [packages.hyprlerp]
 branch = "main"
