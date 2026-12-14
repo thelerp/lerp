@@ -1243,7 +1243,7 @@ bool A11yBridge::setCursorSize(int size)
     if (isHyprAvailable()) {
         const auto reply =
             LerpHypr::request(QStringLiteral("setcursor %1 %2").arg(theme).arg(clamped).toUtf8());
-        hyprOk = reply.has_value() && reply->trimmed() == QLatin1String("ok");
+        hyprOk = reply.has_value() && reply->trimmed() == QByteArrayLiteral("ok");
     }
     return gsOk || hyprOk;
 }

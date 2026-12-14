@@ -121,9 +121,15 @@ run_case() {
 
 fail() { printf 'hypr-displays-lua: FAIL: %s\n' "$1" >&2; exit 1; }
 
-# 1. Missing displays.json leaves only the wildcard 00-monitors.lua rule.
+# 1. Missing displays.json leaves only the wildcard 00-monitors.lua rule
+#    (preferred/1 on VMs such as CI runners, highres/auto on bare metal).
+if lua -e "local p = dofile('$tmp/config/hypr/lerp-paths.lua'); os.exit(p.is_vm and 0 or 1)"; then
+    default_rule=$(printf '\tpreferred\tauto\t1')
+else
+    default_rule=$(printf '\thighres\tauto\tauto')
+fi
 out=$(run_case)
-[ "$out" = "$(printf '\thighres\tauto\tauto')" ] || fail "missing displays.json produced unexpected rules: $out"
+[ "$out" = "$default_rule" ] || fail "missing displays.json produced unexpected rules: $out"
 
 # 2. Valid displays.json in XDG_STATE_HOME applies saved outputs (fractional scale, keywords, fallbacks) and rejects invalid/current modes.
 cat >"$tmp/state/lerp/displays.json" <<'JSON'
@@ -146,7 +152,7 @@ cat >"$tmp/state/lerp/displays.json" <<'JSON'
 JSON
 
 out=$(run_case)
-expected=$(printf '\thighres\tauto\tauto\nDP-1\t2560x1440@143.90\t1920x0\t1.6\nDP-2\tpreferred\tauto\t1\nDP-4\t1920x1080@60.00\tauto\t1\nDP-6\t1920x1080@60.00\t-1920x-100\t1.25')
+expected=$(printf '%s\nDP-1\t2560x1440@143.90\t1920x0\t1.6\nDP-2\tpreferred\tauto\t1\nDP-4\t1920x1080@60.00\tauto\t1\nDP-6\t1920x1080@60.00\t-1920x-100\t1.25' "$default_rule")
 [ "$out" = "$expected" ] || fail "valid state displays.json mismatch:
 expected:
 $expected
@@ -165,14 +171,14 @@ out=$(run_case)
 
 rm -f "$tmp/state/lerp/displays.json"
 out=$(run_case)
-[ "$out" = "$(printf '\thighres\tauto\tauto')" ] || fail "config displays.json was unexpectedly loaded: $out"
+[ "$out" = "$default_rule" ] || fail "config displays.json was unexpectedly loaded: $out"
 rm -f "$tmp/config/lerp/displays.json"
 
 # 3. Corrupt JSON or non-object JSON must never break hyprland.lua.
 for bad_json in '{ broken' '[]' 'null' '42' ''; do
     printf '%s' "$bad_json" >"$tmp/state/lerp/displays.json"
     out=$(run_case)
-    [ "$out" = "$(printf '\thighres\tauto\tauto')" ] || fail "bad JSON ($bad_json) produced unexpected rules: $out"
+    [ "$out" = "$default_rule" ] || fail "bad JSON ($bad_json) produced unexpected rules: $out"
 done
 
 # 4. Absent hl.json degrades cleanly without error.
@@ -183,7 +189,7 @@ cat >"$tmp/state/lerp/displays.json" <<'JSON'
 }
 JSON
 out=$(NO_HL_JSON=1 run_case)
-[ "$out" = "$(printf '\thighres\tauto\tauto')" ] || fail "missing hl.json produced unexpected rules: $out"
+[ "$out" = "$default_rule" ] || fail "missing hl.json produced unexpected rules: $out"
 
 # 5. User block runs after saved displays so manual overrides still win.
 printf '\nhl.monitor({ output = "DP-1", mode = "2560x1440@144", position = "0x0", scale = 1.25 })\n' \

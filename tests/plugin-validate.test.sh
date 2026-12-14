@@ -231,7 +231,13 @@ printf '%s\n' "$lint_out" | grep -q '"builtin": false' \
 # 8. JS regex literals containing quotes (e.g. /"/g) must not hide subsequent QML from plugin-lint.
 p="$TMP/regex-mask-lint"
 mkdir -p "$p"
-printf 'import QtQuick\nItem {\n  function esc(s) { return s.replace(/"/g, "\\\""); }\n  Window { visible: true }\n}\n' >"$p/Widget.qml"
+cat >"$p/Widget.qml" <<'QML'
+import QtQuick
+Item {
+  function esc(s) { return s.replace(/"/g, "\""); }
+  Window { visible: true }
+}
+QML
 cat >"$p/manifest.json" <<'JSON'
 {
   "schemaVersion": 1,
