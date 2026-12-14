@@ -96,9 +96,7 @@ fn extract_user_block(existing: &str) -> Option<String> {
 
 fn find_marked_span(text: &str, start_marker: &str, end_marker: &str) -> Option<(usize, usize)> {
     let start_line_pos = text.find(start_marker)?;
-    let line_start = text[..start_line_pos]
-        .rfind('\n')
-        .map_or(0, |idx| idx + 1);
+    let line_start = text[..start_line_pos].rfind('\n').map_or(0, |idx| idx + 1);
     let after_start = start_line_pos + start_marker.len();
     let end_marker_rel = text[after_start..].find(end_marker)?;
     let end_marker_pos = after_start + end_marker_rel;
@@ -218,16 +216,16 @@ pub fn sync_desktop_configs(
                 {
                     if let Some(merged) = merge_user_block(&existing_str, &new_str) {
                         remove_if_symlink(&dest)?;
-                        crate::fs_ops::atomic_write_file(&dest, merged.as_bytes(), None)
-                            .map_err(|e| format!("failed to write merged {}: {e}", dest.display()))?;
+                        crate::fs_ops::atomic_write_file(&dest, merged.as_bytes(), None).map_err(
+                            |e| format!("failed to write merged {}: {e}", dest.display()),
+                        )?;
                         synced_files.push(dest);
                         continue;
                     } else if config_mode == ConfigMode::Merge {
                         let new_path = PathBuf::from(format!("{}.new", dest.display()));
                         remove_if_symlink(&new_path)?;
-                        fs::copy(&src, &new_path).map_err(|e| {
-                            format!("failed to write {}: {e}", new_path.display())
-                        })?;
+                        fs::copy(&src, &new_path)
+                            .map_err(|e| format!("failed to write {}: {e}", new_path.display()))?;
                         synced_files.push(new_path);
                         continue;
                     }
@@ -237,7 +235,11 @@ pub fn sync_desktop_configs(
 
         remove_if_symlink(&dest)?;
         fs::copy(&src, &dest).map_err(|e| {
-            format!("failed to copy {} -> {}: {e}", src.display(), dest.display())
+            format!(
+                "failed to copy {} -> {}: {e}",
+                src.display(),
+                dest.display()
+            )
         })?;
         // Omit user-owned seed files from installed_files so non-purge uninstall preserves edits.
         if !only_if_missing {
@@ -266,8 +268,8 @@ fn collect_files_recursive<F: FnMut(&Path, &Path)>(
     cur: &Path,
     cb: &mut F,
 ) -> Result<(), String> {
-    let entries = fs::read_dir(cur)
-        .map_err(|e| format!("failed to read {}: {e}", cur.display()))?;
+    let entries =
+        fs::read_dir(cur).map_err(|e| format!("failed to read {}: {e}", cur.display()))?;
     for entry in entries {
         let entry = entry.map_err(|e| e.to_string())?;
         let path = entry.path();
@@ -365,10 +367,8 @@ hl.monitor({ output = \"DP-1\", mode = \"preferred\", position = \"auto\", scale
 
     #[test]
     fn sync_desktop_configs_scopes_merge_to_hyprland_lua_and_preserves_99_local() {
-        let tmp = std::env::temp_dir().join(format!(
-            "lerp-config-sync-test-{}",
-            std::process::id()
-        ));
+        let tmp =
+            std::env::temp_dir().join(format!("lerp-config-sync-test-{}", std::process::id()));
         let _ = fs::remove_dir_all(&tmp);
         let desktop = tmp.join("desktop");
         let cfg = tmp.join("config");
@@ -381,7 +381,11 @@ hl.monitor({ output = \"DP-1\", mode = \"preferred\", position = \"auto\", scale
             "-- template v2\n-- >>> Lerp user block >>>\n-- placeholder\n-- <<< Lerp user block <<<\n",
         )
         .unwrap();
-        fs::write(desktop.join("config/hypr/lerp.lua"), "-- upstream lerp.lua v2\n").unwrap();
+        fs::write(
+            desktop.join("config/hypr/lerp.lua"),
+            "-- upstream lerp.lua v2\n",
+        )
+        .unwrap();
         fs::write(
             desktop.join("config/hypr/conf.d/50-look-and-feel.lua"),
             "-- upstream look v2\n",
@@ -411,8 +415,7 @@ hl.monitor({ output = \"DP-1\", mode = \"preferred\", position = \"auto\", scale
         )
         .unwrap();
 
-        let res =
-            sync_desktop_configs(&desktop, &cfg, &data, ConfigMode::Merge, &backup).unwrap();
+        let res = sync_desktop_configs(&desktop, &cfg, &data, ConfigMode::Merge, &backup).unwrap();
         assert!(res.backed_up);
 
         let hyprland = fs::read_to_string(cfg.join("hypr/hyprland.lua")).unwrap();
@@ -441,8 +444,14 @@ hl.monitor({ output = \"DP-1\", mode = \"preferred\", position = \"auto\", scale
 
         // hyprland.lua without markers keeps user file and writes hyprland.lua.new
         fs::write(cfg.join("hypr/hyprland.lua"), "-- custom without markers\n").unwrap();
-        sync_desktop_configs(&desktop, &cfg, &data, ConfigMode::Merge, &tmp.join("backup2"))
-            .unwrap();
+        sync_desktop_configs(
+            &desktop,
+            &cfg,
+            &data,
+            ConfigMode::Merge,
+            &tmp.join("backup2"),
+        )
+        .unwrap();
         assert_eq!(
             fs::read_to_string(cfg.join("hypr/hyprland.lua")).unwrap(),
             "-- custom without markers\n"
@@ -520,16 +529,8 @@ hl.monitor({ output = \"DP-1\", mode = \"preferred\", position = \"auto\", scale
             "-- user isolated local\n",
         )
         .unwrap();
-        fs::write(
-            cfg.join("gtk-3.0/settings.ini"),
-            "[Settings]\nuser=3\n",
-        )
-        .unwrap();
-        fs::write(
-            cfg.join("gtk-4.0/settings.ini"),
-            "[Settings]\nuser=4\n",
-        )
-        .unwrap();
+        fs::write(cfg.join("gtk-3.0/settings.ini"), "[Settings]\nuser=3\n").unwrap();
+        fs::write(cfg.join("gtk-4.0/settings.ini"), "[Settings]\nuser=4\n").unwrap();
 
         // Symlinked managed file must be unlinked before writing, never modifying the symlink target.
         let dotfiles_target = dotfiles.join("lerp.lua");
@@ -540,9 +541,13 @@ hl.monitor({ output = \"DP-1\", mode = \"preferred\", position = \"auto\", scale
         let res =
             sync_desktop_configs(&desktop, &cfg, &data, ConfigMode::Isolated, &backup).unwrap();
         assert!(res.backed_up);
-        assert!(res.synced_files.contains(&cfg.join("lerp/hypr/hyprland.lua")));
+        assert!(res
+            .synced_files
+            .contains(&cfg.join("lerp/hypr/hyprland.lua")));
         assert!(res.synced_files.contains(&cfg.join("lerp/hypr/lerp.lua")));
-        assert!(!res.synced_files.contains(&cfg.join("lerp/hypr/hypridle.conf")));
+        assert!(!res
+            .synced_files
+            .contains(&cfg.join("lerp/hypr/hypridle.conf")));
         assert!(!res.synced_files.contains(&cfg.join("gtk-3.0/settings.ini")));
 
         let hyprland = fs::read_to_string(cfg.join("lerp/hypr/hyprland.lua")).unwrap();

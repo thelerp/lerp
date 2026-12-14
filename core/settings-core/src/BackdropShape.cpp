@@ -89,11 +89,19 @@ bool ensureBlurManager()
 
     if (!qGuiApp)
         return false;
+#if QT_VERSION >= QT_VERSION_CHECK(6, 5, 0)
     auto *wayland = qGuiApp->nativeInterface<QNativeInterface::QWaylandApplication>();
-    if (!wayland || !wayland->display())
+    wl_display *display = wayland ? wayland->display() : nullptr;
+#else
+    auto *pni = QGuiApplication::platformNativeInterface();
+    wl_display *display = pni ? static_cast<wl_display *>(pni->nativeResourceForIntegration(QByteArrayLiteral("wl_display"))) : nullptr;
+    if (!display && pni)
+        display = static_cast<wl_display *>(pni->nativeResourceForIntegration(QByteArrayLiteral("display")));
+#endif
+    if (!display)
         return false;
 
-    g.display = wayland->display();
+    g.display = display;
     wl_registry *registry = wl_display_get_registry(g.display);
     if (!registry)
         return false;

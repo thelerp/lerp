@@ -61,10 +61,10 @@ pub fn render_session_script(prefix: &Path, config_mode: ConfigMode) -> Result<S
     let prefix_str = prefix
         .to_str()
         .ok_or_else(|| format!("install prefix is not valid UTF-8: {}", prefix.display()))?;
-    if prefix_str.is_empty()
-        || prefix_str.bytes().any(|b| b < 0x20 || b == 0x7f)
-    {
-        return Err(format!("invalid install prefix for session script: {prefix_str:?}"));
+    if prefix_str.is_empty() || prefix_str.bytes().any(|b| b < 0x20 || b == 0x7f) {
+        return Err(format!(
+            "invalid install prefix for session script: {prefix_str:?}"
+        ));
     }
     let default_prefix = sh_single_quote(&format!("{prefix_str}/current"));
     let mode_str = match config_mode {
@@ -157,11 +157,14 @@ fn install_user_portal_wiring_for_bin_home(
         data_home.join("dbus-1/services/org.freedesktop.impl.portal.desktop.hyprland.service");
     let xdph_str = xdph_exec.to_string_lossy();
     let dbus_service_content = XDPH_DBUS_SERVICE_IN.replace("@XDPH_EXEC@", &xdph_str);
-    atomic_write_file(&dbus_service_path, dbus_service_content.as_bytes(), Some(0o644))?;
+    atomic_write_file(
+        &dbus_service_path,
+        dbus_service_content.as_bytes(),
+        Some(0o644),
+    )?;
     created.push(dbus_service_path);
 
-    let systemd_service_path =
-        config_home.join("systemd/user/xdg-desktop-portal-hyprland.service");
+    let systemd_service_path = config_home.join("systemd/user/xdg-desktop-portal-hyprland.service");
     let systemd_service_content = XDPH_SYSTEMD_SERVICE_IN.replace("@XDPH_EXEC@", &xdph_str);
     atomic_write_file(
         &systemd_service_path,
@@ -483,8 +486,12 @@ mod tests {
 
     #[test]
     fn gsr_getcap_capability_parser() {
-        assert!(getcap_has_cap_sys_admin("/usr/bin/gsr-kms-server cap_sys_admin=ep\n"));
-        assert!(getcap_has_cap_sys_admin("/usr/bin/gsr-kms-server = cap_sys_admin+ep\n"));
+        assert!(getcap_has_cap_sys_admin(
+            "/usr/bin/gsr-kms-server cap_sys_admin=ep\n"
+        ));
+        assert!(getcap_has_cap_sys_admin(
+            "/usr/bin/gsr-kms-server = cap_sys_admin+ep\n"
+        ));
         assert!(getcap_has_cap_sys_admin(
             "/usr/bin/gsr-kms-server cap_net_raw,cap_sys_admin=ep\n"
         ));
@@ -494,12 +501,14 @@ mod tests {
         assert!(getcap_has_cap_sys_admin(
             "/usr/bin/gsr-kms-server cap_sys_admin+p+e\n"
         ));
-        assert!(getcap_has_cap_sys_admin(
-            "/usr/bin/gsr-kms-server all=ep\n"
-        ));
+        assert!(getcap_has_cap_sys_admin("/usr/bin/gsr-kms-server all=ep\n"));
         assert!(!getcap_has_cap_sys_admin(""));
-        assert!(!getcap_has_cap_sys_admin("/usr/bin/gsr-kms-server cap_sys_admin=p\n"));
-        assert!(!getcap_has_cap_sys_admin("/usr/bin/gsr-kms-server cap_net_admin=ep\n"));
+        assert!(!getcap_has_cap_sys_admin(
+            "/usr/bin/gsr-kms-server cap_sys_admin=p\n"
+        ));
+        assert!(!getcap_has_cap_sys_admin(
+            "/usr/bin/gsr-kms-server cap_net_admin=ep\n"
+        ));
         assert!(!getcap_has_cap_sys_admin(
             "/usr/bin/gsr-kms-server cap_sys_admin=p,cap_net_raw=ep\n"
         ));
@@ -524,7 +533,8 @@ mod tests {
         assert!(script.contains("LERP_FORCE_NVIDIA"));
         assert!(script.contains("0x10de"));
 
-        let merge_script = render_session_script(Path::new("/opt/lerp"), ConfigMode::Merge).unwrap();
+        let merge_script =
+            render_session_script(Path::new("/opt/lerp"), ConfigMode::Merge).unwrap();
         assert!(merge_script.contains("default_config_mode='merge'"));
 
         assert!(render_session_script(Path::new("/opt/lerp\nevil"), ConfigMode::Isolated).is_err());
@@ -533,10 +543,7 @@ mod tests {
 
     #[test]
     fn hyprland_portals_conf_matches_portal_setup_script() {
-        let tmp = std::env::temp_dir().join(format!(
-            "lerp-portals-parity-{}",
-            std::process::id()
-        ));
+        let tmp = std::env::temp_dir().join(format!("lerp-portals-parity-{}", std::process::id()));
         let _ = fs::remove_dir_all(&tmp);
         let rs_cfg = tmp.join("rs/config");
         let rs_data = tmp.join("rs/data");
@@ -559,7 +566,8 @@ mod tests {
             fs::read_to_string(rs_cfg.join("xdg-desktop-portal/hyprland-portals.conf")).unwrap();
         assert_eq!(rs_conf, HYPRLAND_PORTALS_CONF);
 
-        let setup_script = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../bin/lerp-portal-setup");
+        let setup_script =
+            Path::new(env!("CARGO_MANIFEST_DIR")).join("../../bin/lerp-portal-setup");
         let path_env = format!(
             "{}:{}",
             stub_bin.display(),
@@ -580,7 +588,11 @@ mod tests {
         assert_eq!(rs_conf, sh_conf);
 
         for (rs_rel, sh_rel, in_cfg) in [
-            ("lerp/portals/lerp.portal", "lerp/portals/lerp.portal", false),
+            (
+                "lerp/portals/lerp.portal",
+                "lerp/portals/lerp.portal",
+                false,
+            ),
             (
                 "dbus-1/services/org.freedesktop.impl.portal.desktop.lerp.service",
                 "dbus-1/services/org.freedesktop.impl.portal.desktop.lerp.service",
@@ -602,9 +614,10 @@ mod tests {
             } else {
                 (rs_data.join(rs_rel), sh_data.join(sh_rel))
             };
-            let rs_text = fs::read_to_string(&rs_p)
-                .unwrap()
-                .replace(&rs_data.to_string_lossy().as_ref(), &sh_data.to_string_lossy().as_ref());
+            let rs_text = fs::read_to_string(&rs_p).unwrap().replace(
+                rs_data.to_string_lossy().as_ref(),
+                sh_data.to_string_lossy().as_ref(),
+            );
             assert_eq!(
                 rs_text,
                 fs::read_to_string(&sh_p).unwrap(),

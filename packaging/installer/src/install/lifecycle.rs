@@ -1,6 +1,4 @@
-use super::greeter::{
-    bundled_greetd_path, uninstall_bundled_greeter, update_bundled_greeter,
-};
+use super::greeter::{bundled_greetd_path, uninstall_bundled_greeter, update_bundled_greeter};
 use super::layers::{
     deploy_assets_layer, deploy_desktop_layer, deploy_runtime_layer, install_apple_emoji,
     persist_self_binary, record_user_portal_files, refresh_fontconfig_cache,
@@ -116,9 +114,8 @@ pub fn run_update_with_context(
     elevator: &PrivilegeElevator,
 ) -> Result<(), String> {
     let old_ledger = InstallLedger::load(&paths.ledger_path)?;
-    let has_local_input = opts.local_runtime.is_some()
-        || opts.local_desktop.is_some()
-        || opts.local_assets.is_some();
+    let has_local_input =
+        opts.local_runtime.is_some() || opts.local_desktop.is_some() || opts.local_assets.is_some();
     let target_channel = opts.channel.unwrap_or(old_ledger.channel);
     let resolved_manifest = if let Some(ref m) = opts.manifest {
         Some(m.clone())
@@ -382,10 +379,9 @@ pub fn run_rollback_with_elevator(
     elevator: &PrivilegeElevator,
 ) -> Result<(), String> {
     let ledger = InstallLedger::load(&paths.ledger_path)?;
-    let prev = ledger
-        .previous_version
-        .as_deref()
-        .ok_or_else(|| "no previous_version recorded in ledger.json; cannot rollback".to_string())?;
+    let prev = ledger.previous_version.as_deref().ok_or_else(|| {
+        "no previous_version recorded in ledger.json; cannot rollback".to_string()
+    })?;
     validate_version(prev)?;
 
     let prev_runtime = paths.prefix.join("releases").join(prev).join("runtime");
@@ -407,7 +403,10 @@ pub fn run_rollback_with_elevator(
     }
 
     if !yes {
-        confirm_or_abort(&format!("Rollback Lerp from {} to {}?", ledger.version, prev))?;
+        confirm_or_abort(&format!(
+            "Rollback Lerp from {} to {}?",
+            ledger.version, prev
+        ))?;
     }
 
     let elevated_prefix = prefix_needs_elevation(&paths.prefix, ledger.user_only, elevator);
@@ -551,7 +550,10 @@ pub fn run_uninstall_with_context(
         })?;
     }
 
-    println!("Uninstalled Lerp {} (host packages untouched).", ledger.version);
+    println!(
+        "Uninstalled Lerp {} (host packages untouched).",
+        ledger.version
+    );
     Ok(())
 }
 
