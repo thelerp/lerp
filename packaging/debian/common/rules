@@ -51,7 +51,7 @@ override_dh_auto_build:
 
 	cd "$(SRC_TREE)/greetlerp" && cargo build --release --locked -p greetd -p agreety
 
-	cmake -S "$(SRC_TREE)/core/settings-core" -B "$(CURDIR)/build-settings-core" -G Ninja \
+	cmake -S "$(SRC_TREE)/lerp/core/settings-core" -B "$(CURDIR)/build-settings-core" -G Ninja \
 		-DCMAKE_BUILD_TYPE=Release \
 		-DCMAKE_INSTALL_PREFIX=/usr \
 		-DCMAKE_INSTALL_LIBDIR=lib \
@@ -59,7 +59,7 @@ override_dh_auto_build:
 		-DSETTINGSCORE_QML_INSTALL_DIR=/usr/lib/lerp/qml \
 		-DSETTINGSCORE_INSTALL_SYSHELPER=ON \
 		-DSETTINGSCORE_BUILD_TESTS=OFF \
-		-DSETTINGSCORE_SCHEMA_DIR="$(SRC_TREE)/core/qml/Lerp/Core/settings/schema"
+		-DSETTINGSCORE_SCHEMA_DIR="$(SRC_TREE)/lerp/core/qml/Lerp/Core/settings/schema"
 	cmake --build "$(CURDIR)/build-settings-core" -j"$(NPROC)"
 
 	cmake -S "$(SRC_TREE)/lerp/tools/lerp-dev" -B "$(CURDIR)/build-lerp-dev" -G Ninja \
@@ -121,25 +121,33 @@ override_dh_auto_install:
 	# lerp-core
 	DESTDIR="$(STAGE)" cmake --install "$(CURDIR)/build-settings-core"
 	DESTDIR="$(STAGE)" cmake --install "$(CURDIR)/build-lerp-dev"
-	install -d "$(STAGE)/usr/share/lerp/qml" "$(STAGE)/usr/bin"
-	cp -a "$(SRC_TREE)/core/qml/Lerp/Core" "$(STAGE)/usr/share/lerp/qml/"
-	for f in "$(SRC_TREE)/core/bin/"*; do \
+	install -d "$(STAGE)/usr/share/lerp/qml/Lerp" "$(STAGE)/usr/bin"
+	cp -a "$(SRC_TREE)/lerp/core/qml/Lerp/Core" "$(STAGE)/usr/share/lerp/qml/Lerp/Core"
+	for f in "$(SRC_TREE)/lerp/core/bin/"*; do \
 		[ -f "$$f" ] && install -Dm755 "$$f" "$(STAGE)/usr/bin/$$(basename -- "$$f")"; \
 	done
 
 	# lerp-shell
 	install -d "$(STAGE)/usr/share/lerp/defaults/config/quickshell" "$(STAGE)/usr/share/lerp/greeter"
-	for shell in Mac LerpSettings LerpLock LerpGreeter LerpSurfaceKit; do \
-		if [ -d "$(SRC_TREE)/mac/config/quickshell/$$shell" ]; then \
-			cp -a "$(SRC_TREE)/mac/config/quickshell/$$shell" "$(STAGE)/usr/share/lerp/defaults/config/quickshell/"; \
-		fi; \
-	done
+	if [ -d "$(SRC_TREE)/mac/desktop" ]; then \
+		cp -a "$(SRC_TREE)/mac/desktop" "$(STAGE)/usr/share/lerp/defaults/config/quickshell/Mac"; \
+		[ -d "$(SRC_TREE)/mac/settings" ] && cp -a "$(SRC_TREE)/mac/settings" "$(STAGE)/usr/share/lerp/defaults/config/quickshell/LerpSettings"; \
+		[ -d "$(SRC_TREE)/mac/lock" ] && cp -a "$(SRC_TREE)/mac/lock" "$(STAGE)/usr/share/lerp/defaults/config/quickshell/LerpLock"; \
+		[ -d "$(SRC_TREE)/mac/greeter" ] && cp -a "$(SRC_TREE)/mac/greeter" "$(STAGE)/usr/share/lerp/defaults/config/quickshell/LerpGreeter"; \
+		[ -d "$(SRC_TREE)/mac/surface" ] && cp -a "$(SRC_TREE)/mac/surface" "$(STAGE)/usr/share/lerp/defaults/config/quickshell/LerpSurfaceKit"; \
+	else \
+		for shell in Mac LerpSettings LerpLock LerpGreeter LerpSurfaceKit; do \
+			if [ -d "$(SRC_TREE)/mac/config/quickshell/$$shell" ]; then \
+				cp -a "$(SRC_TREE)/mac/config/quickshell/$$shell" "$(STAGE)/usr/share/lerp/defaults/config/quickshell/"; \
+			fi; \
+		done; \
+	fi
 	for sub in qml config bin scripts; do \
-		if [ -d "$(SRC_TREE)/greeter/$$sub" ]; then \
-			cp -a "$(SRC_TREE)/greeter/$$sub" "$(STAGE)/usr/share/lerp/greeter/"; \
+		if [ -d "$(SRC_TREE)/lerp/greeter/$$sub" ]; then \
+			cp -a "$(SRC_TREE)/lerp/greeter/$$sub" "$(STAGE)/usr/share/lerp/greeter/"; \
 		fi; \
 	done
-	for f in "$(SRC_TREE)/greeter/bin/"*; do \
+	for f in "$(SRC_TREE)/lerp/greeter/bin/"*; do \
 		[ -f "$$f" ] && install -Dm755 "$$f" "$(STAGE)/usr/bin/$$(basename -- "$$f")"; \
 	done
 

@@ -158,7 +158,7 @@ elif [ "$DISTRO" = "ubuntu" ]; then
 
     rm -rf /tmp/deb-build
     mkdir -p /tmp/deb-build/lerp/src-tree /tmp/deb-build/lerp/debian
-    for comp in lerp core mac greeter hyprlerp quicklerp greetlerp; do
+    for comp in lerp mac hyprlerp quicklerp greetlerp; do
         tar -C "$SRC_ROOT" --exclude='.git' --exclude="$comp/build" --exclude="$comp/target" -cf - "$comp" | tar -C /tmp/deb-build/lerp/src-tree -xf -
     done
     cp -a "$LERP_DIR/packaging/debian/common/." /tmp/deb-build/lerp/debian/

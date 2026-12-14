@@ -145,11 +145,16 @@ jobs:
             || { echo "ERROR: lerp-blur-v1.xml drifted between hyprlerp and lerp/core" >&2; exit 1; }
       - name: Install integration test dependencies
         run: |
+          sudo rm -f /etc/apt/sources.list.d/microsoft-prod.list
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends \
-            cmake ninja-build g++ pkg-config python3 \
+            cmake ninja-build g++ pkg-config python3 jq lua5.4 shellcheck \
+            zlib1g-dev libwayland-dev libwayland-bin wayland-protocols \
+            libglib2.0-dev libpulse-dev \
             qt6-base-dev qt6-base-private-dev qt6-declarative-dev qt6-declarative-dev-tools \
-            qt6-shadertools-dev qt6-wayland-dev libwayland-dev wayland-protocols \
+            qt6-shadertools-dev qt6-wayland-dev \
+            libqt6svg6 qt6-image-formats-plugins \
+            qml6-module-qtqml-workerscript qml6-module-qtqml-models qml6-module-qtquick \
             libtomlplusplus-dev libnl-3-dev libnl-genl-3-dev
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
@@ -160,8 +165,16 @@ jobs:
           (cd src/lerp && sh tests/run.sh)
           (cd src/lerp/core && sh tests/run.sh)
           (cd src/lerp/greeter && sh tests/run.sh)
-          (cd src/mac && LERP_DIR="$PWD/../lerp" LERP_CORE_DIR="$PWD/../lerp/core" LERP_GREETER_DIR="$PWD/../lerp/greeter" \
-            sh tests/sync-check.test.sh && sh tests/greeter-ui.test.sh && sh tests/shaders.test.sh && sh tests/arch-contract.test.sh)
+          (
+            cd src/mac
+            export LERP_DIR="$PWD/../lerp"
+            export LERP_CORE_DIR="$PWD/../lerp/core"
+            export LERP_GREETER_DIR="$PWD/../lerp/greeter"
+            sh tests/sync-check.test.sh
+            sh tests/greeter-ui.test.sh
+            sh tests/shaders.test.sh
+            sh tests/arch-contract.test.sh
+          )
 
   build-installer:
     if: inputs.reuse_run_id == ''
@@ -339,6 +352,7 @@ jobs:
           PKG_VERSION: ${{ steps.ver.outputs.version }}
           SOURCE_DATE_EPOCH: ${{ steps.ver.outputs.source_date_epoch }}
         run: |
+          sudo rm -f /etc/apt/sources.list.d/microsoft-prod.list
           sudo apt-get update && sudo apt-get install -y --no-install-recommends zstd
           OUT_DIR="$PWD/out" ROOT="$PWD/src" LERP_REPO_DIR="$PWD/src/lerp" \
             bash src/lerp/packaging/builder/package-desktop.sh "$PKG_VERSION"
@@ -644,6 +658,7 @@ jobs:
             echo "MINISIGN_SECRET_KEY not configured; skipping Minisign signatures."
             exit 0
           fi
+          sudo rm -f /etc/apt/sources.list.d/microsoft-prod.list
           sudo apt-get update && sudo apt-get install -y --no-install-recommends minisign
           key_file="$(mktemp)"
           trap 'rm -f "$key_file"' EXIT
