@@ -113,8 +113,8 @@ bool hasExactSinkNameArg(QByteArrayView args, QByteArrayView expectedName)
 
         const qsizetype eq = token.indexOf('=');
         if (eq > 0
-            && QByteArrayView(token).left(eq) == "sink_name"
-            && QByteArrayView(token).mid(eq + 1) == expectedName) {
+            && QByteArrayView(token).first(eq) == "sink_name"
+            && QByteArrayView(token).sliced(eq + 1) == expectedName) {
             return true;
         }
     }
