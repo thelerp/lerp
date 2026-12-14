@@ -133,6 +133,25 @@ pub(super) fn wire_runtime_links(
     }
 
     let qml_dest_root = data_home.join("lerp/qml");
+    // Remove obsolete pre-refactor flat QML module links/directories so upgrades stay clean.
+    for legacy in [
+        "LerpCore",
+        "SettingsCore",
+        "LerpFiles",
+        "LerpPlugins",
+        "LerpSystem",
+        "LerpSettingsBackend",
+        "LerpSurfaceKit",
+    ] {
+        let legacy_path = qml_dest_root.join(legacy);
+        if let Ok(meta) = fs::symlink_metadata(&legacy_path) {
+            if meta.file_type().is_symlink() {
+                let _ = fs::remove_file(&legacy_path);
+            } else if meta.is_dir() && legacy_path.join("qmldir").is_file() {
+                let _ = fs::remove_dir_all(&legacy_path);
+            }
+        }
+    }
     for mod_name in crate::manifest::qml_modules() {
         let src = prefix.join("current/qml").join(mod_name);
         if src.exists() {

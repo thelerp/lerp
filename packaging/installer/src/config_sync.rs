@@ -1,5 +1,6 @@
 use crate::ledger::{copy_dir_recursive, ConfigMode};
 use serde::{Deserialize, Serialize};
+use std::collections::HashSet;
 use std::fs;
 use std::path::{Path, PathBuf};
 
@@ -247,6 +248,42 @@ pub fn sync_desktop_configs(
         }
     }
 
+    // Prune stale files/dirs inside Lerp-owned code trees that are present in this desktop payload
+    // (never touches user configs/plugins/99-local.lua; pruned files are backed up for rollback).
+    let expected_files: HashSet<PathBuf> = synced_files.iter().cloned().collect();
+    let mut managed_trees: Vec<(PathBuf, PathBuf)> = Vec::new();
+    for shell in crate::manifest::shell_configs() {
+        for sub in ["config", ".config"] {
+            let src_tree = desktop_dir.join(sub).join("quickshell").join(shell);
+            if src_tree.is_dir() {
+                managed_trees.push((src_tree, config_home.join("quickshell").join(shell)));
+                break;
+            }
+        }
+    }
+    for data_rel in ["lerp/qml/Lerp/Core", "lerp/greeter"] {
+        for sub in ["share", ".local/share"] {
+            let src_tree = desktop_dir.join(sub).join(data_rel);
+            if src_tree.is_dir() {
+                managed_trees.push((src_tree, data_home.join(data_rel)));
+                break;
+            }
+        }
+    }
+    for (_src_tree, dest_tree) in managed_trees {
+        if dest_tree.is_dir() {
+            prune_stale_tree(
+                &dest_tree,
+                &expected_files,
+                config_home,
+                data_home,
+                backup_root,
+                &mut backup_idx,
+                &mut records,
+            )?;
+        }
+    }
+
     let backed_up = if !records.is_empty() {
         let manifest = BackupManifest { records };
         let json = serde_json::to_string_pretty(&manifest)
@@ -279,6 +316,78 @@ fn collect_files_recursive<F: FnMut(&Path, &Path)>(
         } else if ty.is_file() {
             let rel = path.strip_prefix(root).map_err(|e| e.to_string())?;
             cb(rel, &path);
+        }
+    }
+    Ok(())
+}
+
+fn prune_stale_tree(
+    dir: &Path,
+    expected_files: &HashSet<PathBuf>,
+    config_home: &Path,
+    data_home: &Path,
+    backup_root: &Path,
+    backup_idx: &mut usize,
+    records: &mut Vec<BackupRecord>,
+) -> Result<(), String> {
+    let entries =
+        fs::read_dir(dir).map_err(|e| format!("failed to read {}: {e}", dir.display()))?;
+    for entry in entries {
+        let entry = entry.map_err(|e| e.to_string())?;
+        let path = entry.path();
+        let ty = entry.file_type().map_err(|e| e.to_string())?;
+        if ty.is_symlink() {
+            if !expected_files.contains(&path) {
+                fs::remove_file(&path).map_err(|e| {
+                    format!("failed to remove stale symlink {}: {e}", path.display())
+                })?;
+            }
+        } else if ty.is_dir() {
+            prune_stale_tree(
+                &path,
+                expected_files,
+                config_home,
+                data_home,
+                backup_root,
+                backup_idx,
+                records,
+            )?;
+            let is_empty = fs::read_dir(&path)
+                .map_err(|e| format!("failed to read {}: {e}", path.display()))?
+                .next()
+                .is_none();
+            if is_empty {
+                fs::remove_dir(&path).map_err(|e| {
+                    format!("failed to remove empty stale dir {}: {e}", path.display())
+                })?;
+            }
+        } else if ty.is_file() && !expected_files.contains(&path) {
+            let rel_backup = if let Ok(r) = path.strip_prefix(config_home) {
+                PathBuf::from("config").join(r)
+            } else if let Ok(r) = path.strip_prefix(data_home) {
+                PathBuf::from("data").join(r)
+            } else {
+                *backup_idx += 1;
+                PathBuf::from(format!("misc/{}", *backup_idx))
+            };
+            let backup_dest = backup_root.join(&rel_backup);
+            if let Some(bp) = backup_dest.parent() {
+                fs::create_dir_all(bp)
+                    .map_err(|e| format!("failed to create {}: {e}", bp.display()))?;
+            }
+            fs::copy(&path, &backup_dest).map_err(|e| {
+                format!(
+                    "failed to backup stale {} -> {}: {e}",
+                    path.display(),
+                    backup_dest.display()
+                )
+            })?;
+            records.push(BackupRecord {
+                backup_rel: rel_backup,
+                original_dest: path.clone(),
+            });
+            fs::remove_file(&path)
+                .map_err(|e| format!("failed to prune stale file {}: {e}", path.display()))?;
         }
     }
     Ok(())
@@ -587,6 +696,89 @@ hl.monitor({ output = \"DP-1\", mode = \"preferred\", position = \"auto\", scale
                 "-- precious dotfiles repo copy\n"
             );
         }
+
+        let _ = fs::remove_dir_all(&tmp);
+    }
+
+    #[test]
+    fn sync_desktop_configs_prunes_stale_managed_trees_and_preserves_user_data() {
+        let tmp = std::env::temp_dir().join(format!("lerp-prune-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&tmp);
+        let desktop = tmp.join("desktop");
+        let cfg = tmp.join("cfg");
+        let data = tmp.join("data");
+        let backup = tmp.join("backup");
+
+        // New release payload: LerpLock dropped Glass.qml + fonts/, Lerp.Core dropped Old.qml.
+        fs::create_dir_all(desktop.join("config/quickshell/LerpLock")).unwrap();
+        fs::create_dir_all(desktop.join("share/lerp/qml/Lerp/Core")).unwrap();
+        fs::write(
+            desktop.join("config/quickshell/LerpLock/shell.qml"),
+            "import Look.Surface\n",
+        )
+        .unwrap();
+        fs::write(
+            desktop.join("share/lerp/qml/Lerp/Core/qmldir"),
+            "module Lerp.Core\n",
+        )
+        .unwrap();
+
+        // Pre-existing nightly install with stale files + user configs that must be preserved.
+        fs::create_dir_all(cfg.join("quickshell/LerpLock/fonts")).unwrap();
+        fs::create_dir_all(cfg.join("lerp/plugins/my-plugin")).unwrap();
+        fs::create_dir_all(data.join("lerp/qml/Lerp/Core")).unwrap();
+        fs::write(cfg.join("quickshell/LerpLock/shell.qml"), "// old\n").unwrap();
+        fs::write(
+            cfg.join("quickshell/LerpLock/Glass.qml"),
+            "// stale shadow\n",
+        )
+        .unwrap();
+        fs::write(cfg.join("quickshell/LerpLock/fonts/old.otf"), "font").unwrap();
+        fs::write(data.join("lerp/qml/Lerp/Core/Old.qml"), "// stale core\n").unwrap();
+        fs::write(cfg.join("lerp/config.json"), "{\"_version\":1}\n").unwrap();
+        fs::write(
+            cfg.join("lerp/plugins/my-plugin/manifest.json"),
+            "{\"id\":\"mine\"}\n",
+        )
+        .unwrap();
+
+        let res =
+            sync_desktop_configs(&desktop, &cfg, &data, ConfigMode::Isolated, &backup).unwrap();
+        assert!(res.backed_up);
+
+        // Stale managed files and empty subdirs are gone; new files are in place.
+        assert!(!cfg.join("quickshell/LerpLock/Glass.qml").exists());
+        assert!(!cfg.join("quickshell/LerpLock/fonts").exists());
+        assert!(!data.join("lerp/qml/Lerp/Core/Old.qml").exists());
+        assert_eq!(
+            fs::read_to_string(cfg.join("quickshell/LerpLock/shell.qml")).unwrap(),
+            "import Look.Surface\n"
+        );
+        assert_eq!(
+            fs::read_to_string(data.join("lerp/qml/Lerp/Core/qmldir")).unwrap(),
+            "module Lerp.Core\n"
+        );
+
+        // User data outside managed trees is untouched.
+        assert_eq!(
+            fs::read_to_string(cfg.join("lerp/config.json")).unwrap(),
+            "{\"_version\":1}\n"
+        );
+        assert_eq!(
+            fs::read_to_string(cfg.join("lerp/plugins/my-plugin/manifest.json")).unwrap(),
+            "{\"id\":\"mine\"}\n"
+        );
+
+        // Rollback snapshot restores even the pruned stale files cleanly.
+        restore_backup_snapshot(&backup, &cfg, &data).unwrap();
+        assert_eq!(
+            fs::read_to_string(cfg.join("quickshell/LerpLock/Glass.qml")).unwrap(),
+            "// stale shadow\n"
+        );
+        assert_eq!(
+            fs::read_to_string(data.join("lerp/qml/Lerp/Core/Old.qml")).unwrap(),
+            "// stale core\n"
+        );
 
         let _ = fs::remove_dir_all(&tmp);
     }

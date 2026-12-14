@@ -249,9 +249,11 @@ if LERP_MANIFEST="$TMP/bad-separator.toml" \
 fi
 grep -q 'action contains a tab or newline' "$out" || fail 'installer did not explain the invalid separator'
 
-# Pure source trees (such as lerp-core-qml) must prune stale files removed upstream.
-mkdir -p "$TMP/core-src/qml/Lerp/Core"
+# Pure source trees (such as lerp-core-qml and lock) must prune stale files removed upstream,
+# and obsolete pre-refactor flat QML module entries under $XDG_DATA_HOME/lerp/qml must be cleaned up.
+mkdir -p "$TMP/core-src/qml/Lerp/Core" "$TMP/mac-src/lock"
 printf 'module Lerp.Core\n' >"$TMP/core-src/qml/Lerp/Core/qmldir"
+printf 'import Look.Surface\n' >"$TMP/mac-src/lock/shell.qml"
 cat >"$TMP/prune.toml" <<'EOF'
 manifest_version = 1
 [project]
@@ -262,15 +264,29 @@ type = "tree"
 repo = "core"
 source = "qml/Lerp/Core"
 destination = "@data@/lerp/qml/Lerp/Core"
+[[components]]
+id = "lock"
+type = "tree"
+repo = "mac"
+source = "lock"
+destination = "@config@/quickshell/LerpLock"
 EOF
-LERP_CORE_DIR="$TMP/core-src" LERP_MANIFEST="$TMP/prune.toml" \
+LERP_CORE_DIR="$TMP/core-src" LERP_MAC_DIR="$TMP/mac-src" LERP_MANIFEST="$TMP/prune.toml" \
     "$ROOT/install.sh" --skip-deps --skip-build --no-start >"$out" 2>&1 \
     || { cat "$out" >&2; fail 'prune initial install failed'; }
 printf 'stale\n' >"$XDG_DATA_HOME/lerp/qml/Lerp/Core/Deleted.qml"
-LERP_CORE_DIR="$TMP/core-src" LERP_MANIFEST="$TMP/prune.toml" \
+printf 'stale shadow\n' >"$XDG_CONFIG_HOME/quickshell/LerpLock/Glass.qml"
+mkdir -p "$XDG_DATA_HOME/lerp/qml/LerpCore"
+printf 'module LerpCore\n' >"$XDG_DATA_HOME/lerp/qml/LerpCore/qmldir"
+ln -sfn /nonexistent/SettingsCore "$XDG_DATA_HOME/lerp/qml/SettingsCore"
+LERP_CORE_DIR="$TMP/core-src" LERP_MAC_DIR="$TMP/mac-src" LERP_MANIFEST="$TMP/prune.toml" \
     "$ROOT/install.sh" --skip-deps --skip-build --no-start >"$out" 2>&1 \
     || { cat "$out" >&2; fail 'prune resync failed'; }
 need "$XDG_DATA_HOME/lerp/qml/Lerp/Core/qmldir"
 need_not "$XDG_DATA_HOME/lerp/qml/Lerp/Core/Deleted.qml"
+need "$XDG_CONFIG_HOME/quickshell/LerpLock/shell.qml"
+need_not "$XDG_CONFIG_HOME/quickshell/LerpLock/Glass.qml"
+need_not "$XDG_DATA_HOME/lerp/qml/LerpCore"
+[ ! -L "$XDG_DATA_HOME/lerp/qml/SettingsCore" ] || fail 'legacy SettingsCore symlink was not removed'
 
 printf 'install-smoke: ok\n'

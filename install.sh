@@ -261,7 +261,7 @@ ignored_name() {
 # must not remain behind on sync.
 tree_prunes_stale() {
     case $1 in
-        lerp-core-qml) return 0 ;;
+        lerp-core-qml | shell | lerp-settings-app | lock | surface-kit) return 0 ;;
         *) return 1 ;;
     esac
 }
@@ -514,6 +514,18 @@ link_active_shell() {
 }
 
 link_qml_modules() {
+    if [ "$DRY_RUN" = 0 ]; then
+        local legacy legacy_path
+        for legacy in LerpCore SettingsCore LerpFiles LerpPlugins LerpSystem LerpSettingsBackend LerpSurfaceKit; do
+            legacy_path="$DATA_ROOT/lerp/qml/$legacy"
+            if [ -L "$legacy_path" ]; then
+                run rm -f -- "$legacy_path"
+            elif [ -d "$legacy_path" ] && [ -f "$legacy_path/qmldir" ]; then
+                run rm -rf -- "$legacy_path"
+            fi
+        done
+    fi
+
     local link=$DATA_ROOT/lerp/qml/UI target=$CONFIG_ROOT/quickshell/Lerp/ui
     if [ "$DRY_RUN" = 1 ]; then
         say "would link $link -> $target"

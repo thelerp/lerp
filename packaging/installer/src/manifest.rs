@@ -28,6 +28,10 @@ pub fn qml_modules() -> &'static [String] {
     &PackagingManifest::load_embedded().qml_modules
 }
 
+pub fn shell_configs() -> &'static [String] {
+    &PackagingManifest::load_embedded().shell_configs
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
