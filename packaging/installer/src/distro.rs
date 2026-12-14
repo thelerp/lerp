@@ -535,7 +535,9 @@ pub fn scan_max_glibcxx(bytes: &[u8]) -> Option<String> {
             let mut num: u32 = 0;
             let mut digits = 0;
             while j < bytes.len() && bytes[j].is_ascii_digit() {
-                num = num.saturating_mul(10).saturating_add((bytes[j] - b'0') as u32);
+                num = num
+                    .saturating_mul(10)
+                    .saturating_add((bytes[j] - b'0') as u32);
                 digits += 1;
                 j += 1;
             }
@@ -642,7 +644,7 @@ pub fn load_ldconfig_cache() -> HashSet<String> {
             if out.status.success() {
                 let stdout = String::from_utf8_lossy(&out.stdout);
                 for line in stdout.lines().skip(1) {
-                    if let Some(soname) = line.trim().split_whitespace().next() {
+                    if let Some(soname) = line.split_whitespace().next() {
                         libs.insert(soname.to_string());
                     }
                 }
@@ -783,11 +785,7 @@ impl ProbeReport {
             missing.extend(cap.missing_cmds.iter().map(|s| format!("cmd:{s}")));
             missing.extend(cap.missing_libs.iter().map(|s| format!("lib:{s}")));
             missing.extend(cap.missing_portals.iter().map(|s| format!("portal:{s}")));
-            missing.extend(
-                cap.missing_python_modules
-                    .iter()
-                    .map(|s| format!("py:{s}")),
-            );
+            missing.extend(cap.missing_python_modules.iter().map(|s| format!("py:{s}")));
             if missing.is_empty() {
                 println!("  [{status}] {:<24} ({})", cap.id, cap.tier);
             } else {
@@ -825,7 +823,10 @@ pub fn detect_vm_from(dmi: &str, cpuinfo: &str) -> Option<&'static str> {
         }
     }
     for line in cpuinfo.lines() {
-        if let Some(rest) = line.strip_prefix("flags").or_else(|| line.strip_prefix("Flags")) {
+        if let Some(rest) = line
+            .strip_prefix("flags")
+            .or_else(|| line.strip_prefix("Flags"))
+        {
             if rest.split_whitespace().any(|tok| tok == "hypervisor") {
                 return Some("Hypervisor");
             }
@@ -933,7 +934,10 @@ NAME="Custom Mint Remix"
 ID=customremix
 ID_LIKE="debian"
 "#;
-        assert_eq!(map_sample(derivative_via_id_like).as_deref(), Some("debian"));
+        assert_eq!(
+            map_sample(derivative_via_id_like).as_deref(),
+            Some("debian")
+        );
     }
 
     #[test]
@@ -941,23 +945,22 @@ ID_LIKE="debian"
         let rw_mounts = "/dev/nvme0n1p2 / ext4 rw,relatime 0 0\n";
         assert!(!parse_proc_mounts_usr_ro(rw_mounts));
 
-        let ostree_mounts = "/dev/sda2 / sysroot ro,relatime 0 0\n/dev/sda2 /usr ext4 ro,relatime 0 0\n";
+        let ostree_mounts =
+            "/dev/sda2 / sysroot ro,relatime 0 0\n/dev/sda2 /usr ext4 ro,relatime 0 0\n";
         assert!(parse_proc_mounts_usr_ro(ostree_mounts));
 
         let root_ro_only = "/dev/sda1 / squashfs ro,relatime 0 0\n";
         assert!(parse_proc_mounts_usr_ro(root_ro_only));
 
-        let root_ro_usr_rw = "/dev/sda1 / btrfs ro,relatime 0 0\n/dev/sda2 /usr ext4 rw,relatime 0 0\n";
+        let root_ro_usr_rw =
+            "/dev/sda1 / btrfs ro,relatime 0 0\n/dev/sda2 /usr ext4 rw,relatime 0 0\n";
         assert!(!parse_proc_mounts_usr_ro(root_ro_usr_rw));
     }
 
     #[test]
     fn glibcxx_scanner_picks_numeric_max() {
         let blob = b"foo\0GLIBCXX_3.4.9\0bar\0GLIBCXX_3.4.33\0baz\0GLIBCXX_3.4.19\0";
-        assert_eq!(
-            scan_max_glibcxx(blob).as_deref(),
-            Some("GLIBCXX_3.4.33")
-        );
+        assert_eq!(scan_max_glibcxx(blob).as_deref(), Some("GLIBCXX_3.4.33"));
         assert_eq!(scan_max_glibcxx(b"no symbols here"), None);
     }
 
@@ -967,7 +970,10 @@ ID_LIKE="debian"
             detect_vm_from("Standard PC (Q35 + ICH9, 2009) QEMU ", ""),
             Some("QEMU/KVM")
         );
-        assert_eq!(detect_vm_from("VMware Virtual Platform", ""), Some("VMware"));
+        assert_eq!(
+            detect_vm_from("VMware Virtual Platform", ""),
+            Some("VMware")
+        );
         assert_eq!(
             detect_vm_from("ThinkPad X1", "flags\t: fpu vme hypervisor avx2\n"),
             Some("Hypervisor")
@@ -991,7 +997,9 @@ ID_LIKE="debian"
         assert_eq!(validated_version_id(None).unwrap(), None);
         assert_eq!(validated_version_id(Some("42")).unwrap(), Some("42"));
 
-        for bad in ["", "../41", "41/evil", "41?x=1", "41#frag", "-41", "41 42", "41\n42"] {
+        for bad in [
+            "", "../41", "41/evil", "41?x=1", "41#frag", "-41", "41 42", "41\n42",
+        ] {
             assert!(!is_valid_version_id(bad), "should reject {bad:?}");
             assert!(validated_version_id(Some(bad)).is_err());
         }

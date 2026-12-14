@@ -37,7 +37,11 @@ for t in "$ROOT"/tests/*.test.sh; do
     [ -f "$t" ] || continue
     count=$((count + 1))
     echo "--- $(basename -- "$t") ---"
-    sh "$t"
+    t_shebang=$(head -n 1 "$t" 2>/dev/null || true)
+    case "$t_shebang" in
+        *bash*) bash "$t" ;;
+        *) sh "$t" ;;
+    esac
 done
 echo "ran $count test files"
 

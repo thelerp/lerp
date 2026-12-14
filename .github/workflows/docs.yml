@@ -32,8 +32,38 @@ jobs:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
           persist-credentials: false
-      - name: Verify documentation links
-        run: sh tests/docs-links.test.sh
+      - name: Verify documentation links and claims
+        run: |
+          sh tests/docs-claims.test.sh
+          python3 - <<'PY'
+          import pathlib, re, sys
+          root = pathlib.Path(".").resolve()
+          md_files = sorted(p for p in root.rglob("*.md") if ".git" not in p.parts and "target" not in p.parts and "build" not in p.parts)
+          broken = []
+          link_re = re.compile(r'\[[^\]]*\]\(([^)]+)\)')
+          for path in md_files:
+              in_fence = False
+              for lineno, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
+                  if line.lstrip().startswith(("```", "~~~")):
+                      in_fence = not in_fence
+                      continue
+                  if in_fence:
+                      continue
+                  for target in link_re.findall(line):
+                      target = target.strip().strip("<>")
+                      if target.startswith(("http://", "https://", "mailto:", "#")):
+                          continue
+                      file_part = target.split("#", 1)[0]
+                      if not file_part:
+                          continue
+                      resolved = (path.parent / file_part).resolve()
+                      if not resolved.exists():
+                          broken.append(f"{path.relative_to(root)}:{lineno}: broken link '{target}'")
+          if broken:
+              print("\n".join(broken), file=sys.stderr)
+              sys.exit(1)
+          print(f"docs-links: ok ({len(md_files)} markdown files checked)")
+          PY
       - name: Build static docs site
         run: |
           mkdir -p _site/docs
@@ -120,12 +150,18 @@ jobs:
                   encoding="utf-8",
               )
           PY
-      - uses: actions/configure-pages@983d7736d9b0ae728b81ab479565c72886d7745b # v5
+      - name: Package Pages artifact tarball
         if: github.event_name != 'pull_request'
-      - uses: actions/upload-pages-artifact@56afc609e74202658d3ffba0e8f6dda462b719fa # v3
+        run: |
+          mkdir -p _pages
+          tar --dereference --hard-dereference --sort=name --owner=0 --group=0 --numeric-owner \
+            -cvf _pages/artifact.tar -C _site .
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
         if: github.event_name != 'pull_request'
         with:
-          path: _site
+          name: github-pages
+          path: _pages/artifact.tar
+          retention-days: 1
 
   deploy:
     if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
