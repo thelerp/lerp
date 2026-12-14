@@ -1,21 +1,20 @@
 version: 2
 updates:
-  - package-ecosystem: cargo
-    directory: /packaging/installer
-    schedule:
-      interval: monthly
-    groups:
-      cargo-deps:
-        patterns:
-          - "*"
-    open-pull-requests-limit: 3
-
   - package-ecosystem: github-actions
     directory: /
     schedule:
-      interval: monthly
-    groups:
-      actions:
-        patterns:
-          - "*"
-    open-pull-requests-limit: 3
+      interval: weekly
+    commit-message:
+      prefix: "ci(deps)"
+  - package-ecosystem: cargo
+    directory: /packaging/installer
+    schedule:
+      interval: weekly
+    commit-message:
+      prefix: "chore(deps)"
+  - package-ecosystem: docker
+    directory: /packaging/builder
+    schedule:
+      interval: weekly
+    commit-message:
+      prefix: "ci(docker)"

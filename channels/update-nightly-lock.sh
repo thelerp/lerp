@@ -62,7 +62,7 @@ def q(s: str) -> str:
 
 toolchain = data.get("toolchain") or {}
 lines = [
-    "# Rolling nightly snapshot of Lerp (all 7 repositories).",
+    "# Rolling nightly snapshot of Lerp (5 repositories: engine, look, 3 upstream forks).",
     "# Updated automatically by .github/workflows/nightly.yml after all gates pass.",
     'channel = "nightly"',
     'lerp_release = "nightly"',

@@ -1,5 +1,7 @@
 cmake_minimum_required(VERSION 3.21)
-project(SettingsCore VERSION 1.0.0 LANGUAGES C CXX)
+file(READ "${CMAKE_CURRENT_SOURCE_DIR}/../../VERSION" LERP_ROOT_VERSION)
+string(STRIP "${LERP_ROOT_VERSION}" LERP_ROOT_VERSION)
+project(SettingsCore VERSION "${LERP_ROOT_VERSION}" LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -9,6 +11,9 @@ find_package(Qt6 6.4 REQUIRED COMPONENTS Core Gui Quick Qml Network DBus)
 find_package(Qt6 QUIET COMPONENTS GuiPrivate)
 find_package(ZLIB REQUIRED)
 qt_standard_project_setup(REQUIRES 6.4)
+if(COMMAND qt_policy)
+    qt_policy(SET QTP0001 NEW)
+endif()
 
 include(GNUInstallDirs)
 
@@ -20,7 +25,7 @@ option(SETTINGSCORE_BUILD_TESTS "Build the SettingsCore QtTest suites" ON)
 option(SETTINGSCORE_INSTALL_SYSHELPER "Install lerp-syshelper D-Bus and Polkit files" OFF)
 
 set(SETTINGSCORE_SCHEMA_DIR
-    "${CMAKE_CURRENT_SOURCE_DIR}/../qml/LerpCore/settings/schema"
+    "${CMAKE_CURRENT_SOURCE_DIR}/../qml/Lerp/Core/settings/schema"
     CACHE PATH "Directory containing defaults.json and schema.json")
 
 foreach(file defaults.json schema.json)
@@ -73,14 +78,14 @@ target_include_directories(settings_core
 target_link_libraries(settings_core PUBLIC Qt6::Core)
 
 qt_add_qml_module(settingscore
-    URI SettingsCore
+    URI Lerp.Settings
     VERSION 1.0
     SOURCES
         src/SettingsStore.cpp
         src/SettingsStore.h
         src/StateStore.cpp
         src/StateStore.h
-    OUTPUT_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/qml/SettingsCore"
+    OUTPUT_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/qml/Lerp/Settings"
 )
 target_link_libraries(settingscore PRIVATE settings_core Qt6::Qml Qt6::DBus)
 lerp_stage_qml_backing(settingscore)
@@ -112,7 +117,7 @@ target_include_directories(lerp_clear_icon PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/s
 target_link_libraries(lerp_clear_icon PUBLIC Qt6::Core Qt6::Gui)
 
 qt_add_qml_module(lerpfiles
-    URI LerpFiles
+    URI Lerp.Files
     VERSION 1.0
     SOURCES
         src/PathInfo.cpp
@@ -132,7 +137,7 @@ qt_add_qml_module(lerpfiles
         src/AtomicFile.h
         src/IconCache.cpp
         src/IconCache.h
-    OUTPUT_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/qml/LerpFiles"
+    OUTPUT_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/qml/Lerp/Files"
 )
 target_include_directories(lerpfiles PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/src")
 target_link_libraries(lerpfiles PRIVATE lerpfiles_common Qt6::Core Qt6::Gui Qt6::Qml ZLIB::ZLIB)
@@ -145,17 +150,17 @@ qt_add_executable(lerp-icon-cache
 target_include_directories(lerp-icon-cache PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/src")
 target_link_libraries(lerp-icon-cache PRIVATE lerpfiles_common lerp_clear_icon Qt6::Core Qt6::Gui)
 set_target_properties(lerp-icon-cache PROPERTIES
-    RUNTIME_OUTPUT_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/qml/LerpFiles"
+    RUNTIME_OUTPUT_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/qml/Lerp/Files"
 )
 install(TARGETS lerp-icon-cache RUNTIME DESTINATION "${SETTINGSCORE_QML_INSTALL_DIR}/LerpFiles" COMPONENT Runtime)
 
 qt_add_qml_module(lerpplugins
-    URI LerpPlugins
+    URI Lerp.Plugins
     VERSION 1.0
     SOURCES
         src/PluginScanner.cpp
         src/PluginScanner.h
-    OUTPUT_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/qml/LerpPlugins"
+    OUTPUT_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/qml/Lerp/Plugins"
 )
 target_include_directories(lerpplugins PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/src")
 target_link_libraries(lerpplugins PRIVATE Qt6::Core Qt6::Qml)
@@ -218,7 +223,7 @@ if(TARGET PkgConfig::WAYLAND_CLIENT AND WAYLAND_SCANNER)
 endif()
 
 qt_add_qml_module(lerpsystem
-    URI LerpSystem
+    URI Lerp.System
     VERSION 1.0
     SOURCES
         src/AsyncTask.h
@@ -265,7 +270,7 @@ qt_add_qml_module(lerpsystem
         src/RecorderBridge.h
         ${LERP_BLUR_PROTO_SOURCES}
         ${LERP_DATA_CONTROL_PROTO_SOURCES}
-    OUTPUT_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/qml/LerpSystem"
+    OUTPUT_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/qml/Lerp/System"
 )
 target_include_directories(lerpsystem PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/src" PRIVATE "${CMAKE_CURRENT_BINARY_DIR}")
 target_link_libraries(lerpsystem PRIVATE Qt6::Core Qt6::Gui Qt6::Quick Qt6::DBus Qt6::Network Qt6::Qml ${CMAKE_DL_LIBS})
@@ -299,7 +304,7 @@ endif()
 lerp_stage_qml_backing(lerpsystem)
 
 qt_add_qml_module(lerpsettingsbackend
-    URI LerpSettingsBackend
+    URI Lerp.SettingsBackend
     VERSION 1.0
     SOURCES
         src/SystemdBridge.cpp
@@ -330,7 +335,7 @@ qt_add_qml_module(lerpsettingsbackend
         src/UpdatesBridge.h
         src/ShortcutsBridge.cpp
         src/ShortcutsBridge.h
-    OUTPUT_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/qml/LerpSettingsBackend"
+    OUTPUT_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/qml/Lerp/SettingsBackend"
 )
 target_include_directories(lerpsettingsbackend PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/src" PRIVATE "${CMAKE_CURRENT_BINARY_DIR}")
 target_link_libraries(lerpsettingsbackend PUBLIC lerpsystem PRIVATE Qt6::Core Qt6::Gui Qt6::DBus Qt6::Network Qt6::Qml ${CMAKE_DL_LIBS})
@@ -356,8 +361,8 @@ if(FLATPAK_FOUND)
 endif()
 lerp_stage_qml_backing(lerpsettingsbackend)
 set_target_properties(lerpsettingsbackend lerpsettingsbackendplugin PROPERTIES
-    BUILD_RPATH "$ORIGIN:$ORIGIN/../LerpSystem"
-    INSTALL_RPATH "$ORIGIN:$ORIGIN/../LerpSystem"
+    BUILD_RPATH "$ORIGIN:$ORIGIN/../System"
+    INSTALL_RPATH "$ORIGIN:$ORIGIN/../System"
 )
 
 add_executable(lerp-syshelper
@@ -397,11 +402,7 @@ if(SETTINGSCORE_INSTALL_SYSHELPER)
         PERMISSIONS OWNER_READ OWNER_WRITE GROUP_READ WORLD_READ)
 endif()
 
-install(DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/qml/SettingsCore"
-                  "${CMAKE_CURRENT_BINARY_DIR}/qml/LerpFiles"
-                  "${CMAKE_CURRENT_BINARY_DIR}/qml/LerpPlugins"
-                  "${CMAKE_CURRENT_BINARY_DIR}/qml/LerpSystem"
-                  "${CMAKE_CURRENT_BINARY_DIR}/qml/LerpSettingsBackend"
+install(DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/qml/Lerp"
         DESTINATION "${SETTINGSCORE_QML_INSTALL_DIR}"
         COMPONENT Runtime
         FILES_MATCHING
@@ -445,7 +446,7 @@ if(SETTINGSCORE_BUILD_TESTS)
             SETTINGSCORE_SCHEMA_DIR="${SETTINGSCORE_SCHEMA_DIR}"
             SETTINGSCORE_SOURCE_DIR="${CMAKE_CURRENT_SOURCE_DIR}"
             SETTINGSCORE_QML_DIR="${CMAKE_CURRENT_BINARY_DIR}/qml"
-            SETTINGSCORE_FACADE_FILE="${CMAKE_CURRENT_SOURCE_DIR}/../qml/LerpCore/Settings.qml"
+            SETTINGSCORE_FACADE_FILE="${CMAKE_CURRENT_SOURCE_DIR}/../qml/Lerp/Core/Settings.qml"
             SETTINGSCORE_OVERLAY_CONSUMER="${CMAKE_CURRENT_SOURCE_DIR}/tests/overlay-consumer.qml"
         )
         add_test(NAME ${test} COMMAND ${test})

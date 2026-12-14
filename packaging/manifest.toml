@@ -1,13 +1,13 @@
 # Canonical packaging inventory shared across native specs, AUR mirrors,
 # lerp-up (embedded at compile time), and CI parity checks.
-schema_version = 1
+schema_version = 2
 
 qml_modules = [
-    "SettingsCore",
-    "LerpFiles",
-    "LerpPlugins",
-    "LerpSystem",
-    "LerpSettingsBackend",
+    "Lerp/Settings",
+    "Lerp/Files",
+    "Lerp/Plugins",
+    "Lerp/System",
+    "Lerp/SettingsBackend",
 ]
 
 shell_configs = [
@@ -20,9 +20,7 @@ shell_configs = [
 
 repos = [
     "lerp",
-    "core",
     "mac",
-    "greeter",
     "hyprlerp",
     "quicklerp",
     "greetlerp",
@@ -30,9 +28,7 @@ repos = [
 
 [nightly_branches]
 lerp = "main"
-core = "main"
 mac = "main"
-greeter = "main"
 hyprlerp = "main"
-quicklerp = "quicklerp"
-greetlerp = "greetlerp"
+quicklerp = "main"
+greetlerp = "main"

@@ -4,7 +4,7 @@
 set -eu
 
 ROOT=$(CDPATH='' cd -- "$(dirname -- "$0")/.." && pwd)
-GREETER_DIR="$ROOT/qml/LerpGreeterBackend"
+GREETER_DIR="$ROOT/qml/Lerp/Greeter"
 
 command -v node >/dev/null 2>&1 || { echo "greeter-core: node not found (skipped)"; exit 0; }
 

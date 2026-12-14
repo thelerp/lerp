@@ -74,12 +74,10 @@ makedepends=(
 
 source=(
     "lerp::git+https://github.com/thelerp/lerp.git#branch=main"
-    "core::git+https://github.com/thelerp/core.git#branch=main"
     "mac::git+https://github.com/thelerp/mac.git#branch=main"
-    "greeter::git+https://github.com/thelerp/greeter.git#branch=main"
     "hyprlerp::git+https://github.com/thelerp/hyprlerp.git#branch=main"
-    "quicklerp::git+https://github.com/thelerp/quicklerp.git#branch=quicklerp"
-    "greetlerp::git+https://github.com/thelerp/greetlerp.git#branch=greetlerp"
+    "quicklerp::git+https://github.com/thelerp/quicklerp.git#branch=main"
+    "greetlerp::git+https://github.com/thelerp/greetlerp.git#branch=main"
 )
 sha256sums=('SKIP' 'SKIP' 'SKIP' 'SKIP' 'SKIP' 'SKIP' 'SKIP')
 
@@ -111,7 +109,7 @@ _qt6_dep() {
 
 prepare() {
     if [[ -n "${LERP_LOCAL_SRC_ROOT:-}" ]]; then
-        for r in lerp core mac greeter hyprlerp quicklerp greetlerp; do
+        for r in lerp mac hyprlerp quicklerp greetlerp; do
             rm -rf "$srcdir/$r"
             mkdir -p "$srcdir/$r"
             tar -C "$LERP_LOCAL_SRC_ROOT/$r" --exclude=.git --exclude='./build*' --exclude='./target*' -cf - . \
@@ -159,7 +157,7 @@ build() {
         cargo build --release --locked -p greetd -p agreety
     )
 
-    cmake -S "$srcdir/core/settings-core" -B "$srcdir/build-settings-core" -G Ninja \
+    cmake -S "$srcdir/lerp/core/settings-core" -B "$srcdir/build-settings-core" -G Ninja \
         -DCMAKE_BUILD_TYPE=Release \
         -DCMAKE_INSTALL_PREFIX=/usr \
         -DCMAKE_INSTALL_LIBDIR=lib \
@@ -167,7 +165,7 @@ build() {
         -DSETTINGSCORE_QML_INSTALL_DIR=/usr/lib/lerp/qml \
         -DSETTINGSCORE_INSTALL_SYSHELPER=ON \
         -DSETTINGSCORE_BUILD_TESTS=OFF \
-        -DSETTINGSCORE_SCHEMA_DIR="$srcdir/core/qml/LerpCore/settings/schema"
+        -DSETTINGSCORE_SCHEMA_DIR="$srcdir/lerp/core/qml/Lerp/Core/settings/schema"
     cmake --build "$srcdir/build-settings-core"
 
     cmake -S "$srcdir/lerp/tools/lerp-dev" -B "$srcdir/build-lerp-dev" -G Ninja \
@@ -220,7 +218,7 @@ package_quicklerp-git() {
 
 package_greetlerp-git() {
     pkgdesc="Lerp greetd fork with 2-VT KD_GRAPHICS seamless handover (nightly git build)"
-    license=('GPL-3.0-or-later')
+    license=('GPL-3.0-only')
     depends=('gcc-libs' 'glibc' 'pam')
     provides=('greetlerp')
     conflicts=('greetlerp')
@@ -239,6 +237,8 @@ After=getty@tty1.service kmsconvt@tty1.service
 Conflicts=greetd.service gdm.service sddm.service getty@tty1.service kmsconvt@tty1.service
 PartOf=graphical.target
 OnFailure=plymouth-quit.service
+StartLimitBurst=5
+StartLimitIntervalSec=30
 
 [Service]
 Type=simple
@@ -250,8 +250,6 @@ TimeoutStopSec=30s
 KeyringMode=shared
 Restart=always
 RestartSec=1
-StartLimitBurst=5
-StartLimitInterval=30
 
 [Install]
 Alias=display-manager.service
@@ -275,12 +273,12 @@ package_lerp-core-git() {
     DESTDIR="$pkgdir" cmake --install "$srcdir/build-settings-core"
     DESTDIR="$pkgdir" cmake --install "$srcdir/build-lerp-dev"
 
-    install -d "$pkgdir/usr/share/lerp/qml" "$pkgdir/usr/bin"
-    cp -a "$srcdir/core/qml/LerpCore" "$pkgdir/usr/share/lerp/qml/"
-    for f in "$srcdir/core/bin/"*; do
+    install -d "$pkgdir/usr/share/lerp/qml/Lerp" "$pkgdir/usr/bin"
+    cp -a "$srcdir/lerp/core/qml/Lerp/Core" "$pkgdir/usr/share/lerp/qml/Lerp/Core"
+    for f in "$srcdir/lerp/core/bin/"*; do
         [ -f "$f" ] && install -Dm755 "$f" "$pkgdir/usr/bin/$(basename -- "$f")"
     done
-    install -Dm644 "$srcdir/core/LICENSE" "$pkgdir/usr/share/licenses/${pkgname}/LICENSE"
+    install -Dm644 "$srcdir/lerp/LICENSE" "$pkgdir/usr/share/licenses/${pkgname}/LICENSE"
 }
 
 package_lerp-shell-git() {
@@ -292,21 +290,31 @@ package_lerp-shell-git() {
 
     install -d "$pkgdir/usr/share/lerp/defaults/config/quickshell" \
                "$pkgdir/usr/share/lerp/greeter" \
+               "$pkgdir/usr/share/lerp-greeter/themes" \
                "$pkgdir/usr/bin"
 
-    for shell in Mac LerpSettings LerpLock LerpGreeter LerpSurfaceKit; do
-        if [[ -d "$srcdir/mac/config/quickshell/$shell" ]]; then
-            cp -a "$srcdir/mac/config/quickshell/$shell" "$pkgdir/usr/share/lerp/defaults/config/quickshell/"
-        fi
-    done
+    if [[ -d "$srcdir/mac/desktop" ]]; then
+        cp -a "$srcdir/mac/desktop" "$pkgdir/usr/share/lerp/defaults/config/quickshell/Mac"
+        [[ -d "$srcdir/mac/settings" ]] && cp -a "$srcdir/mac/settings" "$pkgdir/usr/share/lerp/defaults/config/quickshell/LerpSettings"
+        [[ -d "$srcdir/mac/lock" ]] && cp -a "$srcdir/mac/lock" "$pkgdir/usr/share/lerp/defaults/config/quickshell/LerpLock"
+        [[ -d "$srcdir/mac/greeter" ]] && cp -a "$srcdir/mac/greeter" "$pkgdir/usr/share/lerp/defaults/config/quickshell/LerpGreeter"
+        [[ -d "$srcdir/mac/greeter" ]] && cp -a "$srcdir/mac/greeter" "$pkgdir/usr/share/lerp-greeter/themes/mac"
+        [[ -d "$srcdir/mac/surface" ]] && cp -a "$srcdir/mac/surface" "$pkgdir/usr/share/lerp/defaults/config/quickshell/LerpSurfaceKit"
+    else
+        for shell in Mac LerpSettings LerpLock LerpGreeter LerpSurfaceKit; do
+            if [[ -d "$srcdir/mac/config/quickshell/$shell" ]]; then
+                cp -a "$srcdir/mac/config/quickshell/$shell" "$pkgdir/usr/share/lerp/defaults/config/quickshell/"
+            fi
+        done
+    fi
 
     for sub in qml config bin scripts; do
-        if [[ -d "$srcdir/greeter/$sub" ]]; then
-            cp -a "$srcdir/greeter/$sub" "$pkgdir/usr/share/lerp/greeter/"
+        if [[ -d "$srcdir/lerp/greeter/$sub" ]]; then
+            cp -a "$srcdir/lerp/greeter/$sub" "$pkgdir/usr/share/lerp/greeter/"
         fi
     done
 
-    for f in "$srcdir/greeter/bin/"*; do
+    for f in "$srcdir/lerp/greeter/bin/"*; do
         [ -f "$f" ] && install -Dm755 "$f" "$pkgdir/usr/bin/$(basename -- "$f")"
     done
     install -Dm644 "$srcdir/mac/LICENSE" "$pkgdir/usr/share/licenses/${pkgname}/LICENSE"

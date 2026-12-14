@@ -80,7 +80,7 @@ with open(src_path, "rb") as f:
     data = tomllib.load(f)
 
 sha_re = re.compile(r"^[0-9a-f]{40}$")
-required_repos = ("lerp", "core", "mac", "greeter")
+required_repos = ("lerp", "mac")
 required_pkgs = ("hyprlerp", "quicklerp", "greetlerp")
 
 repos = data.get("repos") or {}
@@ -106,7 +106,7 @@ def q(s: str) -> str:
     return '"' + str(s).replace("\\", "\\\\").replace('"', '\\"') + '"'
 
 lines = [
-    "# Promoted frozen stable snapshot of Lerp (all 7 repositories).",
+    "# Promoted frozen stable snapshot of Lerp (5 repositories: engine, look, 3 upstream forks).",
     "# Generated from channels/nightly.lock via channels/promote-stable.sh.",
     'channel = "stable"',
     f"lerp_release = {q(ver)}",

@@ -85,7 +85,7 @@ stdenvNoCC.mkDerivation {
     ln -sfn "$out/share/lerp/themes" "$out/share/lerp/defaults/share/lerp/themes"
     ln -sfn "$out/share/lerp/lib" "$out/share/lerp/defaults/share/lerp/lib"
     ln -sfn "${lerp-shell}/share/lerp/greeter" "$out/share/lerp/defaults/share/lerp/greeter"
-    ln -sfn "${lerp-core}/share/lerp/qml/LerpCore" "$out/share/lerp/defaults/share/lerp/qml/LerpCore"
+    ln -sfn "${lerp-core}/share/lerp/qml/Lerp/Core" "$out/share/lerp/defaults/share/lerp/qml/Lerp/Core"
     ln -sfn "${lerp-shell}/share/lerp/greeter" "$out/share/lerp/greeter"
     ln -sfn "${lerp-core}/share/lerp/qml" "$out/share/lerp/qml"
 

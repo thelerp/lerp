@@ -60,7 +60,7 @@ is_shell_dir() {
     base=$(basename -- "$dir")
     [ -d "$dir" ] && [ ! -L "$dir" ] || return 1
     case "$base" in
-        Lerp|LerpLock|LerpSettings|*Settings) return 1 ;;
+        Lerp|LerpLock|LerpSettings|LerpGreeter|LerpSurfaceKit|*Settings|lock|greeter|settings|surface) return 1 ;;
     esac
     [ -f "$dir/shell.qml" ]
 }
@@ -76,7 +76,9 @@ short_name() {
 shell_id() {
     dir=$1
     fallback=${2:-$(basename -- "$dir")}
-    val=$(lerp_toml_get "$dir/shell.toml" id '' shell 2>/dev/null || true)
+    val=""
+    [ -f "$dir/look.toml" ] && val=$(lerp_toml_get "$dir/look.toml" id '' look 2>/dev/null || true)
+    [ -n "$val" ] || val=$(lerp_toml_get "$dir/shell.toml" id '' shell 2>/dev/null || true)
     if [ -n "$val" ]; then
         printf '%s' "$val"
     else
@@ -87,7 +89,9 @@ shell_id() {
 shell_name() {
     dir=$1
     fallback=${2:-$(basename -- "$dir")}
-    val=$(lerp_toml_get "$dir/shell.toml" name '' shell 2>/dev/null || true)
+    val=""
+    [ -f "$dir/look.toml" ] && val=$(lerp_toml_get "$dir/look.toml" name '' look 2>/dev/null || true)
+    [ -n "$val" ] || val=$(lerp_toml_get "$dir/shell.toml" name '' shell 2>/dev/null || true)
     if [ -n "$val" ]; then
         printf '%s' "$val"
     else

@@ -140,19 +140,19 @@ QString resolveDefaultAssetsDir()
     if (!assetsOverride.isEmpty())
         candidates << assetsOverride;
     if (!desktopDir.isEmpty())
-        candidates << (desktopDir + QStringLiteral("/share/lerp/qml/LerpCore/assets"));
+        candidates << (desktopDir + QStringLiteral("/share/lerp/qml/Lerp/Core/assets"));
     if (!runtimePrefix.isEmpty())
-        candidates << (runtimePrefix + QStringLiteral("/qml/LerpCore/assets"));
-    candidates << (dataHome + QStringLiteral("/lerp/qml/LerpCore/assets"))
-               << QStringLiteral("/usr/share/lerp/qml/LerpCore/assets")
-               << QStringLiteral("/usr/lib/lerp/qml/LerpCore/assets")
-               << QStringLiteral("/opt/lerp/desktop/share/lerp/qml/LerpCore/assets")
-               << QStringLiteral("/opt/lerp/current/qml/LerpCore/assets");
+        candidates << (runtimePrefix + QStringLiteral("/qml/Lerp/Core/assets"));
+    candidates << (dataHome + QStringLiteral("/lerp/qml/Lerp/Core/assets"))
+               << QStringLiteral("/usr/share/lerp/qml/Lerp/Core/assets")
+               << QStringLiteral("/usr/lib/lerp/qml/Lerp/Core/assets")
+               << QStringLiteral("/opt/lerp/desktop/share/lerp/qml/Lerp/Core/assets")
+               << QStringLiteral("/opt/lerp/current/qml/Lerp/Core/assets");
     for (const QString &dir : candidates) {
         if (QFileInfo(dir).isDir())
             return dir;
     }
-    return dataHome + QStringLiteral("/lerp/qml/LerpCore/assets");
+    return dataHome + QStringLiteral("/lerp/qml/Lerp/Core/assets");
 }
 
 QStringList defaultShortcutItems()

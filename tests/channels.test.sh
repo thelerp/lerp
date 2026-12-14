@@ -22,7 +22,7 @@ for path, expected_ch in ((sys.argv[1], "nightly"), (sys.argv[2], "stable")):
     assert d["channel"] == expected_ch, f"{path}: channel mismatch"
     assert d["toolchain"]["qt_min"]
     assert d["toolchain"]["bundled_qt"]
-    for r in ("lerp", "core", "mac", "greeter"):
+    for r in ("lerp", "mac"):
         e = d["repos"][r]
         assert sha_re.match(e["commit"]), f"{path}: bad commit for repos.{r}"
         if expected_ch == "stable":
@@ -47,7 +47,7 @@ s = tomllib.load(open(sys.argv[2], "rb"))
 assert s["channel"] == "stable"
 assert s["lerp_release"] == "v9.9.9"
 assert s["promoted_from"] == "nightly"
-for r in ("lerp", "core", "mac", "greeter"):
+for r in ("lerp", "mac"):
     assert s["repos"][r]["commit"] == n["repos"][r]["commit"]
     assert s["repos"][r]["tag"] == "lerp-v9.9.9"
 for p in ("hyprlerp", "quicklerp", "greetlerp"):
@@ -63,7 +63,7 @@ fi
 SRC="$TMP/src"
 MOCK_LOCK="$TMP/nightly.lock"
 cp "$ROOT/channels/nightly.lock" "$MOCK_LOCK"
-for name in lerp core mac greeter hyprlerp quicklerp greetlerp; do
+for name in lerp mac hyprlerp quicklerp greetlerp; do
     mkdir -p "$SRC/$name"
     git -C "$SRC/$name" init -q
     git -C "$SRC/$name" config user.email "test@lerp.invalid"
@@ -77,7 +77,7 @@ python3 - "$SRC" "$MOCK_LOCK" <<'PY'
 import subprocess, sys, tomllib
 src, lock = sys.argv[1:]
 d = tomllib.load(open(lock, "rb"))
-for name in ("lerp", "core", "mac", "greeter"):
+for name in ("lerp", "mac"):
     head = subprocess.check_output(["git", "-C", f"{src}/{name}", "rev-parse", "HEAD"], text=True).strip()
     assert d["repos"][name]["commit"] == head
 for name in ("hyprlerp", "quicklerp", "greetlerp"):

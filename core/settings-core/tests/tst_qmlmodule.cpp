@@ -35,7 +35,7 @@ void TestQmlModule::singletonIsImportable()
     QQmlComponent component(&engine);
     component.setData(QByteArrayLiteral(R"QML(
         import QtQml
-        import SettingsCore
+        import Lerp.Settings
 
         QtObject {
             property int barHeight: SettingsStore.bar.barHeight

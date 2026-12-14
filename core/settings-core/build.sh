@@ -58,8 +58,8 @@ fi
 # Fall back to the local checkout or installed LerpCore QML tree if --schema-dir is unset.
 if [ -z "$schema_dir" ]; then
     for candidate in \
-        "$root/../qml/LerpCore/settings/schema" \
-        "${XDG_DATA_HOME:-$HOME/.local/share}/lerp/qml/LerpCore/settings/schema"; do
+        "$root/../qml/Lerp/Core/settings/schema" \
+        "${XDG_DATA_HOME:-$HOME/.local/share}/lerp/qml/Lerp/Core/settings/schema"; do
         if [ -f "$candidate/defaults.json" ]; then
             schema_dir=$candidate
             break

@@ -1,14 +1,14 @@
 # AGENTS.md
 
-**core** — presentation-agnostic backend for Lerp: C++ Qt6 QML plugins (`settings-core/`), shared `LerpCore` QML services/plugins/schema/assets (`qml/LerpCore/`), and core CLI helpers (`bin/`).
+**core** — presentation-agnostic backend for Lerp: C++ Qt6 QML plugins (`settings-core/`), shared `LerpCore` QML services/plugins/schema/assets (`qml/Lerp/Core/`), and core CLI helpers (`bin/`).
 
 ## Map & Verify
 
 | Area | Path | Verify |
 | --- | --- | --- |
 | C++ QML modules | `settings-core/` (`SettingsCore`, `LerpFiles`, `LerpPlugins`, `LerpSystem`) | `cd settings-core && sh build.sh --test` |
-| Shared QML & schema | `qml/LerpCore/` (`Paths.qml`, services, `settings/schema/`, `plugins/`) | `sh tests/run.sh` |
-| Helper scripts & CLI | `qml/LerpCore/assets/`, `bin/` | `sh -n qml/LerpCore/assets/*.sh && bash -n bin/*` |
+| Shared QML & schema | `qml/Lerp/Core/` (`Paths.qml`, services, `settings/schema/`, `plugins/`) | `sh tests/run.sh` |
+| Helper scripts & CLI | `qml/Lerp/Core/assets/`, `bin/` | `sh -n qml/Lerp/Core/assets/*.sh && bash -n bin/*` |
 
 Full offline gate: `sh tests/run.sh < /dev/null`.
 
@@ -45,7 +45,7 @@ Full offline gate: `sh tests/run.sh < /dev/null`.
 - **No banners or prose walls**: never write `// ── ... ──`, `/* === ... === */`, or multi-sentence headers restating signatures.
 - **Comment *why*, never *what***: brief one-liners only for non-obvious invariants, Qt/Wayland quirks, or ownership rules.
 - **No impossible guards**: never write `typeof root !== "undefined"`, `typeof Qt !== "undefined"`, or null checks on same-module QML singletons.
-- **Reuse shared helpers**: use `Paths.{asset,assetUrl,fileUrl,fromFileUrl}` in QML, `AppHelpers.runTool()` in built-in plugins, `qml/LerpCore/assets/_common.sh` in shell helpers, and `settings-core/src/{FileUtils,Json}.{h,cpp}` in C++.
+- **Reuse shared helpers**: use `Paths.{asset,assetUrl,fileUrl,fromFileUrl}` in QML, `AppHelpers.runTool()` in built-in plugins, `qml/Lerp/Core/assets/_common.sh` in shell helpers, and `settings-core/src/{FileUtils,Json}.{h,cpp}` in C++.
 - **Zero dead code**: remove unused properties, signals, methods, schema keys, and shims immediately instead of keeping pass-through wrappers.
 - **No doc sprawl**: do not create new `.md` files unless asked. Keep diffs tight and warning-free.
 

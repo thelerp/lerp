@@ -10,57 +10,56 @@
   "components": [
     {
       "backup": true,
-      "description": "Shared LerpCore QML services, settings schema, and built-in plugins installed onto QML_IMPORT_PATH.",
-      "destination": "@data@/lerp/qml/LerpCore",
+      "description": "Shared Lerp.Core QML services, settings schema, and built-in plugins installed onto QML_IMPORT_PATH.",
+      "destination": "@data@/lerp/qml/Lerp/Core",
       "group": "core",
       "id": "lerp-core-qml",
-      "name": "LerpCore shared QML module",
-      "repo": "core",
-      "source": "qml/LerpCore",
+      "name": "Lerp.Core shared QML module",
+      "source": "core/qml/Lerp/Core",
       "type": "tree"
     },
     {
       "backup": true,
-      "description": "Mac shell: menu bar, Dock, desktop, widgets, shaders and UI kit. Linked to @config@/quickshell/Lerp by install.sh and lerp-shell-select.",
+      "description": "Mac Look desktop shell: menu bar, Dock, desktop, widgets, shaders and UI kit. Linked to @config@/quickshell/Lerp by install.sh and lerp-shell-select.",
       "destination": "@config@/quickshell/Mac",
       "group": "shell",
       "id": "shell",
-      "name": "Mac (Quickshell config)",
+      "name": "Mac Look (desktop Quickshell config)",
       "repo": "mac",
-      "source": "config/quickshell/Mac",
+      "source": "desktop",
       "type": "tree"
     },
     {
       "backup": true,
-      "description": "Separate Quickshell Settings process with its own AppId, desktop entry and lifecycle. Reuses the settings pages.",
+      "description": "Separate Quickshell Settings process with its own AppId, desktop entry and lifecycle.",
       "destination": "@config@/quickshell/LerpSettings",
       "group": "shell",
       "id": "lerp-settings-app",
-      "name": "Standalone Settings application",
+      "name": "Mac Look (Settings application)",
       "repo": "mac",
-      "source": "config/quickshell/LerpSettings",
+      "source": "settings",
       "type": "tree"
     },
     {
       "backup": true,
-      "description": "Separate Quickshell process for the session lock; prebuilt shaders included.",
+      "description": "Separate Quickshell process for the session lock.",
       "destination": "@config@/quickshell/LerpLock",
       "group": "shell",
       "id": "lock",
-      "name": "LerpLock (Quickshell config)",
+      "name": "Mac Look (Lock screen)",
       "repo": "mac",
-      "source": "config/quickshell/LerpLock",
+      "source": "lock",
       "type": "tree"
     },
     {
       "backup": true,
-      "description": "Shared zero-settings visual primitives, shaders and fonts imported by LerpLock and LerpGreeter.",
+      "description": "Shared zero-settings visual primitives, shaders, fonts and SurfaceI18n imported as Look.Surface.",
       "destination": "@config@/quickshell/LerpSurfaceKit",
       "group": "shell",
       "id": "surface-kit",
-      "name": "LerpSurfaceKit (shared lock/greeter primitives)",
+      "name": "Mac Look (Look.Surface primitives)",
       "repo": "mac",
-      "source": "config/quickshell/LerpSurfaceKit",
+      "source": "surface",
       "type": "tree"
     },
     {
@@ -201,23 +200,22 @@
       "type": "files"
     },
     {
-      "description": "Upstream license texts carried by core.",
+      "description": "Upstream license texts carried by core/.",
       "entries": [
         {
           "destination": "@data@/lerp/licenses/MIT-gemoji.txt",
           "mode": "644",
-          "source": "LICENSES/MIT-gemoji.txt"
+          "source": "core/LICENSES/MIT-gemoji.txt"
         },
         {
           "destination": "@data@/lerp/licenses/MIT-MacShell.txt",
           "mode": "644",
-          "source": "LICENSES/MIT-MacShell.txt"
+          "source": "core/LICENSES/MIT-MacShell.txt"
         }
       ],
       "group": "core",
       "id": "notices-core",
       "name": "Core third-party license texts",
-      "repo": "core",
       "type": "files"
     },
     {
@@ -248,13 +246,13 @@
           "destination": "@home@/Pictures/Wallpapers/lerp-dark.svg",
           "mode": "644",
           "only_if_missing": true,
-          "source": "config/quickshell/Mac/assets/wallpapers/lerp-dark.svg"
+          "source": "desktop/assets/wallpapers/lerp-dark.svg"
         },
         {
           "destination": "@home@/Pictures/Wallpapers/lerp-light.svg",
           "mode": "644",
           "only_if_missing": true,
-          "source": "config/quickshell/Mac/assets/wallpapers/lerp-light.svg"
+          "source": "desktop/assets/wallpapers/lerp-light.svg"
         }
       ],
       "group": "shell",
@@ -342,44 +340,37 @@
         {
           "destination": "@bin@/lerp-plugin",
           "mode": "755",
-          "repo": "core",
-          "source": "bin/lerp-plugin"
+          "source": "core/bin/lerp-plugin"
         },
         {
           "destination": "@bin@/lerp-appearance",
           "mode": "755",
-          "repo": "core",
-          "source": "bin/lerp-appearance"
+          "source": "core/bin/lerp-appearance"
         },
         {
           "destination": "@bin@/lerp-keybinds",
           "mode": "755",
-          "repo": "core",
-          "source": "bin/lerp-keybinds"
+          "source": "core/bin/lerp-keybinds"
         },
         {
           "destination": "@bin@/lerp-monitor",
           "mode": "755",
-          "repo": "core",
-          "source": "bin/lerp-monitor"
+          "source": "core/bin/lerp-monitor"
         },
         {
           "destination": "@bin@/lerp-share",
           "mode": "755",
-          "repo": "core",
-          "source": "bin/lerp-share"
+          "source": "core/bin/lerp-share"
         },
         {
           "destination": "@bin@/lerp-window",
           "mode": "755",
-          "repo": "core",
-          "source": "bin/lerp-window"
+          "source": "core/bin/lerp-window"
         },
         {
           "destination": "@bin@/lerp-workspace",
           "mode": "755",
-          "repo": "core",
-          "source": "bin/lerp-workspace"
+          "source": "core/bin/lerp-workspace"
         },
         {
           "destination": "@bin@/lerp-theme",
@@ -575,13 +566,12 @@
       "type": "files"
     },
     {
-      "command": "sh @core@/settings-core/build.sh --no-tests --prefix @data@/lerp/qml --schema-dir @core@/qml/LerpCore/settings/schema",
-      "description": "Compiles the local C++ settings core (SettingsCore, LerpFiles, LerpPlugins, LerpSystem) from core/settings-core and installs the QML modules to @data@/lerp/qml. The running shell imports them through QML_IMPORT_PATH, which lerp-start sets.",
+      "command": "sh @core@/settings-core/build.sh --no-tests --prefix @data@/lerp/qml --schema-dir @core@/qml/Lerp/Core/settings/schema",
+      "description": "Compiles the local C++ QML modules (Lerp.Settings, Lerp.SettingsBackend, Lerp.Files, Lerp.Plugins, Lerp.System) from core/settings-core and installs them to @data@/lerp/qml.",
       "group": "core",
       "id": "settings-core-build",
-      "name": "Build the SettingsCore QML plugin",
-      "repo": "core",
-      "source": "settings-core",
+      "name": "Build the Lerp.* native QML plugins",
+      "source": "core/settings-core",
       "type": "build"
     },
     {

@@ -56,7 +56,7 @@ user_dir="$cache_dir/users/$user_name"
 
 wallpaper=""
 dark_mode="true"
-variant="mac"
+variant="default"
 use24h="true"
 ui_lang=""
 clock_json="{}"
@@ -64,7 +64,7 @@ if [ -r "$conf" ]; then
     cfg_out=$(jq -r '
         (.bar.wallpaperPath // "" | tostring | gsub("[\r\n]"; "")),
         (if .bar.darkMode == false then "false" else "true" end),
-        (if .appearance.variant == "lerp" then "lerp" else "mac" end),
+        ((.appearance.variant // "default" | tostring) | gsub("[^A-Za-z0-9._-]"; "") | if length == 0 then "default" else . end),
         (if .bar.use24h == false then "false" else "true" end),
         ((.bar.uiLanguage // "" | tostring) | if . == "auto" then "" else gsub("[\r\n]"; "") end),
         ((.bar.clock // {}) | tojson)
@@ -83,7 +83,9 @@ EOF
     fi
 fi
 [ "$dark_mode" = "false" ] || dark_mode="true"
-[ "$variant" = "lerp" ] || variant="mac"
+case "$variant" in
+    *[!A-Za-z0-9._-]*|"") variant="default" ;;
+esac
 [ "$use24h" = "false" ] || use24h="true"
 [ -n "$clock_json" ] || clock_json="{}"
 

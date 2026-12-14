@@ -1,5 +1,5 @@
 #!/bin/sh
-# Build and install SettingsCore C++ QML modules and sync qml/LerpCore.
+# Build and install SettingsCore C++ QML modules and sync qml/Lerp/Core.
 set -eu
 
 root=$(CDPATH='' cd -- "$(dirname -- "$0")/.." && pwd)
@@ -34,12 +34,12 @@ sh "$root/settings-core/build.sh" $build_args --prefix "$prefix"
 mkdir -p "$prefix"
 dest="$prefix/LerpCore"
 if command -v rsync >/dev/null 2>&1; then
-    rsync -a --delete "$root/qml/LerpCore/" "$dest/"
+    rsync -a --delete "$root/qml/Lerp/Core/" "$dest/"
 else
     tmp="$prefix/.LerpCore.tmp.$$"
     old="$prefix/.LerpCore.old.$$"
     rm -rf "$tmp" "$old"
-    cp -a "$root/qml/LerpCore" "$tmp"
+    cp -a "$root/qml/Lerp/Core" "$tmp"
     [ -e "$dest" ] && mv "$dest" "$old"
     if ! mv "$tmp" "$dest"; then
         [ -e "$old" ] && mv "$old" "$dest"

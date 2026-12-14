@@ -19,6 +19,7 @@ elif [ -n "$default_prefix" ]; then
 else
     for cand in \
         "${XDG_DATA_HOME:-$HOME/.local/share}/lerp/hyprlerp" \
+        "/usr/lib64/hyprlerp" \
         "/usr/lib/hyprlerp" \
         "/opt/lerp/current"; do
         if [ -x "$cand/bin/Hyprland" ]; then
@@ -48,8 +49,10 @@ if command -v ldd >/dev/null 2>&1 && env -u LD_LIBRARY_PATH ldd "$prefix/bin/Hyp
     exec /usr/bin/start-hyprland "$@"
 fi
 
-if [ -z "$explicit_prefix" ] && [ -z "$default_prefix" ] && { [ "$prefix" = "/usr/lib/hyprlerp" ] || [ "$prefix" = "/opt/lerp/current" ]; }; then
-    if [ -x /usr/bin/lerp-user-setup ]; then
+if [ -z "$explicit_prefix" ] && [ -z "$default_prefix" ] && { [ "$prefix" = "/usr/lib64/hyprlerp" ] || [ "$prefix" = "/usr/lib/hyprlerp" ] || [ "$prefix" = "/opt/lerp/current" ]; }; then
+    if [ -x /usr/libexec/lerp/user-setup ]; then
+        /usr/libexec/lerp/user-setup --auto || true
+    elif [ -x /usr/bin/lerp-user-setup ]; then
         /usr/bin/lerp-user-setup --auto || true
     elif command -v lerp-user-setup >/dev/null 2>&1; then
         lerp-user-setup --auto || true
@@ -58,16 +61,20 @@ fi
 
 export LERP_COMPOSITOR=hyprlerp
 # hyprctl and hyprpm from the same build as this compositor, plus quicklerp when native.
-if [ -d /usr/lib/quicklerp/bin ] && [ "$prefix" = "/usr/lib/hyprlerp" ]; then
-    export PATH="$prefix/bin:/usr/lib/quicklerp/bin:$PATH"
+_qs_bin=""
+for _qsc in /usr/lib64/quicklerp/bin /usr/lib/quicklerp/bin; do
+    if [ -d "$_qsc" ]; then _qs_bin=$_qsc; break; fi
+done
+if [ -n "$_qs_bin" ] && { [ "$prefix" = "/usr/lib64/hyprlerp" ] || [ "$prefix" = "/usr/lib/hyprlerp" ]; }; then
+    export PATH="$prefix/bin:$_qs_bin:/usr/libexec/lerp:$PATH"
 else
-    export PATH="$prefix/bin:$PATH"
+    export PATH="$prefix/bin:/usr/libexec/lerp:$PATH"
 fi
 export PKG_CONFIG_PATH="$prefix/share/pkgconfig${PKG_CONFIG_PATH:+:$PKG_CONFIG_PATH}"
-if [ -z "$explicit_prefix" ] && { [ -n "$default_prefix" ] || [ "$prefix" = "/usr/lib/hyprlerp" ] || [ "$prefix" = "/opt/lerp/current" ]; }; then
+if [ -z "$explicit_prefix" ] && { [ -n "$default_prefix" ] || [ "$prefix" = "/usr/lib64/hyprlerp" ] || [ "$prefix" = "/usr/lib/hyprlerp" ] || [ "$prefix" = "/opt/lerp/current" ]; }; then
     export XDG_DATA_DIRS="$prefix/share:${XDG_DATA_DIRS:-/usr/local/share:/usr/share}"
     _qml_add="${XDG_DATA_HOME:-$HOME/.local/share}/lerp/qml"
-    for _qd in "$prefix/qml" /usr/lib/lerp/qml /usr/share/lerp/qml /opt/lerp/current/qml; do
+    for _qd in "$prefix/qml" /usr/lib64/lerp/qml /usr/lib/lerp/qml /usr/share/lerp/qml /opt/lerp/current/qml; do
         [ -d "$_qd" ] || continue
         case ":$_qml_add:" in
             *":$_qd:"*) ;;

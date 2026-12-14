@@ -1020,7 +1020,7 @@ void TestThumbnails::qmlSingletonLoads()
     QQmlComponent component(&engine);
     component.setData(QByteArrayLiteral(R"QML(
         import QtQml
-        import LerpFiles
+        import Lerp.Files
 
         QtObject {
             property int requestId: Thumbnails.request([])

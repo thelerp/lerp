@@ -286,8 +286,8 @@ fn check_runtime_ldd(rt: &Path) -> DoctorCheck {
         "bin/awww",
         "bin/cliphist",
         "libexec/xdg-desktop-portal-hyprland",
-        "qml/SettingsCore/libsettingscoreplugin.so",
-        "qml/LerpFiles/lerp-icon-cache",
+        "qml/Lerp/Settings/libsettingscoreplugin.so",
+        "qml/Lerp/Files/lerp-icon-cache",
     ];
 
     let mut checked = 0usize;

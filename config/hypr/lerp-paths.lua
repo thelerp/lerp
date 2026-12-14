@@ -96,7 +96,7 @@ Paths.is_vm = detect_vm()
 
 -- First directory holding the a11y shaders. Same order as A11yBridge's resolveDefaultAssetsDir.
 function Paths.assets_dir()
-    local rel = "qml/LerpCore/assets"
+    local rel = "qml/Lerp/Core/assets"
     local candidates = {}
     local function add(dir)
         if dir and dir ~= "" then candidates[#candidates + 1] = dir end

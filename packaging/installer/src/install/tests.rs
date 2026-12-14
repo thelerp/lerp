@@ -353,8 +353,8 @@ fn local_assets_apple_emoji_user_wiring_and_portal_cleanup() {
         &[
             ("bin/Hyprland", "#!/bin/sh\nexit 0\n", 0o755),
             ("share/libinput/99-lerp.quirks", "[Quirk]\n", 0o644),
-            ("qml/SettingsCore/qmldir", "module SettingsCore\n", 0o644),
-            ("qml/LerpFiles/qmldir", "module LerpFiles\n", 0o644),
+            ("qml/Lerp/Settings/qmldir", "module SettingsCore\n", 0o644),
+            ("qml/Lerp/Files/qmldir", "module LerpFiles\n", 0o644),
             (
                 "share/xdg-desktop-portal/portals/hyprland.portal",
                 "[portal]\nDBusName=org.freedesktop.impl.portal.desktop.hyprland\n",
@@ -418,14 +418,14 @@ fn local_assets_apple_emoji_user_wiring_and_portal_cleanup() {
     );
     assert!(prefix.join("share/libinput/99-lerp.quirks").is_file());
     assert_eq!(
-        fs::read_link(paths.data_home.join("lerp/qml/SettingsCore")).unwrap(),
-        prefix.join("current/qml/SettingsCore")
+        fs::read_link(paths.data_home.join("lerp/qml/Lerp/Settings")).unwrap(),
+        prefix.join("current/qml/Lerp/Settings")
     );
     assert_eq!(
-        fs::read_link(paths.data_home.join("lerp/qml/LerpFiles")).unwrap(),
-        prefix.join("current/qml/LerpFiles")
+        fs::read_link(paths.data_home.join("lerp/qml/Lerp/Files")).unwrap(),
+        prefix.join("current/qml/Lerp/Files")
     );
-    assert!(fs::symlink_metadata(paths.data_home.join("lerp/qml/LerpSystem")).is_err());
+    assert!(fs::symlink_metadata(paths.data_home.join("lerp/qml/Lerp/System")).is_err());
 
     // Desktop bin + quickshell/Lerp + UI symlinks
     assert_eq!(
@@ -508,7 +508,7 @@ fn local_assets_apple_emoji_user_wiring_and_portal_cleanup() {
     assert!(!paths.data_home.join("fonts/apple-emoji/AppleColorEmoji.ttf").exists());
     assert!(fs::symlink_metadata(paths.config_home.join("quickshell/Lerp")).is_err());
     assert!(fs::symlink_metadata(paths.data_home.join("lerp/qml/UI")).is_err());
-    assert!(fs::symlink_metadata(paths.data_home.join("lerp/qml/SettingsCore")).is_err());
+    assert!(fs::symlink_metadata(paths.data_home.join("lerp/qml/Lerp/Settings")).is_err());
     assert!(!dbus_svc.exists());
     assert!(!systemd_unit.exists());
     assert!(!portal_file.exists());
@@ -570,7 +570,7 @@ fn session_script_nvidia_and_isolated_config_generation() {
             .unwrap();
     assert!(iso.contains("default_prefix='/opt/lerp/current'"));
     assert!(iso.contains("default_config_mode='isolated'"));
-    assert!(iso.contains(r#"export PATH="$prefix/bin:$PATH""#));
+    assert!(iso.contains(r#"export PATH="$prefix/bin:/usr/libexec/lerp:$PATH""#));
     assert!(iso.contains(r#"bin_home=${XDG_BIN_HOME:-$HOME/.local/bin}"#));
     assert!(iso.contains(r#"export QML_IMPORT_PATH="#));
     assert!(iso.contains(r#"export XDG_SESSION_TYPE="${XDG_SESSION_TYPE:-wayland}""#));

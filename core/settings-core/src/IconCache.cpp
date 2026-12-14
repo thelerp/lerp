@@ -225,7 +225,7 @@ QString IconCache::findHelper()
 
     const QString dataHome = QStandardPaths::writableLocation(QStandardPaths::GenericDataLocation);
     for (const QString &candidate : {
-             dataHome + QStringLiteral("/lerp/qml/LerpFiles/lerp-icon-cache"),
+             dataHome + QStringLiteral("/lerp/qml/Lerp/Files/lerp-icon-cache"),
              dataHome + QStringLiteral("/lerp/bin/lerp-icon-cache"),
          }) {
         if (QFileInfo(candidate).isExecutable())

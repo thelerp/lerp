@@ -17,12 +17,10 @@ ExclusiveArch:  x86_64
 
 %if ! %{defined local_src_root}
 Source0:        https://github.com/thelerp/lerp/archive/refs/heads/main.tar.gz#/lerp-main.tar.gz
-Source1:        https://github.com/thelerp/core/archive/refs/heads/main.tar.gz#/core-main.tar.gz
-Source2:        https://github.com/thelerp/mac/archive/refs/heads/main.tar.gz#/mac-main.tar.gz
-Source3:        https://github.com/thelerp/greeter/archive/refs/heads/main.tar.gz#/greeter-main.tar.gz
-Source4:        https://github.com/thelerp/hyprlerp/archive/refs/heads/main.tar.gz#/hyprlerp-main.tar.gz
-Source5:        https://github.com/thelerp/quicklerp/archive/refs/heads/quicklerp.tar.gz#/quicklerp-quicklerp.tar.gz
-Source6:        https://github.com/thelerp/greetlerp/archive/refs/heads/greetlerp.tar.gz#/greetlerp-greetlerp.tar.gz
+Source1:        https://github.com/thelerp/mac/archive/refs/heads/main.tar.gz#/mac-main.tar.gz
+Source2:        https://github.com/thelerp/hyprlerp/archive/refs/heads/main.tar.gz#/hyprlerp-main.tar.gz
+Source3:        https://github.com/thelerp/quicklerp/archive/refs/heads/main.tar.gz#/quicklerp-main.tar.gz
+Source4:        https://github.com/thelerp/greetlerp/archive/refs/heads/main.tar.gz#/greetlerp-main.tar.gz
 %endif
 
 BuildRequires:  cargo
@@ -185,7 +183,7 @@ and linked dynamically against Fedora system Qt 6.
 
 %package -n greetlerp
 Summary:        Lerp greetd fork with 2-VT KD_GRAPHICS seamless handover (nightly)
-License:        GPL-3.0-or-later
+License:        GPL-3.0-only
 
 %description -n greetlerp
 Lerp greetd login daemon (nightly channel) installed into /usr/lib/greetlerp
@@ -214,7 +212,7 @@ LerpSurfaceKit) and LerpGreeter backend (nightly channel).
 rm -rf src-tree
 mkdir -p src-tree
 %if %{defined local_src_root}
-for r in lerp core mac greeter hyprlerp quicklerp greetlerp; do
+for r in lerp mac hyprlerp quicklerp greetlerp; do
     mkdir -p "src-tree/$r"
     tar -C "%{local_src_root}/$r" --exclude=.git --exclude='./build*' --exclude='./target*' -cf - . \
         | tar -C "src-tree/$r" -xf -
@@ -269,7 +267,7 @@ cmake --build build-quicklerp %{?_smp_mflags}
     cargo build --release --locked -p greetd -p agreety
 )
 
-cmake -S src-tree/core/settings-core -B build-settings-core -G Ninja \
+cmake -S src-tree/lerp/core/settings-core -B build-settings-core -G Ninja \
     -DCMAKE_BUILD_TYPE=Release \
     -DCMAKE_INSTALL_PREFIX=/usr \
     -DCMAKE_INSTALL_LIBDIR=lib \
@@ -277,7 +275,7 @@ cmake -S src-tree/core/settings-core -B build-settings-core -G Ninja \
     -DSETTINGSCORE_QML_INSTALL_DIR=/usr/lib/lerp/qml \
     -DSETTINGSCORE_INSTALL_SYSHELPER=ON \
     -DSETTINGSCORE_BUILD_TESTS=OFF \
-    -DSETTINGSCORE_SCHEMA_DIR="$PWD/src-tree/core/qml/LerpCore/settings/schema"
+    -DSETTINGSCORE_SCHEMA_DIR="$PWD/src-tree/lerp/core/qml/Lerp/Core/settings/schema"
 cmake --build build-settings-core %{?_smp_mflags}
 
 cmake -S src-tree/lerp/tools/lerp-dev -B build-lerp-dev -G Ninja \
@@ -309,6 +307,8 @@ After=getty@tty1.service kmsconvt@tty1.service
 Conflicts=greetd.service gdm.service sddm.service getty@tty1.service kmsconvt@tty1.service
 PartOf=graphical.target
 OnFailure=plymouth-quit.service
+StartLimitBurst=5
+StartLimitIntervalSec=30
 
 [Service]
 Type=simple
@@ -320,8 +320,6 @@ TimeoutStopSec=30s
 KeyringMode=shared
 Restart=always
 RestartSec=1
-StartLimitBurst=5
-StartLimitInterval=30
 
 [Install]
 Alias=display-manager.service
@@ -335,24 +333,33 @@ EOF
 
 DESTDIR="%{buildroot}" cmake --install build-settings-core
 DESTDIR="%{buildroot}" cmake --install build-lerp-dev
-install -d %{buildroot}/usr/share/lerp/qml %{buildroot}/usr/bin
-cp -a src-tree/core/qml/LerpCore %{buildroot}/usr/share/lerp/qml/
-for f in src-tree/core/bin/*; do
+install -d %{buildroot}/usr/share/lerp/qml/Lerp %{buildroot}/usr/bin
+cp -a src-tree/lerp/core/qml/Lerp/Core %{buildroot}/usr/share/lerp/qml/Lerp/Core
+for f in src-tree/lerp/core/bin/*; do
     [ -f "$f" ] && install -Dm755 "$f" %{buildroot}/usr/bin/"$(basename -- "$f")"
 done
 
-install -d %{buildroot}/usr/share/lerp/defaults/config/quickshell %{buildroot}/usr/share/lerp/greeter
-for shell in Mac LerpSettings LerpLock LerpGreeter LerpSurfaceKit; do
-    if [ -d "src-tree/mac/config/quickshell/$shell" ]; then
-        cp -a "src-tree/mac/config/quickshell/$shell" %{buildroot}/usr/share/lerp/defaults/config/quickshell/
-    fi
-done
+install -d %{buildroot}/usr/share/lerp/defaults/config/quickshell %{buildroot}/usr/share/lerp/greeter %{buildroot}/usr/share/lerp-greeter/themes
+if [ -d "src-tree/mac/desktop" ]; then
+    cp -a src-tree/mac/desktop %{buildroot}/usr/share/lerp/defaults/config/quickshell/Mac
+    [ -d src-tree/mac/settings ] && cp -a src-tree/mac/settings %{buildroot}/usr/share/lerp/defaults/config/quickshell/LerpSettings
+    [ -d src-tree/mac/lock ] && cp -a src-tree/mac/lock %{buildroot}/usr/share/lerp/defaults/config/quickshell/LerpLock
+    [ -d src-tree/mac/greeter ] && cp -a src-tree/mac/greeter %{buildroot}/usr/share/lerp/defaults/config/quickshell/LerpGreeter
+    [ -d src-tree/mac/greeter ] && cp -a src-tree/mac/greeter %{buildroot}/usr/share/lerp-greeter/themes/mac
+    [ -d src-tree/mac/surface ] && cp -a src-tree/mac/surface %{buildroot}/usr/share/lerp/defaults/config/quickshell/LerpSurfaceKit
+else
+    for shell in Mac LerpSettings LerpLock LerpGreeter LerpSurfaceKit; do
+        if [ -d "src-tree/mac/config/quickshell/$shell" ]; then
+            cp -a "src-tree/mac/config/quickshell/$shell" %{buildroot}/usr/share/lerp/defaults/config/quickshell/
+        fi
+    done
+fi
 for sub in qml config bin scripts; do
-    if [ -d "src-tree/greeter/$sub" ]; then
-        cp -a "src-tree/greeter/$sub" %{buildroot}/usr/share/lerp/greeter/
+    if [ -d "src-tree/lerp/greeter/$sub" ]; then
+        cp -a "src-tree/lerp/greeter/$sub" %{buildroot}/usr/share/lerp/greeter/
     fi
 done
-for f in src-tree/greeter/bin/*; do
+for f in src-tree/lerp/greeter/bin/*; do
     [ -f "$f" ] && install -Dm755 "$f" %{buildroot}/usr/bin/"$(basename -- "$f")"
 done
 
@@ -453,14 +460,14 @@ fi
 /usr/lib/sysusers.d/greetlerp.conf
 
 %files -n lerp-core
-%license src-tree/core/LICENSE
+%license src-tree/lerp/LICENSE
 /usr/lib/lerp/qml
 /usr/libexec/lerp
 /usr/libexec/lerp-syshelper
 /usr/share/dbus-1/system.d/org.lerp.SysHelper.conf
 /usr/share/dbus-1/system-services/org.lerp.SysHelper.service
 /usr/share/polkit-1/actions/org.lerp.syshelper.policy
-/usr/share/lerp/qml/LerpCore
+/usr/share/lerp/qml/Lerp/Core
 /usr/bin/lerp-appearance
 /usr/bin/lerp-keybinds
 /usr/bin/lerp-monitor
@@ -473,11 +480,13 @@ fi
 %license src-tree/mac/LICENSE
 /usr/share/lerp/defaults/config/quickshell
 /usr/share/lerp/greeter
+/usr/share/lerp-greeter/themes
 /usr/bin/lerp-greeter-run
 /usr/bin/lerp-greeter-session
 /usr/bin/lerp-greeter-sync
 
 %files
+%license src-tree/lerp/LICENSE
 %license src-tree/lerp/THIRD_PARTY_NOTICES.md
 /usr/bin/hypr-titlebars
 /usr/bin/hyprlerp-session

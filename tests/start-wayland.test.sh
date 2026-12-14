@@ -39,8 +39,8 @@ grep -q 'Wayland socket did not become available' "$tmp/out"
 [ ! -e "$START_MARKER" ] || { echo "startup launched Quickshell without Wayland" >&2; exit 1; }
 
 # Wayland also permits an absolute socket path outside XDG_RUNTIME_DIR.
-mkdir -p "$tmp/data/lerp/qml/SettingsCore"
-touch "$tmp/data/lerp/qml/SettingsCore/qmldir"
+mkdir -p "$tmp/data/lerp/qml/Lerp/Settings"
+touch "$tmp/data/lerp/qml/Lerp/Settings/qmldir"
 dev=${LERP_DEV:-./build/tools/lerp-dev}
 [ -x "$dev" ] || { echo "lerp-dev is not built (run sh tools/build-dev.sh)" >&2; exit 1; }
 "$dev" socket-hold "$tmp/display" 30 >/dev/null &

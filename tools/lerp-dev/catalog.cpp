@@ -327,7 +327,7 @@ QString shellVersion()
         Manifest::repoRoot(QStringLiteral("core"), repo) + QStringLiteral("/VERSION"),
         Manifest::repoRoot(QStringLiteral("mac"), repo)
             + QStringLiteral("/config/quickshell/Mac/VERSION"),
-        dataHome() + QStringLiteral("/lerp/qml/LerpCore/VERSION"),
+        dataHome() + QStringLiteral("/lerp/qml/Lerp/Core/VERSION"),
     };
     const QString envDir = qEnvironmentVariable("LERP_DIR");
     if (!envDir.isEmpty() && QFileInfo::exists(envDir + QStringLiteral("/VERSION")))

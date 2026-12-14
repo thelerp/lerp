@@ -95,15 +95,18 @@ if [ "${SKIP_QUICKSHELL:-0}" != 1 ]; then
     cmake --install "$WORK/quickshell-build"
 fi
 
-# 3. core/settings-core QML plugins
+# 3. core/settings-core QML plugins (in-tree under lerp/core)
 if [ "${SKIP_SETTINGSCORE:-0}" != 1 ]; then
     step "Building core/settings-core"
-    cmake_configure_once "$SRC_ROOT/core/settings-core" "$WORK/settings-core-build" \
+    CORE_SRC="$SRC_ROOT/lerp/core"
+    [ -d "$CORE_SRC/settings-core" ] || CORE_SRC="$SRC_ROOT/core"
+    cmake_configure_once "$CORE_SRC/settings-core" "$WORK/settings-core-build" \
         -DCMAKE_CXX_FLAGS="$ARCH_FLAGS" \
         -DSETTINGSCORE_BUILD_TESTS=OFF \
-        -DSETTINGSCORE_SCHEMA_DIR="$SRC_ROOT/core/qml/LerpCore/settings/schema"
+        -DSETTINGSCORE_SCHEMA_DIR="$CORE_SRC/qml/Lerp/Core/settings/schema"
     cmake --build "$WORK/settings-core-build" -j"$JOBS"
-    for mod in SettingsCore LerpFiles LerpPlugins LerpSystem LerpSettingsBackend; do
+    for mod in Lerp/Settings Lerp/Files Lerp/Plugins Lerp/System Lerp/SettingsBackend; do
+        mkdir -p "$(dirname -- "$PREFIX/qml/$mod")"
         rm -rf "$PREFIX/qml/$mod"
         cp -a "$WORK/settings-core-build/qml/$mod" "$PREFIX/qml/$mod"
     done
@@ -176,7 +179,7 @@ if [ "${SKIP_GREETLERP:-0}" != 1 ]; then
             | tar -C "$WORK/greetlerp-src" -xf -
     else
         clone_pinned https://github.com/thelerp/greetlerp.git \
-            "$WORK/greetlerp-src" greetlerp
+            "$WORK/greetlerp-src" main
     fi
     (
         cd "$WORK/greetlerp-src"

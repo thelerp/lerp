@@ -52,16 +52,16 @@ RT="/opt/lerp/current"
 "$RT/bin/Hyprland" --version
 "$RT/bin/qs" --version
 "$RT/bin/lerp-dev" sounds --help >/dev/null
-"$RT/qml/LerpFiles/lerp-icon-cache" --help >/dev/null
+"$RT/qml/Lerp/Files/lerp-icon-cache" --help >/dev/null
 
 echo "=== [verify-distro] 4. Verify deployed desktop & icon assets ==="
 for req in \
-    "$RT/qml/LerpFiles/qt.conf" \
+    "$RT/qml/Lerp/Files/qt.conf" \
     "$RT/plugins/platforms/libqoffscreen.so" \
     "$RT/plugins/imageformats/libqsvg.so" \
     "$CONFIG_HOME/quickshell/Lerp/liquidglass.frag.qsb" \
     "$CONFIG_HOME/quickshell/Lerp/DockGlassPanel.qml" \
-    "$DATA_HOME/lerp/qml/LerpCore/AppearanceService.qml" \
+    "$DATA_HOME/lerp/qml/Lerp/Core/AppearanceService.qml" \
     "$DATA_HOME/icons/MacOS-Like-Light/index.theme" \
     "$DATA_HOME/icons/MacOS-Like-Dark/index.theme"; do
     if [ ! -e "$req" ]; then
@@ -71,7 +71,7 @@ for req in \
 done
 
 echo "=== [verify-distro] 5. Verify native Qt6/QtSvg Clear icon generation ==="
-"$RT/qml/LerpFiles/lerp-icon-cache" --ensure-clear
+"$RT/qml/Lerp/Files/lerp-icon-cache" --ensure-clear
 for variant in Light Dark; do
     out_dir="$DATA_HOME/icons/MacOS-Like-Clear-$variant"
     [ -f "$out_dir/index.theme" ] || { echo "ERROR: missing $out_dir/index.theme" >&2; exit 1; }
@@ -84,7 +84,7 @@ for variant in Light Dark; do
     fi
 done
 # Second run exercises the fast fingerprint noop path.
-"$RT/qml/LerpFiles/lerp-icon-cache" --ensure-clear
+"$RT/qml/Lerp/Files/lerp-icon-cache" --ensure-clear
 
 echo "=== [verify-distro] 5b. Verify Wayland session entry & greetd greeter ==="
 [ -f /usr/share/wayland-sessions/lerp.desktop ] || { echo "ERROR: missing /usr/share/wayland-sessions/lerp.desktop" >&2; exit 1; }
@@ -96,8 +96,8 @@ fi
 for greq in \
     /etc/greetd/config.toml \
     /usr/share/lerp-greeter/ui/shell.qml \
-    /usr/share/lerp-greeter/qml/LerpGreeterBackend/qmldir \
-    /usr/share/lerp-greeter/qml/LerpGreeterBackend/discover.sh \
+    /usr/share/lerp-greeter/qml/Lerp/Greeter/qmldir \
+    /usr/share/lerp-greeter/qml/Lerp/Greeter/discover.sh \
     /usr/share/lerp-greeter/qml/LerpSurfaceKit/qmldir \
     /usr/share/lerp-greeter/hyprland.lua \
     /usr/local/bin/lerp-greeter-session \
@@ -122,7 +122,7 @@ su -s /bin/sh "$greeter_user" -c "
     [ -x /opt/lerp/current/bin/Hyprland ] || { echo 'ERROR: Hyprland not executable by greeter user' >&2; exit 1; }
     [ -x /opt/lerp/current/bin/qs ] || { echo 'ERROR: qs not executable by greeter user' >&2; exit 1; }
     [ -w /var/lib/lerp-greeter ] || { echo 'ERROR: /var/lib/lerp-greeter not writable by greeter user' >&2; exit 1; }
-    out=\$(/usr/share/lerp-greeter/qml/LerpGreeterBackend/discover.sh /etc/lerp-greeter /var/cache/lerp-greeter /var/lib/lerp-greeter /usr/share/wayland-sessions /usr/share/xsessions)
+    out=\$(/usr/share/lerp-greeter/qml/Lerp/Greeter/discover.sh /etc/lerp-greeter /var/cache/lerp-greeter /var/lib/lerp-greeter /usr/share/wayland-sessions /usr/share/xsessions)
     printf '%s' \"\$out\" | jq -e '.sessions | map(.path) | index(\"/usr/share/wayland-sessions/lerp.desktop\") != null' >/dev/null \
         || { echo 'ERROR: discover.sh as greeter user did not find /usr/share/wayland-sessions/lerp.desktop' >&2; printf '%s\n' \"\$out\" >&2; exit 1; }
 "

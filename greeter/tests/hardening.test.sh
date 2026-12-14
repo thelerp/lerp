@@ -11,8 +11,8 @@ err() {
     fail=1
 }
 
-[ -f "$QML_DIR/LerpGreeterBackend/qmldir" ] || err "missing LerpGreeterBackend/qmldir"
-[ -f "$QML_DIR/LerpGreeterBackend/GreeterBackend.qml" ] || err "missing GreeterBackend.qml"
+[ -f "$QML_DIR/Lerp/Greeter/qmldir" ] || err "missing Lerp/Greeter/qmldir"
+[ -f "$QML_DIR/Lerp/Greeter/GreeterBackend.qml" ] || err "missing GreeterBackend.qml"
 [ -f "$QML_DIR/fallback/shell.qml" ] || err "missing fallback/shell.qml"
 
 offenders=$(grep -rnE '^[[:space:]]*\.?import[[:space:]]+(LerpCore|UI|SettingsCore|LerpSystem|LerpMedia|LerpFiles|LerpPlugins|LerpSurface)\b|^[[:space:]]*\.?import[[:space:]]+["'\'']\.\./' "$QML_DIR" --include='*.qml' --include='*.js' || true)
@@ -48,7 +48,7 @@ if [ -n "$QMLLINT" ]; then
     trap 'rm -rf "$tmp"' EXIT INT TERM
     out="$tmp/out"
     if ! "$QMLLINT" -I "$QML_DIR" \
-        "$QML_DIR/LerpGreeterBackend/GreeterBackend.qml" \
+        "$QML_DIR/Lerp/Greeter/GreeterBackend.qml" \
         "$QML_DIR/fallback/shell.qml" >"$out" 2>&1 \
         || grep -Eq '^Error|error:' "$out"; then
         cat "$out" >&2

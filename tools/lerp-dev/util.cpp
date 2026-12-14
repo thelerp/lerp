@@ -43,8 +43,8 @@ QString findShellDir(const QString &repoRoot)
     const QString coreRepo = Manifest::repoRoot(QStringLiteral("core"), repo);
     const QString macRepo = Manifest::repoRoot(QStringLiteral("mac"), repo);
     const QStringList candidates = {
-        coreRepo + QStringLiteral("/qml/LerpCore"),
-        dataHome() + QStringLiteral("/lerp/qml/LerpCore"),
+        coreRepo + QStringLiteral("/qml/Lerp/Core"),
+        dataHome() + QStringLiteral("/lerp/qml/Lerp/Core"),
         macRepo + QStringLiteral("/config/quickshell/Mac"),
         configHome() + QStringLiteral("/quickshell/Lerp"),
         QStringLiteral("/usr/share/quickshell/Lerp"),
@@ -94,8 +94,8 @@ QString findSchemaDefaults(const QString &repoRoot)
 {
     const QString coreRoot = Manifest::repoRoot(QStringLiteral("core"), repoRoot);
     const QStringList candidates = {
-        coreRoot + QStringLiteral("/qml/LerpCore/settings/schema/defaults.json"),
-        dataHome() + QStringLiteral("/lerp/qml/LerpCore/settings/schema/defaults.json"),
+        coreRoot + QStringLiteral("/qml/Lerp/Core/settings/schema/defaults.json"),
+        dataHome() + QStringLiteral("/lerp/qml/Lerp/Core/settings/schema/defaults.json"),
     };
     for (const QString &candidate : candidates)
         if (QFileInfo::exists(candidate))

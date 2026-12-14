@@ -18,24 +18,22 @@ processes.
 
 ## Platform topology
 
-The platform is split across sibling repositories (`lerp-shell` is reserved for the future
-original Lerp design language):
+The platform follows a **One Desktop Engine + Swappable Look Repos + Isolated Upstream Forks** topology:
 
 | Repository | Responsibility | Installed root(s) |
 | --- | --- | --- |
-| **`lerp`** | Hyprland Lua config, themes, session helpers, XDG portal backends, manifest/installer, `lerp-dev`, docs | `@config@/hypr`, `@config@/hypr-lerp`, `@bin@`, `@data@/lerp/themes` |
-| **`core`** | Shared `LerpCore` QML module (services, settings schema, migrations, plugin host & built-ins), C++ `SettingsCore`/`LerpFiles`/`LerpPlugins`/`LerpSystem`/`LerpSettingsBackend` QML plugins, core CLI helpers | `@data@/lerp/qml/LerpCore`, `@data@/lerp/qml/{SettingsCore,LerpFiles,LerpPlugins,LerpSystem,LerpSettingsBackend}`, `@bin@` |
-| **`mac`** | macOS-style shell presentation (`Mac`), standalone `LerpSettings`, `LerpLock`, `LerpGreeter`, `LerpSurfaceKit`, shaders and UI kit | `@config@/quickshell/{Mac,LerpSettings,LerpLock}`, `@data@/lerp/qml/LerpSurfaceKit` |
-| **`greeter`** | Presentation-agnostic `greetd` display manager backend (`LerpGreeterBackend`), system installer, and user-state sync | `/usr/share/lerp-greeter`, `@bin@/lerp-greeter-sync` |
-| **`hyprlerp`** | Hyprland fork (`main`, `compositor/hyprlerp.lock`) with native title bars, genie minimize, stacking, and Liquid Glass | `/usr/lib/hyprlerp/bin/Hyprland` (native) or `/opt/lerp/current/bin/Hyprland` |
-| **`quicklerp`** | Quickshell fork (`quicklerp`) with shared RHI rendering, memory trimming, and runtime fixes | `/usr/lib/quicklerp/bin/quickshell` (native) or `/opt/lerp/current/bin/qs` |
-| **`greetlerp`** | Bundled/native `greetd` + `agreety` login daemon fork (`greetlerp`) for cross-distro greeter provisioning | `/usr/lib/greetlerp/bin/greetd` (native) or `/opt/lerp/current/bin/greetd` |
+| **`lerp`** | Unified desktop engine: Hyprland Lua config, themes, session helpers, XDG portal (`lerp-portal`), `lerp-dev`, `lerp-up`, in-tree `core/` (`Lerp.Core` QML services, settings schema, built-in plugins, and C++ `Lerp.Settings`/`Lerp.SettingsBackend`/`Lerp.Files`/`Lerp.Plugins`/`Lerp.System` QML modules + `SysHelper`), in-tree `greeter/` (`Lerp.Greeter` backend, fallback UI, installer), packaging, and docs | `@config@/hypr`, `@bin@`, `/usr/libexec/lerp`, `@data@/lerp/qml/Lerp/*`, `/usr/share/lerp-greeter` |
+| **`mac`** | Swappable macOS-style Look (`look.toml`: `desktop/`, `settings/`, `lock/`, `greeter/`, `surface/` → `Look.Surface`, optional `compositor/` visual overrides) | `@config@/quickshell/{Mac,LerpSettings,LerpLock}`, `@data@/lerp/qml/Look/Surface`, `/usr/share/lerp-greeter/themes/mac` |
+| **`hyprlerp`** | Hyprland fork (`main`, `compositor/hyprlerp.lock`) with in-tree title bars, genie minimize, stacking, `lerp-blur-v1`, and Liquid Glass | `/usr/lib64/hyprlerp` or `/usr/lib/hyprlerp` (native) / `/opt/lerp/current` |
+| **`quicklerp`** | Quickshell fork (`main`) with shared RHI rendering, memory trimming, and runtime fixes | `/usr/lib64/quicklerp` or `/usr/lib/quicklerp` (native) / `/opt/lerp/current` |
+| **`greetlerp`** | `greetd` + `agreety` login daemon fork (`main`) with opt-in seamless Wayland VT handover | `/usr/lib64/greetlerp` or `/usr/lib/greetlerp` (native) / `/opt/lerp/current` |
 
 `install.sh`, `lerp-start`, and `lerp-shell-select` manage the active shell symlink
-`$XDG_CONFIG_HOME/quickshell/Lerp -> Mac` (or any other installed shell directory) and link
-`$XDG_DATA_HOME/lerp/qml/UI -> $XDG_CONFIG_HOME/quickshell/Lerp/ui`. `lerp-start` puts
-`$XDG_DATA_HOME/lerp/qml` on `QML_IMPORT_PATH` so every shell imports `LerpCore`, `SettingsCore`,
-and `UI` from one shared module root.
+`$XDG_CONFIG_HOME/quickshell/Lerp -> Mac` (or any other installed Look directory) and link
+`$XDG_DATA_HOME/lerp/qml/UI -> $XDG_CONFIG_HOME/quickshell/Lerp/ui` and
+`$XDG_DATA_HOME/lerp/qml/Look/Surface -> $XDG_CONFIG_HOME/quickshell/LerpSurfaceKit`. `lerp-start` puts
+`$XDG_DATA_HOME/lerp/qml` on `QML_IMPORT_PATH` so every Look imports `Lerp.Core`, `Lerp.Settings`,
+`Lerp.SettingsBackend`, `Lerp.System`, `Lerp.Files`, `Lerp.Plugins`, `Look.Surface`, and `UI` from one shared module root.
 
 ## Compositor build (hyprlerp)
 
@@ -112,7 +110,7 @@ Two repository-owned path layers keep installer and runtime consistent:
 
 - `config/hypr/lerp-paths.lua` — `config`, `data`, `state`, `cache` and `bin` roots for
   `hyprland.lua`, `lerp.lua` and the Hyprland helpers;
-- `core/qml/LerpCore/Paths.qml`: the same roots for every shell surface.
+- `core/qml/Lerp/Core/Paths.qml`: the same roots for every shell surface.
 
 They honour `XDG_CONFIG_HOME`, `XDG_DATA_HOME`, `XDG_STATE_HOME`, `XDG_CACHE_HOME` and
 `XDG_BIN_HOME`; the installer uses the same roots. LerpLock has its own `configHome` and `dataHome`
@@ -196,8 +194,8 @@ A manifest-driven, in-process plugin platform (`services/Plugin*.qml`, `plugins/
 **10 built-in plugins** and **14 manifest kinds**; 13 kinds have hosts, and `bar` is reserved. Verify with:
 
 ```sh
-ls ../core/qml/LerpCore/plugins/builtin           # 10 plugins + index.json
-sed -n '8,23p' ../core/qml/LerpCore/plugins/Manifest.js  # KIND_ENTRY_POINT
+ls ../core/qml/Lerp/Core/plugins/builtin           # 10 plugins + index.json
+sed -n '8,23p' ../core/qml/Lerp/Core/plugins/Manifest.js  # KIND_ENTRY_POINT
 ```
 
 - discovery: `$XDG_CONFIG_HOME/lerp/plugins/*` and `plugins/builtin/*`; validation in
@@ -368,8 +366,8 @@ This table is the configuration-ownership reference.
 | `$XDG_STATE_HOME/lerp/` | Logs, scale-fix log, crash fallbacks. |
 | `$XDG_STATE_HOME/hypr-titlebars` | Title-bar on/off state. |
 | `$XDG_STATE_HOME/lerp/backups/` | Installer backups. |
-| `$XDG_DATA_HOME/lerp/qml/LerpCore/` | Shared `LerpCore` QML services, schema, migrations and built-in plugins (`core`). |
-| `$XDG_DATA_HOME/lerp/qml/SettingsCore/` | C++ settings QML module (plus `LerpFiles`, `LerpPlugins`, `LerpSystem`, `LerpSettingsBackend`, built from `core/settings-core`). |
+| `$XDG_DATA_HOME/lerp/qml/Lerp/Core/` | Shared `LerpCore` QML services, schema, migrations and built-in plugins (`core`). |
+| `$XDG_DATA_HOME/lerp/qml/Lerp/Settings/` | C++ settings QML module (plus `LerpFiles`, `LerpPlugins`, `LerpSystem`, `LerpSettingsBackend`, built from `core/settings-core`). |
 | `$XDG_DATA_HOME/lerp/qml/UI` | Symlink to `$XDG_CONFIG_HOME/quickshell/Lerp/ui`. |
 | `$XDG_DATA_HOME/lerp/licenses/` | Installed third-party notices and license texts. |
 | `$XDG_DATA_HOME/lerp/` | Installed plugin source (this repo). |

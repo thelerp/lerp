@@ -4,7 +4,7 @@
 import QtQuick
 import Quickshell
 import Quickshell.Wayland
-import LerpGreeterBackend
+import Lerp.Greeter
 
 ShellRoot {
     id: root

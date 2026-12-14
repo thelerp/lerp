@@ -39,6 +39,7 @@ done
 RUNTIME_QML=""
 for cand in \
     "${LERP_RUNTIME_PREFIX:+$LERP_RUNTIME_PREFIX/qml}" \
+    "/usr/lib64/lerp/qml" \
     "/usr/lib/lerp/qml" \
     "/opt/lerp/current/qml"; do
     if [ -n "$cand" ] && [ -d "$cand" ]; then
@@ -244,11 +245,12 @@ for gtk in gtk-3.0 gtk-4.0; do
     fi
 done
 
-# Data files: LerpCore, themes, lib, greeter assets, and QML module links
+# Data files: Lerp.Core, themes, lib, greeter assets, and QML module links
 if [ -n "$SHARE_LERP" ]; then
-    if [ -d "$SHARE_LERP/qml/LerpCore" ]; then
-        rm -rf "$DATA/lerp/qml/LerpCore"
-        cp -a "$SHARE_LERP/qml/LerpCore" "$DATA/lerp/qml/LerpCore"
+    if [ -d "$SHARE_LERP/qml/Lerp/Core" ]; then
+        mkdir -p "$DATA/lerp/qml/Lerp"
+        rm -rf "$DATA/lerp/qml/Lerp/Core"
+        cp -a "$SHARE_LERP/qml/Lerp/Core" "$DATA/lerp/qml/Lerp/Core"
     fi
     if [ -d "$SHARE_LERP/themes" ]; then
         cp -a "$SHARE_LERP/themes/." "$DATA/lerp/themes/"
@@ -274,8 +276,9 @@ if [ -f "$DESKTOP/share/xdg-terminals.list" ]; then
 fi
 
 if [ -n "$RUNTIME_QML" ]; then
-    for mod in SettingsCore LerpFiles LerpPlugins LerpSystem LerpSettingsBackend; do
+    for mod in Lerp/Settings Lerp/Files Lerp/Plugins Lerp/System Lerp/SettingsBackend; do
         if [ -d "$RUNTIME_QML/$mod" ] && { [ ! -e "$DATA/lerp/qml/$mod" ] || [ -L "$DATA/lerp/qml/$mod" ]; }; then
+            mkdir -p "$(dirname -- "$DATA/lerp/qml/$mod")"
             ln -sfn "$RUNTIME_QML/$mod" "$DATA/lerp/qml/$mod"
         fi
     done
@@ -283,8 +286,9 @@ fi
 if [ -f "$CFG/quickshell/Lerp/ui/qmldir" ] && { [ ! -e "$DATA/lerp/qml/UI" ] || [ -L "$DATA/lerp/qml/UI" ]; }; then
     ln -sfn "$CFG/quickshell/Lerp/ui" "$DATA/lerp/qml/UI"
 fi
-if [ -f "$CFG/quickshell/LerpSurfaceKit/qmldir" ] && { [ ! -e "$DATA/lerp/qml/LerpSurfaceKit" ] || [ -L "$DATA/lerp/qml/LerpSurfaceKit" ]; }; then
-    ln -sfn "$CFG/quickshell/LerpSurfaceKit" "$DATA/lerp/qml/LerpSurfaceKit"
+if [ -f "$CFG/quickshell/LerpSurfaceKit/qmldir" ] && { [ ! -e "$DATA/lerp/qml/Look/Surface" ] || [ -L "$DATA/lerp/qml/Look/Surface" ]; }; then
+    mkdir -p "$DATA/lerp/qml/Look"
+    ln -sfn "$CFG/quickshell/LerpSurfaceKit" "$DATA/lerp/qml/Look/Surface"
 fi
 
 # Helper symlinks in ~/.local/bin (bundled /opt/lerp installs ship scripts under $DESKTOP/bin)

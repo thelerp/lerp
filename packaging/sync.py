@@ -35,7 +35,7 @@ def load_pins(lock_path: pathlib.Path) -> tuple[str, dict[str, str]]:
         lock = tomllib.load(f)
     rel = str(lock.get("lerp_release", "0.1.0")).lstrip("v")
     pins: dict[str, str] = {}
-    for name in ("lerp", "core", "mac", "greeter"):
+    for name in ("lerp", "mac"):
         pins[name] = lock["repos"][name]["commit"]
     for name in ("hyprlerp", "quicklerp", "greetlerp"):
         pins[name] = lock["packages"][name]["commit"]

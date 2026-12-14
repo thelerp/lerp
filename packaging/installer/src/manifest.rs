@@ -35,9 +35,9 @@ mod tests {
     #[test]
     fn embedded_manifest_parses_and_contains_core_modules() {
         let m = PackagingManifest::load_embedded();
-        assert_eq!(m.schema_version, 1);
-        assert!(m.qml_modules.iter().any(|x| x == "SettingsCore"));
-        assert!(m.qml_modules.iter().any(|x| x == "LerpSettingsBackend"));
+        assert_eq!(m.schema_version, 2);
+        assert!(m.qml_modules.iter().any(|x| x == "Lerp/Settings"));
+        assert!(m.qml_modules.iter().any(|x| x == "Lerp/SettingsBackend"));
         assert!(m.shell_configs.iter().any(|x| x == "Mac"));
         assert!(m.repos.iter().any(|x| x == "lerp"));
     }

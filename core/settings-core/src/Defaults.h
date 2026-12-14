@@ -6,7 +6,7 @@
 
 namespace SettingsCore {
 
-// Embedded defaults from qml/LerpCore/settings/schema/defaults.json.
+// Embedded defaults from qml/Lerp/Core/settings/schema/defaults.json.
 class Defaults
 {
 public:

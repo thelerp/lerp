@@ -4,7 +4,7 @@ Wayland [`greetlerp`](https://github.com/thelerp/greetlerp) / `greetd` greeter b
 
 | Path | Contents |
 | --- | --- |
-| `qml/LerpGreeterBackend/` | `LerpGreeterBackend` QML module (`GreeterBackend.qml`, `GreeterState.js`, `SessionDiscovery.js`, `UserDiscovery.js`, `GreeterSettings.js`, `discover.sh`) |
+| `qml/Lerp/Greeter/` | `LerpGreeterBackend` QML module (`GreeterBackend.qml`, `GreeterState.js`, `SessionDiscovery.js`, `UserDiscovery.js`, `GreeterSettings.js`, `discover.sh`) |
 | `qml/fallback/` | Minimal fallback UI when no theme is installed |
 | `config/hyprland.lua` | Locked-down Hyprland config run under the `greeter` user |
 | `bin/` | `lerp-greeter-session`, `lerp-greeter-run` (crash fallback runner), `lerp-greeter-sync` (appearance sync) |
@@ -39,4 +39,4 @@ sh tests/run.sh
 
 ## License
 
-`GPL-3.0-or-later`, see [`LICENSE`](LICENSE).
+`GPL-3.0-or-later`, see [`LICENSE`](../LICENSE).

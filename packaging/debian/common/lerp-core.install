@@ -4,7 +4,7 @@ usr/libexec/lerp-syshelper
 usr/share/dbus-1/system.d/org.lerp.SysHelper.conf
 usr/share/dbus-1/system-services/org.lerp.SysHelper.service
 usr/share/polkit-1/actions/org.lerp.syshelper.policy
-usr/share/lerp/qml/LerpCore
+usr/share/lerp/qml/Lerp/Core
 usr/bin/lerp-appearance
 usr/bin/lerp-keybinds
 usr/bin/lerp-monitor

@@ -32,11 +32,19 @@ stdenvNoCC.mkDerivation {
              "$out/share/lerp/greeter" \
              "$out/bin"
 
-    for shell in Mac LerpSettings LerpLock LerpGreeter LerpSurfaceKit; do
-      if [ -d "${macSrc}/config/quickshell/$shell" ]; then
-        cp -a "${macSrc}/config/quickshell/$shell" "$out/share/lerp/defaults/config/quickshell/"
-      fi
-    done
+    if [ -d "${macSrc}/desktop" ]; then
+      cp -a "${macSrc}/desktop" "$out/share/lerp/defaults/config/quickshell/Mac"
+      [ -d "${macSrc}/settings" ] && cp -a "${macSrc}/settings" "$out/share/lerp/defaults/config/quickshell/LerpSettings"
+      [ -d "${macSrc}/lock" ] && cp -a "${macSrc}/lock" "$out/share/lerp/defaults/config/quickshell/LerpLock"
+      [ -d "${macSrc}/greeter" ] && cp -a "${macSrc}/greeter" "$out/share/lerp/defaults/config/quickshell/LerpGreeter"
+      [ -d "${macSrc}/surface" ] && cp -a "${macSrc}/surface" "$out/share/lerp/defaults/config/quickshell/LerpSurfaceKit"
+    else
+      for shell in Mac LerpSettings LerpLock LerpGreeter LerpSurfaceKit; do
+        if [ -d "${macSrc}/config/quickshell/$shell" ]; then
+          cp -a "${macSrc}/config/quickshell/$shell" "$out/share/lerp/defaults/config/quickshell/"
+        fi
+      done
+    fi
 
     for sub in qml config bin scripts; do
       if [ -d "${greeterSrc}/$sub" ]; then
@@ -48,8 +56,8 @@ stdenvNoCC.mkDerivation {
       ln -sfn "$out/share/lerp/defaults/config/quickshell/LerpGreeter" "$out/share/lerp/greeter/ui"
     fi
     if [ -d "$out/share/lerp/defaults/config/quickshell/LerpSurfaceKit" ]; then
-      mkdir -p "$out/share/lerp/greeter/qml"
-      ln -sfn "$out/share/lerp/defaults/config/quickshell/LerpSurfaceKit" "$out/share/lerp/greeter/qml/LerpSurfaceKit"
+      mkdir -p "$out/share/lerp/greeter/qml/Look"
+      ln -sfn "$out/share/lerp/defaults/config/quickshell/LerpSurfaceKit" "$out/share/lerp/greeter/qml/Look/Surface"
     fi
     if [ -f "$out/share/lerp/greeter/config/hyprland.lua" ] && [ ! -e "$out/share/lerp/greeter/hyprland.lua" ]; then
       ln -sfn "$out/share/lerp/greeter/config/hyprland.lua" "$out/share/lerp/greeter/hyprland.lua"

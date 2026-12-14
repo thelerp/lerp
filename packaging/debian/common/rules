@@ -59,7 +59,7 @@ override_dh_auto_build:
 		-DSETTINGSCORE_QML_INSTALL_DIR=/usr/lib/lerp/qml \
 		-DSETTINGSCORE_INSTALL_SYSHELPER=ON \
 		-DSETTINGSCORE_BUILD_TESTS=OFF \
-		-DSETTINGSCORE_SCHEMA_DIR="$(SRC_TREE)/core/qml/LerpCore/settings/schema"
+		-DSETTINGSCORE_SCHEMA_DIR="$(SRC_TREE)/core/qml/Lerp/Core/settings/schema"
 	cmake --build "$(CURDIR)/build-settings-core" -j"$(NPROC)"
 
 	cmake -S "$(SRC_TREE)/lerp/tools/lerp-dev" -B "$(CURDIR)/build-lerp-dev" -G Ninja \
@@ -122,7 +122,7 @@ override_dh_auto_install:
 	DESTDIR="$(STAGE)" cmake --install "$(CURDIR)/build-settings-core"
 	DESTDIR="$(STAGE)" cmake --install "$(CURDIR)/build-lerp-dev"
 	install -d "$(STAGE)/usr/share/lerp/qml" "$(STAGE)/usr/bin"
-	cp -a "$(SRC_TREE)/core/qml/LerpCore" "$(STAGE)/usr/share/lerp/qml/"
+	cp -a "$(SRC_TREE)/core/qml/Lerp/Core" "$(STAGE)/usr/share/lerp/qml/"
 	for f in "$(SRC_TREE)/core/bin/"*; do \
 		[ -f "$$f" ] && install -Dm755 "$$f" "$(STAGE)/usr/bin/$$(basename -- "$$f")"; \
 	done

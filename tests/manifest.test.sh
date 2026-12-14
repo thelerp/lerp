@@ -190,8 +190,8 @@ cat >>"$TMP/manifest.toml" <<'EOF'
 id = "sibling-core"
 type = "tree"
 repo = "core"
-source = "qml/LerpCore"
-destination = "@data@/lerp/qml/LerpCore"
+source = "qml/Lerp/Core"
+destination = "@data@/lerp/qml/Lerp/Core"
 
 [[components]]
 id = "sibling-mac"
@@ -226,14 +226,14 @@ if LERP_CORE_DIR="$TMP/present-core" \
    manifest validate >"$TMP/out" 2>"$TMP/err"; then
     fail 'present sibling repos with missing sources passed'
 fi
-grep -q 'sibling-core: source missing: qml/LerpCore' "$TMP/err" ||
+grep -q 'sibling-core: source missing: qml/Lerp/Core' "$TMP/err" ||
     fail 'present core missing-source error text changed'
 grep -q 'sibling-mac: source missing: config/quickshell/Mac' "$TMP/err" ||
     fail 'present mac missing-source error text changed'
 grep -q 'sibling-hyprlerp: source missing: src' "$TMP/err" ||
     fail 'present hyprlerp missing-source error text changed'
 
-mkdir -p "$TMP/present-core/qml/LerpCore" \
+mkdir -p "$TMP/present-core/qml/Lerp/Core" \
          "$TMP/present-mac/config/quickshell/Mac" \
          "$TMP/present-hyprlerp/src"
 LERP_CORE_DIR="$TMP/present-core" \

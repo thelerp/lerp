@@ -37,8 +37,8 @@ if [ -z "${LERP_DIR:-}" ] || [ -f "$LERP_DIR/manifest.toml" ]; then
     if [ -d "$bindir/../plugins/builtin" ]; then
         LERP_DIR=$(CDPATH='' cd -P "$bindir/.." 2>/dev/null && pwd -P)
         export LERP_DIR
-    elif [ -d "$bindir/../qml/LerpCore/plugins/builtin" ]; then
-        LERP_DIR=$(CDPATH='' cd -P "$bindir/../qml/LerpCore" 2>/dev/null && pwd -P)
+    elif [ -d "$bindir/../qml/Lerp/Core/plugins/builtin" ]; then
+        LERP_DIR=$(CDPATH='' cd -P "$bindir/../qml/Lerp/Core" 2>/dev/null && pwd -P)
         export LERP_DIR
     fi
 fi

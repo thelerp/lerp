@@ -9,7 +9,7 @@ lua_bin=$(command -v lua)
 tmp=$(mktemp -d "${TMPDIR:-/tmp}/lerp-assets-dir.XXXXXX")
 trap 'rm -rf "$tmp"' EXIT INT TERM
 
-rel=qml/LerpCore/assets
+rel=qml/Lerp/Core/assets
 mk() { mkdir -p "$1"; : >"$1/a11y-invert-smart.glsl"; }
 mk "$tmp/override"
 mk "$tmp/desktop/share/lerp/$rel"

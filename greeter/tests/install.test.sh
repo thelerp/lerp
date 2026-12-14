@@ -15,7 +15,7 @@ fi
 sh -n "$ROOT/bin/lerp-greeter-session" || fail "sh -n failed on lerp-greeter-session"
 sh -n "$ROOT/bin/lerp-greeter-run" || fail "sh -n failed on lerp-greeter-run"
 sh -n "$ROOT/bin/lerp-greeter-sync" || fail "sh -n failed on lerp-greeter-sync"
-sh -n "$ROOT/qml/LerpGreeterBackend/discover.sh" || fail "sh -n failed on discover.sh"
+sh -n "$ROOT/qml/Lerp/Greeter/discover.sh" || fail "sh -n failed on discover.sh"
 bash -n "$ROOT/scripts/install.sh" || fail "bash -n failed on scripts/install.sh"
 
 TMP=$(mktemp -d "${TMPDIR:-/tmp}/lerp-greeter-test.XXXXXX")
@@ -120,18 +120,18 @@ bash "$ROOT/scripts/install.sh" --dry-run --root "$STAGE" >/dev/null
 [ ! -e "$STAGE/usr/share/lerp-greeter/ui/shell.qml" ] || fail "install --dry-run wrote files"
 
 bash "$ROOT/scripts/install.sh" --root "$STAGE" --seamless testuser >/dev/null
-[ -f "$STAGE/usr/share/lerp-greeter/qml/LerpGreeterBackend/qmldir" ] || fail "missing staged LerpGreeterBackend/qmldir"
-[ -f "$STAGE/usr/share/lerp-greeter/qml/LerpGreeterBackend/GreeterBackend.qml" ] || fail "missing staged GreeterBackend.qml"
-[ -f "$STAGE/usr/share/lerp-greeter/qml/LerpGreeterBackend/discover.sh" ] || fail "missing staged discover.sh"
-[ -x "$STAGE/usr/share/lerp-greeter/qml/LerpGreeterBackend/discover.sh" ] || fail "staged discover.sh is not executable"
+[ -f "$STAGE/usr/share/lerp-greeter/qml/Lerp/Greeter/qmldir" ] || fail "missing staged LerpGreeterBackend/qmldir"
+[ -f "$STAGE/usr/share/lerp-greeter/qml/Lerp/Greeter/GreeterBackend.qml" ] || fail "missing staged GreeterBackend.qml"
+[ -f "$STAGE/usr/share/lerp-greeter/qml/Lerp/Greeter/discover.sh" ] || fail "missing staged discover.sh"
+[ -x "$STAGE/usr/share/lerp-greeter/qml/Lerp/Greeter/discover.sh" ] || fail "staged discover.sh is not executable"
 [ -f "$STAGE/usr/share/lerp-greeter/ui/shell.qml" ] || fail "missing staged ui/shell.qml"
-if [ -d "$ROOT/../mac/config/quickshell/LerpSurfaceKit" ]; then
-    [ -f "$STAGE/usr/share/lerp-greeter/qml/LerpSurfaceKit/qmldir" ] || fail "missing staged qml/LerpSurfaceKit/qmldir"
-fi
+# Without --theme or LERP_LOOK_DIR, install defaults cleanly to built-in fallback (zero ../mac coupling).
+cmp -s "$ROOT/qml/fallback/shell.qml" "$STAGE/usr/share/lerp-greeter/ui/shell.qml" \
+    || fail "default install without --theme did not stage built-in fallback shell.qml"
 [ -f "$STAGE/usr/share/lerp-greeter/hyprland.lua" ] || fail "missing staged hyprland.lua"
 writable_share=$(find "$STAGE/usr/share/lerp-greeter" -perm /022)
 [ -z "$writable_share" ] || fail "staged /usr/share/lerp-greeter contains group/world-writable entries: $writable_share"
-[ ! -x "$STAGE/usr/share/lerp-greeter/qml/LerpGreeterBackend/GreeterBackend.qml" ] || fail "staged GreeterBackend.qml must not be executable"
+[ ! -x "$STAGE/usr/share/lerp-greeter/qml/Lerp/Greeter/GreeterBackend.qml" ] || fail "staged GreeterBackend.qml must not be executable"
 
 # Even a permissive 0777/0666 theme source (plus sibling LerpSurfaceKit) must install with locked-down 0755/0644 permissions.
 PERMISSIVE_ROOT="$TMP/permissive-root"
@@ -147,7 +147,7 @@ bash "$ROOT/scripts/install.sh" --root "$STAGE_PERM" --theme "$PERMISSIVE_THEME"
 perm_writable=$(find "$STAGE_PERM/usr/share/lerp-greeter" -perm /022)
 [ -z "$perm_writable" ] || fail "install preserved group/world-writable permissions from theme: $perm_writable"
 [ -f "$STAGE_PERM/usr/share/lerp-greeter/qml/LerpSurfaceKit/qmldir" ] || fail "missing staged custom-theme qml/LerpSurfaceKit/qmldir"
-[ -x "$STAGE_PERM/usr/share/lerp-greeter/qml/LerpGreeterBackend/discover.sh" ] || fail "staged discover.sh lost +x with custom theme"
+[ -x "$STAGE_PERM/usr/share/lerp-greeter/qml/Lerp/Greeter/discover.sh" ] || fail "staged discover.sh lost +x with custom theme"
 
 # Verify lerp-greeter-session never falls back to predictable /tmp/lerp-greeter-cache when XDG_RUNTIME_DIR is unset.
 ! grep -q '/tmp/lerp-greeter-cache' "$ROOT/bin/lerp-greeter-session" \
@@ -334,7 +334,7 @@ TryExec=/nonexistent-binary-for-lerp-test
 Exec=/bin/true
 Type=Application
 EOF
-disc_json=$(sh "$ROOT/qml/LerpGreeterBackend/discover.sh" \
+disc_json=$(sh "$ROOT/qml/Lerp/Greeter/discover.sh" \
     "$DISC/etc" "$DISC/cache" "$DISC/state" "$DISC/wl" "$DISC/xs")
 printf '%s' "$disc_json" | jq -e '
     (.config | fromjson | .variant == "lerp")
@@ -356,14 +356,14 @@ fi
 exit 1
 EOF
 chmod 755 "$MOCK_GETENT_BIN/getent"
-disc_nss=$(PATH="$MOCK_GETENT_BIN:$PATH" sh "$ROOT/qml/LerpGreeterBackend/discover.sh" \
+disc_nss=$(PATH="$MOCK_GETENT_BIN:$PATH" sh "$ROOT/qml/Lerp/Greeter/discover.sh" \
     "$DISC/etc" "$DISC/cache" "$DISC/state" "$DISC/wl" "$DISC/xs")
 printf '%s' "$disc_nss" | jq -e '.passwd | contains("ldapuser:x:2000:2000:")' >/dev/null \
     || fail "discover.sh did not include getent passwd output"
 
 printf '#!/bin/sh\nexit 1\n' >"$MOCK_GETENT_BIN/getent"
 chmod 755 "$MOCK_GETENT_BIN/getent"
-disc_fb=$(PATH="$MOCK_GETENT_BIN:$PATH" sh "$ROOT/qml/LerpGreeterBackend/discover.sh" \
+disc_fb=$(PATH="$MOCK_GETENT_BIN:$PATH" sh "$ROOT/qml/Lerp/Greeter/discover.sh" \
     "$DISC/etc" "$DISC/cache" "$DISC/state" "$DISC/wl" "$DISC/xs")
 printf '%s' "$disc_fb" | jq -e '(.passwd | length) > 0' >/dev/null \
     || fail "discover.sh did not fall back to /etc/passwd when getent failed"

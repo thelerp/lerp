@@ -12,22 +12,42 @@ trap 'rm -rf "$STAGE"' EXIT
 
 mkdir -p "$STAGE"/{config/quickshell,config/fontconfig/conf.d,config/hypr/conf.d,share/lerp/qml,share/lerp/themes,share/lerp/lib,share/applications,share/icons/default,bin}
 
-# Core QML + helpers
-cp -a "$ROOT/core/qml/LerpCore" "$STAGE/share/lerp/qml/"
-cp -a "$ROOT/core/bin/." "$STAGE/bin/"
+# Core QML + helpers (in-tree under lerp/core)
+CORE_SRC="$LERP_REPO/core"
+[ -d "$CORE_SRC/qml/Lerp/Core" ] || CORE_SRC="$ROOT/core"
+mkdir -p "$STAGE/share/lerp/qml/Lerp"
+cp -a "$CORE_SRC/qml/Lerp/Core" "$STAGE/share/lerp/qml/Lerp/Core"
+cp -a "$CORE_SRC/bin/." "$STAGE/bin/"
 
-# Opt-in greetd greeter backend + installer
-if [ -d "$ROOT/greeter/qml/LerpGreeterBackend" ]; then
+# Opt-in greetd greeter backend + installer (in-tree under lerp/greeter)
+GREETER_SRC="$LERP_REPO/greeter"
+[ -d "$GREETER_SRC/qml/Lerp/Greeter" ] || GREETER_SRC="$ROOT/greeter"
+if [ -d "$GREETER_SRC/qml/Lerp/Greeter" ]; then
     mkdir -p "$STAGE/share/lerp/greeter"
     for sub in qml config bin scripts; do
-        [ -d "$ROOT/greeter/$sub" ] && cp -a "$ROOT/greeter/$sub" "$STAGE/share/lerp/greeter/"
+        [ -d "$GREETER_SRC/$sub" ] && cp -a "$GREETER_SRC/$sub" "$STAGE/share/lerp/greeter/"
     done
 fi
 
-# Mac shell (Mac, LerpSettings, LerpLock, LerpGreeter, LerpSurfaceKit)
-for shell in Mac LerpSettings LerpLock LerpGreeter LerpSurfaceKit; do
-    [ -d "$ROOT/mac/config/quickshell/$shell" ] && cp -a "$ROOT/mac/config/quickshell/$shell" "$STAGE/config/quickshell/"
-done
+# Mac Look (desktop, settings, lock, greeter, surface, optional compositor overrides)
+if [ -d "$ROOT/mac/desktop" ]; then
+    cp -a "$ROOT/mac/desktop" "$STAGE/config/quickshell/Mac"
+    [ -d "$ROOT/mac/settings" ] && cp -a "$ROOT/mac/settings" "$STAGE/config/quickshell/LerpSettings"
+    [ -d "$ROOT/mac/lock" ] && cp -a "$ROOT/mac/lock" "$STAGE/config/quickshell/LerpLock"
+    [ -d "$ROOT/mac/greeter" ] && cp -a "$ROOT/mac/greeter" "$STAGE/config/quickshell/LerpGreeter"
+    [ -d "$ROOT/mac/surface" ] && cp -a "$ROOT/mac/surface" "$STAGE/config/quickshell/LerpSurfaceKit"
+    if [ -d "$ROOT/mac/greeter" ]; then
+        mkdir -p "$STAGE/share/lerp-greeter/themes"
+        cp -a "$ROOT/mac/greeter" "$STAGE/share/lerp-greeter/themes/mac"
+    fi
+    if [ -f "$ROOT/mac/compositor/hyprland.lua" ]; then
+        cp -a "$ROOT/mac/compositor/hyprland.lua" "$STAGE/config/hypr/conf.d/35-look.lua"
+    fi
+else
+    for shell in Mac LerpSettings LerpLock LerpGreeter LerpSurfaceKit; do
+        [ -d "$ROOT/mac/config/quickshell/$shell" ] && cp -a "$ROOT/mac/config/quickshell/$shell" "$STAGE/config/quickshell/"
+    done
+fi
 
 # Hyprland Lua configs + helpers
 cp -a "$LERP_REPO/config/hypr/." "$STAGE/config/hypr/"

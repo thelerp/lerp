@@ -7,12 +7,12 @@ cd "$root"
 
 sh settings-core/build.sh --test
 
-# Verify qml/LerpCore/qmldir header and every referenced QML file.
-qmldir="qml/LerpCore/qmldir"
+# Verify qml/Lerp/Core/qmldir header and every referenced QML file.
+qmldir="qml/Lerp/Core/qmldir"
 [ -f "$qmldir" ] || { echo "core tests: missing $qmldir" >&2; exit 1; }
 first_line=$(head -n 1 "$qmldir")
-if [ "$first_line" != "module LerpCore" ]; then
-    echo "core tests: $qmldir must start with 'module LerpCore' (got: $first_line)" >&2
+if [ "$first_line" != "module Lerp.Core" ]; then
+    echo "core tests: $qmldir must start with 'module Lerp.Core' (got: $first_line)" >&2
     exit 1
 fi
 
@@ -31,15 +31,15 @@ while IFS= read -r line || [ -n "$line" ]; do
         esac
     done
     [ -n "$file" ] || continue
-    if [ ! -f "qml/LerpCore/$file" ]; then
-        echo "core tests: $qmldir references missing file: qml/LerpCore/$file" >&2
+    if [ ! -f "qml/Lerp/Core/$file" ]; then
+        echo "core tests: $qmldir references missing file: qml/Lerp/Core/$file" >&2
         exit 1
     fi
     qmldir_count=$((qmldir_count + 1))
 done < "$qmldir"
 echo "qmldir: ok ($qmldir_count entries verified)"
 
-# QML syntax check on every .qml file under qml/LerpCore/.
+# QML syntax check on every .qml file under qml/Lerp/Core/.
 find_qt_tool() {
     for c in "$1" "/usr/lib/qt6/bin/$1" "/usr/lib64/qt6/bin/$1"; do
         if command -v "$c" >/dev/null 2>&1 || [ -x "$c" ]; then
@@ -59,13 +59,13 @@ else
     qml_tmp=$(mktemp -d "${TMPDIR:-/tmp}/lerp-core-qmlsyntax.XXXXXX")
     trap 'rm -rf "$qml_tmp"' EXIT INT TERM
     if command -v timeout >/dev/null 2>&1; then qml_timeout="timeout 30"; else qml_timeout=""; fi
-    find qml/LerpCore -name '*.qml' -type f | sort > "$qml_tmp/files"
+    find qml/Lerp/Core -name '*.qml' -type f | sort > "$qml_tmp/files"
     qml_fail=0
     fmt_count=0
     lint_count=0
     while IFS= read -r f; do
         case "$f" in
-            qml/LerpCore/plugins/builtin/lerp.notifications/Service.qml|qml/LerpCore/DesktopToolsService.qml)
+            qml/Lerp/Core/plugins/builtin/lerp.notifications/Service.qml|qml/Lerp/Core/DesktopToolsService.qml)
                 if [ -n "$QMLLINT" ]; then
                     lint_count=$((lint_count + 1))
                     if ! $qml_timeout "$QMLLINT" "$f" >/dev/null 2>&1; then

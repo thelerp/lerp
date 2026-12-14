@@ -100,7 +100,7 @@ the pre-sleep hook.
 - **UI** resolves automatically: `install.sh` links `$XDG_DATA_HOME/lerp/qml/UI` to
   `$XDG_CONFIG_HOME/quickshell/Lerp/ui`, and `lerp-start` recreates the link. A
   system-wide `/usr/lib/qt6/qml/UI` also works.
-- **SettingsCore** is built into `$XDG_DATA_HOME/lerp/qml/SettingsCore`. A missing module is a
+- **SettingsCore** is built into `$XDG_DATA_HOME/lerp/qml/Lerp/Settings`. A missing module is a
   hard start error, not a silent fallback. Build it with
   `settings-core/build.sh --prefix "$XDG_DATA_HOME/lerp/qml"`.
 

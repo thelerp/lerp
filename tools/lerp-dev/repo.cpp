@@ -112,7 +112,7 @@ int cmdStatus()
     out() << "shell dir:   " << config << "/quickshell/Lerp " << present(config + QStringLiteral("/quickshell/Lerp")) << '\n';
     out() << "lock dir:    " << config << "/quickshell/LerpLock " << present(config + QStringLiteral("/quickshell/LerpLock")) << '\n';
     out() << "hypr entry:  " << config << "/hypr/hyprland.lua " << present(config + QStringLiteral("/hypr/hyprland.lua")) << '\n';
-    const QString settingsDir = dataDir + QStringLiteral("/lerp/qml/SettingsCore");
+    const QString settingsDir = dataDir + QStringLiteral("/lerp/qml/Lerp/Settings");
     out() << "settings so: " << settingsDir << ' ' << present(settingsDir + QStringLiteral("/qmldir")) << '\n';
     const QString schema = findSchemaDefaults(root);
     QString stamp = settingsDir + QStringLiteral("/libsettingscore.so");
@@ -180,7 +180,7 @@ int cmdDoctor()
             fail(QStringLiteral("%1 missing").arg(pair.first), pair.second);
     }
 
-    const QString settingscore = dataDir + QStringLiteral("/lerp/qml/SettingsCore/qmldir");
+    const QString settingscore = dataDir + QStringLiteral("/lerp/qml/Lerp/Settings/qmldir");
     if (QFileInfo::exists(settingscore)) {
         ok(QStringLiteral("SettingsCore QML module"), QFileInfo(settingscore).absolutePath());
         const QString schema = findSchemaDefaults(root);

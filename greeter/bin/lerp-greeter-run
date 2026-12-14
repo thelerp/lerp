@@ -16,7 +16,10 @@ state_dir=${LERP_GREETER_STATE:-/var/lib/lerp-greeter}
 _rt_path=""
 for _rt_bin in \
     "${LERP_RUNTIME_PREFIX:+$LERP_RUNTIME_PREFIX/bin}" \
+    /usr/libexec/lerp \
+    /usr/lib64/quicklerp/bin \
     /usr/lib/quicklerp/bin \
+    /usr/lib64/hyprlerp/bin \
     /usr/lib/hyprlerp/bin \
     /opt/lerp/current/bin; do
     if [ -n "$_rt_bin" ] && [ -d "$_rt_bin" ]; then
@@ -28,6 +31,7 @@ qs_bin=${LERP_GREETER_QS:-}
 if [ -z "$qs_bin" ]; then
     for cand in \
         "${LERP_RUNTIME_PREFIX:+$LERP_RUNTIME_PREFIX/bin/qs}" \
+        /usr/lib64/quicklerp/bin/qs \
         /usr/lib/quicklerp/bin/qs \
         /opt/lerp/current/bin/qs \
         /usr/local/bin/qs \
@@ -43,6 +47,7 @@ fi
 _qml_path="$greeter_dir/qml"
 for _qml_dir in \
     "${LERP_RUNTIME_PREFIX:+$LERP_RUNTIME_PREFIX/qml}" \
+    /usr/lib64/lerp/qml \
     /usr/lib/lerp/qml \
     /usr/share/lerp/qml \
     /opt/lerp/current/qml; do

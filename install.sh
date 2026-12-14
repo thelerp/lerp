@@ -523,15 +523,15 @@ link_qml_modules() {
         info "UI source not installed (mac absent): skipping $link"
     fi
 
-    local kit_link=$DATA_ROOT/lerp/qml/LerpSurfaceKit kit_target=$CONFIG_ROOT/quickshell/LerpSurfaceKit
+    local kit_link=$DATA_ROOT/lerp/qml/Look/Surface kit_target=$CONFIG_ROOT/quickshell/LerpSurfaceKit
     if [ "$DRY_RUN" = 1 ]; then
         say "would link $kit_link -> $kit_target"
     elif [ -f "$kit_target/qmldir" ]; then
-        run mkdir -p -- "$DATA_ROOT/lerp/qml"
+        run mkdir -p -- "$DATA_ROOT/lerp/qml/Look"
         run ln -sfn -- "$kit_target" "$kit_link"
         say "linked: $kit_link -> $kit_target"
     else
-        info "LerpSurfaceKit not installed (mac absent): skipping $kit_link"
+        info "Look.Surface not installed (mac absent): skipping $kit_link"
     fi
 }
 

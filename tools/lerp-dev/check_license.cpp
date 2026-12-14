@@ -35,25 +35,45 @@ int licenseCheckMain(const QStringList &arguments)
     }
 
     QString shellBase;
+    bool lookLayout = false;
     QString shellDirName = QStringLiteral("Mac");
-    if (QFileInfo(QDir(root).filePath(QStringLiteral("config/quickshell/Mac"))).isDir()) {
+    if (QFileInfo(QDir(root).filePath(QStringLiteral("desktop"))).isDir()
+        && QFileInfo(QDir(root).filePath(QStringLiteral("look.toml"))).isFile()) {
+        shellBase = root;
+        lookLayout = true;
+    } else if (QFileInfo(QDir(root).filePath(QStringLiteral("config/quickshell/Mac"))).isDir()) {
         shellBase = root;
     } else if (isSessionRepo) {
         const QString macSibling = Manifest::repoRoot(QStringLiteral("mac"), root);
-        if (QFileInfo(macSibling + QStringLiteral("/config/quickshell/Mac")).isDir())
+        if (QFileInfo(macSibling + QStringLiteral("/desktop")).isDir()
+            && QFileInfo(macSibling + QStringLiteral("/look.toml")).isFile()) {
             shellBase = macSibling;
-        else
+            lookLayout = true;
+        } else if (QFileInfo(macSibling + QStringLiteral("/config/quickshell/Mac")).isDir()) {
+            shellBase = macSibling;
+        } else {
             out() << "license check: note: mac not present, skipping shell license/source scan\n";
+        }
     }
     if (!shellBase.isEmpty()) {
-        required.append({
-            {QStringLiteral("shell MIT notice"), shellBase,
-             QStringLiteral("config/quickshell/") + shellDirName + QStringLiteral("/LICENSE")},
-            {QStringLiteral("lock MIT notice"), shellBase, QStringLiteral("config/quickshell/LerpLock/LICENSE")},
-            {QStringLiteral("MacShell MIT text (mac)"), shellBase, QStringLiteral("LICENSES/MIT-MacShell.txt")},
-            {QStringLiteral("Open Runde OFL (mac)"), shellBase, QStringLiteral("LICENSES/OFL-1.1.txt")},
-            {QStringLiteral("Hugeicons MIT (mac)"), shellBase, QStringLiteral("LICENSES/MIT-Hugeicons.txt")},
-        });
+        if (lookLayout) {
+            required.append({
+                {QStringLiteral("shell MIT notice"), shellBase, QStringLiteral("desktop/LICENSE")},
+                {QStringLiteral("lock MIT notice"), shellBase, QStringLiteral("lock/LICENSE")},
+                {QStringLiteral("MacShell MIT text (mac)"), shellBase, QStringLiteral("LICENSES/MIT-MacShell.txt")},
+                {QStringLiteral("Open Runde OFL (mac)"), shellBase, QStringLiteral("LICENSES/OFL-1.1.txt")},
+                {QStringLiteral("Hugeicons MIT (mac)"), shellBase, QStringLiteral("LICENSES/MIT-Hugeicons.txt")},
+            });
+        } else {
+            required.append({
+                {QStringLiteral("shell MIT notice"), shellBase,
+                 QStringLiteral("config/quickshell/") + shellDirName + QStringLiteral("/LICENSE")},
+                {QStringLiteral("lock MIT notice"), shellBase, QStringLiteral("config/quickshell/LerpLock/LICENSE")},
+                {QStringLiteral("MacShell MIT text (mac)"), shellBase, QStringLiteral("LICENSES/MIT-MacShell.txt")},
+                {QStringLiteral("Open Runde OFL (mac)"), shellBase, QStringLiteral("LICENSES/OFL-1.1.txt")},
+                {QStringLiteral("Hugeicons MIT (mac)"), shellBase, QStringLiteral("LICENSES/MIT-Hugeicons.txt")},
+            });
+        }
     }
 
     QString coreBase;
@@ -61,8 +81,10 @@ int licenseCheckMain(const QStringList &arguments)
         const QString sibling = Manifest::repoRoot(QStringLiteral("core"), root);
         if (QFileInfo(sibling).isDir()) {
             coreBase = sibling;
+            if (QFileInfo(coreBase + QStringLiteral("/LICENSE")).isFile()) {
+                required.append({QStringLiteral("core LICENSE"), coreBase, QStringLiteral("LICENSE")});
+            }
             required.append({
-                {QStringLiteral("core LICENSE"), coreBase, QStringLiteral("LICENSE")},
                 {QStringLiteral("gemoji MIT (core)"), coreBase, QStringLiteral("LICENSES/MIT-gemoji.txt")},
                 {QStringLiteral("MacShell MIT text (core)"), coreBase, QStringLiteral("LICENSES/MIT-MacShell.txt")},
             });
@@ -74,10 +96,12 @@ int licenseCheckMain(const QStringList &arguments)
     const QStringList noticeTokens = {
         QStringLiteral("Quickshell"), QStringLiteral("Hyprland"),
     };
-    const QStringList fontDirs = {
-        QStringLiteral("config/quickshell/") + shellDirName + QStringLiteral("/assets/fonts"),
-        QStringLiteral("config/quickshell/LerpSettings/assets/fonts"),
-    };
+    const QStringList fontDirs = lookLayout
+        ? QStringList{QStringLiteral("surface/fonts")}
+        : QStringList{
+            QStringLiteral("config/quickshell/") + shellDirName + QStringLiteral("/assets/fonts"),
+            QStringLiteral("config/quickshell/LerpSettings/assets/fonts"),
+        };
     const QStringList suffixes = {
         QStringLiteral("qml"), QStringLiteral("js"), QStringLiteral("cpp"),
         QStringLiteral("hpp"), QStringLiteral("h"), QStringLiteral("c"),
@@ -153,7 +177,7 @@ int licenseCheckMain(const QStringList &arguments)
         }
     }
     if (!coreBase.isEmpty()) {
-        for (const QString &rel : {QStringLiteral("qml/LerpCore"),
+        for (const QString &rel : {QStringLiteral("qml/Lerp/Core"),
                                    QStringLiteral("settings-core"),
                                    QStringLiteral("bin")}) {
             scanTargets.append({coreBase, rel});

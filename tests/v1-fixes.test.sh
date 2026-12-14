@@ -306,9 +306,9 @@ env HOME="$TMP/us-home" XDG_CONFIG_HOME="$TMP/us-cfg" XDG_DATA_HOME="$TMP/us-dat
     || fail "second lerp-user-setup run overwrote .lerp-backup"
 
 # 10. uninstall.sh cleans up LerpSettingsBackend, xdg-terminals.list, xdph.conf, stops service, and has no broken footer.
-mkdir -p "$TMP/un-home" "$TMP/un-cfg/hypr" "$TMP/un-data/lerp/qml/LerpSettingsBackend" \
+mkdir -p "$TMP/un-home" "$TMP/un-cfg/hypr" "$TMP/un-data/lerp/qml/Lerp/SettingsBackend" \
     "$TMP/un-state" "$TMP/un-bin" "$TMP/un-fake-bin"
-: > "$TMP/un-data/lerp/qml/LerpSettingsBackend/qmldir"
+: > "$TMP/un-data/lerp/qml/Lerp/SettingsBackend/qmldir"
 : > "$TMP/un-data/xdg-terminals.list"
 : > "$TMP/un-cfg/hypr/xdph.conf"
 cat > "$TMP/un-fake-bin/systemctl" <<EOF
@@ -321,7 +321,7 @@ HOME="$TMP/un-home" XDG_CONFIG_HOME="$TMP/un-cfg" XDG_DATA_HOME="$TMP/un-data" \
     XDG_STATE_HOME="$TMP/un-state" XDG_BIN_HOME="$TMP/un-bin" PATH="$TMP/un-fake-bin:$PATH" \
     LERP_DEV="${LERP_DEV:-$ROOT/build/tools/lerp-dev}" \
     "$ROOT/uninstall.sh" --purge-hypr > "$TMP/un.out"
-[ ! -e "$TMP/un-data/lerp/qml/LerpSettingsBackend" ] || fail "uninstall.sh kept LerpSettingsBackend"
+[ ! -e "$TMP/un-data/lerp/qml/Lerp/SettingsBackend" ] || fail "uninstall.sh kept LerpSettingsBackend"
 [ ! -e "$TMP/un-data/xdg-terminals.list" ] || fail "uninstall.sh kept xdg-terminals.list"
 [ ! -e "$TMP/un-cfg/hypr/xdph.conf" ] || fail "uninstall.sh --purge-hypr kept xdph.conf"
 grep -qx -- '--user stop lerp-portal-globalshortcuts.service' "$TMP/un-systemctl.log" \

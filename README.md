@@ -39,19 +39,17 @@ For manual non-root setup, rollback/uninstall (`lerp-up rollback` / `lerp-up uni
 
 ## Repositories
 
-Lerp is split across sibling repos under [github.com/thelerp](https://github.com/thelerp):
+Lerp follows a **One Desktop Engine + Swappable Look Repos + Isolated Upstream Forks** topology under [github.com/thelerp](https://github.com/thelerp):
 
 | Repo | Role |
 | --- | --- |
-| [**`lerp`**](https://github.com/thelerp/lerp) | Hyprland Lua config, themes, session & CLI helpers, installer, docs |
-| [**`core`**](https://github.com/thelerp/core) | Shared `LerpCore` QML services, C++ `SettingsCore` modules, plugin runtime |
-| [**`mac`**](https://github.com/thelerp/mac) | Desktop shell, Settings app, `LerpLock`, `LerpGreeter` |
-| [**`greeter`**](https://github.com/thelerp/greeter) | `greetd` Wayland greeter backend and PAM keyring setup |
-| [**`hyprlerp`**](https://github.com/thelerp/hyprlerp) | Hyprland fork with native floating window management, title bars, genie minimize, and Liquid Glass |
+| [**`lerp`**](https://github.com/thelerp/lerp) | Desktop engine: Hyprland Lua config, `core/` (`Lerp.*` QML SDK, `SettingsCore`, `SysHelper`), `greeter/` (`Lerp.Greeter` backend & installer), `lerp-portal`, `lerp-up`, packaging, docs |
+| [**`mac`**](https://github.com/thelerp/mac) | Swappable macOS-inspired Look (`look.toml`: `desktop/`, `settings/`, `lock/`, `greeter/`, `surface/` → `Look.Surface`, `compositor/`) |
+| [**`hyprlerp`**](https://github.com/thelerp/hyprlerp) | Hyprland fork with native floating window management, in-tree title bars, genie minimize, `lerp-blur-v1`, and Liquid Glass |
 | [**`quicklerp`**](https://github.com/thelerp/quicklerp) | Quickshell fork with shared RHI rendering, memory trimming, and runtime fixes |
-| [**`greetlerp`**](https://github.com/thelerp/greetlerp) | `greetd` + `agreety` login daemon fork with seamless Lerp Wayland handover and VT recovery |
+| [**`greetlerp`**](https://github.com/thelerp/greetlerp) | `greetd` + `agreety` login daemon fork with opt-in seamless Wayland VT handover |
 
-`core` is shared across swappable shell frontends (`mac` ships today; `shell` is planned).
+Any future Look (e.g., Lerp's native look or a Windows-style look) ships as its own peer repo implementing `look.toml` against `thelerp/lerp` without duplicating engine code.
 
 ## Highlights
 

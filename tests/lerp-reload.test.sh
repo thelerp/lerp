@@ -298,8 +298,8 @@ fi
 
 # Also verify bin/lerp-start honors LERP_NAME when called with no positional arg.
 reset_case
-mkdir -p "$TMP/ls-bin" "$XDG_DATA_HOME/lerp/qml/SettingsCore"
-touch "$XDG_DATA_HOME/lerp/qml/SettingsCore/qmldir"
+mkdir -p "$TMP/ls-bin" "$XDG_DATA_HOME/lerp/qml/Lerp/Settings"
+touch "$XDG_DATA_HOME/lerp/qml/Lerp/Settings/qmldir"
 cat > "$TMP/ls-bin/qs" <<'EOF'
 #!/bin/sh
 printf 'ls-qs:%s\n' "$*" >> "$TMP_ROOT/ls-qs.log"

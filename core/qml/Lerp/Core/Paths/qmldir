@@ -1,0 +1,2 @@
+module Lerp.Core.Paths
+singleton Paths 1.0 ../Paths.qml

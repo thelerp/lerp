@@ -72,7 +72,7 @@ python3 - "$ROOT/channels/stable.lock" "$MOCK_PKG" <<'PY'
 import re, sys, tomllib
 lock = tomllib.load(open(sys.argv[1], "rb"))
 pkg = open(sys.argv[2], "r", encoding="utf-8").read()
-for name in ("lerp", "core", "mac", "greeter"):
+for name in ("lerp", "mac"):
     expected = lock["repos"][name]["commit"]
     assert re.search(rf"^_{name}_commit={expected}$", pkg, flags=re.M), f"sync mismatch for {name}"
 for name in ("hyprlerp", "quicklerp", "greetlerp"):
@@ -91,28 +91,29 @@ mkdir -p \
     "$STAGE_DESKTOP/config/quickshell/LerpGreeter" \
     "$STAGE_DESKTOP/config/quickshell/LerpSurfaceKit" \
     "$STAGE_DESKTOP/config/hypr/conf.d" \
-    "$STAGE_DESKTOP/share/lerp/qml/LerpCore" \
+    "$STAGE_DESKTOP/share/lerp/qml/Lerp/Core" \
     "$STAGE_DESKTOP/share/lerp/themes" \
     "$STAGE_DESKTOP/share/lerp/lib" \
     "$STAGE_DESKTOP/share/applications" \
-    "$STAGE_RT/qml/SettingsCore" \
-    "$STAGE_RT/qml/LerpFiles" \
-    "$STAGE_RT/qml/LerpPlugins" \
-    "$STAGE_RT/qml/LerpSystem" \
-    "$STAGE_RT/qml/LerpSettingsBackend"
+    "$STAGE_RT/qml/Lerp/Settings" \
+    "$STAGE_RT/qml/Lerp/Files" \
+    "$STAGE_RT/qml/Lerp/Plugins" \
+    "$STAGE_RT/qml/Lerp/System" \
+    "$STAGE_RT/qml/Lerp/SettingsBackend"
 
 printf 'import QtQuick\nItem {}\n' > "$STAGE_DESKTOP/config/quickshell/Mac/shell.qml"
 printf 'module UI\n' > "$STAGE_DESKTOP/config/quickshell/Mac/ui/qmldir"
-printf 'module LerpSurfaceKit\n' > "$STAGE_DESKTOP/config/quickshell/LerpSurfaceKit/qmldir"
-printf 'module LerpCore\n' > "$STAGE_DESKTOP/share/lerp/qml/LerpCore/qmldir"
+printf 'module Look.Surface\n' > "$STAGE_DESKTOP/config/quickshell/LerpSurfaceKit/qmldir"
+printf 'module Lerp.Core\n' > "$STAGE_DESKTOP/share/lerp/qml/Lerp/Core/qmldir"
 printf 'wp\n' > "$STAGE_DESKTOP/config/quickshell/Mac/assets/wallpapers/default.jpg"
 printf '%s\n' '-- default hyprland.lua' > "$STAGE_DESKTOP/config/hypr/hyprland.lua"
 printf '%s\n' '-- local' > "$STAGE_DESKTOP/config/hypr/conf.d/99-local.lua"
 printf '# helper\n' > "$STAGE_DESKTOP/share/lerp/lib/lerp-common.sh"
 printf '[Default Applications]\n' > "$STAGE_DESKTOP/share/applications/mimeapps.list"
 printf 'ghostty.desktop\n' > "$STAGE_DESKTOP/share/xdg-terminals.list"
-for mod in SettingsCore LerpFiles LerpPlugins LerpSystem LerpSettingsBackend; do
-    printf 'module %s\n' "$mod" > "$STAGE_RT/qml/$mod/qmldir"
+for mod in Lerp/Settings Lerp/Files Lerp/Plugins Lerp/System Lerp/SettingsBackend; do
+    mkdir -p "$STAGE_RT/qml/$mod"
+    printf 'module %s\n' "$(printf '%s' "$mod" | tr / .)" > "$STAGE_RT/qml/$mod/qmldir"
 done
 
 FAKE_HOME="$TMP/testuser2"
@@ -131,14 +132,14 @@ for req in \
     "$FAKE_HOME/.config/lerp/hypr/hyprland.lua" \
     "$FAKE_HOME/.config/lerp/hypr/conf.d/99-local.lua" \
     "$FAKE_HOME/.config/quickshell/Lerp/shell.qml" \
-    "$FAKE_HOME/.local/share/lerp/qml/SettingsCore/qmldir" \
-    "$FAKE_HOME/.local/share/lerp/qml/LerpFiles/qmldir" \
-    "$FAKE_HOME/.local/share/lerp/qml/LerpPlugins/qmldir" \
-    "$FAKE_HOME/.local/share/lerp/qml/LerpSystem/qmldir" \
-    "$FAKE_HOME/.local/share/lerp/qml/LerpSettingsBackend/qmldir" \
-    "$FAKE_HOME/.local/share/lerp/qml/LerpCore/qmldir" \
+    "$FAKE_HOME/.local/share/lerp/qml/Lerp/Settings/qmldir" \
+    "$FAKE_HOME/.local/share/lerp/qml/Lerp/Files/qmldir" \
+    "$FAKE_HOME/.local/share/lerp/qml/Lerp/Plugins/qmldir" \
+    "$FAKE_HOME/.local/share/lerp/qml/Lerp/System/qmldir" \
+    "$FAKE_HOME/.local/share/lerp/qml/Lerp/SettingsBackend/qmldir" \
+    "$FAKE_HOME/.local/share/lerp/qml/Lerp/Core/qmldir" \
     "$FAKE_HOME/.local/share/lerp/qml/UI/qmldir" \
-    "$FAKE_HOME/.local/share/lerp/qml/LerpSurfaceKit/qmldir" \
+    "$FAKE_HOME/.local/share/lerp/qml/Look/Surface/qmldir" \
     "$FAKE_HOME/.local/state/lerp/synced-version"; do
     [ -e "$req" ] || fail "lerp-user-setup missing $req"
 done
@@ -197,11 +198,14 @@ for rel in ("packaging/builder/build-runtime.sh", "bin/lerp-user-setup", "uninst
     for mod in qml_modules:
         assert mod in text, f"{rel}: missing QML module {mod!r} from packaging/manifest.toml"
 
-core_cmake = root.parent / "core" / "settings-core" / "CMakeLists.txt"
+core_cmake = root / "core" / "settings-core" / "CMakeLists.txt"
+if not core_cmake.is_file():
+    core_cmake = root.parent / "core" / "settings-core" / "CMakeLists.txt"
 if core_cmake.is_file():
     cmake_text = core_cmake.read_text(encoding="utf-8")
     for mod in qml_modules:
-        assert f"URI {mod}" in cmake_text, f"{core_cmake}: missing URI {mod!r}"
+        uri = mod.replace("/", ".")
+        assert f"URI {uri}" in cmake_text, f"{core_cmake}: missing URI {uri!r}"
 
 for rel in ("bin/lerp-user-setup", "packaging/arch/stable/PKGBUILD", "packaging/fedora/stable/lerp.spec"):
     text = (root / rel).read_text(encoding="utf-8")

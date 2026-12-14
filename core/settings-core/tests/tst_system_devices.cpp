@@ -1342,7 +1342,7 @@ void TestSystem::a11yBridgeHelpersStateAndHyprSocket()
 
 void TestSystem::a11yShaderDefaultAssetsDirOrder()
 {
-    const QString rel = QStringLiteral("qml/LerpCore/assets");
+    const QString rel = QStringLiteral("qml/Lerp/Core/assets");
     QTemporaryDir root;
     QVERIFY(root.isValid());
     const QString override = root.filePath(QStringLiteral("override"));

@@ -27,9 +27,9 @@ cat >"$XDG_BIN_HOME/pgrep" <<'SH'
 exit 1
 SH
 chmod +x "$XDG_BIN_HOME/pgrep"
-mkdir -p "$XDG_DATA_HOME/lerp/qml/SettingsCore"
-: >"$XDG_DATA_HOME/lerp/qml/SettingsCore/qmldir"
-touch -d '2000-01-01' "$XDG_DATA_HOME/lerp/qml/SettingsCore/qmldir"
+mkdir -p "$XDG_DATA_HOME/lerp/qml/Lerp/Settings"
+: >"$XDG_DATA_HOME/lerp/qml/Lerp/Settings/qmldir"
+touch -d '2000-01-01' "$XDG_DATA_HOME/lerp/qml/Lerp/Settings/qmldir"
 
 out="$TMP/status.out"
 "$ROOT/bin/lerp-repo" list >/dev/null
@@ -41,8 +41,8 @@ grep -q 'hypr entry:.*missing' "$out" || { echo "status did not report the missi
 
 # Seed an installed schema defaults file newer than the 2000-01-01 qmldir so the
 # staleness check triggers deterministically even without a sibling core checkout.
-mkdir -p "$XDG_DATA_HOME/lerp/qml/LerpCore/settings/schema"
-printf '{"defaults":{}}\n' >"$XDG_DATA_HOME/lerp/qml/LerpCore/settings/schema/defaults.json"
+mkdir -p "$XDG_DATA_HOME/lerp/qml/Lerp/Core/settings/schema"
+printf '{"defaults":{}}\n' >"$XDG_DATA_HOME/lerp/qml/Lerp/Core/settings/schema/defaults.json"
 
 out="$TMP/doctor.out"
 if ! "$ROOT/bin/lerp-repo" doctor >"$out" 2>&1; then

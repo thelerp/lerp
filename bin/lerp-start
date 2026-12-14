@@ -201,15 +201,16 @@ check_settings_core() {
     for _sc_dir in \
         "$qml_root" \
         "${LERP_RUNTIME_PREFIX:+$LERP_RUNTIME_PREFIX/qml}" \
+        /usr/lib64/lerp/qml \
         /usr/lib/lerp/qml \
         /opt/lerp/current/qml; do
-        if [ -n "$_sc_dir" ] && [ -f "$_sc_dir/SettingsCore/qmldir" ]; then
+        if [ -n "$_sc_dir" ] && [ -f "$_sc_dir/Lerp/Settings/qmldir" ]; then
             return 0
         fi
     done
-    printf 'lerp-start: SettingsCore QML module missing in %s/SettingsCore\n' "$qml_root" >&2
-    printf 'lerp-start: run ./install.sh (or settings-core/build.sh --prefix "%s")\n' "$qml_root" >&2
-    log "SettingsCore QML module missing in $qml_root/SettingsCore"
+    printf 'lerp-start: Lerp.Settings QML module missing in %s/Lerp/Settings\n' "$qml_root" >&2
+    printf 'lerp-start: run ./install.sh (or core/settings-core/build.sh --prefix "%s")\n' "$qml_root" >&2
+    log "Lerp.Settings QML module missing in $qml_root/Lerp/Settings"
     exit 1
 }
 

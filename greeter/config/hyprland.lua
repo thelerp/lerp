@@ -1,7 +1,24 @@
 -- Minimal locked-down Hyprland configuration for LerpGreeter (runs as `greeter`).
 
 local etc_dir = os.getenv("LERP_GREETER_ETC") or "/etc/lerp-greeter"
-local runner = os.getenv("LERP_GREETER_RUN") or "/usr/local/bin/lerp-greeter-run"
+local function resolve_runner()
+    local env_run = os.getenv("LERP_GREETER_RUN")
+    if env_run and env_run ~= "" then return env_run end
+    for _, cand in ipairs({
+        "/usr/libexec/lerp/greeter-run",
+        "/usr/libexec/lerp/lerp-greeter-run",
+        "/usr/bin/lerp-greeter-run",
+        "/usr/local/bin/lerp-greeter-run",
+    }) do
+        local f = io.open(cand, "r")
+        if f then
+            f:close()
+            return cand
+        end
+    end
+    return "/usr/local/bin/lerp-greeter-run"
+end
+local runner = resolve_runner()
 
 local function read_file(path)
     local f = io.open(path, "r")

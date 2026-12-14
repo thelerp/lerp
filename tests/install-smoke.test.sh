@@ -56,8 +56,8 @@ need "$XDG_DATA_HOME/xdg-terminals.list"
 need "$XDG_DATA_HOME/applications/user-mine.desktop"
 
 CORE_ROOT="${LERP_CORE_DIR:-$ROOT/../core}"
-if [ -d "$CORE_ROOT/qml/LerpCore" ]; then
-    need "$XDG_DATA_HOME/lerp/qml/LerpCore/qmldir"
+if [ -d "$CORE_ROOT/qml/Lerp/Core" ]; then
+    need "$XDG_DATA_HOME/lerp/qml/Lerp/Core/qmldir"
     need "$XDG_BIN_HOME/lerp-plugin"
     need "$XDG_BIN_HOME/lerp-monitor"
 else
@@ -115,9 +115,9 @@ need_not "$XDG_CONFIG_HOME/quickshell/Lerp"
 need_not "$XDG_CONFIG_HOME/quickshell/Mac"
 need_not "$XDG_CONFIG_HOME/quickshell/LerpSettings"
 need_not "$XDG_CONFIG_HOME/quickshell/LerpLock"
-need_not "$XDG_DATA_HOME/lerp/qml/LerpCore"
+need_not "$XDG_DATA_HOME/lerp/qml/Lerp/Core"
 need_not "$XDG_DATA_HOME/lerp/qml/UI"
-need_not "$XDG_DATA_HOME/lerp/qml/SettingsCore"
+need_not "$XDG_DATA_HOME/lerp/qml/Lerp/Settings"
 need_not "$XDG_DATA_HOME/lerp/licenses"
 need_not "$XDG_BIN_HOME/lerp"
 need_not "$XDG_BIN_HOME/lerp-portal"
@@ -250,8 +250,8 @@ fi
 grep -q 'action contains a tab or newline' "$out" || fail 'installer did not explain the invalid separator'
 
 # Pure source trees (such as lerp-core-qml) must prune stale files removed upstream.
-mkdir -p "$TMP/core-src/qml/LerpCore"
-printf 'module LerpCore\n' >"$TMP/core-src/qml/LerpCore/qmldir"
+mkdir -p "$TMP/core-src/qml/Lerp/Core"
+printf 'module Lerp.Core\n' >"$TMP/core-src/qml/Lerp/Core/qmldir"
 cat >"$TMP/prune.toml" <<'EOF'
 manifest_version = 1
 [project]
@@ -260,17 +260,17 @@ version = "test"
 id = "lerp-core-qml"
 type = "tree"
 repo = "core"
-source = "qml/LerpCore"
-destination = "@data@/lerp/qml/LerpCore"
+source = "qml/Lerp/Core"
+destination = "@data@/lerp/qml/Lerp/Core"
 EOF
 LERP_CORE_DIR="$TMP/core-src" LERP_MANIFEST="$TMP/prune.toml" \
     "$ROOT/install.sh" --skip-deps --skip-build --no-start >"$out" 2>&1 \
     || { cat "$out" >&2; fail 'prune initial install failed'; }
-printf 'stale\n' >"$XDG_DATA_HOME/lerp/qml/LerpCore/Deleted.qml"
+printf 'stale\n' >"$XDG_DATA_HOME/lerp/qml/Lerp/Core/Deleted.qml"
 LERP_CORE_DIR="$TMP/core-src" LERP_MANIFEST="$TMP/prune.toml" \
     "$ROOT/install.sh" --skip-deps --skip-build --no-start >"$out" 2>&1 \
     || { cat "$out" >&2; fail 'prune resync failed'; }
-need "$XDG_DATA_HOME/lerp/qml/LerpCore/qmldir"
-need_not "$XDG_DATA_HOME/lerp/qml/LerpCore/Deleted.qml"
+need "$XDG_DATA_HOME/lerp/qml/Lerp/Core/qmldir"
+need_not "$XDG_DATA_HOME/lerp/qml/Lerp/Core/Deleted.qml"
 
 printf 'install-smoke: ok\n'

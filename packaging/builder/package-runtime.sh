@@ -78,8 +78,8 @@ Plugins = plugins
 QmlImports = qml
 EOF
 
-if [ -d "$STAGE/qml/LerpFiles" ]; then
-    cat > "$STAGE/qml/LerpFiles/qt.conf" <<'EOF'
+if [ -d "$STAGE/qml/Lerp/Files" ]; then
+    cat > "$STAGE/qml/Lerp/Files/qt.conf" <<'EOF'
 [Paths]
 Prefix = ../..
 Libraries = lib
@@ -215,9 +215,9 @@ for bin in "$STAGE/bin/Hyprland" "$STAGE/bin/start-hyprland" "$STAGE/bin/hyprctl
            "$STAGE/bin/qs" "$STAGE/bin/lerp-dev" "$STAGE/bin/lerp-portal" "$STAGE/bin/awww" "$STAGE/bin/cliphist" \
            "$STAGE/bin/greetd" "$STAGE/bin/agreety" \
            "$STAGE/libexec/xdg-desktop-portal-hyprland" \
-           "$STAGE/qml/SettingsCore/libsettingscoreplugin.so" \
-           "$STAGE/qml/LerpFiles/liblerpfilesplugin.so" \
-           "$STAGE/qml/LerpFiles/lerp-icon-cache"; do
+           "$STAGE/qml/Lerp/Settings/libsettingscoreplugin.so" \
+           "$STAGE/qml/Lerp/Files/liblerpfilesplugin.so" \
+           "$STAGE/qml/Lerp/Files/lerp-icon-cache"; do
     [ -e "$bin" ] || continue
     if ldd "$bin" 2>&1 | grep -q 'not found'; then
         echo "MISSING LIB in $bin:" >&2

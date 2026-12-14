@@ -62,7 +62,7 @@ stdenv.mkDerivation {
       -DSETTINGSCORE_QML_INSTALL_DIR=lib/lerp/qml \
       -DSETTINGSCORE_INSTALL_SYSHELPER=ON \
       -DSETTINGSCORE_BUILD_TESTS=OFF \
-      -DSETTINGSCORE_SCHEMA_DIR="${coreSrc}/qml/LerpCore/settings/schema"
+      -DSETTINGSCORE_SCHEMA_DIR="${coreSrc}/qml/Lerp/Core/settings/schema"
     cmake --build build-settings-core -j"$NIX_BUILD_CORES"
 
     cmake -S "${lerpSrc}/tools/lerp-dev" -B build-lerp-dev -G Ninja \
@@ -82,7 +82,7 @@ stdenv.mkDerivation {
     cmake --install build-lerp-dev
 
     mkdir -p "$out/share/lerp/qml" "$out/bin"
-    cp -a "${coreSrc}/qml/LerpCore" "$out/share/lerp/qml/"
+    cp -a "${coreSrc}/qml/Lerp/Core" "$out/share/lerp/qml/"
     for f in "${coreSrc}/bin/"*; do
       if [ -f "$f" ]; then
         install -Dm755 "$f" "$out/bin/$(basename -- "$f")"

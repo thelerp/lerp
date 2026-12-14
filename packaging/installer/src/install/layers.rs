@@ -138,6 +138,10 @@ pub(super) fn wire_runtime_links(
                 );
                 continue;
             }
+            if let Some(parent) = dest.parent() {
+                fs::create_dir_all(parent)
+                    .map_err(|e| format!("create {}: {e}", parent.display()))?;
+            }
             atomic_symlink(&src, &dest)?;
             record_installed_symlink(installed_files, dest, &src);
         }
@@ -213,11 +217,15 @@ pub(super) fn wire_desktop_links(
 
     for (src, name) in [
         (qs_dir.join("Lerp/ui"), "UI"),
-        (qs_dir.join("LerpSurfaceKit"), "LerpSurfaceKit"),
+        (qs_dir.join("LerpSurfaceKit"), "Look/Surface"),
     ] {
         if src.join("qmldir").is_file() {
             let link = paths.data_home.join("lerp/qml").join(name);
             if !is_non_symlink_dir(&link) {
+                if let Some(parent) = link.parent() {
+                    fs::create_dir_all(parent)
+                        .map_err(|e| format!("create {}: {e}", parent.display()))?;
+                }
                 atomic_symlink(&src, &link)?;
                 record_installed_symlink(installed_files, link, &src);
             }

@@ -44,14 +44,16 @@ QString findQmlRuntime()
 
 QString findUiDir()
 {
-    const QString root = Manifest::rootFromExecutable();
-    const QStringList candidates = {
+    QStringList candidates = {
         shellDir() + QStringLiteral("/ui"),
-        root + QStringLiteral("/../mac/config/quickshell/Mac/ui"),
-        configHome() + QStringLiteral("/quickshell/Lerp/ui"),
-        configHome() + QStringLiteral("/quickshell/Mac/ui"),
-        dataHome() + QStringLiteral("/lerp/qml/UI"),
     };
+    const QString lookEnv = qEnvironmentVariable("LERP_LOOK_DIR");
+    if (!lookEnv.isEmpty()) {
+        candidates << lookEnv + QStringLiteral("/desktop/ui");
+        candidates << lookEnv + QStringLiteral("/config/quickshell/Mac/ui");
+    }
+    candidates << configHome() + QStringLiteral("/quickshell/Lerp/ui")
+               << dataHome() + QStringLiteral("/lerp/qml/UI");
     for (const QString &cand : candidates) {
         if (QFileInfo(cand + QStringLiteral("/qmldir")).isFile())
             return QFileInfo(cand).canonicalFilePath();

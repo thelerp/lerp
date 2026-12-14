@@ -168,8 +168,12 @@ QString Manifest::repoRoot(const QString &repoName, const QString &sessionRoot)
     QString env;
     if (repoName == QLatin1String("core")) {
         env = qEnvironmentVariable("LERP_CORE_DIR");
+    } else if (repoName == QLatin1String("greeter")) {
+        env = qEnvironmentVariable("LERP_GREETER_DIR");
     } else if (repoName == QLatin1String("mac")) {
-        env = qEnvironmentVariable("LERP_MAC_DIR");
+        env = qEnvironmentVariable("LERP_LOOK_DIR");
+        if (env.isEmpty())
+            env = qEnvironmentVariable("LERP_MAC_DIR");
     } else if (repoName == QLatin1String("hyprlerp")) {
         env = qEnvironmentVariable("HYPRLERP_DIR");
         if (env.isEmpty())
@@ -179,6 +183,10 @@ QString Manifest::repoRoot(const QString &repoName, const QString &sessionRoot)
         return QDir::isAbsolutePath(env)
             ? QDir::cleanPath(env)
             : QDir::cleanPath(QDir::current().absoluteFilePath(env));
+    }
+    if ((repoName == QLatin1String("core") || repoName == QLatin1String("greeter"))
+        && QDir(sessionRoot + QLatin1Char('/') + repoName).exists()) {
+        return QDir::cleanPath(sessionRoot + QLatin1Char('/') + repoName);
     }
     return QDir::cleanPath(sessionRoot + QStringLiteral("/../") + repoName);
 }
