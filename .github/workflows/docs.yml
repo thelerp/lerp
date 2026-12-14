@@ -150,12 +150,18 @@ jobs:
                   encoding="utf-8",
               )
           PY
-      - uses: actions/configure-pages@983d7736d9b0ae728b81ab479565c72886d7745b # v5
+      - name: Package Pages artifact tarball
         if: github.event_name != 'pull_request'
-      - uses: actions/upload-pages-artifact@56afc609e74202658d3ffba0e8f6dda462b719fa # v3
+        run: |
+          mkdir -p _pages
+          tar --dereference --hard-dereference --sort=name --owner=0 --group=0 --numeric-owner \
+            -cvf _pages/artifact.tar -C _site .
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
         if: github.event_name != 'pull_request'
         with:
-          path: _site
+          name: github-pages
+          path: _pages/artifact.tar
+          retention-days: 1
 
   deploy:
     if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
