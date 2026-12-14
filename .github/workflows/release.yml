@@ -22,6 +22,11 @@ on:
         description: "Reuse build artifacts from this run ID; skips build jobs and runs verify (+ publish) only"
         required: false
         default: ""
+      force_rebuild:
+        description: "Force a full from-scratch rebuild (disables nightly input-hash artifact reuse)"
+        required: false
+        type: boolean
+        default: false
   workflow_call:
     inputs:
       channel:
@@ -39,6 +44,11 @@ on:
         required: false
         type: string
         default: ""
+      force_rebuild:
+        description: "Force a full from-scratch rebuild"
+        required: false
+        type: boolean
+        default: false
     secrets:
       MINISIGN_SECRET_KEY:
         required: false
@@ -67,61 +77,31 @@ jobs:
       hyprlerp_ref: ${{ steps.meta.outputs.hyprlerp_ref }}
       quicklerp_ref: ${{ steps.meta.outputs.quicklerp_ref }}
       greetlerp_ref: ${{ steps.meta.outputs.greetlerp_ref }}
+      runtime_input_hash: ${{ steps.meta.outputs.runtime_input_hash }}
+      assets_input_hash: ${{ steps.meta.outputs.assets_input_hash }}
+      installer_input_hash: ${{ steps.meta.outputs.installer_input_hash }}
+      native_input_hash: ${{ steps.meta.outputs.native_input_hash }}
+      reuse_runtime: ${{ steps.meta.outputs.reuse_runtime }}
+      reused_runtime_sha256: ${{ steps.meta.outputs.reused_runtime_sha256 }}
+      reuse_assets: ${{ steps.meta.outputs.reuse_assets }}
+      reused_assets_sha256: ${{ steps.meta.outputs.reused_assets_sha256 }}
+      reuse_installer: ${{ steps.meta.outputs.reuse_installer }}
+      reused_installer_sha256: ${{ steps.meta.outputs.reused_installer_sha256 }}
+      run_verify_native: ${{ steps.meta.outputs.run_verify_native }}
+      prev_native_verified_match: ${{ steps.meta.outputs.prev_native_verified_match }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - name: Resolve release channel and component refs
+      - name: Resolve release commits, input hashes, and reuse plan
         id: meta
-        run: |
-          python3 - <<'PY' >> "$GITHUB_OUTPUT"
-          import os, tomllib
-
-          in_channel = os.environ.get("IN_CHANNEL", "").strip()
-          in_version = os.environ.get("IN_VERSION", "").strip()
-          ref_name = os.environ.get("GITHUB_REF_NAME", "").strip()
-          ref_full = os.environ.get("GITHUB_REF", "").strip()
-          gh_sha = os.environ.get("GITHUB_SHA", "").strip()
-
-          if in_channel == "nightly" or in_version == "nightly":
-              channel = "nightly"
-              tag = "nightly"
-          else:
-              channel = "stable"
-              tag = in_version or ref_name
-
-          version = tag[1:] if tag.startswith("v") else tag
-
-          refs = {
-              "lerp_ref": gh_sha or ref_name or "main",
-              "mac_ref": "main",
-              "hyprlerp_ref": "main",
-              "quicklerp_ref": "main",
-              "greetlerp_ref": "main",
-          }
-
-          lock_path = "channels/stable.lock"
-          if channel == "stable" and os.path.isfile(lock_path):
-              with open(lock_path, "rb") as f:
-                  lock = tomllib.load(f)
-              if lock.get("lerp_release") == tag or not ref_full.startswith("refs/tags/"):
-                  c = lock.get("repos", {}).get("mac", {}).get("commit", "")
-                  if len(c) == 40:
-                      refs["mac_ref"] = c
-                  for name in ("hyprlerp", "quicklerp", "greetlerp"):
-                      c = lock.get("packages", {}).get(name, {}).get("commit", "")
-                      if len(c) == 40:
-                          refs[f"{name}_ref"] = c
-
-          print(f"channel={channel}")
-          print(f"tag={tag}")
-          print(f"version={version}")
-          for k, v in refs.items():
-              print(f"{k}={v}")
-          PY
         env:
           IN_CHANNEL: ${{ inputs.channel }}
           IN_VERSION: ${{ inputs.version }}
+          REUSE_RUN_ID: ${{ inputs.reuse_run_id }}
+          FORCE_REBUILD: ${{ inputs.force_rebuild == true }}
+          MINISIGN_PUBKEY: ${{ vars.MINISIGN_PUBKEY }}
+        run: python3 packaging/release-inputs.py --lerp-dir .
 
   verify-integration:
     if: inputs.reuse_run_id == ''
@@ -194,13 +174,38 @@ jobs:
         with:
           ref: ${{ needs.resolve-meta.outputs.lerp_ref }}
           persist-credentials: false
+      - name: Reuse unchanged lerp-up binary from nightly release
+        id: reuse_inst
+        if: needs.resolve-meta.outputs.reuse_installer == 'true'
+        env:
+          EXPECTED_SHA256: ${{ needs.resolve-meta.outputs.reused_installer_sha256 }}
+        run: |
+          mkdir -p out
+          url="https://github.com/${GITHUB_REPOSITORY}/releases/download/nightly/lerp-up-x86_64-linux-musl"
+          if curl --proto '=https' --tlsv1.2 -fsSL "$url" -o out/lerp-up-x86_64-linux-musl; then
+            actual=$(sha256sum out/lerp-up-x86_64-linux-musl | awk '{print $1}')
+            if [ "$actual" = "$EXPECTED_SHA256" ]; then
+              chmod 755 out/lerp-up-x86_64-linux-musl
+              (cd out && sha256sum lerp-up-x86_64-linux-musl > lerp-up-x86_64-linux-musl.sha256)
+              echo "Reused verified lerp-up-x86_64-linux-musl ($actual)"
+              echo "ok=true" >> "$GITHUB_OUTPUT"
+              exit 0
+            fi
+            echo "Warning: reused lerp-up sha256 mismatch ($actual != $EXPECTED_SHA256); rebuilding" >&2
+          else
+            echo "Warning: failed to download previous nightly lerp-up; rebuilding" >&2
+          fi
+          rm -f out/lerp-up-x86_64-linux-musl out/lerp-up-x86_64-linux-musl.sha256
+          echo "ok=false" >> "$GITHUB_OUTPUT"
       - name: Install Rust musl toolchain
+        if: steps.reuse_inst.outputs.ok != 'true'
         run: |
           rustup target add x86_64-unknown-linux-musl
           sudo rm -f /etc/apt/sources.list.d/microsoft-prod.list
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends musl-tools
       - name: Test and build static lerp-up
+        if: steps.reuse_inst.outputs.ok != 'true'
         working-directory: packaging/installer
         env:
           LERP_MINISIGN_PUBKEY: ${{ vars.MINISIGN_PUBKEY }}
@@ -209,13 +214,18 @@ jobs:
           cargo test --locked --target x86_64-unknown-linux-musl
           cargo build --locked --release --target x86_64-unknown-linux-musl
       - name: Stage installer artifacts
+        env:
+          REUSED_OK: ${{ steps.reuse_inst.outputs.ok }}
         run: |
           mkdir -p out
-          cp packaging/installer/target/x86_64-unknown-linux-musl/release/lerp-up out/lerp-up-x86_64-linux-musl
+          if [ "$REUSED_OK" != "true" ]; then
+            cp packaging/installer/target/x86_64-unknown-linux-musl/release/lerp-up out/lerp-up-x86_64-linux-musl
+            chmod 755 out/lerp-up-x86_64-linux-musl
+            (cd out && sha256sum lerp-up-x86_64-linux-musl > lerp-up-x86_64-linux-musl.sha256)
+          fi
           cp packaging/install.sh out/install.sh
           cp packaging/verify-distro.sh out/verify-distro.sh
-          chmod 755 out/lerp-up-x86_64-linux-musl out/install.sh out/verify-distro.sh
-          (cd out && sha256sum lerp-up-x86_64-linux-musl > lerp-up-x86_64-linux-musl.sha256)
+          chmod 755 out/install.sh out/verify-distro.sh
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: installer
@@ -227,10 +237,6 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 120
     steps:
-      - name: Free runner disk space
-        run: |
-          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL
-          df -h
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ needs.resolve-meta.outputs.lerp_ref }}
@@ -242,25 +248,6 @@ jobs:
           ref: ${{ needs.resolve-meta.outputs.mac_ref }}
           path: src/mac
           persist-credentials: false
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          repository: thelerp/hyprlerp
-          ref: ${{ needs.resolve-meta.outputs.hyprlerp_ref }}
-          submodules: recursive
-          path: src/hyprlerp
-          persist-credentials: false
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          repository: thelerp/quicklerp
-          ref: ${{ needs.resolve-meta.outputs.quicklerp_ref }}
-          path: src/quicklerp
-          persist-credentials: false
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          repository: thelerp/greetlerp
-          ref: ${{ needs.resolve-meta.outputs.greetlerp_ref }}
-          path: src/greetlerp
-          persist-credentials: false
       - name: Resolve version and SOURCE_DATE_EPOCH
         id: ver
         env:
@@ -268,9 +255,60 @@ jobs:
         run: |
           echo "version=${RESOLVED_VERSION}" >> "$GITHUB_OUTPUT"
           echo "source_date_epoch=$(git -C src/lerp log -1 --format=%ct)" >> "$GITHUB_OUTPUT"
+      - name: Reuse unchanged lerp-runtime from nightly release
+        id: reuse_rt
+        if: needs.resolve-meta.outputs.reuse_runtime == 'true'
+        env:
+          EXPECTED_SHA256: ${{ needs.resolve-meta.outputs.reused_runtime_sha256 }}
+        run: |
+          mkdir -p out
+          url="https://github.com/${GITHUB_REPOSITORY}/releases/download/nightly/lerp-runtime-x86_64.tar.zst"
+          if curl --proto '=https' --tlsv1.2 -fsSL "$url" -o out/lerp-runtime-x86_64.tar.zst; then
+            actual=$(sha256sum out/lerp-runtime-x86_64.tar.zst | awk '{print $1}')
+            if [ "$actual" = "$EXPECTED_SHA256" ]; then
+              (cd out && sha256sum lerp-runtime-x86_64.tar.zst > lerp-runtime-x86_64.tar.zst.sha256)
+              echo "Reused verified lerp-runtime-x86_64.tar.zst ($actual)"
+              echo "ok=true" >> "$GITHUB_OUTPUT"
+              exit 0
+            fi
+            echo "Warning: reused lerp-runtime sha256 mismatch ($actual != $EXPECTED_SHA256); rebuilding" >&2
+          else
+            echo "Warning: failed to download previous nightly lerp-runtime; rebuilding" >&2
+          fi
+          rm -f out/lerp-runtime-x86_64.tar.zst out/lerp-runtime-x86_64.tar.zst.sha256
+          echo "ok=false" >> "$GITHUB_OUTPUT"
+      - name: Free runner disk space
+        if: steps.reuse_rt.outputs.ok != 'true'
+        run: |
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL
+          df -h
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        if: steps.reuse_rt.outputs.ok != 'true'
+        with:
+          repository: thelerp/hyprlerp
+          ref: ${{ needs.resolve-meta.outputs.hyprlerp_ref }}
+          submodules: recursive
+          path: src/hyprlerp
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        if: steps.reuse_rt.outputs.ok != 'true'
+        with:
+          repository: thelerp/quicklerp
+          ref: ${{ needs.resolve-meta.outputs.quicklerp_ref }}
+          path: src/quicklerp
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        if: steps.reuse_rt.outputs.ok != 'true'
+        with:
+          repository: thelerp/greetlerp
+          ref: ${{ needs.resolve-meta.outputs.greetlerp_ref }}
+          path: src/greetlerp
+          persist-credentials: false
       - name: Set up Docker Buildx
+        if: steps.reuse_rt.outputs.ok != 'true'
         uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4
       - name: Build base builder image (cached)
+        if: steps.reuse_rt.outputs.ok != 'true'
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7
         env:
           DOCKER_BUILD_NO_SUMMARY: "true"
@@ -282,12 +320,14 @@ jobs:
           cache-from: type=gha,scope=lerp-builder-base
           cache-to: type=gha,scope=lerp-builder-base,mode=min
       - name: Extract base OCI layout for deps stage
+        if: steps.reuse_rt.outputs.ok != 'true'
         run: |
           mkdir -p /tmp/lerp-builder-base-oci
           tar -xf /tmp/lerp-builder-base.tar -C /tmp/lerp-builder-base-oci
           rm -f /tmp/lerp-builder-base.tar
       - name: Read pinned Hypr* commits from hyprlerp/flake.lock
         id: hyprdeps
+        if: steps.reuse_rt.outputs.ok != 'true'
         run: |
           python3 - src/hyprlerp/flake.lock >> "$GITHUB_OUTPUT" <<'PY'
           import json, sys
@@ -309,6 +349,7 @@ jobs:
               print(f"{key}={rev}")
           PY
       - name: Build deps builder image (cached)
+        if: steps.reuse_rt.outputs.ok != 'true'
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7
         env:
           DOCKER_BUILD_NO_SUMMARY: "true"
@@ -333,8 +374,10 @@ jobs:
           cache-from: type=gha,scope=lerp-builder-deps
           cache-to: type=gha,scope=lerp-builder-deps,mode=min
       - name: Clean temporary base OCI layout
+        if: steps.reuse_rt.outputs.ok != 'true'
         run: rm -rf /tmp/lerp-builder-base-oci
       - name: Build and package lerp-runtime
+        if: steps.reuse_rt.outputs.ok != 'true'
         env:
           SOURCE_DATE_EPOCH: ${{ steps.ver.outputs.source_date_epoch }}
         run: |
@@ -350,15 +393,44 @@ jobs:
           PKG_VERSION: ${{ steps.ver.outputs.version }}
           SOURCE_DATE_EPOCH: ${{ steps.ver.outputs.source_date_epoch }}
         run: |
-          sudo rm -f /etc/apt/sources.list.d/microsoft-prod.list
-          sudo apt-get update && sudo apt-get install -y --no-install-recommends zstd
+          if ! command -v zstd >/dev/null 2>&1; then
+            sudo rm -f /etc/apt/sources.list.d/microsoft-prod.list
+            sudo apt-get update && sudo apt-get install -y --no-install-recommends zstd
+          fi
           OUT_DIR="$PWD/out" ROOT="$PWD/src" LERP_REPO_DIR="$PWD/src/lerp" \
             bash src/lerp/packaging/builder/package-desktop.sh "$PKG_VERSION"
+      - name: Reuse unchanged lerp-assets from nightly release
+        id: reuse_as
+        if: needs.resolve-meta.outputs.reuse_assets == 'true'
+        env:
+          PKG_VERSION: ${{ steps.ver.outputs.version }}
+          EXPECTED_SHA256: ${{ needs.resolve-meta.outputs.reused_assets_sha256 }}
+        run: |
+          mkdir -p out
+          as_file="lerp-assets-${PKG_VERSION}.tar.zst"
+          url="https://github.com/${GITHUB_REPOSITORY}/releases/download/nightly/${as_file}"
+          if curl --proto '=https' --tlsv1.2 -fsSL "$url" -o "out/${as_file}"; then
+            actual=$(sha256sum "out/${as_file}" | awk '{print $1}')
+            if [ "$actual" = "$EXPECTED_SHA256" ]; then
+              (cd out && sha256sum "${as_file}" > "${as_file}.sha256")
+              echo "Reused verified ${as_file} ($actual)"
+              echo "ok=true" >> "$GITHUB_OUTPUT"
+              exit 0
+            fi
+            echo "Warning: reused ${as_file} sha256 mismatch ($actual != $EXPECTED_SHA256); rebuilding" >&2
+          else
+            echo "Warning: failed to download previous nightly ${as_file}; rebuilding" >&2
+          fi
+          rm -f "out/${as_file}" "out/${as_file}.sha256"
+          echo "ok=false" >> "$GITHUB_OUTPUT"
       - name: Package lerp-assets
+        if: steps.reuse_as.outputs.ok != 'true'
         env:
           PKG_VERSION: ${{ steps.ver.outputs.version }}
           SOURCE_DATE_EPOCH: ${{ steps.ver.outputs.source_date_epoch }}
         run: |
+          sudo rm -f /etc/apt/sources.list.d/microsoft-prod.list
+          sudo apt-get update
           sudo apt-get install -y --no-install-recommends adwaita-icon-theme hicolor-icon-theme unzip librsvg2-bin python3-pil
           mkdir -p assets-src/inter assets-src/mono assets-src/icons
           curl -fsSL --proto '=https' --tlsv1.2 https://github.com/rsms/inter/releases/download/v4.1/Inter-4.1.zip -o /tmp/inter.zip
@@ -380,16 +452,26 @@ jobs:
             JETBRAINS_FONT_DIR="$PWD/assets-src/mono" ICONS_USER_DIR="$PWD/assets-src/icons" \
             bash src/lerp/packaging/builder/package-assets.sh "$PKG_VERSION"
       - name: Record component commit SHAs
+        env:
+          LERP_SHA: ${{ needs.resolve-meta.outputs.lerp_ref }}
+          MAC_SHA: ${{ needs.resolve-meta.outputs.mac_ref }}
+          HYPRLERP_SHA: ${{ needs.resolve-meta.outputs.hyprlerp_ref }}
+          QUICKLERP_SHA: ${{ needs.resolve-meta.outputs.quicklerp_ref }}
+          GREETLERP_SHA: ${{ needs.resolve-meta.outputs.greetlerp_ref }}
         run: |
           {
-            for r in lerp mac hyprlerp quicklerp greetlerp; do
-              printf '%s=%s\n' "$r" "$(git -C "src/$r" rev-parse --short HEAD)"
-            done
+            printf 'lerp=%.7s\n' "$LERP_SHA"
+            printf 'mac=%.7s\n' "$MAC_SHA"
+            printf 'hyprlerp=%.7s\n' "$HYPRLERP_SHA"
+            printf 'quicklerp=%.7s\n' "$QUICKLERP_SHA"
+            printf 'greetlerp=%.7s\n' "$GREETLERP_SHA"
           } | tee out/VERSIONS.txt
           {
-            for r in lerp mac hyprlerp quicklerp greetlerp; do
-              printf '%s=%s\n' "$r" "$(git -C "src/$r" rev-parse HEAD)"
-            done
+            printf 'lerp=%s\n' "$LERP_SHA"
+            printf 'mac=%s\n' "$MAC_SHA"
+            printf 'hyprlerp=%s\n' "$HYPRLERP_SHA"
+            printf 'quicklerp=%s\n' "$QUICKLERP_SHA"
+            printf 'greetlerp=%s\n' "$GREETLERP_SHA"
           } > out/VERSIONS_FULL.txt
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -468,7 +550,7 @@ jobs:
           fi
 
   verify-native:
-    if: ${{ always() && !cancelled() && inputs.reuse_run_id == '' && needs.verify-integration.result == 'success' }}
+    if: ${{ always() && !cancelled() && inputs.reuse_run_id == '' && needs.resolve-meta.outputs.run_verify_native == 'true' && needs.verify-integration.result == 'success' }}
     needs: [resolve-meta, verify-integration]
     runs-on: ubuntu-24.04
     timeout-minutes: 90
@@ -532,7 +614,7 @@ jobs:
               --src-root /src
 
   publish-release:
-    if: ${{ always() && !cancelled() && (startsWith(github.ref, 'refs/tags/v') || (github.event_name == 'workflow_dispatch' && (inputs.version == 'nightly' || inputs.channel == 'nightly')) || github.event_name == 'workflow_call') && needs.verify-distros.result == 'success' && (inputs.reuse_run_id != '' || (needs.verify-native.result == 'success' && needs.build-installer.result == 'success' && needs.build-runtime-and-desktop.result == 'success')) }}
+    if: ${{ always() && !cancelled() && (startsWith(github.ref, 'refs/tags/v') || (github.event_name == 'workflow_dispatch' && (inputs.version == 'nightly' || inputs.channel == 'nightly')) || github.event_name == 'workflow_call') && needs.verify-distros.result == 'success' && (inputs.reuse_run_id != '' || (needs.build-installer.result == 'success' && needs.build-runtime-and-desktop.result == 'success' && ((needs.resolve-meta.outputs.run_verify_native == 'true' && needs.verify-native.result == 'success') || (needs.resolve-meta.outputs.run_verify_native != 'true' && needs.verify-native.result == 'skipped')))) }}
     needs: [resolve-meta, build-installer, build-runtime-and-desktop, verify-distros, verify-native]
     environment: release
     permissions:
@@ -560,6 +642,13 @@ jobs:
           RELEASE_CHANNEL: ${{ needs.resolve-meta.outputs.channel }}
           RELEASE_TAG: ${{ needs.resolve-meta.outputs.tag }}
           RELEASE_VERSION: ${{ needs.resolve-meta.outputs.version }}
+          RUNTIME_INPUT_HASH: ${{ needs.resolve-meta.outputs.runtime_input_hash }}
+          ASSETS_INPUT_HASH: ${{ needs.resolve-meta.outputs.assets_input_hash }}
+          INSTALLER_INPUT_HASH: ${{ needs.resolve-meta.outputs.installer_input_hash }}
+          NATIVE_INPUT_HASH: ${{ needs.resolve-meta.outputs.native_input_hash }}
+          REUSE_RUN_ID: ${{ inputs.reuse_run_id }}
+          VERIFY_NATIVE_RESULT: ${{ needs.verify-native.result }}
+          PREV_NATIVE_VERIFIED_MATCH: ${{ needs.resolve-meta.outputs.prev_native_verified_match }}
         run: |
           mkdir -p release-files
           cp artifacts/installer/* artifacts/bundles/* release-files/
@@ -573,6 +662,32 @@ jobs:
           dt_sha=$(awk '{print $1}' "release-files/${dt_file}.sha256")
           as_file=$(basename "$(ls release-files/lerp-assets-*.tar.zst | head -n 1)")
           as_sha=$(awk '{print $1}' "release-files/${as_file}.sha256")
+          inst_sha=$(awk '{print $1}' release-files/lerp-up-x86_64-linux-musl.sha256)
+          native_verified="false"
+          if [ -z "$REUSE_RUN_ID" ] && { [ "$VERIFY_NATIVE_RESULT" = "success" ] || [ "$PREV_NATIVE_VERIFIED_MATCH" = "true" ]; }; then
+            native_verified="true"
+          elif [ -n "$REUSE_RUN_ID" ] && [ "$PREV_NATIVE_VERIFIED_MATCH" = "true" ]; then
+            native_verified="true"
+          fi
+          NATIVE_VERIFIED="$native_verified" RT_SHA="$rt_sha" AS_FILE="$as_file" AS_SHA="$as_sha" INST_SHA="$inst_sha" python3 - <<'PY'
+          import json, os
+          doc = {
+              "schema_version": 1,
+              "runtime_input_hash": os.environ["RUNTIME_INPUT_HASH"],
+              "assets_input_hash": os.environ["ASSETS_INPUT_HASH"],
+              "installer_input_hash": os.environ["INSTALLER_INPUT_HASH"],
+              "native_input_hash": os.environ["NATIVE_INPUT_HASH"],
+              "native_verified": os.environ["NATIVE_VERIFIED"] == "true",
+              "artifacts": {
+                  "runtime": {"name": "lerp-runtime-x86_64.tar.zst", "sha256": os.environ["RT_SHA"]},
+                  "assets": {"name": os.environ["AS_FILE"], "sha256": os.environ["AS_SHA"]},
+                  "installer": {"name": "lerp-up-x86_64-linux-musl", "sha256": os.environ["INST_SHA"]},
+              },
+          }
+          with open("release-files/INPUT_HASHES.json", "w", encoding="utf-8") as fh:
+              json.dump(doc, fh, indent=2)
+              fh.write("\n")
+          PY
           components_json="{}"
           if [ -f release-files/VERSIONS_FULL.txt ]; then
             components_json=$(jq -Rn '[inputs | select(length > 0) | split("=") | {(.[0]): .[1]}] | add // {}' release-files/VERSIONS_FULL.txt)
@@ -600,7 +715,7 @@ jobs:
           if [ "${channel}" = "nightly" ]; then
             sed -i 's/^DEFAULT_TAG=""$/DEFAULT_TAG="nightly"/; s/^DEFAULT_CHANNEL=""$/DEFAULT_CHANNEL="nightly"/' release-files/install.sh
           fi
-          (cd release-files && sha256sum install.sh lerp-up-x86_64-linux-musl lerp-runtime-x86_64.tar.zst "${dt_file}" "${as_file}" release-manifest.json > SHA256SUMS)
+          (cd release-files && sha256sum install.sh lerp-up-x86_64-linux-musl lerp-runtime-x86_64.tar.zst "${dt_file}" "${as_file}" release-manifest.json INPUT_HASHES.json > SHA256SUMS)
           echo "tag_name=${tag}" >> "$GITHUB_OUTPUT"
           if [ "${channel}" = "nightly" ]; then
             echo "release_name=Nightly" >> "$GITHUB_OUTPUT"
@@ -683,6 +798,7 @@ jobs:
             release-files/lerp-desktop-*.tar.zst
             release-files/lerp-assets-*.tar.zst
             release-files/release-manifest.json
+            release-files/INPUT_HASHES.json
             release-files/SHA256SUMS
       - uses: softprops/action-gh-release@76df9a0d4636bcedaa4271df5a97749b18adabf5 # v3
         with:
@@ -702,7 +818,8 @@ jobs:
           base="https://github.com/${GITHUB_REPOSITORY}/releases/download/${tag}"
           for attempt in 1 2 3 4 5; do
             if curl -fsSL "${base}/install.sh" -o /tmp/published-install.sh \
-               && curl -fsSL "${base}/release-manifest.json" | jq -e '(.channel == "stable" or .channel == "nightly") and .runtime.sha256 and .desktop.sha256 and .assets.sha256' >/dev/null; then
+               && curl -fsSL "${base}/release-manifest.json" | jq -e '(.channel == "stable" or .channel == "nightly") and .runtime.sha256 and .desktop.sha256 and .assets.sha256' >/dev/null \
+               && curl -fsSL "${base}/INPUT_HASHES.json" | jq -e '.schema_version == 1 and .artifacts.runtime.sha256' >/dev/null; then
               break
             fi
             [ "$attempt" -lt 5 ] || { echo "ERROR: published release URLs not reachable at ${base}" >&2; exit 1; }
