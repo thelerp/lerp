@@ -1,4 +1,4 @@
-use super::{InstallPlan, InstallPaths, ReleaseInputs};
+use super::{InstallPaths, InstallPlan, ReleaseInputs};
 use crate::codecs;
 use crate::distro::PrivilegeElevator;
 use crate::ledger::{ConfigMode, InstallLedger, ReleaseChannel};
@@ -55,7 +55,10 @@ pub(super) fn print_install_plan(plan: &InstallPlan<'_>) {
     println!("  Profile:      {}", plan.opts.profile);
     println!("  Config mode:  {}", plan.opts.config_mode);
     println!("  User-only:    {}", plan.opts.user_only);
-    println!("  GPU vendors:  {}", format_gpu_vendors(&plan.probe.gpu_vendors));
+    println!(
+        "  GPU vendors:  {}",
+        format_gpu_vendors(&plan.probe.gpu_vendors)
+    );
 
     if plan.missing_packages.is_empty() {
         println!(
@@ -184,7 +187,10 @@ pub(super) fn print_update_plan(
     println!("Dry-run update plan:");
     println!("  Current version:  {}", old_ledger.version);
     println!("  Target version:   {new_version}");
-    println!("  Channel:          {} -> {new_channel}", old_ledger.channel);
+    println!(
+        "  Channel:          {} -> {new_channel}",
+        old_ledger.channel
+    );
     println!("  Prefix:           {}", paths.prefix.display());
     if reuse_runtime {
         println!(

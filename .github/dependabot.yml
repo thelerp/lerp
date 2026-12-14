@@ -18,3 +18,7 @@ updates:
       interval: weekly
     commit-message:
       prefix: "ci(docker)"
+    ignore:
+      # Keep Ubuntu 24.04 (glibc 2.39) as the universal runtime ABI floor; only accept 24.04 digest bumps.
+      - dependency-name: "ubuntu"
+        versions: [">= 25"]

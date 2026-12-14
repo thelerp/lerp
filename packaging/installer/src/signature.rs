@@ -40,8 +40,8 @@ pub fn verify_bytes_with_pubkey(
     signature_text: &str,
     pubkey_raw: &str,
 ) -> Result<(), String> {
-    let key_b64 = normalize_pubkey(pubkey_raw)
-        .ok_or_else(|| "Minisign public key is empty".to_string())?;
+    let key_b64 =
+        normalize_pubkey(pubkey_raw).ok_or_else(|| "Minisign public key is empty".to_string())?;
     let pk = PublicKey::from_base64(&key_b64)
         .map_err(|e| format!("invalid Minisign public key: {e}"))?;
     let sig = Signature::decode(signature_text)
@@ -144,14 +144,9 @@ wLMDjy9FLAuxZ3q4NlEvkgtyhrr0gtTu6KC4KBJdITbbOeAi1zBIYo0v4iTgt8jJpIidRJnp94ABQkJA
         fs::write(&manifest_path, b"test").unwrap();
 
         // Missing key + require_signature -> error
-        let err = verify_manifest_bytes(
-            manifest_path.to_str().unwrap(),
-            b"test",
-            false,
-            None,
-            true,
-        )
-        .unwrap_err();
+        let err =
+            verify_manifest_bytes(manifest_path.to_str().unwrap(), b"test", false, None, true)
+                .unwrap_err();
         assert!(err.contains("no Minisign public key"));
 
         // Key present + missing sidecar + require_signature -> error
