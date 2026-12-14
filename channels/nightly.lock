@@ -1,4 +1,4 @@
-# Rolling nightly snapshot of Lerp (5 repositories: engine, look, 3 upstream forks).
+# Rolling nightly snapshot of Lerp (5 active repositories: lerp + mac + 3 upstream forks).
 # Updated automatically by .github/workflows/nightly.yml after all gates pass.
 channel = "nightly"
 lerp_release = "nightly"
@@ -9,29 +9,29 @@ bundled_qt = "6.12.1"
 
 [repos.lerp]
 branch = "main"
-commit = "3f1bb34585d949b93ebadd713af4aed84bb58749"
+commit = "724bd3073d8fa49f5a915b32223a6f3aa24933ff"
 
 [repos.mac]
 branch = "main"
-commit = "24e6a52d1e5deefe4190c3098bd1846cd6226fcc"
+commit = "1163907ee7aff7ae13546414d6a7dfa10bf4caa1"
 
 [packages.hyprlerp]
 branch = "main"
-commit = "45d974f61d0b12dc8d4f098d365a60685e9af750"
+commit = "8b5784babeab5e9e134ead4a5ff60b0690f937a8"
 upstream_repo = "https://github.com/hyprwm/Hyprland"
 upstream_branch = "main"
 upstream_commit = "250940bc9dee84270f53a61281c26f0b3148ab39"
 
 [packages.quicklerp]
 branch = "main"
-commit = "766c133f4bb607a5acb3aff3a708f5a65265bd7c"
+commit = "538b0f6ab06cc0145e9dc9f2eed1fbfe28c32a63"
 upstream_repo = "https://github.com/quickshell-mirror/quickshell"
 upstream_branch = "master"
 upstream_commit = "9b0f339b19057f4731bf3b48293307d7ef241671"
 
 [packages.greetlerp]
 branch = "main"
-commit = "c75f8784ffc8a7bdd5b832c3d3663637be2f0d89"
+commit = "bc13947db09b259f0ed8b5cbe3c1423615b7deeb"
 upstream_repo = "https://git.sr.ht/~kennylevinsen/greetd"
 upstream_branch = "master"
 upstream_commit = "9cba565136c05c553374ca1466a17e0886107386"
