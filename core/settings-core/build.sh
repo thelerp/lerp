@@ -99,21 +99,21 @@ if [ "$run_tests" = 1 ] && [ "$build_tests" = ON ]; then
 fi
 
 if [ -n "$prefix" ]; then
-    mkdir -p "$prefix"
-    # Atomically swap each built QML module into $prefix.
-    for module in SettingsCore LerpFiles LerpPlugins LerpSystem LerpSettingsBackend; do
-        tmp="$prefix/.$module.tmp.$$"
-        old="$prefix/.$module.old.$$"
+    mkdir -p "$prefix/Lerp"
+    # Atomically swap each built QML module into $prefix/Lerp/<Module>.
+    for module in Settings Files Plugins System SettingsBackend; do
+        tmp="$prefix/Lerp/.$module.tmp.$$"
+        old="$prefix/Lerp/.$module.old.$$"
         rm -rf "$tmp" "$old"
-        cp -a "$build_dir/qml/$module" "$tmp"
-        [ -e "$prefix/$module" ] && mv "$prefix/$module" "$old"
-        if ! mv "$tmp" "$prefix/$module"; then
-            [ -e "$old" ] && mv "$old" "$prefix/$module"
-            echo "build.sh: could not stage $module into $prefix" >&2
+        cp -a "$build_dir/qml/Lerp/$module" "$tmp"
+        [ -e "$prefix/Lerp/$module" ] && mv "$prefix/Lerp/$module" "$old"
+        if ! mv "$tmp" "$prefix/Lerp/$module"; then
+            [ -e "$old" ] && mv "$old" "$prefix/Lerp/$module"
+            echo "build.sh: could not stage Lerp/$module into $prefix" >&2
             exit 1
         fi
         rm -rf "$old"
-        printf '%s installed to %s\n' "$module" "$prefix/$module"
+        printf 'Lerp/%s installed to %s\n' "$module" "$prefix/Lerp/$module"
     done
 fi
 

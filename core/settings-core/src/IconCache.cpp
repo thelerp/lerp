@@ -218,9 +218,14 @@ QString IconCache::findHelper()
     const QStringList importPaths =
         qEnvironmentVariable("QML_IMPORT_PATH").split(QLatin1Char(':'), Qt::SkipEmptyParts);
     for (const QString &dir : importPaths) {
-        const QString candidate = dir + QStringLiteral("/LerpFiles/lerp-icon-cache");
-        if (QFileInfo(candidate).isExecutable())
-            return candidate;
+        for (const QString &rel : {
+                 QStringLiteral("/Lerp/Files/lerp-icon-cache"),
+                 QStringLiteral("/LerpFiles/lerp-icon-cache"),
+             }) {
+            const QString candidate = dir + rel;
+            if (QFileInfo(candidate).isExecutable())
+                return candidate;
+        }
     }
 
     const QString dataHome = QStandardPaths::writableLocation(QStandardPaths::GenericDataLocation);
