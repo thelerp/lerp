@@ -19,3 +19,11 @@ hl.window_rule({
     move = "20 monitor_h-120",
     float = true,
 })
+
+-- Web browsers paint opaque content on ARGB swapchains; force_rgbx lets them
+-- occlude windows and live blur underneath instead of forcing full-screen redraws.
+hl.window_rule({
+    name = "opaque-browsers",
+    match = { class = "^(firefox|firefox-esr|zen|zen-browser|chromium|google-chrome|brave-browser|vivaldi-stable)$" },
+    force_rgbx = true,
+})
