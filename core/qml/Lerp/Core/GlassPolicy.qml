@@ -97,9 +97,12 @@ QtObject {
 
     readonly property real windowBlur: setting("windowBlur", 40)
     readonly property real hyprBlurAmount: nativeLiquidSupported ? windowBlur : blur
-    readonly property int hyprBlurPasses: hyprBlurAmount <= 0 ? 1 : (hyprBlurAmount <= 40 ? 2 : 3)
+    // Keep per-pass Kawase radius small (<= 6) by stepping up passes instead of
+    // stretching tap offsets; high size with 2 passes causes diagonal ghosting.
+    readonly property int hyprBlurPasses: hyprBlurAmount <= 0 ? 1
+        : (hyprBlurAmount < 20 ? 2 : (hyprBlurAmount <= 50 ? 3 : 4))
     readonly property int hyprBlurSize: hyprBlurAmount <= 0 ? 1
-        : Math.max(1, Math.round(hyprBlurAmount / (hyprBlurAmount < 20 ? 2.5 : 5)))
+        : Math.max(1, Math.round(hyprBlurAmount / (hyprBlurAmount < 20 ? 4 : (hyprBlurAmount <= 50 ? 8 : 13))))
 
     function applyHyprBlur() {
         Hyprland.dispatch("function() hl.config({ decoration = { blur = { size = "
