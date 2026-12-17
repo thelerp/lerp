@@ -54,6 +54,8 @@ Scope {
     readonly property string wallPauseScript: Paths.config("hypr-lerp/scripts/lerp-wallpause.sh")
 
     property var monData: []
+    property var knownMonitors: null
+    property var pendingHotplugOutputs: []
     property var glassClients: []
     readonly property bool videoWall: video !== ""
     property var wallPaused: ({})
@@ -139,7 +141,10 @@ Scope {
         s.storeTouch()
         s.glassProxyEnsure()
     }
-    onMonDataChanged: s.recomputeCoverage()
+    onMonDataChanged: {
+        s.recomputeCoverage()
+        s.wpTrackMonitors()
+    }
     onGlassClientsChanged: s.recomputeCoverage()
     onVideoWallChanged: {
         s.wallPaused = ({})
@@ -504,6 +509,71 @@ Scope {
         s.pairDark = p.dark
         s.wpAppliedPair = ""
         s.wpApplyAppearance()
+    }
+
+    function wpTrackMonitors() {
+        var mons = s.monData
+        if (!mons || mons.length === 0) return
+        var cur = ({})
+        var added = []
+        for (var i = 0; i < mons.length; i++) {
+            var name = mons[i] && mons[i].name ? String(mons[i].name) : ""
+            if (name === "") continue
+            cur[name] = true
+            if (s.knownMonitors !== null && s.knownMonitors[name] !== true)
+                added.push(name)
+        }
+        if (s.knownMonitors === null) {
+            s.knownMonitors = cur
+            return
+        }
+        s.knownMonitors = cur
+        if (added.length === 0 || s.videoWall) return
+        var next = (s.pendingHotplugOutputs || []).slice()
+        for (var j = 0; j < added.length; j++) {
+            if (next.indexOf(added[j]) < 0) next.push(added[j])
+        }
+        s.pendingHotplugOutputs = next
+        hotplugWallTimer.restart()
+    }
+
+    function wpApplyHotplug() {
+        var outs = s.pendingHotplugOutputs || []
+        if (outs.length === 0 || s.videoWall || hotplugWallProc.running) return
+        if (s.wpBusy()) {
+            hotplugWallTimer.restart()
+            return
+        }
+        s.pendingHotplugOutputs = []
+        var p = String(s.wpAppliedPair || s.wallpaperPath || s.restorePath || "")
+        var script = [
+            'p="$1"; shift',
+            'command -v awww >/dev/null 2>&1 || exit 0',
+            'q=$(awww query 2>/dev/null) || exit 0',
+            'if [ -z "$p" ] || [ ! -f "$p" ]; then',
+            '  p=$(printf "%s\\n" "$q" | sed -n "s/.*image: //p" | head -n1)',
+            'fi',
+            '[ -n "$p" ] && [ -f "$p" ] || exit 0',
+            'for out in "$@"; do',
+            '  line=$(printf "%s\\n" "$q" | grep -F -- "$out: " | head -n1)',
+            '  case "$line" in *"image: "*) continue ;; esac',
+            '  awww img -o "$out" "$p" --transition-type none >/dev/null 2>&1 || true',
+            'done',
+            'exit 0'
+        ].join("\n")
+        hotplugWallProc.command = ["sh", "-c", script, "sh", p].concat(outs)
+        hotplugWallProc.running = true
+    }
+
+    Timer { id: hotplugWallTimer; interval: 450; onTriggered: s.wpApplyHotplug() }
+
+    Process {
+        id: hotplugWallProc
+        stdout: StdioCollector {}
+        stderr: StdioCollector {}
+        onExited: {
+            if ((s.pendingHotplugOutputs || []).length > 0) hotplugWallTimer.restart()
+        }
     }
 
     function wpRestore() {
