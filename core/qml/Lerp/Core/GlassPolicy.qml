@@ -97,9 +97,9 @@ QtObject {
 
     readonly property real windowBlur: setting("windowBlur", 40)
     readonly property real hyprBlurAmount: nativeLiquidSupported ? windowBlur : blur
-    readonly property int hyprBlurPasses: hyprBlurAmount <= 0 ? 1 : (hyprBlurAmount < 20 ? 2 : 3)
+    readonly property int hyprBlurPasses: hyprBlurAmount <= 0 ? 1 : (hyprBlurAmount <= 40 ? 2 : 3)
     readonly property int hyprBlurSize: hyprBlurAmount <= 0 ? 1
-        : Math.max(1, Math.round(hyprBlurAmount / (hyprBlurPasses === 2 ? 2.5 : 5)))
+        : Math.max(1, Math.round(hyprBlurAmount / (hyprBlurAmount < 20 ? 2.5 : 5)))
 
     function applyHyprBlur() {
         Hyprland.dispatch("function() hl.config({ decoration = { blur = { size = "
