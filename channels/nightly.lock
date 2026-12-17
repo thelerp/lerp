@@ -9,15 +9,15 @@ bundled_qt = "6.12.1"
 
 [repos.lerp]
 branch = "main"
-commit = "adc7e49ae69d72b95a1de550edb96cb7be32ad08"
+commit = "e3c82797b5a285ceb85895d53190c6aa7c234c98"
 
 [repos.mac]
 branch = "main"
-commit = "3de282699376e88f2833c3663daa47584a74cf70"
+commit = "f3932c58cecb95deefbe168a4b9c8246dd511f5d"
 
 [packages.hyprlerp]
 branch = "main"
-commit = "8b5784babeab5e9e134ead4a5ff60b0690f937a8"
+commit = "7f59b907d530ad2a4eb982066c253c221e7364af"
 upstream_repo = "https://github.com/hyprwm/Hyprland"
 upstream_branch = "main"
 upstream_commit = "250940bc9dee84270f53a61281c26f0b3148ab39"
