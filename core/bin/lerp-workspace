@@ -1,5 +1,5 @@
 #!/bin/sh
-# Change the active Hyprland workspace's tiled layout for the current session.
+# Change the active Hyprland workspace's layout for the current session.
 
 set -u
 
@@ -16,7 +16,7 @@ usage:
   lerp-workspace list
   lerp-workspace -h | --help | help
 
-LAYOUT is dwindle or scrolling (other [A-Za-z0-9_-]+ names pass through).
+LAYOUT is floating, dwindle, scrolling, master, or monocle (other [A-Za-z0-9_-]+ names pass through).
 Changes are live for the session; no configuration is written.
 EOF
 }
@@ -43,13 +43,13 @@ read_active_numbered() {
 current_layout() {
   json=$(hyprctl activeworkspace -j 2>/dev/null) || die 'could not read the active workspace'
   layout=$(printf '%s\n' "$json" |
-    jq -r 'if (.tiledLayout // "") == "" then "dwindle" else (.tiledLayout | tostring) end') || exit 1
-  printf '%s\n' "${layout:-dwindle}"
+    jq -r 'if (.tiledLayout // "") == "" then "floating" else (.tiledLayout | tostring) end') || exit 1
+  printf '%s\n' "${layout:-floating}"
 }
 
 set_layout() {
   layout=${1:-}
-  [ -n "$layout" ] || die 'missing layout name (expected dwindle or scrolling)'
+  [ -n "$layout" ] || die 'missing layout name (expected floating, dwindle, or scrolling)'
   read_active_numbered
   case $layout in
     *[!A-Za-z0-9_-]*) die "invalid layout name: $layout" ;;
@@ -59,14 +59,23 @@ set_layout() {
 }
 
 cycle_layout() {
-  case ${1:-next} in
+  dir=${1:-next}
+  case $dir in
     next|back) ;;
     *) die 'cycle direction must be next or back' ;;
   esac
   read_active_numbered
   current=$(printf '%s\n' "$json" |
-    jq -r 'if (.tiledLayout // "") == "" then "dwindle" else (.tiledLayout | tostring) end' 2>/dev/null) || current=
-  [ "${current:-dwindle}" = dwindle ] && next=scrolling || next=dwindle
+    jq -r 'if (.tiledLayout // "") == "" then "floating" else (.tiledLayout | tostring) end' 2>/dev/null) || current=
+  case "${dir}:${current:-floating}" in
+    next:floating)  next=dwindle ;;
+    next:dwindle)   next=scrolling ;;
+    next:scrolling) next=floating ;;
+    back:floating)  next=scrolling ;;
+    back:scrolling) next=dwindle ;;
+    back:dwindle)   next=floating ;;
+    *)              next=floating ;;
+  esac
   apply_layout "$id" "$next"
   printf '%s\n' "$next"
 }
@@ -79,7 +88,7 @@ list_workspaces() {
       id: (if (.id | type) == "number" then (.id | tostring)
            elif .name != null then (.name | tostring) else "" end),
       name: (if .name == null then "" else (.name | tostring) end),
-      layout: (if .tiledLayout == null then "dwindle" else (.tiledLayout | tostring) end),
+      layout: (if .tiledLayout == null then "floating" else (.tiledLayout | tostring) end),
       windows: (if .windows == null then 0 else .windows end)
     })
     | sort_by(if .nid == null then [1, 0] else [0, .nid] end)

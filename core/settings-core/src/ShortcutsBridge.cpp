@@ -156,7 +156,7 @@ QList<BuiltinShortcut> buildBuiltins()
     add("win.float", "Windows", "Toggle Floating Window", "SUPER + CTRL + T",
         QStringLiteral("hl.dsp.window.float({ action = \"toggle\" })"));
     add("win.workspace_mode", "Windows", "Toggle Workspace Tiling", "SUPER + T",
-        QStringLiteral("hl.dsp.exec_cmd(\"hyprctl eval 'hl.lerp.decor.toggle_workspace_mode()'\")"));
+        QStringLiteral("hl.dsp.workspace.layout({ toggle = \"dwindle\" })"));
     add("win.split", "Windows", "Toggle Split Direction", "SUPER + J",
         QStringLiteral("hl.dsp.layout(\"togglesplit\")"));
 

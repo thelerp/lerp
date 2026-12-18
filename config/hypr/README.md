@@ -13,7 +13,7 @@ into `$XDG_CONFIG_HOME/hypr` and keeps user files.
 | `conf.d/50-look-and-feel.lua` | Gaps, rounding 22, `border_size = 1`, blur, shadows, animations, VFR, no autoreload. |
 | `conf.d/60-input.lua` | Keyboard layout (`us,ara`), pointer profile, touchpad, gestures. |
 | `conf.d/70-binds.lua` | Applications, focus, workspaces, drag/resize. |
-| `conf.d/80-window-rules.lua` | `float-by-default`, XWayland drag fix, `hyprland-run`. |
+| `conf.d/80-window-rules.lua` | XWayland drag fix, `hyprland-run`, opaque browser hint. |
 | `conf.d/85-accessibility.lua` | High-contrast and reduce-motion helpers. |
 | `conf.d/85-nvim-help.lua` | Floating Neovim help popup. |
 | `user/99-local.lua` | Template for the user-owned `conf.d/99-local.lua` (last in `conf.d/`, before `lerp.lua`); installed only when missing. |

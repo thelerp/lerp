@@ -23,7 +23,7 @@ hl.bind("SUPER + W", hl.dsp.window.close())
 hl.bind("SUPER + Q", hl.dsp.window.close())
 hl.bind("SUPER + Return", hl.dsp.exec_cmd(sh(terminal)))
 
-hl.bind("SUPER + T", hl.dsp.exec_cmd("hyprctl eval 'hl.lerp.decor.toggle_workspace_mode()'"))
+hl.bind("SUPER + T", hl.dsp.workspace.layout({ toggle = "dwindle" }))
 hl.bind("SUPER + CTRL + T", hl.dsp.window.float({ action = "toggle" }))
 
 hl.bind("SUPER + E", hl.dsp.exec_cmd(sh('xdg-open "$HOME"')))

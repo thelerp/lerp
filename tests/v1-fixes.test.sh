@@ -57,7 +57,10 @@ hl.dsp.window = {
     drag = function() return "drag" end,
     resize = function() return "resize" end,
 }
-hl.dsp.workspace = { toggle_special = function() return "spec" end }
+hl.dsp.workspace = {
+    toggle_special = function() return "spec" end,
+    layout = function() return "layout" end,
+}
 function hl.dsp.exec_cmd(s) return { kind = "exec", value = s } end
 function hl.dsp.layout(s) return s end
 function hl.dsp.focus(s) return s end

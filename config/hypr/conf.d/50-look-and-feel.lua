@@ -13,7 +13,7 @@ hl.config({
         ["col.active_border"] = "rgba(ffffff2a)",
         ["col.inactive_border"] = "rgba(ffffff1c)",
         resize_on_border = true,
-        layout = "dwindle",
+        layout = "floating",
     },
     decoration = {
         rounding = 22,

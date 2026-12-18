@@ -233,10 +233,10 @@ and do not write the Hyprland config. They resolve from `$LERP_BIN`, the shell's
 `hyprland.lua` is the entry point:
 
 1. `require(... conf.d/*.lua)` loads the numbered modules: `00-monitors`; `30-environment`;
-   `50-look-and-feel` (gaps, rounding 22, `border_size = 1`, blur 8/3, animations, VFR,
+   `50-look-and-feel` (`general.layout = "floating"`, gaps, rounding 22, `border_size = 1`, blur 5/3, animations, VFR,
    `misc.disable_autoreload = true`); `60-input` (`us,ara`, Alt+Shift, flat pointer, touchpad,
-   gestures); `70-binds`; `80-window-rules` (`float-by-default`, XWayland drag fix, `hyprland-run`
-   placement); `85-accessibility`; `85-nvim-help` (floating help popup).
+   gestures); `70-binds`; `80-window-rules` (XWayland drag fix, `hyprland-run` placement, opaque browser
+   hint); `85-accessibility`; `85-nvim-help` (floating help popup).
 2. Configures native `decoration.lerp_titlebars` directly and runs `lerp-titlebars` to apply
    per-app hidden/forced lists and appearance options. `LERP_TITLEBARS_DISABLE=1`
    or `$XDG_STATE_HOME/lerp-titlebars-disabled` skips it for recovery.
@@ -267,11 +267,15 @@ can then get an invalid output and kill the Wayland connection. Therefore:
   wrapper it refuses; it never runs a bare `hyprctl reload`;
 - applications are untouched; `lerp-start` waits for the Wayland socket and errors rather than loops.
 
-### Window rules and the plugin contract
+### Workspace layouts and title bars
 
-`Placement` finds `float-by-default` by name and excludes any window that another user rule speaks for
-(`float`, `tile`, `size`, `move`, `center`, `fullscreen`, `maximize`). Windows open floating at their
-remembered size, or tiled if last left that way. Dialogs, fixed-size windows and fullscreen requests stay Hyprland's.
+`hyprlerp` provides `"floating"` as a first-class workspace layout alongside `dwindle`, `scrolling`,
+`master`, and `monocle`. `50-look-and-feel.lua` sets `general.layout = "floating"` so windows open
+floating by default with no catch-all window rule; per-workspace layouts can be switched via
+`hl.workspace_rule({ workspace = ..., layout = ... })`, `hl.dsp.workspace.layout(...)` (`Super + T`
+toggles floating ↔ tiled, remembering the last tiled layout), or `lerp-workspace`. Explicit window
+rules (`float = true` / `tile = true`), dialogs, pinned, and fullscreen windows retain their state
+across layout switches.
 
 Title bars are compositor decorations:
 
@@ -289,7 +293,6 @@ The plugin also implements:
   Requests within 1 s of a window opening are ignored; fullscreen requests stay Hyprland's. Hyprland
   advertises `maximized` permanently, so a GTK client always sends unset on double-click: every request
   therefore toggles the zoom (stock build);
-- **workspace mode** (`Super + T`) to tile/float a whole workspace;
 - **stacking**: native Hyprland order is used; the old custom order is disabled because drawing and
   hit-testing could disagree.
 
