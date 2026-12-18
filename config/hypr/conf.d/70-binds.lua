@@ -31,7 +31,8 @@ hl.bind("SUPER + J", hl.dsp.layout("togglesplit"))
 hl.bind("SUPER + H", hl.dsp.exec_cmd("bash -lc '" .. Paths.bin("nvim-help"):gsub("'", "'\\''") .. "'"))
 hl.bind("SUPER + B", hl.dsp.exec_cmd(sh(browser)))
 
--- Up maximizes, Left/Right split halves, Down restores then minimizes; SUPER+ALT keeps directional focus.
+-- Floating: Up maximizes, Left/Right split halves, Down restores then minimizes.
+-- Tiling: SUPER + arrows move focus, SUPER + SHIFT + arrows move window placement.
 for _, dir in ipairs({ "left", "right", "up", "down" }) do
     if hl.dsp.window.snap then
         hl.bind("SUPER + " .. dir, hl.dsp.window.snap({ edge = dir }))
@@ -39,6 +40,7 @@ for _, dir in ipairs({ "left", "right", "up", "down" }) do
     else
         hl.bind("SUPER + " .. dir, hl.dsp.focus({ direction = dir }))
     end
+    hl.bind("SUPER + SHIFT + " .. dir, hl.dsp.window.move({ direction = dir }))
 end
 
 for i = 1, 10 do

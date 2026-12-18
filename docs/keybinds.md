@@ -38,7 +38,8 @@ check the shell runs: `qs -c Lerp ipc call bar toggle`.
 
 | Keys | Action |
 | --- | --- |
-| `Super + ←/→/↑/↓` | Focus in that direction. |
+| `Super + ←/→/↑/↓` | Floating: snap halves (`←`/`→`), maximize (`↑`), restore/minimize (`↓`). Tiling: move focus. |
+| `Super + Shift + ←/→/↑/↓` | Move the focused window placement in that direction. |
 | `Super + 1…9, 0` | Focus workspace 1–10. |
 | `Super + Shift + 1…9, 0` | Move the focused window to workspace 1–10. |
 | `Super + S` | Toggle special workspace `magic`. |
