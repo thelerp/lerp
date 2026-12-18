@@ -1,4 +1,5 @@
 #include "ClearIconBuilder.h"
+#include "IconCache.h"
 #include "ThemeIconCache.h"
 
 #include <QDir>
@@ -33,6 +34,8 @@ private slots:
     void buildsNativeClearAppIconsOnly();
     void themeIndexHandlesSymlinkCycle();
     void normalizesUnpaddedIconsAndAbsolutePaths();
+    void normalizesOverpaddedIconsAndPreservesTranslucentPlates();
+    void rerendersWhenSourceFileMtimeChanges();
 
 private:
     QString makeTheme(const QString &name, const QString &icon);
@@ -340,6 +343,95 @@ void TestIconCache::normalizesUnpaddedIconsAndAbsolutePaths()
     QCOMPARE(qAlpha(absOut.pixel(2, 2)), 0);
     QCOMPARE(qAlpha(absOut.pixel(97, 97)), 0);
     QVERIFY(qAlpha(absOut.pixel(50, 50)) > 200);
+}
+
+void TestIconCache::normalizesOverpaddedIconsAndPreservesTranslucentPlates()
+{
+    // Over-padded 512x512 icon whose opaque graphic fills only 60% of the canvas
+    // must scale up cleanly to ~87.5% (within [85, 90] at 100px).
+    const QString paddedPath = m_home.filePath(QStringLiteral("overpadded.png"));
+    QImage overpadded(512, 512, QImage::Format_ARGB32);
+    overpadded.fill(Qt::transparent);
+    {
+        QPainter p(&overpadded);
+        p.fillRect(102, 102, 308, 308, QColor(10, 132, 255));
+    }
+    QVERIFY(overpadded.save(paddedPath, "PNG"));
+
+    const QString outPng = ThemeIconCache::pngPath(QStringLiteral("LerpTest"), 100, paddedPath);
+    const QString outMeta = ThemeIconCache::metaPath(QStringLiteral("LerpTest"), 100, paddedPath);
+    QVERIFY(ThemeIconCache::render(QStringLiteral("LerpTest"), paddedPath, 100, outPng, outMeta));
+    const QImage out(outPng);
+    QCOMPARE(out.size(), QSize(100, 100));
+    int minX = 100, maxX = -1, minY = 100, maxY = -1;
+    for (int y = 0; y < 100; ++y) {
+        for (int x = 0; x < 100; ++x) {
+            if (qAlpha(out.pixel(x, y)) >= 128) {
+                minX = std::min(minX, x);
+                maxX = std::max(maxX, x);
+                minY = std::min(minY, y);
+                maxY = std::max(maxY, y);
+            }
+        }
+    }
+    const int span = std::max(maxX - minX + 1, maxY - minY + 1);
+    QVERIFY2(span >= 85 && span <= 90, qPrintable(QStringLiteral("expected normalized span ~88, got %1").arg(span)));
+
+    // Translucent glass-plate icon (88% translucent plate + 48% opaque glyph) must NOT blow up.
+    const QString glassPath = m_home.filePath(QStringLiteral("glassplate.png"));
+    QImage glass(200, 200, QImage::Format_ARGB32);
+    glass.fill(Qt::transparent);
+    {
+        QPainter p(&glass);
+        p.fillRect(12, 12, 176, 176, QColor(255, 255, 255, 70));
+        p.fillRect(52, 52, 96, 96, QColor(255, 255, 255, 255));
+    }
+    QVERIFY(glass.save(glassPath, "PNG"));
+
+    const QString glassPng = ThemeIconCache::pngPath(QStringLiteral("LerpTest"), 100, glassPath);
+    const QString glassMeta = ThemeIconCache::metaPath(QStringLiteral("LerpTest"), 100, glassPath);
+    QVERIFY(ThemeIconCache::render(QStringLiteral("LerpTest"), glassPath, 100, glassPng, glassMeta));
+    const QImage glassOut(glassPng);
+    // Outer margin stays transparent, plate stays translucent, and center glyph stays ~48px (not expanded to 88px).
+    QCOMPARE(qAlpha(glassOut.pixel(2, 2)), 0);
+    QVERIFY(qAlpha(glassOut.pixel(12, 50)) >= 40 && qAlpha(glassOut.pixel(12, 50)) < 120);
+    QVERIFY(qAlpha(glassOut.pixel(50, 50)) > 200);
+}
+
+void TestIconCache::rerendersWhenSourceFileMtimeChanges()
+{
+    const QString helper = QCoreApplication::applicationDirPath() + QStringLiteral("/qml/Lerp/Files/lerp-icon-cache");
+    if (!QFileInfo(helper).isExecutable())
+        QSKIP("lerp-icon-cache helper not built alongside test binary");
+    qputenv("LERP_ICON_CACHE_BIN", QFile::encodeName(helper));
+
+    const QString iconPath = m_home.filePath(QStringLiteral("dynamic.png"));
+    QImage first(128, 128, QImage::Format_ARGB32);
+    first.fill(QColor(20, 20, 20));
+    QVERIFY(first.save(iconPath, "PNG"));
+
+    IconCache cache;
+    cache.setTheme(QStringLiteral("LerpTest"));
+    // Cold miss queues the helper and renders the normalized PNG.
+    QCOMPARE(cache.url(iconPath, 100), QString());
+    QTRY_VERIFY_WITH_TIMEOUT(!cache.url(iconPath, 100).isEmpty(), 5000);
+
+    // Rewriting the source icon on disk (new mtime) must trigger a re-render instead of
+    // sticking permanently on the unnormalized raw fallback.
+    QImage updated(128, 128, QImage::Format_ARGB32);
+    updated.fill(QColor(220, 40, 40));
+    QVERIFY(updated.save(iconPath, "PNG"));
+    QFile f(iconPath);
+    QVERIFY(f.open(QIODevice::ReadWrite));
+    QVERIFY(f.setFileTime(QFileInfo(iconPath).lastModified().addSecs(5), QFileDevice::FileModificationTime));
+    f.close();
+
+    QCOMPARE(cache.url(iconPath, 100), QString());
+    QTRY_VERIFY_WITH_TIMEOUT(!cache.url(iconPath, 100).isEmpty(), 5000);
+    const QImage rendered(ThemeIconCache::pngPath(QStringLiteral("LerpTest"), 100, iconPath));
+    QCOMPARE(rendered.size(), QSize(100, 100));
+    QCOMPARE(qAlpha(rendered.pixel(2, 2)), 0);
+    QVERIFY(qRed(rendered.pixel(50, 50)) > 180);
 }
 
 QTEST_MAIN(TestIconCache)

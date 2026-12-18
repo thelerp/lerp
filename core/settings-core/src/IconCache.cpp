@@ -2,6 +2,8 @@
 
 #include "ThemeIconCache.h"
 
+#include <QDateTime>
+#include <QDir>
 #include <QFileInfo>
 #include <QIcon>
 #include <QProcess>
@@ -17,6 +19,14 @@ namespace {
 QString requestKey(const QString &name, int px)
 {
     return QString::number(px) + QLatin1Char('|') + name;
+}
+
+qint64 failureStamp(const QString &name)
+{
+    if (!QDir::isAbsolutePath(name))
+        return -1;
+    const QFileInfo info(name);
+    return info.isFile() ? info.lastModified().toMSecsSinceEpoch() : -2;
 }
 
 } // namespace
@@ -65,7 +75,9 @@ void IconCache::setTheme(const QString &theme)
     }
     m_flushTimer->stop();
     m_queued.clear();
-    m_tried.clear();
+    m_inFlightStamps.clear();
+    m_inFlight.clear();
+    m_failed.clear();
     m_queue.clear();
 
     m_theme = next;
@@ -99,7 +111,9 @@ void IconCache::refresh()
     }
     m_flushTimer->stop();
     m_queued.clear();
-    m_tried.clear();
+    m_inFlightStamps.clear();
+    m_inFlight.clear();
+    m_failed.clear();
     m_queue.clear();
     ++m_revision;
     emit revisionChanged();
@@ -139,18 +153,29 @@ QString IconCache::url(const QString &name, int px)
     const int size = qBound(1, px, 1024);
     const QString png = ThemeIconCache::pngPath(m_theme, size, name);
     const QString meta = ThemeIconCache::metaPath(m_theme, size, name);
-    if (ThemeIconCache::fresh(png, meta, m_theme, name, size))
+    if (ThemeIconCache::fresh(png, meta, m_theme, name, size)) {
+        m_failed.remove(requestKey(name, size));
         return QUrl::fromLocalFile(png).toString();
+    }
 
-    queue({name, size});
+    queue({name, size, failureStamp(name)});
     return QString();
 }
 
 void IconCache::queue(const Request &request)
 {
     const QString key = requestKey(request.name, request.px);
-    if (m_queued.contains(key) || m_tried.contains(key))
+    if (m_queued.contains(key))
         return;
+    if (const auto it = m_inFlightStamps.constFind(key);
+        it != m_inFlightStamps.constEnd() && it.value() == request.stamp) {
+        return;
+    }
+    if (const auto it = m_failed.constFind(key); it != m_failed.constEnd()) {
+        if (it.value() == request.stamp)
+            return;
+        m_failed.erase(it);
+    }
     m_queued.insert(key);
     m_queue << request;
     m_flushTimer->start();
@@ -167,15 +192,17 @@ void IconCache::flush()
             m_warnedMissingHelper = true;
         }
         for (const Request &request : std::as_const(m_queue))
-            m_tried.insert(requestKey(request.name, request.px));
+            m_failed.insert(requestKey(request.name, request.px), request.stamp);
         m_queue.clear();
         m_queued.clear();
         return;
     }
 
     QStringList arguments{QStringLiteral("--theme"), m_theme};
-    for (const Request &request : std::as_const(m_queue)) {
-        m_tried.insert(requestKey(request.name, request.px));
+    m_inFlight = m_queue;
+    m_inFlightStamps.clear();
+    for (const Request &request : std::as_const(m_inFlight)) {
+        m_inFlightStamps.insert(requestKey(request.name, request.px), request.stamp);
         arguments << QStringLiteral("--icon") << request.name << QStringLiteral("--px") << QString::number(request.px);
     }
     m_queue.clear();
@@ -203,6 +230,19 @@ void IconCache::flush()
 void IconCache::helperFinished()
 {
     m_process = nullptr;
+    // Only record keys that actually failed to produce a fresh cache entry; successful entries
+    // stay eligible to re-render whenever an app rewrites its source icon on disk.
+    for (const Request &request : std::as_const(m_inFlight)) {
+        const QString key = requestKey(request.name, request.px);
+        const QString png = ThemeIconCache::pngPath(m_theme, request.px, request.name);
+        const QString meta = ThemeIconCache::metaPath(m_theme, request.px, request.name);
+        if (ThemeIconCache::fresh(png, meta, m_theme, request.name, request.px))
+            m_failed.remove(key);
+        else
+            m_failed.insert(key, request.stamp);
+    }
+    m_inFlight.clear();
+    m_inFlightStamps.clear();
     ++m_revision;
     emit revisionChanged();
     if (!m_queue.isEmpty())

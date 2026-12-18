@@ -1,5 +1,6 @@
 #pragma once
 
+#include <QHash>
 #include <QList>
 #include <QObject>
 #include <QPointer>
@@ -48,6 +49,7 @@ private:
     {
         QString name;
         int px = 0;
+        qint64 stamp = 0;
     };
 
     void queue(const Request &request);
@@ -57,7 +59,9 @@ private:
     QString m_theme;
     QString m_helper;
     QSet<QString> m_queued;
-    QSet<QString> m_tried;
+    QHash<QString, qint64> m_inFlightStamps;
+    QList<Request> m_inFlight;
+    QHash<QString, qint64> m_failed;
     QList<Request> m_queue;
     QPointer<QProcess> m_process;
     QPointer<QProcess> m_clearProcess;

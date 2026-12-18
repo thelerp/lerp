@@ -25,7 +25,7 @@
 
 namespace {
 
-constexpr int kMetaVersion = 2;
+constexpr int kMetaVersion = 3;
 
 struct DirId {
     dev_t dev = 0;
@@ -129,46 +129,123 @@ QString stripThemeVariant(const QString &theme)
     return base;
 }
 
-QImage normalizeUnpaddedIcon(const QImage &image, const QString &name, int px)
+struct AlphaBounds {
+    int minX = 0;
+    int minY = 0;
+    int maxX = -1;
+    int maxY = -1;
+    int visibleSpan = 0;
+
+    bool valid() const { return maxX >= minX && maxY >= minY; }
+    int span() const { return valid() ? std::max(maxX - minX + 1, maxY - minY + 1) : 0; }
+};
+
+AlphaBounds measureAlphaBounds(const QImage &image)
 {
-    if (px < 32 || name.endsWith(QLatin1String("-symbolic")))
-        return image;
-
-    const QString stem = QFileInfo(name).completeBaseName();
-    if (stem.startsWith(QLatin1String("folder")) || stem.startsWith(QLatin1String("user-trash")))
-        return image;
-
-    int minX = image.width(), minY = image.height();
-    int maxX = -1, maxY = -1;
+    AlphaBounds b;
+    b.minX = image.width();
+    b.minY = image.height();
+    int visMinX = image.width(), visMinY = image.height();
+    int visMaxX = -1, visMaxY = -1;
     for (int y = 0; y < image.height(); ++y) {
         const auto *row = reinterpret_cast<const QRgb *>(image.constScanLine(y));
         for (int x = 0; x < image.width(); ++x) {
-            if (qAlpha(row[x]) >= 128) {
-                minX = std::min(minX, x);
-                minY = std::min(minY, y);
-                maxX = std::max(maxX, x);
-                maxY = std::max(maxY, y);
+            const int a = qAlpha(row[x]);
+            if (a >= 24) {
+                visMinX = std::min(visMinX, x);
+                visMinY = std::min(visMinY, y);
+                visMaxX = std::max(visMaxX, x);
+                visMaxY = std::max(visMaxY, y);
+                if (a >= 128) {
+                    b.minX = std::min(b.minX, x);
+                    b.minY = std::min(b.minY, y);
+                    b.maxX = std::max(b.maxX, x);
+                    b.maxY = std::max(b.maxY, y);
+                }
             }
         }
     }
-    if (maxX < minX || maxY < minY)
+    if (visMaxX >= visMinX && visMaxY >= visMinY)
+        b.visibleSpan = std::max(visMaxX - visMinX + 1, visMaxY - visMinY + 1);
+    return b;
+}
+
+bool shouldNormalizeIcon(const QString &name, int px)
+{
+    if (px < 32 || name.endsWith(QLatin1String("-symbolic")))
+        return false;
+
+    const QString stem = QFileInfo(name).completeBaseName();
+    return !stem.startsWith(QLatin1String("folder")) && !stem.startsWith(QLatin1String("user-trash"));
+}
+
+QImage loadHighResSource(const QIcon &icon, const QString &name, bool isAbsPath, int needPx)
+{
+    const int capped = qBound(32, needPx, 1024);
+    if (isAbsPath) {
+        const QString suffix = QFileInfo(name).suffix().toLower();
+        if (suffix != QLatin1String("svg") && suffix != QLatin1String("svgz")) {
+            QImage direct(name);
+            if (!direct.isNull() && std::max(direct.width(), direct.height()) >= capped)
+                return direct.convertToFormat(QImage::Format_ARGB32_Premultiplied);
+        }
+    }
+    const QPixmap pm = icon.pixmap(QSize(capped, capped), 1.0);
+    if (pm.isNull())
+        return {};
+    return pm.toImage().convertToFormat(QImage::Format_ARGB32_Premultiplied);
+}
+
+QImage normalizeIconBounds(const QImage &image, const QIcon &icon, const QString &theme,
+                           const QString &name, bool isAbsPath, int px)
+{
+    if (!shouldNormalizeIcon(name, px))
         return image;
 
-    const int span = std::max(maxX - minX + 1, maxY - minY + 1);
-    const int targetSpan = std::max(1, static_cast<int>(std::lround(px * 0.87)));
-    const int tolerance = std::max(2, static_cast<int>(std::lround(px * 0.03)));
-    if (span <= targetSpan + tolerance)
+    const AlphaBounds baseBounds = measureAlphaBounds(image);
+    if (!baseBounds.valid())
         return image;
 
-    const double scale = static_cast<double>(targetSpan) / span;
-    const int nw = std::max(1, static_cast<int>(std::lround(image.width() * scale)));
-    const int nh = std::max(1, static_cast<int>(std::lround(image.height() * scale)));
-    const QImage scaled = image.scaled(nw, nh, Qt::KeepAspectRatio, Qt::SmoothTransformation);
+    const int span = baseBounds.span();
+    const int targetSpan = std::max(1, static_cast<int>(std::lround(px * 0.875)));
+    const int tolerance = std::max(1, static_cast<int>(std::lround(px * 0.015)));
+    const bool tooBig = span > targetSpan + tolerance;
+    // Only grow genuinely over-padded icons: skip Clear glass-plate themes and translucent plates
+    // whose visible bounds already fill the standard icon grid.
+    const bool clearTheme = theme.contains(QLatin1String("-Clear-"), Qt::CaseInsensitive);
+    const bool tooSmall = !clearTheme
+        && span < targetSpan - tolerance
+        && baseBounds.visibleSpan < targetSpan - tolerance
+        && span >= std::max(4, px / 5);
+    if (!tooBig && !tooSmall)
+        return image;
 
-    const double cx = (minX + maxX + 1) / 2.0;
-    const double cy = (minY + maxY + 1) / 2.0;
-    const int dx = static_cast<int>(std::lround(px / 2.0 - cx * scale));
-    const int dy = static_cast<int>(std::lround(px / 2.0 - cy * scale));
+    QImage src = image;
+    AlphaBounds bounds = baseBounds;
+    const int needPx = tooSmall
+        ? static_cast<int>(std::ceil(px * (static_cast<double>(targetSpan) / span)))
+        : px;
+    const QImage hiRes = loadHighResSource(icon, name, isAbsPath, needPx);
+    if (!hiRes.isNull() && std::max(hiRes.width(), hiRes.height()) > std::max(image.width(), image.height())) {
+        const AlphaBounds hiBounds = measureAlphaBounds(hiRes);
+        if (hiBounds.valid()) {
+            src = hiRes;
+            bounds = hiBounds;
+        }
+    }
+
+    const double scale = static_cast<double>(targetSpan) / bounds.span();
+    const int maxDim = px * 8;
+    const int nw = qBound(1, static_cast<int>(std::lround(src.width() * scale)), maxDim);
+    const int nh = qBound(1, static_cast<int>(std::lround(src.height() * scale)), maxDim);
+    const QImage scaled = src.scaled(nw, nh, Qt::KeepAspectRatio, Qt::SmoothTransformation);
+
+    const double scaleX = static_cast<double>(scaled.width()) / src.width();
+    const double scaleY = static_cast<double>(scaled.height()) / src.height();
+    const double cx = (bounds.minX + bounds.maxX + 1) / 2.0;
+    const double cy = (bounds.minY + bounds.maxY + 1) / 2.0;
+    const int dx = static_cast<int>(std::lround(px / 2.0 - cx * scaleX));
+    const int dy = static_cast<int>(std::lround(px / 2.0 - cy * scaleY));
 
     QImage out(px, px, QImage::Format_ARGB32_Premultiplied);
     out.fill(Qt::transparent);
@@ -396,7 +473,7 @@ bool ThemeIconCache::render(const QString &theme, const QString &name, int px, c
             pixmap = pixmap.scaled(px, px, Qt::KeepAspectRatio, Qt::SmoothTransformation);
         painter.drawPixmap((px - pixmap.width()) / 2, (px - pixmap.height()) / 2, pixmap);
     }
-    image = normalizeUnpaddedIcon(image, name, px);
+    image = normalizeIconBounds(image, icon, theme, name, isAbsPath, px);
 
     QString saveError;
     if (!FileUtils::savePngAtomic(image, png, &saveError))
