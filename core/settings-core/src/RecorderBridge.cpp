@@ -40,6 +40,7 @@ extern "C" {
 namespace {
 
 constexpr int kHelpProbeTimeoutMs = 2000;
+constexpr int kEncoderProbeTimeoutMs = 3000;
 constexpr int kStaleStopWaitTotalMs = 600;
 constexpr int kStaleStopPollStepMs = 50;
 constexpr qint64 kMaxLogReadBytes = 64 * 1024;
@@ -266,6 +267,121 @@ QString runHelpProbe(const QString &binaryPath)
     return QString::fromUtf8(proc.readAll());
 }
 
+QStringList listVaapiRenderNodes()
+{
+    QStringList nodes;
+    DIR *dir = ::opendir("/dev/dri");
+    if (!dir)
+        return nodes;
+
+    while (const struct dirent *ent = ::readdir(dir)) {
+        if (std::strncmp(ent->d_name, "renderD", 7) != 0)
+            continue;
+        const QString devPath = QStringLiteral("/dev/dri/") + QString::fromLocal8Bit(ent->d_name);
+        const QByteArray native = QFile::encodeName(devPath);
+        if (::access(native.constData(), R_OK) == 0)
+            nodes.append(devPath);
+    }
+    ::closedir(dir);
+    std::sort(nodes.begin(), nodes.end());
+    return nodes;
+}
+
+bool runFfmpegProbe(const QString &ffmpegBin, const QStringList &args)
+{
+    if (ffmpegBin.isEmpty())
+        return false;
+    QProcess proc;
+    proc.setProcessChannelMode(QProcess::MergedChannels);
+    proc.setStandardInputFile(QProcess::nullDevice());
+    proc.start(ffmpegBin, args);
+    if (!proc.waitForStarted(kEncoderProbeTimeoutMs))
+        return false;
+    if (!proc.waitForFinished(kEncoderProbeTimeoutMs)) {
+        proc.kill();
+        proc.waitForFinished(500);
+        return false;
+    }
+    return proc.exitStatus() == QProcess::NormalExit && proc.exitCode() == 0;
+}
+
+QVariantMap probeEncoderViaFfmpeg(bool forceSoftware)
+{
+    const QString ffmpegBin = QStandardPaths::findExecutable(QStringLiteral("ffmpeg"));
+    if (ffmpegBin.isEmpty())
+        return {};
+
+    QProcess listProc;
+    listProc.setProcessChannelMode(QProcess::MergedChannels);
+    listProc.setStandardInputFile(QProcess::nullDevice());
+    listProc.start(ffmpegBin, {QStringLiteral("-hide_banner"), QStringLiteral("-encoders")});
+    if (!listProc.waitForStarted(kHelpProbeTimeoutMs))
+        return {};
+    if (!listProc.waitForFinished(kHelpProbeTimeoutMs)) {
+        listProc.kill();
+        listProc.waitForFinished(500);
+        return {};
+    }
+    if (listProc.exitStatus() != QProcess::NormalExit || listProc.exitCode() != 0)
+        return {};
+
+    const QSet<QString> encoders =
+        RecorderBridge::parseFfmpegEncoders(QString::fromUtf8(listProc.readAll()));
+    if (encoders.isEmpty())
+        return {};
+
+    if (!forceSoftware) {
+        if (encoders.contains(QStringLiteral("h264_nvenc"))
+            && ::access("/dev/nvidia0", F_OK) == 0) {
+            const QStringList args = {
+                QStringLiteral("-hide_banner"), QStringLiteral("-loglevel"), QStringLiteral("error"),
+                QStringLiteral("-f"), QStringLiteral("rawvideo"),
+                QStringLiteral("-pix_fmt"), QStringLiteral("yuv420p"),
+                QStringLiteral("-s"), QStringLiteral("256x256"),
+                QStringLiteral("-r"), QStringLiteral("30"),
+                QStringLiteral("-i"), QStringLiteral("/dev/zero"),
+                QStringLiteral("-frames:v"), QStringLiteral("1"),
+                QStringLiteral("-c:v"), QStringLiteral("h264_nvenc"),
+                QStringLiteral("-f"), QStringLiteral("null"), QStringLiteral("-"),
+            };
+            if (runFfmpegProbe(ffmpegBin, args))
+                return makeEncoderResult(QStringLiteral("nvenc"), QString(), QStringLiteral("h264_nvenc"));
+        }
+
+        if (encoders.contains(QStringLiteral("h264_vaapi"))) {
+            const QStringList renderNodes = listVaapiRenderNodes();
+            for (const QString &dev : renderNodes) {
+                const QStringList args = {
+                    QStringLiteral("-hide_banner"), QStringLiteral("-loglevel"), QStringLiteral("error"),
+                    QStringLiteral("-f"), QStringLiteral("rawvideo"),
+                    QStringLiteral("-pix_fmt"), QStringLiteral("nv12"),
+                    QStringLiteral("-s"), QStringLiteral("256x256"),
+                    QStringLiteral("-r"), QStringLiteral("30"),
+                    QStringLiteral("-i"), QStringLiteral("/dev/zero"),
+                    QStringLiteral("-frames:v"), QStringLiteral("1"),
+                    QStringLiteral("-vaapi_device"), dev,
+                    QStringLiteral("-vf"), QStringLiteral("format=nv12,hwupload"),
+                    QStringLiteral("-c:v"), QStringLiteral("h264_vaapi"),
+                    QStringLiteral("-f"), QStringLiteral("null"), QStringLiteral("-"),
+                };
+                if (runFfmpegProbe(ffmpegBin, args))
+                    return makeEncoderResult(QStringLiteral("vaapi"), dev, QStringLiteral("h264_vaapi"));
+            }
+        }
+    }
+
+    if (encoders.contains(QStringLiteral("libx264")))
+        return makeEncoderResult(QStringLiteral("sw"), QString(), QStringLiteral("libx264"));
+    if (encoders.contains(QStringLiteral("libopenh264")))
+        return makeEncoderResult(QStringLiteral("openh264"), QString(), QStringLiteral("libopenh264"));
+    if (encoders.contains(QStringLiteral("libvpx-vp9")))
+        return makeEncoderResult(QStringLiteral("vp9"), QString(), QStringLiteral("libvpx-vp9"));
+    if (encoders.contains(QStringLiteral("mpeg4")))
+        return makeEncoderResult(QStringLiteral("mpeg4"), QString(), QStringLiteral("mpeg4"));
+
+    return {};
+}
+
 #ifdef LERP_HAVE_AVCODEC
 struct AvCodecApi
 {
@@ -332,26 +448,6 @@ private:
         loaded = true;
     }
 };
-
-QStringList listVaapiRenderNodes()
-{
-    QStringList nodes;
-    DIR *dir = ::opendir("/dev/dri");
-    if (!dir)
-        return nodes;
-
-    while (const struct dirent *ent = ::readdir(dir)) {
-        if (std::strncmp(ent->d_name, "renderD", 7) != 0)
-            continue;
-        const QString devPath = QStringLiteral("/dev/dri/") + QString::fromLocal8Bit(ent->d_name);
-        const QByteArray native = QFile::encodeName(devPath);
-        if (::access(native.constData(), R_OK) == 0)
-            nodes.append(devPath);
-    }
-    ::closedir(dir);
-    std::sort(nodes.begin(), nodes.end());
-    return nodes;
-}
 
 QVariantMap probeEncoderInProcess(bool forceSoftware)
 {
@@ -568,6 +664,88 @@ bool RecorderBridge::hasCapSysAdmin(const QString &binaryPath) const
     return parseVfsCapHasSysAdmin(raw);
 }
 
+QSet<QString> RecorderBridge::parseFfmpegEncoders(const QString &output)
+{
+    QSet<QString> encoders;
+    const QStringList lines = output.split(QLatin1Char('\n'));
+    for (const QString &rawLine : lines) {
+        const QString line = rawLine.simplified();
+        if (line.isEmpty())
+            continue;
+        const QStringList parts = line.split(QLatin1Char(' '), Qt::SkipEmptyParts);
+        if (parts.size() < 2)
+            continue;
+        const QString &flags = parts.at(0);
+        const QString &name = parts.at(1);
+        if (flags.size() != 6 || flags.at(0) != QLatin1Char('V') || name == QLatin1String("="))
+            continue;
+        bool validFlags = true;
+        for (qsizetype i = 1; i < flags.size(); ++i) {
+            const char16_t ch = flags.at(i).unicode();
+            if (ch != '.' && !(ch >= 'A' && ch <= 'Z') && !(ch >= 'a' && ch <= 'z')) {
+                validFlags = false;
+                break;
+            }
+        }
+        if (validFlags)
+            encoders.insert(name);
+    }
+    return encoders;
+}
+
+QStringList RecorderBridge::buildWfRecorderArgs(const QString &file,
+                                                const QString &enc,
+                                                const QString &vaapiDev,
+                                                const QString &out,
+                                                bool withAudio,
+                                                bool hasFramerate,
+                                                bool hasAudio)
+{
+    QStringList args = {QStringLiteral("-f"), file};
+    if (enc == QLatin1String("nvenc")) {
+        args << QStringLiteral("-c") << QStringLiteral("h264_nvenc")
+             << QStringLiteral("-p") << QStringLiteral("preset=p4")
+             << QStringLiteral("-p") << QStringLiteral("rc=vbr")
+             << QStringLiteral("-p") << QStringLiteral("cq=20")
+             << QStringLiteral("-x") << QStringLiteral("yuv420p");
+    } else if (enc == QLatin1String("vaapi") && !vaapiDev.isEmpty()) {
+        // Explicit -x vaapi overrides distro-patched defaults (e.g. openSUSE's gbrp).
+        args << QStringLiteral("-c") << QStringLiteral("h264_vaapi")
+             << QStringLiteral("-d") << vaapiDev
+             << QStringLiteral("-p") << QStringLiteral("qp=20")
+             << QStringLiteral("-x") << QStringLiteral("vaapi");
+    } else if (enc == QLatin1String("openh264")) {
+        args << QStringLiteral("-c") << QStringLiteral("libopenh264")
+             << QStringLiteral("-p") << QStringLiteral("b=8M")
+             << QStringLiteral("-x") << QStringLiteral("yuv420p");
+    } else if (enc == QLatin1String("vp9")) {
+        args << QStringLiteral("-c") << QStringLiteral("libvpx-vp9")
+             << QStringLiteral("-p") << QStringLiteral("deadline=realtime")
+             << QStringLiteral("-p") << QStringLiteral("cpu-used=8")
+             << QStringLiteral("-x") << QStringLiteral("yuv420p");
+    } else if (enc == QLatin1String("mpeg4")) {
+        args << QStringLiteral("-c") << QStringLiteral("mpeg4")
+             << QStringLiteral("-p") << QStringLiteral("b=8M")
+             << QStringLiteral("-x") << QStringLiteral("yuv420p");
+    } else {
+        // Explicit -c libx264 -x yuv420p overrides distro-patched defaults
+        // (e.g. openSUSE wf-recorder defaults to utvideo/gbrp, which cannot mux into mp4).
+        args << QStringLiteral("-c") << QStringLiteral("libx264")
+             << QStringLiteral("-p") << QStringLiteral("preset=veryfast")
+             << QStringLiteral("-p") << QStringLiteral("crf=20")
+             << QStringLiteral("-x") << QStringLiteral("yuv420p");
+    }
+
+    if (!out.isEmpty())
+        args << QStringLiteral("-o") << out;
+    if (hasFramerate)
+        args << QStringLiteral("-r") << QStringLiteral("60");
+    if (withAudio && hasAudio)
+        args << QStringLiteral("--audio");
+
+    return args;
+}
+
 QVariantMap RecorderBridge::probeBestEncoder(bool forceSoftware)
 {
     const bool swOnly = forceSoftware
@@ -578,12 +756,18 @@ QVariantMap RecorderBridge::probeBestEncoder(bool forceSoftware)
     if (!swOnly && m_hasCachedHwProbe)
         return m_cachedHwProbe;
 
+    // Probe the host ffmpeg binary first so encoder detection matches host wf-recorder
+    // (including in universal runtime bundles that ship a separate QtMultimedia FFmpeg
+    // or are built without libavcodec headers) and verifies real VA-API/NVENC encode support.
+    QVariantMap result = probeEncoderViaFfmpeg(swOnly);
+    if (result.isEmpty()) {
 #ifdef LERP_HAVE_AVCODEC
-    const QVariantMap result = probeEncoderInProcess(swOnly);
+        result = probeEncoderInProcess(swOnly);
 #else
-    const QVariantMap result = makeEncoderResult(
-        QStringLiteral("sw"), QString(), QStringLiteral("libx264"));
+        result = makeEncoderResult(
+            QStringLiteral("sw"), QString(), QStringLiteral("libx264"));
 #endif
+    }
 
     if (swOnly) {
         m_cachedSwProbe = result;
@@ -887,42 +1071,9 @@ bool RecorderBridge::startRecording(const QString &targetPath,
         auto makeWfSpec = [this, &wfBin, &enc, &vaapiDev](const QString &file,
                                                           const QString &out,
                                                           bool withAudio) -> LaunchSpec {
-            QStringList args = {QStringLiteral("-f"), file};
-            if (enc == QLatin1String("nvenc")) {
-                args << QStringLiteral("-c") << QStringLiteral("h264_nvenc")
-                     << QStringLiteral("-p") << QStringLiteral("preset=p4")
-                     << QStringLiteral("-p") << QStringLiteral("rc=vbr")
-                     << QStringLiteral("-p") << QStringLiteral("cq=20")
-                     << QStringLiteral("-x") << QStringLiteral("yuv420p");
-            } else if (enc == QLatin1String("vaapi") && !vaapiDev.isEmpty()) {
-                args << QStringLiteral("-c") << QStringLiteral("h264_vaapi")
-                     << QStringLiteral("-d") << vaapiDev
-                     << QStringLiteral("-p") << QStringLiteral("qp=20");
-            } else if (enc == QLatin1String("openh264")) {
-                args << QStringLiteral("-c") << QStringLiteral("libopenh264")
-                     << QStringLiteral("-p") << QStringLiteral("b=8M")
-                     << QStringLiteral("-x") << QStringLiteral("yuv420p");
-            } else if (enc == QLatin1String("vp9")) {
-                args << QStringLiteral("-c") << QStringLiteral("libvpx-vp9")
-                     << QStringLiteral("-p") << QStringLiteral("deadline=realtime")
-                     << QStringLiteral("-p") << QStringLiteral("cpu-used=8")
-                     << QStringLiteral("-x") << QStringLiteral("yuv420p");
-            } else if (enc == QLatin1String("mpeg4")) {
-                args << QStringLiteral("-c") << QStringLiteral("mpeg4")
-                     << QStringLiteral("-p") << QStringLiteral("b=8M")
-                     << QStringLiteral("-x") << QStringLiteral("yuv420p");
-            } else {
-                args << QStringLiteral("-p") << QStringLiteral("preset=veryfast")
-                     << QStringLiteral("-p") << QStringLiteral("crf=20");
-            }
-
-            if (!out.isEmpty())
-                args << QStringLiteral("-o") << out;
-            if (m_wfFlags.hasFramerate)
-                args << QStringLiteral("-r") << QStringLiteral("60");
-            if (withAudio && m_wfFlags.hasAudio)
-                args << QStringLiteral("--audio");
-
+            const QStringList args = buildWfRecorderArgs(
+                file, enc, vaapiDev, out, withAudio,
+                m_wfFlags.hasFramerate, m_wfFlags.hasAudio);
             return LaunchSpec{wfBin, args, file};
         };
 

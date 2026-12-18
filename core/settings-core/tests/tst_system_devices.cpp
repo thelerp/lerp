@@ -1721,6 +1721,87 @@ void TestSystem::recorderBridgeHelpersAndEncoderProbe()
     QVERIFY2(swCodecs.contains(codecName), qPrintable(QStringLiteral("Unexpected codecName: ") + codecName));
     QVERIFY(vaapiDevice.isEmpty());
     QCOMPARE(bridge.probeBestEncoder(true), swProbe);
+
+    // parseFfmpegEncoders: extracts video encoders only and ignores legend / audio / subtitle lines.
+    {
+        const QString sample = QStringLiteral(
+            "Encoders:\n"
+            " V..... = Video\n"
+            " A..... = Audio\n"
+            " S..... = Subtitle\n"
+            " ------\n"
+            " V....D libx264              libx264 H.264 / AVC\n"
+            " V....D libopenh264          OpenH264 H.264\n"
+            " V....D h264_vaapi           H.264/AVC (VAAPI)\n"
+            " V....D libvpx-vp9           libvpx VP9\n"
+            " V.S..D mpeg4                MPEG-4 part 2\n"
+            " A....D aac                  AAC\n"
+            " S..... srt                  SubRip subtitle\n");
+        const QSet<QString> parsed = RecorderBridge::parseFfmpegEncoders(sample);
+        QVERIFY(parsed.contains(QStringLiteral("libx264")));
+        QVERIFY(parsed.contains(QStringLiteral("libopenh264")));
+        QVERIFY(parsed.contains(QStringLiteral("h264_vaapi")));
+        QVERIFY(parsed.contains(QStringLiteral("libvpx-vp9")));
+        QVERIFY(parsed.contains(QStringLiteral("mpeg4")));
+        QVERIFY(!parsed.contains(QStringLiteral("=")));
+        QVERIFY(!parsed.contains(QStringLiteral("aac")));
+        QVERIFY(!parsed.contains(QStringLiteral("srt")));
+    }
+
+    // buildWfRecorderArgs: explicitly specifies -c and -x for every encoder so distro-patched
+    // wf-recorder defaults (e.g. openSUSE's utvideo + gbrp) cannot break mp4 or VA-API recording.
+    {
+        const QStringList swArgs = RecorderBridge::buildWfRecorderArgs(
+            QStringLiteral("/tmp/out.mp4"), QStringLiteral("sw"), QString(),
+            QStringLiteral("eDP-1"), true, true, true);
+        QVERIFY(swArgs.contains(QStringLiteral("-c")));
+        QCOMPARE(swArgs.at(swArgs.indexOf(QStringLiteral("-c")) + 1), QStringLiteral("libx264"));
+        QVERIFY(swArgs.contains(QStringLiteral("-x")));
+        QCOMPARE(swArgs.at(swArgs.indexOf(QStringLiteral("-x")) + 1), QStringLiteral("yuv420p"));
+        QVERIFY(swArgs.contains(QStringLiteral("-o")));
+        QCOMPARE(swArgs.at(swArgs.indexOf(QStringLiteral("-o")) + 1), QStringLiteral("eDP-1"));
+        QVERIFY(swArgs.contains(QStringLiteral("-r")));
+        QVERIFY(swArgs.contains(QStringLiteral("--audio")));
+
+        const QStringList vaapiArgs = RecorderBridge::buildWfRecorderArgs(
+            QStringLiteral("/tmp/out.mp4"), QStringLiteral("vaapi"),
+            QStringLiteral("/dev/dri/renderD128"), QString(), false, true, false);
+        QCOMPARE(vaapiArgs.at(vaapiArgs.indexOf(QStringLiteral("-c")) + 1), QStringLiteral("h264_vaapi"));
+        QCOMPARE(vaapiArgs.at(vaapiArgs.indexOf(QStringLiteral("-d")) + 1), QStringLiteral("/dev/dri/renderD128"));
+        QVERIFY(vaapiArgs.contains(QStringLiteral("-x")));
+        QCOMPARE(vaapiArgs.at(vaapiArgs.indexOf(QStringLiteral("-x")) + 1), QStringLiteral("vaapi"));
+        QVERIFY(!vaapiArgs.contains(QStringLiteral("--audio")));
+
+        const QStringList openh264Args = RecorderBridge::buildWfRecorderArgs(
+            QStringLiteral("/tmp/out.mp4"), QStringLiteral("openh264"), QString(),
+            QString(), false, false, false);
+        QCOMPARE(openh264Args.at(openh264Args.indexOf(QStringLiteral("-c")) + 1), QStringLiteral("libopenh264"));
+        QCOMPARE(openh264Args.at(openh264Args.indexOf(QStringLiteral("-x")) + 1), QStringLiteral("yuv420p"));
+    }
+
+    // probeBestEncoder(true) via mock host ffmpeg without libx264 (e.g. Fedora ffmpeg-free / stock openSUSE)
+    {
+        QTemporaryDir fakeBin;
+        QVERIFY(fakeBin.isValid());
+        const QString fakeFfmpeg = fakeBin.filePath(QStringLiteral("ffmpeg"));
+        writeFile(fakeFfmpeg,
+                  "#!/bin/sh\n"
+                  "echo 'Encoders:'\n"
+                  "echo ' V..... = Video'\n"
+                  "echo ' ------'\n"
+                  "echo ' V....D libopenh264          OpenH264 H.264'\n"
+                  "echo ' V....D libvpx-vp9           libvpx VP9'\n");
+        QVERIFY(QFile::setPermissions(
+            fakeFfmpeg, QFileDevice::ReadOwner | QFileDevice::WriteOwner | QFileDevice::ExeOwner));
+
+        const QByteArray oldPath = qgetenv("PATH");
+        ScopedEnvVar envPath("PATH", fakeBin.path().toUtf8() + ":" + oldPath);
+        RecorderBridge mockBridge;
+        const QVariantMap res = mockBridge.probeBestEncoder(true);
+        QCOMPARE(res.value(QStringLiteral("encoder")).toString(), QStringLiteral("openh264"));
+        QCOMPARE(res.value(QStringLiteral("codecName")).toString(), QStringLiteral("libopenh264"));
+        QVERIFY(res.value(QStringLiteral("vaapiDevice")).toString().isEmpty());
+    }
 }
 
 void TestSystem::nativeOpenPathAndA11yLuaBinds()

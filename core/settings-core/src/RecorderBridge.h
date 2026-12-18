@@ -4,6 +4,7 @@
 #include <QList>
 #include <QObject>
 #include <QProcess>
+#include <QSet>
 #include <QString>
 #include <QStringList>
 #include <QVariantMap>
@@ -45,6 +46,14 @@ public:
     static bool isValidTargetPath(const QString &targetPath);
     static bool isRecorderComm(const QString &comm);
     static pid_t parseProcStatPpid(const QByteArray &statContent);
+    static QSet<QString> parseFfmpegEncoders(const QString &output);
+    static QStringList buildWfRecorderArgs(const QString &file,
+                                           const QString &encoder,
+                                           const QString &vaapiDevice,
+                                           const QString &outputName,
+                                           bool withAudio,
+                                           bool hasFramerate,
+                                           bool hasAudio);
 
 signals:
     void runningChanged();
