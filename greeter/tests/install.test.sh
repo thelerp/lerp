@@ -272,6 +272,25 @@ for pat in 'pam_loginuid\.so' 'pam_limits\.so' 'pam_keyinit\.so' 'pam_env\.so' '
     grep -q "$pat" "$STAGE_DEB_PAM/etc/pam.d/greetd" \
         || fail "Debian /etc/pam.d/greetd missing expected PAM entry: $pat"
 done
+
+# openSUSE-style common-*-pc staged root must use include common-* without duplicating pam_selinux or /etc/default/locale.
+STAGE_SUSE_PAM="$TMP/stage-suse-pam"
+mkdir -p "$STAGE_SUSE_PAM/opt/lerp/current/bin" "$STAGE_SUSE_PAM/etc/pam.d"
+printf '#!/bin/sh\nexit 0\n' >"$STAGE_SUSE_PAM/opt/lerp/current/bin/greetd"
+chmod 755 "$STAGE_SUSE_PAM/opt/lerp/current/bin/greetd"
+printf '# stub\n' >"$STAGE_SUSE_PAM/etc/pam.d/common-auth-pc"
+ln -s common-auth-pc "$STAGE_SUSE_PAM/etc/pam.d/common-auth"
+bash "$ROOT/scripts/install.sh" --root "$STAGE_SUSE_PAM" >/dev/null
+for pat in 'auth[[:space:]]+include[[:space:]]+common-auth' 'session[[:space:]]+include[[:space:]]+common-session' 'pam_loginuid\.so' 'pam_keyinit\.so' 'pam_gnome_keyring\.so' 'pam_kwallet5\.so'; do
+    grep -Eq "$pat" "$STAGE_SUSE_PAM/etc/pam.d/greetd" \
+        || fail "openSUSE /etc/pam.d/greetd missing expected PAM entry: $pat"
+done
+! grep -q '@include' "$STAGE_SUSE_PAM/etc/pam.d/greetd" \
+    || fail "openSUSE /etc/pam.d/greetd unexpectedly used Debian @include"
+! grep -q '/etc/default/locale' "$STAGE_SUSE_PAM/etc/pam.d/greetd" \
+    || fail "openSUSE /etc/pam.d/greetd unexpectedly referenced Debian /etc/default/locale"
+! grep -q 'pam_selinux\.so' "$STAGE_SUSE_PAM/etc/pam.d/greetd" \
+    || fail "openSUSE /etc/pam.d/greetd duplicated pam_selinux.so (already in common-session)"
 bash "$ROOT/scripts/install.sh" --uninstall --root "$STAGE_BUNDLED" --bin-dir /usr/bin >/dev/null
 [ ! -e "$STAGE_BUNDLED/etc/systemd/system/greetlerp.service" ] \
     || fail "uninstall left managed greetlerp.service behind"

@@ -290,11 +290,29 @@ wire_greetd_pam() {
         local pam_inc="login"
         if [[ -r "${ROOT_PREFIX}/etc/pam.d/system-local-login" || -r "${ROOT_PREFIX}/usr/lib/pam.d/system-local-login" ]]; then
             pam_inc="system-local-login"
+        elif [[ -r "${ROOT_PREFIX}/etc/pam.d/common-auth-pc" || -r "${ROOT_PREFIX}/etc/pam.d/postlogin-auth" ]]; then
+            pam_inc="suse-common"
         elif [[ -r "${ROOT_PREFIX}/etc/pam.d/common-auth" ]]; then
             pam_inc="common"
         fi
         tmp_pam=$(mktemp "${TMPDIR:-/tmp}/lerp-greetd-pam.XXXXXX")
-        if [[ "$pam_inc" == "common" ]]; then
+        if [[ "$pam_inc" == "suse-common" ]]; then
+            cat >"$tmp_pam" <<'EOF'
+#%PAM-1.0
+# Managed by Lerp greeter (scripts/install.sh).
+auth       requisite    pam_nologin.so
+auth       include      common-auth
+-auth      optional     pam_gnome_keyring.so
+-auth      optional     pam_kwallet5.so
+account    include      common-account
+password   include      common-password
+session    required     pam_loginuid.so
+session    optional     pam_keyinit.so force revoke
+session    include      common-session
+-session   optional     pam_gnome_keyring.so auto_start
+-session   optional     pam_kwallet5.so auto_start
+EOF
+        elif [[ "$pam_inc" == "common" ]]; then
             cat >"$tmp_pam" <<'EOF'
 #%PAM-1.0
 # Managed by Lerp greeter (scripts/install.sh).

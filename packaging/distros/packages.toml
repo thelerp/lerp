@@ -173,13 +173,13 @@ opensuse = ["upower", "power-profiles-daemon"]
 [[capabilities]]
 id = "keyring"
 tier = "required"
-description = "GNOME Keyring Secret Service"
+description = "GNOME Keyring Secret Service and PAM unlock module"
 probe_cmds = ["gnome-keyring-daemon"]
 arch = ["gnome-keyring"]
-fedora = ["gnome-keyring"]
-ubuntu = ["gnome-keyring"]
-debian = ["gnome-keyring"]
-opensuse = ["gnome-keyring"]
+fedora = ["gnome-keyring", "gnome-keyring-pam"]
+ubuntu = ["gnome-keyring", "libpam-gnome-keyring"]
+debian = ["gnome-keyring", "libpam-gnome-keyring"]
+opensuse = ["gnome-keyring", "gnome-keyring-pam"]
 
 [[capabilities]]
 id = "base-desktop-abi"

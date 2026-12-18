@@ -133,6 +133,7 @@ Requires:       lerp-shell = %{version}-%{release}
 Requires:       bluez
 Requires:       curl
 Requires:       gnome-keyring
+Requires:       gnome-keyring-pam
 Requires:       grim
 Requires:       gvfs
 Requires:       iproute
