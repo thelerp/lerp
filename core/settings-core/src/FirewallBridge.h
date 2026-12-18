@@ -21,7 +21,7 @@ class QTimer;
 // LerpSettingsBackend.FirewallBridge: firewalld/ufw/nftables status and
 // control, including firewalld D-Bus reload signals and systemd job tracking.
 // LERP_SECURITY_BUS=session switches to the session bus for tests;
-// LERP_FIREWALLD_SERVICE overrides the firewalld service name for tests.
+// LERP_FIREWALLD_SERVICE and LERP_POLKIT_SERVICE override service names for tests.
 class FirewallBridge : public QObject
 {
     Q_OBJECT

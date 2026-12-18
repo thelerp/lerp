@@ -6,6 +6,7 @@ class TestSystem : public QObject
 
 private slots:
     void securityBridgeHelpersAndMockDBus();
+    void firewalldPolkitPrecheckAvoidsInteractivePrompt();
     void sysHelperValidatorsAndPolkitAuth();
     void liveDbusSignalSubscriptions();
     void clipboardBridgeHelpersAndPersistence();
@@ -1666,6 +1667,278 @@ void TestSystem::powerBridgeHelpersAndMockDBus()
     QCOMPARE(lastEnable, false);
     QCOMPARE(lastEnablePolkit, true);
     QCOMPARE(bridge.batteryInfo().value(QStringLiteral("chargeThresholdEnabled")).toBool(), false);
+}
+
+class MockFirewallDMainAdaptor : public QDBusAbstractAdaptor
+{
+    Q_OBJECT
+    Q_CLASSINFO("D-Bus Interface", "org.fedoraproject.FirewallD1")
+
+public:
+    explicit MockFirewallDMainAdaptor(QObject *parent) : QDBusAbstractAdaptor(parent) {}
+
+    int defaultZoneCalls = 0;
+    int logDeniedCalls = 0;
+    QString defaultZone = QStringLiteral("public");
+    QString logDenied = QStringLiteral("all");
+
+public slots:
+    QString getDefaultZone()
+    {
+        ++defaultZoneCalls;
+        return defaultZone;
+    }
+
+    QString getLogDenied()
+    {
+        ++logDeniedCalls;
+        return logDenied;
+    }
+};
+
+class MockFirewallDZoneAdaptor : public QDBusAbstractAdaptor
+{
+    Q_OBJECT
+    Q_CLASSINFO("D-Bus Interface", "org.fedoraproject.FirewallD1.zone")
+
+public:
+    explicit MockFirewallDZoneAdaptor(QObject *parent) : QDBusAbstractAdaptor(parent) {}
+
+    int icmpBlockCalls = 0;
+    bool icmpBlocked = true;
+
+public slots:
+    bool queryIcmpBlock(const QString &, const QString &)
+    {
+        ++icmpBlockCalls;
+        return icmpBlocked;
+    }
+};
+
+class MockPerActionPolkitAuthority : public QObject
+{
+    Q_OBJECT
+    Q_CLASSINFO("D-Bus Interface", "org.freedesktop.PolicyKit1.Authority")
+
+public:
+    QSet<QString> allowedActions;
+    QStringList checkedActions;
+    QList<quint32> seenFlags;
+    QString lastSubjectKind;
+    QString lastSubjectName;
+
+public slots:
+    TestPolkitAuthResult CheckAuthorization(const TestPolkitSubject &subject,
+                                            const QString &actionId,
+                                            const QMap<QString, QString> &,
+                                            quint32 flags,
+                                            const QString &)
+    {
+        lastSubjectKind = subject.kind;
+        lastSubjectName = subject.details.value(QStringLiteral("name")).toString();
+        checkedActions.append(actionId);
+        seenFlags.append(flags);
+        const bool ok = allowedActions.contains(actionId);
+        return TestPolkitAuthResult{ok, !ok, {}};
+    }
+};
+
+void TestSystem::firewalldPolkitPrecheckAvoidsInteractivePrompt()
+{
+    if (!QDBusConnection::sessionBus().isConnected())
+        QSKIP("session D-Bus is unavailable");
+
+    qDBusRegisterMetaType<TestPolkitSubject>();
+    qDBusRegisterMetaType<QMap<QString, QString>>();
+    qDBusRegisterMetaType<TestPolkitAuthResult>();
+
+    const QString fwdSvc =
+        QStringLiteral("org.lerp.test.fwpolkit.fwd.p%1").arg(QCoreApplication::applicationPid());
+    const QString pkSvc =
+        QStringLiteral("org.lerp.test.fwpolkit.pk.p%1").arg(QCoreApplication::applicationPid());
+
+    ScopedEnvVar envSecBus("LERP_SECURITY_BUS", "session");
+    ScopedEnvVar envFwdSvc("LERP_FIREWALLD_SERVICE", fwdSvc.toUtf8());
+    ScopedEnvVar envPkSvc("LERP_POLKIT_SERVICE", pkSvc.toUtf8());
+    QTemporaryDir emptyEtc;
+    QVERIFY(emptyEtc.isValid());
+    ScopedEnvVar envEtc("LERP_ETC_ROOT", emptyEtc.path().toUtf8());
+
+    struct ServerThread : QThread
+    {
+        QString connName;
+        QString fwdSvc;
+        QString pkSvc;
+        QMutex readyMutex;
+        QWaitCondition readyCond;
+        bool initialized = false;
+        bool ready = false;
+        QObject *fwdObj = nullptr;
+        MockFirewallDMainAdaptor *fwdMain = nullptr;
+        MockFirewallDZoneAdaptor *fwdZone = nullptr;
+        MockPerActionPolkitAuthority *polkit = nullptr;
+
+        void run() override
+        {
+            QDBusConnection bus =
+                QDBusConnection::connectToBus(QDBusConnection::SessionBus, connName);
+            QObject localFwdObj;
+            MockFirewallDMainAdaptor localFwdMain(&localFwdObj);
+            MockFirewallDZoneAdaptor localFwdZone(&localFwdObj);
+            MockPerActionPolkitAuthority localPolkit;
+            fwdObj = &localFwdObj;
+            fwdMain = &localFwdMain;
+            fwdZone = &localFwdZone;
+            polkit = &localPolkit;
+
+            auto cleanup = qScopeGuard([&]() {
+                if (bus.isConnected()) {
+                    bus.unregisterObject(QStringLiteral("/org/fedoraproject/FirewallD1"));
+                    bus.unregisterObject(QStringLiteral("/org/freedesktop/PolicyKit1/Authority"));
+                    bus.unregisterService(fwdSvc);
+                    bus.unregisterService(pkSvc);
+                }
+                fwdObj = nullptr;
+                fwdMain = nullptr;
+                fwdZone = nullptr;
+                polkit = nullptr;
+                bus = QDBusConnection(QString());
+                QDBusConnection::disconnectFromBus(connName);
+            });
+
+            bool ok = bus.isConnected()
+                && bus.registerService(fwdSvc)
+                && bus.registerService(pkSvc)
+                && bus.registerObject(QStringLiteral("/org/fedoraproject/FirewallD1"),
+                                      &localFwdObj, QDBusConnection::ExportAdaptors)
+                && bus.registerObject(QStringLiteral("/org/freedesktop/PolicyKit1/Authority"),
+                                      &localPolkit, QDBusConnection::ExportAllSlots);
+            {
+                QMutexLocker lock(&readyMutex);
+                ready = ok;
+                initialized = true;
+                readyCond.wakeAll();
+            }
+            if (ok)
+                exec();
+        }
+    };
+
+    ServerThread server;
+    server.connName =
+        QStringLiteral("lerp-fwpolkit-srv-p%1").arg(QCoreApplication::applicationPid());
+    server.fwdSvc = fwdSvc;
+    server.pkSvc = pkSvc;
+    server.start();
+    auto stopServer = qScopeGuard([&]() {
+        server.quit();
+        server.wait(3000);
+    });
+
+    {
+        QMutexLocker lock(&server.readyMutex);
+        while (!server.initialized)
+            server.readyCond.wait(&server.readyMutex, 3000);
+    }
+    QVERIFY(server.ready);
+
+    auto onServer = [&](auto fn) {
+        QMetaObject::invokeMethod(server.polkit, std::move(fn), Qt::BlockingQueuedConnection);
+    };
+
+    FirewallBridge bridge;
+
+    // 1. openSUSE default policy: FirewallD1.info allowed, FirewallD1.config.info requires auth_admin_keep.
+    // Must never call getLogDenied or queryIcmpBlock, and must always pass flags=0 to polkit.
+    onServer([&]() {
+        server.polkit->allowedActions = {QStringLiteral("org.fedoraproject.FirewallD1.info")};
+        server.polkit->checkedActions.clear();
+        server.polkit->seenFlags.clear();
+        server.fwdMain->defaultZoneCalls = 0;
+        server.fwdMain->logDeniedCalls = 0;
+        server.fwdZone->icmpBlockCalls = 0;
+    });
+
+    const QVariantMap openSuseStatus = bridge.firewallStatus();
+    QCOMPARE(openSuseStatus.value(QStringLiteral("backend")).toString(), QStringLiteral("firewalld"));
+    QCOMPARE(openSuseStatus.value(QStringLiteral("active")).toBool(), true);
+    QCOMPARE(openSuseStatus.value(QStringLiteral("zone")).toString(), QStringLiteral("public"));
+    QCOMPARE(openSuseStatus.value(QStringLiteral("logging")).toBool(), false);
+    QCOMPARE(openSuseStatus.value(QStringLiteral("stealth")).toBool(), false);
+
+    int zoneCalls = 0, logCalls = 0, icmpCalls = 0;
+    QList<quint32> flags;
+    QString subjKind, subjName;
+    onServer([&]() {
+        zoneCalls = server.fwdMain->defaultZoneCalls;
+        logCalls = server.fwdMain->logDeniedCalls;
+        icmpCalls = server.fwdZone->icmpBlockCalls;
+        flags = server.polkit->seenFlags;
+        subjKind = server.polkit->lastSubjectKind;
+        subjName = server.polkit->lastSubjectName;
+    });
+    QCOMPARE(zoneCalls, 1);
+    QCOMPARE(logCalls, 0);
+    QCOMPARE(icmpCalls, 0);
+    QCOMPARE(subjKind, QStringLiteral("system-bus-name"));
+    QVERIFY(!subjName.isEmpty());
+    QCOMPARE(flags.size(), 2);
+    for (quint32 f : flags)
+        QCOMPARE(f, 0U);
+
+    // 2. Desktop policy where both info and config.info are allowed without auth: reads full details.
+    onServer([&]() {
+        server.polkit->allowedActions = {
+            QStringLiteral("org.fedoraproject.FirewallD1.info"),
+            QStringLiteral("org.fedoraproject.FirewallD1.config.info"),
+        };
+        server.polkit->seenFlags.clear();
+        server.fwdMain->defaultZoneCalls = 0;
+        server.fwdMain->logDeniedCalls = 0;
+        server.fwdZone->icmpBlockCalls = 0;
+    });
+
+    const QVariantMap desktopStatus = bridge.firewallStatus();
+    QCOMPARE(desktopStatus.value(QStringLiteral("backend")).toString(), QStringLiteral("firewalld"));
+    QCOMPARE(desktopStatus.value(QStringLiteral("active")).toBool(), true);
+    QCOMPARE(desktopStatus.value(QStringLiteral("zone")).toString(), QStringLiteral("public"));
+    QCOMPARE(desktopStatus.value(QStringLiteral("logging")).toBool(), true);
+    QCOMPARE(desktopStatus.value(QStringLiteral("loggingLevel")).toString(), QStringLiteral("all"));
+    QCOMPARE(desktopStatus.value(QStringLiteral("stealth")).toBool(), true);
+
+    onServer([&]() {
+        zoneCalls = server.fwdMain->defaultZoneCalls;
+        logCalls = server.fwdMain->logDeniedCalls;
+        icmpCalls = server.fwdZone->icmpBlockCalls;
+        flags = server.polkit->seenFlags;
+    });
+    QCOMPARE(zoneCalls, 1);
+    QCOMPARE(logCalls, 1);
+    QCOMPARE(icmpCalls, 1);
+    for (quint32 f : flags)
+        QCOMPARE(f, 0U);
+
+    // 3. Strict server/remote policy where neither action is authorized: skips all firewalld calls.
+    onServer([&]() {
+        server.polkit->allowedActions.clear();
+        server.fwdMain->defaultZoneCalls = 0;
+        server.fwdMain->logDeniedCalls = 0;
+        server.fwdZone->icmpBlockCalls = 0;
+    });
+
+    const QVariantMap strictStatus = bridge.firewallStatus();
+    QCOMPARE(strictStatus.value(QStringLiteral("backend")).toString(), QStringLiteral("firewalld"));
+    QCOMPARE(strictStatus.value(QStringLiteral("active")).toBool(), true);
+    QCOMPARE(strictStatus.value(QStringLiteral("zone")).toString(), QString());
+
+    onServer([&]() {
+        zoneCalls = server.fwdMain->defaultZoneCalls;
+        logCalls = server.fwdMain->logDeniedCalls;
+        icmpCalls = server.fwdZone->icmpBlockCalls;
+    });
+    QCOMPARE(zoneCalls, 0);
+    QCOMPARE(logCalls, 0);
+    QCOMPARE(icmpCalls, 0);
 }
 
 QTEST_MAIN(TestSystem)

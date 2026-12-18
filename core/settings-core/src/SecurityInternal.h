@@ -98,8 +98,10 @@ void sendInteractiveSystemCall(
 
 // Defined by FirewallBridge.cpp so the privacy summary can include the
 // firewall backend/active state without a second implementation.
+// When includeDetails is false, only backend/active detection is performed.
 QVariantMap queryFirewallStatus(const QDBusConnection &bus,
                                 const QString &etcRoot,
-                                const QStringList &pathDirs);
+                                const QStringList &pathDirs,
+                                bool includeDetails = true);
 
 } // namespace SecurityInternal

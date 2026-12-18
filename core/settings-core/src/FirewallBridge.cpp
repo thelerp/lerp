@@ -7,10 +7,12 @@
 #include <QDBusConnection>
 #include <QDBusError>
 #include <QDBusMessage>
+#include <QDBusMetaType>
 #include <QDBusPendingCall>
 #include <QDBusPendingCallWatcher>
 #include <QDir>
 #include <QFileInfo>
+#include <QMap>
 #include <QProcess>
 #include <QRegularExpression>
 #include <QStandardPaths>
@@ -18,8 +20,64 @@
 
 #include <algorithm>
 #include <cstring>
+#include <mutex>
 
 using namespace SecurityInternal;
+
+namespace LerpPolkitDBus {
+
+struct Subject
+{
+    QString kind;
+    QVariantMap details;
+};
+
+using StringMap = QMap<QString, QString>;
+
+struct AuthResult
+{
+    bool isAuthorized = false;
+    bool isChallenge = false;
+    StringMap details;
+};
+
+QDBusArgument &operator<<(QDBusArgument &arg, const Subject &subject)
+{
+    arg.beginStructure();
+    arg << subject.kind << subject.details;
+    arg.endStructure();
+    return arg;
+}
+
+const QDBusArgument &operator>>(const QDBusArgument &arg, Subject &subject)
+{
+    arg.beginStructure();
+    arg >> subject.kind >> subject.details;
+    arg.endStructure();
+    return arg;
+}
+
+QDBusArgument &operator<<(QDBusArgument &arg, const AuthResult &result)
+{
+    arg.beginStructure();
+    arg << result.isAuthorized << result.isChallenge << result.details;
+    arg.endStructure();
+    return arg;
+}
+
+const QDBusArgument &operator>>(const QDBusArgument &arg, AuthResult &result)
+{
+    arg.beginStructure();
+    arg >> result.isAuthorized >> result.isChallenge >> result.details;
+    arg.endStructure();
+    return arg;
+}
+
+} // namespace LerpPolkitDBus
+
+Q_DECLARE_METATYPE(LerpPolkitDBus::Subject)
+Q_DECLARE_METATYPE(LerpPolkitDBus::StringMap)
+Q_DECLARE_METATYPE(LerpPolkitDBus::AuthResult)
 
 namespace {
 
@@ -39,10 +97,32 @@ constexpr auto kSysHelperService = "org.lerp.SysHelper";
 constexpr auto kSysHelperPath = "/org/lerp/SysHelper";
 constexpr auto kSysHelperInterface = "org.lerp.SysHelper";
 
+constexpr auto kPolkitService = "org.freedesktop.PolicyKit1";
+constexpr auto kPolkitPath = "/org/freedesktop/PolicyKit1/Authority";
+constexpr auto kPolkitInterface = "org.freedesktop.PolicyKit1.Authority";
+constexpr auto kFirewallDInfoAction = "org.fedoraproject.FirewallD1.info";
+constexpr auto kFirewallDConfigInfoAction = "org.fedoraproject.FirewallD1.config.info";
+
 QString firewallDServiceName()
 {
     const QString override = qEnvironmentVariable("LERP_FIREWALLD_SERVICE").trimmed();
     return override.isEmpty() ? QString::fromLatin1(kFirewallDService) : override;
+}
+
+QString polkitServiceName()
+{
+    const QString override = qEnvironmentVariable("LERP_POLKIT_SERVICE").trimmed();
+    return override.isEmpty() ? QString::fromLatin1(kPolkitService) : override;
+}
+
+void ensurePolkitMetaTypes()
+{
+    static std::once_flag once;
+    std::call_once(once, []() {
+        qDBusRegisterMetaType<LerpPolkitDBus::Subject>();
+        qDBusRegisterMetaType<LerpPolkitDBus::StringMap>();
+        qDBusRegisterMetaType<LerpPolkitDBus::AuthResult>();
+    });
 }
 
 QString stripInlineComment(const QString &value)
@@ -71,6 +151,57 @@ bool isBusNameOwned(const QDBusConnection &bus, const QString &service)
     return reply && reply->toBool();
 }
 
+// Non-interactive PolicyKit pre-check (flags = 0: never AllowUserInteraction).
+// firewalld's D-Bus decorators hardcode AllowUserInteraction=1 when calling
+// CheckAuthorization, so invoking read-only firewalld methods whose policy is
+// auth_admin_keep (e.g. org.fedoraproject.FirewallD1.config.info on openSUSE's
+// default polkit profile) would otherwise pop up an admin password dialog just
+// from viewing Settings.
+bool isPolkitActionAuthorized(const QDBusConnection &bus, const QString &actionId)
+{
+    if (!bus.isConnected() || actionId.isEmpty())
+        return false;
+
+    const QString pkSvc = polkitServiceName();
+    if (!isBusNameOwned(bus, pkSvc))
+        return true;
+
+    const QString sender = bus.baseService();
+    if (sender.isEmpty())
+        return false;
+
+    ensurePolkitMetaTypes();
+
+    const LerpPolkitDBus::Subject subject{
+        QStringLiteral("system-bus-name"),
+        QVariantMap{{QStringLiteral("name"), sender}},
+    };
+    QDBusMessage msg = QDBusMessage::createMethodCall(
+        pkSvc, QString::fromLatin1(kPolkitPath),
+        QString::fromLatin1(kPolkitInterface),
+        QStringLiteral("CheckAuthorization"));
+    msg << QVariant::fromValue(subject)
+        << actionId
+        << QVariant::fromValue(LerpPolkitDBus::StringMap{})
+        << static_cast<quint32>(0)
+        << QString();
+
+    const QDBusMessage reply = bus.call(msg, QDBus::Block, kQueryTimeoutMs);
+    if (reply.type() != QDBusMessage::ReplyMessage || reply.arguments().isEmpty())
+        return false;
+
+    const QVariant first = reply.arguments().constFirst();
+    LerpPolkitDBus::AuthResult res;
+    if (first.canConvert<QDBusArgument>()) {
+        first.value<QDBusArgument>() >> res;
+    } else if (first.canConvert<LerpPolkitDBus::AuthResult>()) {
+        res = first.value<LerpPolkitDBus::AuthResult>();
+    } else {
+        return false;
+    }
+    return res.isAuthorized;
+}
+
 bool dbusErrorContains(const QDBusError &err, QLatin1String token)
 {
     return err.name().contains(token, Qt::CaseInsensitive)
@@ -83,7 +214,8 @@ namespace SecurityInternal {
 
 QVariantMap queryFirewallStatus(const QDBusConnection &bus,
                                 const QString &etcRoot,
-                                const QStringList &pathDirs)
+                                const QStringList &pathDirs,
+                                bool includeDetails)
 {
     const QString ufwConfPath = etcRoot + QStringLiteral("/ufw/ufw.conf");
     const QString defaultUfwPath = etcRoot + QStringLiteral("/default/ufw");
@@ -114,25 +246,29 @@ QVariantMap queryFirewallStatus(const QDBusConnection &bus,
 
     if (backend == QLatin1String("firewalld")) {
         active = fwdActive;
-        if (active && bus.isConnected()) {
+        if (includeDetails && active && bus.isConnected()) {
             const QString fwdPath = QString::fromLatin1(kFirewallDPath);
             const QString fwdIface = QString::fromLatin1(kFirewallDInterface);
 
-            if (const auto r = callBlocking(bus, fwdSvc, fwdPath, fwdIface,
-                                            QStringLiteral("getDefaultZone"))) {
-                zone = r->toString().trimmed();
+            if (isPolkitActionAuthorized(bus, QString::fromLatin1(kFirewallDInfoAction))) {
+                if (const auto r = callBlocking(bus, fwdSvc, fwdPath, fwdIface,
+                                                QStringLiteral("getDefaultZone"))) {
+                    zone = r->toString().trimmed();
+                }
             }
-            if (const auto r = callBlocking(bus, fwdSvc, fwdPath, fwdIface,
-                                            QStringLiteral("getLogDenied"))) {
-                const QString lv = r->toString().trimmed();
-                if (!lv.isEmpty())
-                    loggingLevel = lv;
-            }
-            if (const auto r = callBlocking(bus, fwdSvc, fwdPath,
-                                            QString::fromLatin1(kFirewallDZoneInterface),
-                                            QStringLiteral("queryIcmpBlock"),
-                                            {zone, QStringLiteral("echo-request")})) {
-                stealth = r->toBool();
+            if (isPolkitActionAuthorized(bus, QString::fromLatin1(kFirewallDConfigInfoAction))) {
+                if (const auto r = callBlocking(bus, fwdSvc, fwdPath, fwdIface,
+                                                QStringLiteral("getLogDenied"))) {
+                    const QString lv = r->toString().trimmed();
+                    if (!lv.isEmpty())
+                        loggingLevel = lv;
+                }
+                if (const auto r = callBlocking(bus, fwdSvc, fwdPath,
+                                                QString::fromLatin1(kFirewallDZoneInterface),
+                                                QStringLiteral("queryIcmpBlock"),
+                                                {zone, QStringLiteral("echo-request")})) {
+                    stealth = r->toBool();
+                }
             }
 
             blockAll = (zone == QLatin1String("drop") || zone == QLatin1String("block"));

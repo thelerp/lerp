@@ -431,7 +431,7 @@ QVariantMap queryPrivacyInfo(const QDBusConnection &sessionBus,
     }
     std::sort(luksDevsList.begin(), luksDevsList.end());
 
-    const QVariantMap fw = queryFirewallStatus(sysBus, etcRoot, pathDirs);
+    const QVariantMap fw = queryFirewallStatus(sysBus, etcRoot, pathDirs, false);
     QString fwBackend = fw.value(QStringLiteral("backend")).toString();
     bool fwActive = fw.value(QStringLiteral("active")).toBool();
     if (fwBackend == QLatin1String("none")
