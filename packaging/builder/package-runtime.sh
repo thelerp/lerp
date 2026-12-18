@@ -22,8 +22,9 @@ is_host_abi_lib() {
         # glibc / POSIX / NSS
         linux-vdso.so.*|ld-linux-*.so.*|libc.so.*|libm.so.*|libmvec.so.*|libdl.so.*|librt.so.*|libpthread.so.*|libresolv.so.*|libutil.so.*|libnsl.so.*|libanl.so.*|libcrypt.so.*|libnss_*.so.*)
             return 0 ;;
-        # Compiler runtime (managed via lib-fallback + newest-wins abi-shims)
-        libstdc++.so.*|libgcc_s.so.*|libgomp.so.*)
+        # Host-preferred libraries managed via lib-fallback + abi-shims
+        # (libmagic.so.1 must match the host's magic.mgc database version)
+        libstdc++.so.*|libgcc_s.so.*|libgomp.so.*|libmagic.so.*)
             return 0 ;;
         # GPU / Mesa / Vulkan / DRM / GBM / GLVND / VA-API
         libEGL.so.*|libGLESv2.so.*|libGLESv1_CM.so.*|libGL.so.*|libGLX.so.*|libOpenGL.so.*|libGLdispatch.so.*|libgbm.so.*|libdrm.so.*|libdrm_*.so.*|libvulkan.so.*|libva.so.*|libva-drm.so.*)
@@ -91,10 +92,16 @@ fi
 [ -f "$STAGE/plugins/platforms/libqoffscreen.so" ] || die "Qt offscreen platform plugin missing from $STAGE/plugins/platforms"
 [ -f "$STAGE/plugins/imageformats/libqsvg.so" ] || die "Qt SVG imageformat plugin missing from $STAGE/plugins/imageformats"
 
-step "2. Copying GCC 15 fallback compiler runtime"
+step "2. Copying fallback runtime libraries (GCC 15 + libmagic)"
 for libname in libstdc++.so.6 libgcc_s.so.1 libgomp.so.1; do
     src_lib=$(gcc-15 -print-file-name="$libname")
     [ -f "$src_lib" ] && cp -L "$(readlink -f "$src_lib")" "$STAGE/lib-fallback/$libname"
+done
+for magic_cand in /usr/lib/x86_64-linux-gnu/libmagic.so.1 /lib/x86_64-linux-gnu/libmagic.so.1 /usr/lib64/libmagic.so.1 /usr/lib/libmagic.so.1; do
+    if [ -f "$magic_cand" ]; then
+        cp -L "$(readlink -f "$magic_cand")" "$STAGE/lib-fallback/libmagic.so.1"
+        break
+    fi
 done
 
 step "3. Resolving non-host shared libraries into $STAGE/lib"
@@ -190,9 +197,21 @@ shim_one() {
     fi
 }
 
+shim_if_missing() {
+    name=$1
+    bundled="$FALLBACK_DIR/$name"
+    [ -r "$bundled" ] || return 0
+    if find_host_lib "$name" >/dev/null 2>&1; then
+        rm -f "$SHIM_DIR/$name"
+    else
+        ln -sfn "../lib-fallback/$name" "$SHIM_DIR/$name"
+    fi
+}
+
 shim_one libstdc++.so.6 'GLIBCXX_3\.4\.[0-9]+'
 shim_one libgcc_s.so.1 'GCC_[0-9]+\.[0-9]+(\.[0-9]+)?'
 shim_one libgomp.so.1 'GOMP_[0-9]+\.[0-9]+(\.[0-9]+)?'
+shim_if_missing libmagic.so.1
 EOF
 chmod 755 "$STAGE/bin/lerp-init-abi-shims"
 "$STAGE/bin/lerp-init-abi-shims"
