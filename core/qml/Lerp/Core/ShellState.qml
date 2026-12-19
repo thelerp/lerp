@@ -34,7 +34,12 @@ Scope {
     property var preCloseQueue: []
 
     property string lastActive: ""
-    property string geoLast: ""
+    property string _monLast: ""
+    property string _clientsLast: ""
+    property bool _geoPending: false
+    property bool _refreshPending: false
+    property bool _refreshWantMon: false
+    property bool _refreshWantTls: false
     property int startupTries: 0
     property int kickPass: 0
     property bool kickActive: false
@@ -53,9 +58,37 @@ Scope {
             startupTimer.restart();
     }
 
-    function refreshHyprland() {
-        try { Hyprland.refreshMonitors(); } catch (e) {}
-        try { Hyprland.refreshToplevels(); } catch (e) {}
+    function refreshHyprland(includeMonitors, includeToplevels) {
+        if (includeMonitors !== false || monData.length === 0) {
+            try { Hyprland.refreshMonitors(); } catch (e) {}
+        }
+        if (includeToplevels !== false) {
+            try { Hyprland.refreshToplevels(); } catch (e) {}
+        }
+    }
+
+    function scheduleHyprlandRefresh(includeMonitors, includeToplevels) {
+        if (includeMonitors !== false || monData.length === 0) _refreshWantMon = true;
+        if (includeToplevels !== false) _refreshWantTls = true;
+        if (_refreshPending) return;
+        _refreshPending = true;
+        Qt.callLater(function () {
+            var wantMon = root._refreshWantMon;
+            var wantTls = root._refreshWantTls;
+            root._refreshPending = false;
+            root._refreshWantMon = false;
+            root._refreshWantTls = false;
+            root.refreshHyprland(wantMon, wantTls);
+        });
+    }
+
+    function scheduleGeometrySnapshot() {
+        if (_geoPending) return;
+        _geoPending = true;
+        Qt.callLater(function () {
+            root._geoPending = false;
+            root.geometrySnapshot();
+        });
     }
 
     function closeQuietly(fn) {
@@ -74,8 +107,20 @@ Scope {
             if (c && c.address !== undefined) clients.push(c);
         }
         for (var j = 0; j < mons.length; j++) {
-            var m = mons[j] && mons[j].lastIpcObject;
-            if (m && m.name !== undefined) monList.push(m);
+            var monObj = mons[j];
+            var m = monObj && monObj.lastIpcObject;
+            if (m && m.name !== undefined) {
+                var liveWs = monObj.activeWorkspace;
+                var liveId = (liveWs && liveWs.id !== undefined) ? liveWs.id : undefined;
+                var cachedId = (m.activeWorkspace && m.activeWorkspace.id !== undefined) ? m.activeWorkspace.id : undefined;
+                if (liveId !== undefined && liveId !== cachedId) {
+                    var copy = Object.assign({}, m);
+                    copy.activeWorkspace = { id: liveId, name: liveWs.name !== undefined ? liveWs.name : String(liveId) };
+                    monList.push(copy);
+                } else {
+                    monList.push(m);
+                }
+            }
         }
         if (monList.length === 0 || (tls.length > 0 && clients.length === 0)) return;
         for (var k = 0; k < monList.length; k++) {
@@ -91,33 +136,42 @@ Scope {
                 (cl.workspace && cl.workspace.id) || 0, cl.monitor,
                 cl.floating ? 1 : 0, cl.fullscreen, cl.mapped ? 1 : 0, cl.hidden ? 1 : 0].join(":"));
         }
-        var fp = mParts.join(";") + "|" + cParts.join(";");
-        if (fp === geoLast) return;
-        geoLast = fp;
-        monData = monList; glassClients = clients;
-        tlSeed();
+        var monFp = mParts.join(";");
+        var clientsFp = cParts.join(";");
+        if (monFp === _monLast && clientsFp === _clientsLast) return;
+        if (monFp !== _monLast) {
+            _monLast = monFp;
+            monData = monList;
+        }
+        if (clientsFp !== _clientsLast) {
+            _clientsLast = clientsFp;
+            glassClients = clients;
+            if (tlSeed()) tlTick++;
+        }
     }
 
     function tlPrune() {
         var tls = Hyprland.toplevels ? Hyprland.toplevels.values : [];
-        var live = {}, st = tlState;
+        var live = {}, st = tlState, changed = false;
         for (var i = 0; i < tls.length; i++) {
             if (tls[i] && tls[i].address !== undefined) live[String(tls[i].address)] = true;
         }
-        for (var rk in st.ready) if (!live[rk]) delete st.ready[rk];
-        for (var mk in st.map) if (!live[mk]) delete st.map[mk];
+        for (var rk in st.ready) if (!live[rk]) { delete st.ready[rk]; changed = true; }
+        for (var mk in st.map) if (!live[mk]) { delete st.map[mk]; changed = true; }
+        return changed;
     }
 
     function tlSeed() {
-        var st = tlState, tls = Hyprland.toplevels ? Hyprland.toplevels.values : [], now = Date.now();
+        var st = tlState, tls = Hyprland.toplevels ? Hyprland.toplevels.values : [], now = Date.now(), changed = false;
         if (!st.map) st.map = {};
         for (var i = 0; i < tls.length; i++) {
             var tl = tls[i];
             if (!tl || tl.address === undefined) continue;
             var a = String(tl.address);
-            st.map[a] = tl.wayland;
-            if (st.ready[a] === undefined) st.last = st.ready[a] = Math.max(now + 100, st.last + 70);
+            if (st.map[a] !== tl.wayland) { st.map[a] = tl.wayland; changed = true; }
+            if (st.ready[a] === undefined) { st.last = st.ready[a] = Math.max(now + 100, st.last + 70); changed = true; }
         }
+        return changed;
     }
 
     function armTlTimer() {
@@ -149,7 +203,7 @@ Scope {
     }
 
     function kickGeo() {
-        geoLast = ""; eventDebounceTimer.restart();
+        _monLast = ""; _clientsLast = ""; eventDebounceTimer.restart();
         kickPass = 0; kickActive = true; kickTimer.restart();
     }
 
@@ -177,7 +231,7 @@ Scope {
     Timer { id: closingWinsTimer; interval: 3000; onTriggered: root.closingWins = ({}) }
     Timer { id: preCloseReleaseTimer; interval: 250; onTriggered: if (root.preCloseQueue.length === 0) root.preClose = false }
     Timer { id: tlTimer; onTriggered: { root.tlState.next = 0; root.tlTick++; } }
-    Timer { id: eventDebounceTimer; interval: 120; onTriggered: { root.tlPrune(); root.tlSeed(); root.tlTick++; root.geometrySnapshot(); } }
+    Timer { id: eventDebounceTimer; interval: 120; onTriggered: { var pruned = root.tlPrune(); var seeded = root.tlSeed(); if (pruned || seeded) root.tlTick++; root.geometrySnapshot(); } }
     Timer {
         id: preCloseExecTimer; interval: 150
         onTriggered: {
@@ -201,12 +255,32 @@ Scope {
 
     Instantiator {
         model: Hyprland.monitors
-        delegate: Connections { required property var modelData; target: modelData; function onLastIpcObjectChanged() { root.geometrySnapshot(); } }
+        delegate: Connections {
+            required property var modelData
+            target: modelData
+            function onLastIpcObjectChanged() { root.scheduleGeometrySnapshot(); }
+            function onActiveWorkspaceChanged() { root.scheduleGeometrySnapshot(); }
+        }
     }
     Instantiator {
         model: Hyprland.toplevels
-        delegate: Connections { required property var modelData; target: modelData; function onLastIpcObjectChanged() { root.geometrySnapshot(); } }
+        delegate: Connections { required property var modelData; target: modelData; function onLastIpcObjectChanged() { root.scheduleGeometrySnapshot(); } }
     }
+
+    readonly property var _ignoredEvents: ({
+        windowtitle: true, windowtitlev2: true, activewindow: true,
+        screencast: true, screencastv2: true, dockbusy: true
+    })
+    readonly property var _wsEvents: ({
+        workspace: true, workspacev2: true, focusedmon: true, focusedmonv2: true
+    })
+    readonly property var _monTlsEvents: ({
+        moveworkspace: true, moveworkspacev2: true
+    })
+    readonly property var _tlsEvents: ({
+        movewindow: true, movewindowv2: true, fullscreen: true,
+        changefloatingmode: true, openwindow: true, closewindow: true
+    })
 
     Connections {
         target: Hyprland
@@ -219,13 +293,16 @@ Scope {
                 root.closingWins = cw;
                 closingWinsTimer.restart();
             }
-            if (["windowtitle", "windowtitlev2", "activewindow", "screencast", "screencastv2"].indexOf(name) !== -1) return;
-            if ([
-                "workspace", "workspacev2", "focusedmon", "focusedmonv2", "activespecial", "activespecialv2",
-                "moveworkspace", "moveworkspacev2", "movewindow", "movewindowv2", "fullscreen", "changefloatingmode",
-                "openwindow", "closewindow"
-            ].indexOf(name) !== -1) {
-                root.refreshHyprland();
+            if (root._ignoredEvents[name] === true) return;
+            if (name === "activespecial" || name === "activespecialv2") {
+                root.scheduleHyprlandRefresh(true, false);
+            } else if (root._wsEvents[name] === true) {
+                if (root.monData.length === 0) root.scheduleHyprlandRefresh(true, false);
+                else root.scheduleGeometrySnapshot();
+            } else if (root._monTlsEvents[name] === true) {
+                root.scheduleHyprlandRefresh(true, true);
+            } else if (root._tlsEvents[name] === true) {
+                root.scheduleHyprlandRefresh(false, true);
             }
             if (name === "activewindowv2") {
                 if (event.data === root.lastActive) return;

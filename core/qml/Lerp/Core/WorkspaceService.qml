@@ -8,10 +8,11 @@ Scope {
     id: root
 
     property int wsMin: 0
+    property bool _refreshPending: false
 
-    // Show the full numeric range through the highest workspace, including empty ones.
-    readonly property var wsIds: {
-        var ids = [];
+    // Integer count changes only when the highest workspace id actually changes,
+    // keeping wsIds reference-stable across switches between existing workspaces.
+    readonly property int wsHighest: {
         var vals = Hyprland.workspaces.values;
         var highest = root.wsMin;
         for (var j = 0; j < vals.length; j++) {
@@ -19,9 +20,23 @@ Scope {
         }
         var fw = Hyprland.focusedWorkspace;
         if (fw && fw.id > highest) highest = fw.id;
-        if (highest < 1) highest = 1;
-        for (var id = 1; id <= highest; id++) ids.push(id);
+        return highest < 1 ? 1 : highest;
+    }
+
+    // Show the full numeric range through the highest workspace, including empty ones.
+    readonly property var wsIds: {
+        var ids = [];
+        for (var id = 1; id <= root.wsHighest; id++) ids.push(id);
         return ids;
+    }
+
+    function scheduleRefresh() {
+        if (_refreshPending) return;
+        _refreshPending = true;
+        Qt.callLater(function () {
+            root._refreshPending = false;
+            Hyprland.refreshWorkspaces();
+        });
     }
 
     function occupied(id) {
@@ -44,9 +59,8 @@ Scope {
         target: Hyprland
         function onRawEvent(event) {
             var n = event.name;
-            if (n === "createworkspacev2" || n === "destroyworkspacev2"
-                    || n === "workspacev2" || n === "moveworkspacev2" || n === "renameworkspace") {
-                Hyprland.refreshWorkspaces();
+            if (n === "moveworkspacev2" || n === "renameworkspace") {
+                root.scheduleRefresh();
             }
         }
     }

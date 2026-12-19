@@ -677,13 +677,16 @@ Scope {
             var mh = m.height / (m.scale || 1)
             var area = 0
             var full = false
+            var coveredByMax = false
             for (var j = 0; j < clients.length; j++) {
                 var c = clients[j]
                 if (!c.mapped || c.hidden || c.monitor !== m.id || !c.workspace || c.workspace.id !== ws) continue
-                if (c.fullscreen > 0 || c.fullscreen === true) { full = true; break }
+                var fs = c.fullscreen === true ? 2 : (c.fullscreen | 0)
+                if ((fs & 2) !== 0) { full = true; coveredByMax = true; break }
+                if ((fs & 1) !== 0) { coveredByMax = true; continue }
                 if (!c.floating && c.size) area += Math.min(c.size[0], mw) * Math.min(c.size[1], mh)
             }
-            next[m.name] = full || area >= mw * mh * 0.86
+            next[m.name] = coveredByMax || area >= mw * mh * 0.86
             fullMap[m.name] = full
         }
         var sameF = true
