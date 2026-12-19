@@ -17,6 +17,7 @@
 #include <QTest>
 #include <QTimer>
 
+#include <atomic>
 #include <cstring>
 #include <sys/socket.h>
 #include <sys/stat.h>
@@ -197,6 +198,7 @@ private slots:
     void globalShortcutsAndDbusXmlParity();
     void wallpaperAwwwFailureGuard();
     void appChooserPromptRoundtrip();
+    void screenshotAndPickColorPrompts();
     void screenSaverSocket2AndActiveChanged();
     void screenSaverInhibitorCapsAndCleanup();
     void screenSaverPrepareForSleepAndWakeDpms();
@@ -762,6 +764,64 @@ void TestPortal::appChooserPromptRoundtrip()
              QStringLiteral("org.gnome.TextEditor"));
 }
 
+void TestPortal::screenshotAndPickColorPrompts()
+{
+    const QString xml = PortalDbus::desktopIntrospectionXml();
+    QVERIFY(xml.contains(QStringLiteral("org.freedesktop.impl.portal.Screenshot")));
+
+    FakePortalTransport transport;
+    PortalBackend backend(&transport);
+    QCOMPARE(backend.getProperty(QString::fromLatin1(PortalDbus::kScIface), QStringLiteral("version")).toUInt(), 2U);
+
+    // Screenshot roundtrip
+    auto scInv = std::make_shared<FakeInvocation>();
+    QVariantMap scOpts;
+    scOpts.insert(QStringLiteral("interactive"), true);
+    backend.handleScreenshotCall(
+        QStringLiteral("Screenshot"),
+        {QStringLiteral("/req/sc1"), QStringLiteral("com.example.App"), QString(), scOpts},
+        scInv);
+    QCOMPARE(backend.pendingPromptCount(), 1);
+    const QString scReq = backend.pendingPromptIds().first();
+    QCOMPARE(backend.promptKind(scReq), QStringLiteral("sc"));
+
+    backend.handleShellMessage(QJsonObject{
+        {QStringLiteral("type"), QStringLiteral("screenshot_result")},
+        {QStringLiteral("requestId"), scReq},
+        {QStringLiteral("accepted"), true},
+        {QStringLiteral("uri"), QStringLiteral("file:///tmp/shot.png")},
+    });
+    QVERIFY(scInv->replied);
+    QCOMPARE(scInv->value.at(0).toUInt(), 0U);
+    QCOMPARE(scInv->value.at(1).toMap().value(QStringLiteral("uri")).toString(),
+             QStringLiteral("file:///tmp/shot.png"));
+
+    // PickColor roundtrip
+    auto pcInv = std::make_shared<FakeInvocation>();
+    backend.handleScreenshotCall(
+        QStringLiteral("PickColor"),
+        {QStringLiteral("/req/pc1"), QStringLiteral("com.example.App"), QString(), QVariantMap{}},
+        pcInv);
+    QCOMPARE(backend.pendingPromptCount(), 1);
+    const QString pcReq = backend.pendingPromptIds().first();
+    QCOMPARE(backend.promptKind(pcReq), QStringLiteral("pc"));
+
+    backend.handleShellMessage(QJsonObject{
+        {QStringLiteral("type"), QStringLiteral("pickcolor_result")},
+        {QStringLiteral("requestId"), pcReq},
+        {QStringLiteral("accepted"), true},
+        {QStringLiteral("r"), 0.25},
+        {QStringLiteral("g"), 0.5},
+        {QStringLiteral("b"), 1.0},
+    });
+    QVERIFY(pcInv->replied);
+    QCOMPARE(pcInv->value.at(0).toUInt(), 0U);
+    const auto color = pcInv->value.at(1).toMap().value(QStringLiteral("color")).value<PortalColor>();
+    QCOMPARE(color.r, 0.25);
+    QCOMPARE(color.g, 0.5);
+    QCOMPARE(color.b, 1.0);
+}
+
 void TestPortal::screenSaverSocket2AndActiveChanged()
 {
     QTemporaryDir tmp;
@@ -1029,6 +1089,7 @@ void TestPortal::sharePickerWrapperRoundtrip()
     QCOMPARE(rc2, 1);
     QVERIFY(out2.isEmpty());
 }
+
 
 QTEST_MAIN(TestPortal)
 #include "tst_portal.moc"

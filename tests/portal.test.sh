@@ -72,7 +72,7 @@ JSON
             --dest=org.freedesktop.impl.portal.desktop.lerp \
             /org/freedesktop/portal/desktop \
             org.freedesktop.DBus.Introspectable.Introspect)
-        for iface in GlobalShortcuts RemoteDesktop Wallpaper Background AppChooser; do
+        for iface in GlobalShortcuts RemoteDesktop Wallpaper Background AppChooser Screenshot; do
             printf "%s\n" "$intro" | grep -q "org.freedesktop.impl.portal.$iface"
         done
         dbus-send --session --print-reply \

@@ -1,7 +1,7 @@
 #!/bin/sh
-# Wire user-level XDG Desktop Portal routing for Lerp (ScreenCast, Screenshot
-# -> hyprland; GlobalShortcuts, RemoteDesktop, Wallpaper, Background, AppChooser
-# -> lerp; Secret -> gnome-keyring).
+# Wire user-level XDG Desktop Portal routing for Lerp (ScreenCast
+# -> hyprland; Screenshot, GlobalShortcuts, RemoteDesktop, Wallpaper, Background,
+# AppChooser -> lerp; Secret -> gnome-keyring).
 set -eu
 
 NO_SYSTEMD=0
@@ -72,7 +72,7 @@ if [ "$KEEP_CONF" = 0 ] || [ ! -e "$portals_conf" ]; then
 [preferred]
 default=hyprland;gtk
 org.freedesktop.impl.portal.ScreenCast=hyprland
-org.freedesktop.impl.portal.Screenshot=hyprland
+org.freedesktop.impl.portal.Screenshot=lerp
 org.freedesktop.impl.portal.GlobalShortcuts=lerp
 org.freedesktop.impl.portal.RemoteDesktop=lerp
 org.freedesktop.impl.portal.Wallpaper=lerp
@@ -116,7 +116,7 @@ done
 cat > "$pdir/lerp.portal" <<'EOF'
 [portal]
 DBusName=org.freedesktop.impl.portal.desktop.lerp
-Interfaces=org.freedesktop.impl.portal.GlobalShortcuts;org.freedesktop.impl.portal.RemoteDesktop;org.freedesktop.impl.portal.Wallpaper;org.freedesktop.impl.portal.Background;org.freedesktop.impl.portal.AppChooser
+Interfaces=org.freedesktop.impl.portal.GlobalShortcuts;org.freedesktop.impl.portal.RemoteDesktop;org.freedesktop.impl.portal.Wallpaper;org.freedesktop.impl.portal.Background;org.freedesktop.impl.portal.AppChooser;org.freedesktop.impl.portal.Screenshot
 UseIn=Hyprland;hyprlerp;wlroots
 EOF
 

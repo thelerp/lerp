@@ -16,6 +16,7 @@ void registerPortalMetaTypes()
 {
     qDBusRegisterMetaType<PortalShortcut>();
     qDBusRegisterMetaType<PortalShortcutList>();
+    qDBusRegisterMetaType<PortalColor>();
 }
 
 namespace {
@@ -137,6 +138,8 @@ public:
             m_backend->handleBackgroundCall(method, args, inv);
         else if (iface == QLatin1String(PortalDbus::kAcIface))
             m_backend->handleAppChooserCall(method, args, inv);
+        else if (iface == QLatin1String(PortalDbus::kScIface))
+            m_backend->handleScreenshotCall(method, args, inv);
         else
             inv->returnError(QStringLiteral("org.freedesktop.DBus.Error.UnknownInterface"), iface);
         return true;

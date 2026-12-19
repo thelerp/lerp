@@ -75,6 +75,9 @@ public:
     void handleAppChooserCall(const QString &method,
                               const QVariantList &args,
                               const PortalInvocationPtr &inv);
+    void handleScreenshotCall(const QString &method,
+                              const QVariantList &args,
+                              const PortalInvocationPtr &inv);
 
     bool connectShell();
     void dropShell();
@@ -86,6 +89,8 @@ public:
     void finishGsPrompt(const QString &reqId, bool accepted, const QJsonObject &triggers);
     void finishRdPrompt(const QString &reqId, bool accepted, bool remember);
     void finishAcPrompt(const QString &reqId, bool accepted, const QString &appId, bool remember);
+    void finishScPrompt(const QString &reqId, bool accepted, const QString &uri);
+    void finishPcPrompt(const QString &reqId, bool accepted, double r, double g, double b);
 
     void setWtypeHook(WtypeHook hook) { m_wtypeHook = std::move(hook); }
     void setLockActiveChecker(LockActiveHook hook) { m_lockActiveHook = std::move(hook); }
@@ -127,7 +132,7 @@ private:
     };
 
     struct PendingPrompt {
-        QString kind; // "gs", "rd", or "ac"
+        QString kind; // "gs", "rd", "ac", "sc", or "pc"
         PortalInvocationPtr invocation;
         QString requestPath;
         QString sessionHandle;
@@ -144,6 +149,8 @@ private:
         QString contentType;
         QString lastChoice;
         QJsonArray choices;
+
+        bool interactive = false;
     };
 
     bool isPromptMessageType(const QString &type) const;

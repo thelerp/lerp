@@ -16,6 +16,15 @@ using PortalShortcutList = QList<PortalShortcut>;
 Q_DECLARE_METATYPE(PortalShortcut)
 Q_DECLARE_METATYPE(PortalShortcutList)
 
+struct PortalColor {
+    double r = 0.0;
+    double g = 0.0;
+    double b = 0.0;
+};
+
+Q_DECLARE_METATYPE(PortalColor)
+
+
 inline QDBusArgument &operator<<(QDBusArgument &arg, const PortalShortcut &sc)
 {
     arg.beginStructure();
@@ -44,6 +53,7 @@ inline constexpr const char *kRdIface = "org.freedesktop.impl.portal.RemoteDeskt
 inline constexpr const char *kWpIface = "org.freedesktop.impl.portal.Wallpaper";
 inline constexpr const char *kBgIface = "org.freedesktop.impl.portal.Background";
 inline constexpr const char *kAcIface = "org.freedesktop.impl.portal.AppChooser";
+inline constexpr const char *kScIface = "org.freedesktop.impl.portal.Screenshot";
 inline constexpr const char *kSsIface = "org.freedesktop.ScreenSaver";
 inline constexpr const char *kSessionIface = "org.freedesktop.impl.portal.Session";
 inline constexpr const char *kRequestIface = "org.freedesktop.impl.portal.Request";
@@ -250,6 +260,28 @@ inline constexpr const char *kAcInterfaceXml = R"xml(
   </interface>
 )xml";
 
+inline constexpr const char *kScInterfaceXml = R"xml(
+  <interface name="org.freedesktop.impl.portal.Screenshot">
+    <method name="Screenshot">
+      <arg type="o" name="handle" direction="in"/>
+      <arg type="s" name="app_id" direction="in"/>
+      <arg type="s" name="parent_window" direction="in"/>
+      <arg type="a{sv}" name="options" direction="in"/>
+      <arg type="u" name="response" direction="out"/>
+      <arg type="a{sv}" name="results" direction="out"/>
+    </method>
+    <method name="PickColor">
+      <arg type="o" name="handle" direction="in"/>
+      <arg type="s" name="app_id" direction="in"/>
+      <arg type="s" name="parent_window" direction="in"/>
+      <arg type="a{sv}" name="options" direction="in"/>
+      <arg type="u" name="response" direction="out"/>
+      <arg type="a{sv}" name="results" direction="out"/>
+    </method>
+    <property name="version" type="u" access="read"/>
+  </interface>
+)xml";
+
 inline constexpr const char *kSsInterfaceXml = R"xml(
   <interface name="org.freedesktop.ScreenSaver">
     <method name="Lock"/>
@@ -289,7 +321,9 @@ inline QString desktopIntrospectionXml()
         + QString::fromLatin1(kRdInterfaceXml)
         + QString::fromLatin1(kWpInterfaceXml)
         + QString::fromLatin1(kBgInterfaceXml)
-        + QString::fromLatin1(kAcInterfaceXml);
+        + QString::fromLatin1(kAcInterfaceXml)
+        + QString::fromLatin1(kFcInterfaceXml)
+        + QString::fromLatin1(kScInterfaceXml);
 }
 
 inline bool isRdNoopMethod(const QString &method)

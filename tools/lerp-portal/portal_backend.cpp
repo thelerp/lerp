@@ -4,13 +4,18 @@
 
 #include <QDBusObjectPath>
 #include <QDBusVariant>
+#include <QDir>
 #include <QFileInfo>
 #include <QJsonDocument>
+#include <QPointer>
+#include <QProcess>
 #include <QStandardPaths>
+#include <QThread>
 #include <QUrl>
 #include <QUuid>
 
 #include <chrono>
+#include <unistd.h>
 
 namespace {
 
@@ -164,8 +169,11 @@ QVariantMap PortalBackend::getAllProperties(const QString &iface) const
 {
     QVariantMap out;
     if (iface == QLatin1String(PortalDbus::kGsIface)
-        || iface == QLatin1String(PortalDbus::kAcIface)) {
+        || iface == QLatin1String(PortalDbus::kAcIface)
+        || iface == QLatin1String(PortalDbus::kScIface)) {
         out.insert(QStringLiteral("version"), QVariant::fromValue<quint32>(2));
+    } else if (iface == QLatin1String(PortalDbus::kFcIface)) {
+        out.insert(QStringLiteral("version"), QVariant::fromValue<quint32>(4));
     } else if (iface == QLatin1String(PortalDbus::kRdIface)) {
         out.insert(QStringLiteral("AvailableDeviceTypes"), QVariant::fromValue<quint32>(kKeyboardDevice));
         out.insert(QStringLiteral("version"), QVariant::fromValue<quint32>(1));
@@ -180,7 +188,9 @@ bool PortalBackend::isPromptMessageType(const QString &type) const
 {
     return type == QLatin1String("prompt")
         || type == QLatin1String("remote_prompt")
-        || type == QLatin1String("appchooser_prompt");
+        || type == QLatin1String("appchooser_prompt")
+        || type == QLatin1String("screenshot_prompt")
+        || type == QLatin1String("pickcolor_prompt");
 }
 
 bool PortalBackend::isActivePrompt(const QJsonObject &msg) const
@@ -380,6 +390,16 @@ void PortalBackend::handleShellMessage(const QJsonObject &msg)
                        msg.value(QStringLiteral("accepted")).toBool(false),
                        msg.value(QStringLiteral("appId")).toString(),
                        msg.value(QStringLiteral("remember")).toBool(false));
+    } else if (kind == QLatin1String("screenshot_result")) {
+        finishScPrompt(msg.value(QStringLiteral("requestId")).toString(),
+                       msg.value(QStringLiteral("accepted")).toBool(false),
+                       msg.value(QStringLiteral("uri")).toString());
+    } else if (kind == QLatin1String("pickcolor_result")) {
+        finishPcPrompt(msg.value(QStringLiteral("requestId")).toString(),
+                       msg.value(QStringLiteral("accepted")).toBool(false),
+                       msg.value(QStringLiteral("r")).toDouble(0.0),
+                       msg.value(QStringLiteral("g")).toDouble(0.0),
+                       msg.value(QStringLiteral("b")).toDouble(0.0));
     }
 }
 
@@ -459,6 +479,21 @@ QJsonObject PortalBackend::buildPromptPayload(const QString &reqId, const Pendin
             {QStringLiteral("choices"), pend.choices},
         };
     }
+    if (pend.kind == QLatin1String("sc")) {
+        return QJsonObject{
+            {QStringLiteral("type"), QStringLiteral("screenshot_prompt")},
+            {QStringLiteral("requestId"), reqId},
+            {QStringLiteral("appId"), pend.appId},
+            {QStringLiteral("interactive"), pend.interactive},
+        };
+    }
+    if (pend.kind == QLatin1String("pc")) {
+        return QJsonObject{
+            {QStringLiteral("type"), QStringLiteral("pickcolor_prompt")},
+            {QStringLiteral("requestId"), reqId},
+            {QStringLiteral("appId"), pend.appId},
+        };
+    }
 
     const auto info = PortalStores::resolveAppInfo(pend.appId);
     QJsonObject msg{
@@ -491,7 +526,8 @@ QJsonObject PortalBackend::buildPromptPayload(const QString &reqId, const Pendin
 
 void PortalBackend::dispatchPrompt(const QString &reqId, PendingPrompt &pend)
 {
-    const bool queueIfOffline = (pend.kind != QLatin1String("ac"));
+    const bool queueIfOffline =
+        (pend.kind != QLatin1String("ac") && pend.kind != QLatin1String("sc") && pend.kind != QLatin1String("pc"));
     const bool sent = sendShell(buildPromptPayload(reqId, pend), queueIfOffline);
     pend.sent = sent;
     if (!sent)
@@ -1130,38 +1166,258 @@ void PortalBackend::finishAcPrompt(const QString &reqId,
     replyPortal(pend->invocation, 0, {{QStringLiteral("choice"), chosen}});
 }
 
-bool PortalBackend::isPromptSent(const QString &reqId) const
+void PortalBackend::handleScreenshotCall(const QString &method,
+                                         const QVariantList &args,
+                                         const PortalInvocationPtr &inv)
 {
-    const auto it = m_pendingPrompts.constFind(reqId);
-    return it != m_pendingPrompts.constEnd() && it->sent;
+    if (method != QLatin1String("Screenshot") && method != QLatin1String("PickColor")) {
+        replyUnknownMethod(inv, method);
+        return;
+    }
+    if (!requireArgs(args, 4, method, inv))
+        return;
+
+    const QVariantMap options = extractVariantMap(args.at(3));
+    PendingPrompt pend;
+    pend.kind = (method == QLatin1String("PickColor"))
+        ? QStringLiteral("pc")
+        : QStringLiteral("sc");
+    pend.requestPath = extractObjectPath(args.at(0));
+    pend.invocation = inv;
+    pend.appId = args.at(1).toString();
+    pend.interactive = options.value(QStringLiteral("interactive")).toBool();
+    beginPrompt(std::move(pend));
 }
 
-QString PortalBackend::promptKind(const QString &reqId) const
+void PortalBackend::finishScPrompt(const QString &reqId, bool accepted, const QString &uri)
 {
-    const auto it = m_pendingPrompts.constFind(reqId);
-    return it != m_pendingPrompts.constEnd() ? it->kind : QString();
+    auto pend = takePendingPrompt(reqId);
+    if (!pend)
+        return;
+
+    const QString cleaned = uri.trimmed();
+    if (!accepted || cleaned.isEmpty()) {
+        replyPortal(pend->invocation, 1);
+        return;
+    }
+    replyPortal(pend->invocation, 0, {{QStringLiteral("uri"), cleaned}});
 }
 
-QString PortalBackend::promptSessionHandle(const QString &reqId) const
+void PortalBackend::finishPcPrompt(const QString &reqId, bool accepted, double r, double g, double b)
 {
-    const auto it = m_pendingPrompts.constFind(reqId);
-    return it != m_pendingPrompts.constEnd() ? it->sessionHandle : QString();
+    auto pend = takePendingPrompt(reqId);
+    if (!pend)
+        return;
+
+    if (!accepted) {
+        replyPortal(pend->invocation, 1);
+        return;
+    }
+    const PortalColor color{
+        std::clamp(r, 0.0, 1.0),
+        std::clamp(g, 0.0, 1.0),
+        std::clamp(b, 0.0, 1.0),
+    };
+    replyPortal(pend->invocation, 0, {{QStringLiteral("color"), QVariant::fromValue(color)}});
 }
 
-void PortalBackend::insertStartedRdSessionForTest(const QString &sessionHandle, const QString &appId)
+namespace {
+
+QString decodePortalBytePath(const QVariant &v)
 {
-    RdSession sess;
-    sess.appId = appId;
-    sess.started = true;
-    m_rdSessions.insert(sessionHandle, std::move(sess));
+    if (!v.isValid())
+        return {};
+    QByteArray raw;
+    if (v.typeId() == QMetaType::QByteArray) {
+        raw = v.toByteArray();
+    } else if (v.canConvert<QDBusArgument>()) {
+        const QDBusArgument arg = v.value<QDBusArgument>();
+        if (arg.currentType() == QDBusArgument::ArrayType) {
+            arg.beginArray();
+            while (!arg.atEnd()) {
+                uchar b = 0;
+                arg >> b;
+                raw.append(static_cast<char>(b));
+            }
+            arg.endArray();
+        }
+    } else {
+        return v.toString();
+    }
+    while (raw.endsWith('\0'))
+        raw.chop(1);
+    return QString::fromUtf8(raw);
 }
 
-void PortalBackend::injectRdKeysym(const QString &sessionHandle, int keysym, int state)
+QStringList decodePortalBytePathList(const QVariant &v)
 {
-    rdKeyboardKeysym(sessionHandle, keysym, state);
+    QStringList out;
+    if (!v.isValid())
+        return out;
+    if (v.canConvert<QDBusArgument>()) {
+        const QDBusArgument arg = v.value<QDBusArgument>();
+        if (arg.currentType() == QDBusArgument::ArrayType) {
+            arg.beginArray();
+            while (!arg.atEnd()) {
+                QByteArray item;
+                arg >> item;
+                while (item.endsWith('\0'))
+                    item.chop(1);
+                if (!item.isEmpty())
+                    out.append(QString::fromUtf8(item));
+            }
+            arg.endArray();
+        }
+    } else if (v.typeId() == QMetaType::QStringList) {
+        out = v.toStringList();
+    }
+    return out;
 }
 
-void PortalBackend::injectRdKeycode(const QString &sessionHandle, int keycode, int state)
+QJsonObject filterToJson(const PortalFileFilter &f)
 {
-    rdKeyboardKeycode(sessionHandle, keycode, state);
+    QJsonObject obj;
+    obj.insert(QStringLiteral("name"), f.name);
+    QJsonArray pats;
+    for (const PortalFilterRule &r : f.rules) {
+        QJsonObject po;
+        po.insert(QStringLiteral("type"), static_cast<int>(r.type));
+        po.insert(QStringLiteral("pattern"), r.pattern);
+        pats.append(po);
+    }
+    obj.insert(QStringLiteral("patterns"), pats);
+    return obj;
 }
+
+std::optional<PortalFileFilter> decodeSingleFilterArg(const QDBusArgument &arg)
+{
+    if (arg.currentType() != QDBusArgument::StructureType)
+        return std::nullopt;
+    PortalFileFilter f;
+    arg.beginStructure();
+    arg >> f.name;
+    if (!arg.atEnd()) {
+        arg.beginArray();
+        while (!arg.atEnd()) {
+            PortalFilterRule r;
+            arg.beginStructure();
+            arg >> r.type >> r.pattern;
+            arg.endStructure();
+            if (!r.pattern.isEmpty())
+                f.rules.append(r);
+        }
+        arg.endArray();
+    }
+    arg.endStructure();
+    if (f.name.isEmpty() && f.rules.isEmpty())
+        return std::nullopt;
+    return f;
+}
+
+std::optional<PortalFileFilter> decodeSingleFilter(const QVariant &v)
+{
+    if (!v.isValid())
+        return std::nullopt;
+    if (v.canConvert<PortalFileFilter>()) {
+        const PortalFileFilter f = v.value<PortalFileFilter>();
+        if (!f.name.isEmpty() || !f.rules.isEmpty())
+            return f;
+    }
+    if (v.canConvert<QDBusArgument>()) {
+        const QDBusArgument arg = v.value<QDBusArgument>();
+        return decodeSingleFilterArg(arg);
+    }
+    return std::nullopt;
+}
+
+PortalFileFilterList decodePortalFilters(const QVariant &v)
+{
+    PortalFileFilterList out;
+    if (!v.isValid())
+        return out;
+    if (v.canConvert<PortalFileFilterList>()) {
+        return v.value<PortalFileFilterList>();
+    }
+    if (v.canConvert<QDBusArgument>()) {
+        const QDBusArgument arg = v.value<QDBusArgument>();
+        if (arg.currentType() == QDBusArgument::ArrayType) {
+            arg.beginArray();
+            while (!arg.atEnd()) {
+                if (auto f = decodeSingleFilterArg(arg))
+                    out.append(*f);
+            }
+            arg.endArray();
+        }
+    }
+    return out;
+}
+
+bool filtersEqual(const PortalFileFilter &a, const PortalFileFilter &b)
+{
+    if (a.name != b.name || a.rules.size() != b.rules.size())
+        return false;
+    for (int i = 0; i < a.rules.size(); ++i) {
+        if (a.rules[i].type != b.rules[i].type || a.rules[i].pattern != b.rules[i].pattern)
+            return false;
+    }
+    return true;
+}
+
+QJsonArray decodePortalChoices(const QVariant &v)
+{
+    QJsonArray out;
+    if (!v.isValid() || !v.canConvert<QDBusArgument>())
+        return out;
+    const QDBusArgument arg = v.value<QDBusArgument>();
+    if (arg.currentType() != QDBusArgument::ArrayType)
+        return out;
+    arg.beginArray();
+    while (!arg.atEnd()) {
+        QString id;
+        QString label;
+        QJsonArray opts;
+        QString initial;
+        arg.beginStructure();
+        arg >> id >> label;
+        arg.beginArray();
+        while (!arg.atEnd()) {
+            QString optId;
+            QString optLabel;
+            arg.beginStructure();
+            arg >> optId >> optLabel;
+            arg.endStructure();
+            QJsonObject oo;
+            oo.insert(QStringLiteral("id"), optId);
+            oo.insert(QStringLiteral("label"), optLabel);
+            opts.append(oo);
+        }
+        arg.endArray();
+        arg >> initial;
+        arg.endStructure();
+
+        if (!id.isEmpty()) {
+            QJsonObject co;
+            co.insert(QStringLiteral("id"), id);
+            co.insert(QStringLiteral("label"), label);
+            co.insert(QStringLiteral("options"), opts);
+            co.insert(QStringLiteral("initial"), initial);
+            out.append(co);
+        }
+    }
+    arg.endArray();
+    return out;
+}
+
+QString resolveLerpKitPoolSocketPath()
+{
+    const QString envPath = qEnvironmentVariable("LERPKIT_POOL_SOCKET");
+    if (!envPath.isEmpty())
+        return envPath;
+    const QString rt = qEnvironmentVariable("XDG_RUNTIME_DIR");
+    if (!rt.isEmpty())
+        return rt + QStringLiteral("/lerpkit-pool/pool.sock");
+    return QStringLiteral("/run/user/%1/lerpkit-pool/pool.sock").arg(::getuid());
+}
+
+} // namespace
+
