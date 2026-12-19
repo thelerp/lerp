@@ -99,7 +99,7 @@ order = [
     ("hyprcursor", "hyprwm/hyprcursor", ""),
     ("hyprgraphics", "hyprwm/hyprgraphics", ""),
     ("hyprwire", "hyprwm/hyprwire", ""),
-    ("aquamarine", "hyprwm/aquamarine", ""),
+    ("aquamarine", "thelerp/aquamarine", ""),
     ("hyprtoolkit", "hyprwm/hyprtoolkit", ""),
     ("hyprtoolkit-lua", "hyprwm/hyprtoolkit-lua", "-DBUILD_TESTING=OFF"),
 ]
