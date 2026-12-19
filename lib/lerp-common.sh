@@ -296,3 +296,76 @@ lerp_append_existing_qml() {
         *) QML_IMPORT_PATH="${QML_IMPORT_PATH:+$QML_IMPORT_PATH:}$1" ;;
     esac
 }
+
+# Return 0 when a real systemd --user instance is reachable (immune to stub
+# test shims that do not report running/degraded/starting).
+lerp_systemd_user_active() {
+    [ "${LERP_NO_SYSTEMD:-0}" != 1 ] || return 1
+    command -v systemctl >/dev/null 2>&1 || return 1
+    _sd_state=$(systemctl --user is-system-running 2>/dev/null || true)
+    case "$_sd_state" in
+        running|degraded|starting) return 0 ;;
+        *) return 1 ;;
+    esac
+}
+
+# Ensure ~/.config/systemd/user/lerp-session.target and lerp-shell.service exist
+# and point to <start_bin>. Reloads the user daemon only when a unit file changes.
+lerp_ensure_shell_unit() {
+    _start_bin=$1
+    _cfg=${XDG_CONFIG_HOME:-$HOME/.config}
+    _udir="$_cfg/systemd/user"
+    mkdir -p "$_udir" 2>/dev/null || return 1
+
+    _changed=0
+    _target="$_udir/lerp-session.target"
+    if [ ! -f "$_target" ]; then
+        cat > "$_target" <<'EOF'
+[Unit]
+Description=Lerp Wayland compositor session
+BindsTo=graphical-session.target
+Wants=graphical-session-pre.target
+After=graphical-session-pre.target
+EOF
+        _changed=1
+    fi
+
+    _unit="$_udir/lerp-shell.service"
+    _new=$(cat <<EOF
+[Unit]
+Description=Lerp Desktop Shell
+PartOf=lerp-session.target
+After=lerp-session.target
+ConditionEnvironment=WAYLAND_DISPLAY
+
+[Service]
+Type=notify
+NotifyAccess=main
+ExecStart=$_start_bin --systemd
+Restart=always
+RestartSec=1
+RestartSteps=5
+RestartMaxDelaySec=10
+StartLimitIntervalSec=0
+WatchdogSec=15
+TimeoutStartSec=25
+TimeoutStopSec=5
+OOMScoreAdjust=-500
+Slice=session.slice
+
+[Install]
+WantedBy=lerp-session.target
+EOF
+)
+    _old=""
+    [ -f "$_unit" ] && _old=$(cat "$_unit" 2>/dev/null || true)
+    if [ "$_new" != "$_old" ]; then
+        printf '%s\n' "$_new" > "$_unit" || return 1
+        _changed=1
+    fi
+
+    if [ "$_changed" = 1 ]; then
+        systemctl --user daemon-reload 2>/dev/null || true
+    fi
+    return 0
+}
