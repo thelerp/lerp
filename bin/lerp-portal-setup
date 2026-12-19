@@ -152,6 +152,35 @@ Environment=XDG_DESKTOP_PORTAL_DIR=$pdir
 EOF
 
 if [ "$NO_SYSTEMD" = 0 ] && command -v systemctl >/dev/null 2>&1; then
+    _start_cand="$bin_home/lerp-start"
+    if [ ! -x "$_start_cand" ]; then
+        _start_cand=$(command -v lerp-start 2>/dev/null || printf '%s' "$bin_home/lerp-start")
+    fi
+    cat > "$XDG_CONFIG_HOME/systemd/user/lerp-shell.service" <<EOF
+[Unit]
+Description=Lerp Desktop Shell
+PartOf=lerp-session.target
+After=lerp-session.target
+ConditionEnvironment=WAYLAND_DISPLAY
+
+[Service]
+Type=notify
+NotifyAccess=main
+ExecStart=$_start_cand --systemd
+Restart=always
+RestartSec=1
+RestartSteps=5
+RestartMaxDelaySec=10
+StartLimitIntervalSec=0
+WatchdogSec=15
+TimeoutStartSec=25
+TimeoutStopSec=5
+OOMScoreAdjust=-500
+Slice=session.slice
+
+[Install]
+WantedBy=lerp-session.target
+EOF
     systemctl --user daemon-reload 2>/dev/null || true
     # Re-enable so any stale WantedBy=graphical-session.target symlink from older installs is replaced.
     systemctl --user reenable lerp-portal-globalshortcuts.service 2>/dev/null \
