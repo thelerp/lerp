@@ -1,5 +1,21 @@
 #!/bin/sh
-config_name=${1:-${LERP_NAME:-Lerp}}
+systemd_mode=0
+restart_mode=0
+recovery_mode=0
+reset_crashes=0
+config_name=""
+while [ "$#" -gt 0 ]; do
+    case "$1" in
+        --systemd) systemd_mode=1 ;;
+        --restart) restart_mode=1; reset_crashes=1 ;;
+        --recovery) recovery_mode=1 ;;
+        --reset-crashes) reset_crashes=1 ;;
+        --*) ;;
+        *) [ -z "$config_name" ] && config_name=$1 ;;
+    esac
+    shift
+done
+config_name=${config_name:-${LERP_NAME:-Lerp}}
 
 home=${HOME:-}
 config_home=${XDG_CONFIG_HOME:-$home/.config}
@@ -121,7 +137,15 @@ compositor_gone() {
     if [ -n "${HYPRLAND_INSTANCE_SIGNATURE:-}" ]; then
         [ -S "$runtime_dir/hypr/$HYPRLAND_INSTANCE_SIGNATURE/.socket.sock" ] || return 0
         if command -v hyprctl >/dev/null 2>&1; then
-            hyprctl version >/dev/null 2>&1 || return 0
+            # Retry briefly so a momentary compositor stall during suspend/resume
+            # never tricks the supervisor into exiting permanently.
+            _cg_try=0
+            while [ "$_cg_try" -lt 3 ]; do
+                hyprctl version >/dev/null 2>&1 && return 1
+                _cg_try=$((_cg_try + 1))
+                [ "$_cg_try" -lt 3 ] && sleep 0.4
+            done
+            return 0
         fi
     fi
     return 1
@@ -244,12 +268,44 @@ set_icon_theme() {
     done
 }
 
+set_cursor_theme() {
+    ctheme=""
+    csize=""
+    for settings in "$config_home/gtk-4.0/settings.ini" "$config_home/gtk-3.0/settings.ini"; do
+        [ -f "$settings" ] || continue
+        if [ -z "$ctheme" ]; then
+            ctheme=$(sed -n 's/^gtk-cursor-theme-name[[:space:]]*=[[:space:]]*//p' "$settings" |
+                head -n 1 | sed 's/[[:space:]]*$//')
+        fi
+        if [ -z "$csize" ]; then
+            csize=$(sed -n 's/^gtk-cursor-theme-size[[:space:]]*=[[:space:]]*//p' "$settings" |
+                head -n 1 | sed 's/[[:space:]]*$//')
+        fi
+    done
+    if [ -n "$ctheme" ] && [ -z "${XCURSOR_THEME:-}" ]; then
+        export XCURSOR_THEME="$ctheme"
+        export HYPRCURSOR_THEME="$ctheme"
+    fi
+    if [ -n "$csize" ] && [ -z "${HYPRCURSOR_SIZE:-}" ]; then
+        export HYPRCURSOR_SIZE="$csize"
+    fi
+}
+
+sync_systemd_env() {
+    _vars="WAYLAND_DISPLAY XDG_CURRENT_DESKTOP XDG_SESSION_TYPE XDG_SESSION_DESKTOP HYPRLAND_INSTANCE_SIGNATURE QT_QPA_PLATFORM QS_ICON_THEME XCURSOR_THEME HYPRCURSOR_THEME HYPRCURSOR_SIZE"
+    if command -v dbus-update-activation-environment >/dev/null 2>&1; then
+        # shellcheck disable=SC2086
+        dbus-update-activation-environment --systemd $_vars 2>/dev/null || true
+    fi
+    if command -v systemctl >/dev/null 2>&1; then
+        # shellcheck disable=SC2086
+        systemctl --user import-environment $_vars 2>/dev/null || true
+    fi
+}
+
 update_activation_env() {
     (
-        if command -v dbus-update-activation-environment >/dev/null 2>&1; then
-            dbus-update-activation-environment --systemd WAYLAND_DISPLAY XDG_CURRENT_DESKTOP \
-                XDG_SESSION_TYPE XDG_SESSION_DESKTOP HYPRLAND_INSTANCE_SIGNATURE 2>/dev/null || true
-        fi
+        sync_systemd_env
         if command -v systemctl >/dev/null 2>&1 && [ -f "$config_home/systemd/user/lerp-session.target" ]; then
             systemctl --user start --no-block lerp-session.target 2>/dev/null || true
         fi
@@ -350,10 +406,42 @@ capture_crash_report() {
     done
 }
 
+find_recovery_qml() {
+    for _rq in \
+        "$qml_root/Lerp/RecoveryShell.qml" \
+        "${LERP_RUNTIME_PREFIX:+$LERP_RUNTIME_PREFIX/qml/Lerp/RecoveryShell.qml}" \
+        "/usr/lib/lerp/qml/Lerp/RecoveryShell.qml" \
+        "/usr/share/lerp/qml/Lerp/RecoveryShell.qml" \
+        "/opt/lerp/current/qml/Lerp/RecoveryShell.qml" \
+        "$(CDPATH='' cd -- "$_self_dir/.." 2>/dev/null && pwd)/core/qml/Lerp/RecoveryShell.qml"; do
+        if [ -n "$_rq" ] && [ -r "$_rq" ]; then
+            printf '%s\n' "$_rq"
+            return 0
+        fi
+    done
+    return 1
+}
+
+resolve_self_bin() {
+    if [ -x "$bin_home/lerp-start" ]; then
+        printf '%s\n' "$bin_home/lerp-start"
+        return 0
+    fi
+    case "$0" in
+        /*) [ -x "$0" ] && { printf '%s\n' "$0"; return 0; } ;;
+    esac
+    command -v lerp-start 2>/dev/null || printf '%s\n' "$0"
+}
+
 give_up() {
-    msg="Lerp keeps crashing right after it starts. See $log_file   (or run:  qs -c $config_name   and  lerp doctor)"
+    msg="Lerp crashed repeatedly; entering Recovery Mode. See $log_file"
     printf 'lerp-start: %s\n' "$msg" >&2
-    log "giving up: $msg"
+    log "$msg"
+    recovery_qml=$(find_recovery_qml || true)
+    if [ -n "$recovery_qml" ]; then
+        QT_QUICK_BACKEND=software QS_SHARED_RHI=0 QSG_RENDER_LOOP=basic \
+            exec qs -p "$recovery_qml" >>"$log_file" 2>&1
+    fi
     if command -v notify-send >/dev/null 2>&1; then
         notify-send -u critical "Lerp" "$msg" >/dev/null 2>&1
     fi
@@ -426,6 +514,59 @@ supervise() {
     done
 }
 
+exec_under_systemd() {
+    crash_file="$runtime_dir/lerp-shell-crash-state"
+    safe_flag="$runtime_dir/lerp-shell-safe-mode"
+    now=$(date +%s)
+    quick=0
+
+    if [ "$reset_crashes" = 1 ]; then
+        rm -f "$crash_file" "$safe_flag"
+    fi
+
+    if [ -f "$crash_file" ]; then
+        read -r prev_quick prev_ts < "$crash_file" 2>/dev/null || true
+        case "${prev_quick:-}" in ''|*[!0-9]*) prev_quick=0 ;; esac
+        case "${prev_ts:-}" in ''|*[!0-9]*) prev_ts=0 ;; esac
+        if [ $((now - prev_ts)) -lt 30 ]; then
+            quick=$((prev_quick + 1))
+        else
+            quick=0
+        fi
+    fi
+
+    if [ -f "$safe_flag" ]; then
+        export LERP_PLUGINS_SAFE_MODE=1
+    fi
+
+    printf '%s %s\n' "$quick" "$now" > "$crash_file" 2>/dev/null || true
+
+    # Clear the quick-crash counter once this PID survives 30 healthy seconds.
+    (
+        sleep 30
+        kill -0 "$$" 2>/dev/null || exit 0
+        rm -f "$crash_file" 2>/dev/null || true
+    ) </dev/null >/dev/null 2>&1 &
+
+    if [ "$recovery_mode" = 1 ] || [ "$quick" -ge 4 ]; then
+        recovery_qml=$(find_recovery_qml || true)
+        if [ -n "$recovery_qml" ]; then
+            log "entering Recovery Mode after $quick quick restarts ($recovery_qml)"
+            exec >>"$log_file" 2>&1
+            QT_QUICK_BACKEND=software QS_SHARED_RHI=0 QSG_RENDER_LOOP=basic \
+                exec qs -p "$recovery_qml"
+        fi
+    fi
+
+    apply_fallbacks
+    log "starting qs -c $config_name via systemd (attempt $((quick + 1)))${fallback:+, fallback settings: $fallback}"
+    if [ -n "$remember" ] && [ ! -s "$auto_env" ]; then
+        remember_fallbacks "$$" "$remember" </dev/null >/dev/null 2>&1 &
+    fi
+    exec >>"$log_file" 2>&1
+    exec qs -c "$config_name"
+}
+
 mkdir -p "$state_dir" 2>/dev/null
 rotate_log
 
@@ -433,7 +574,35 @@ command -v qs >/dev/null 2>&1 || fail 'qs (quickshell) not found in PATH'
 
 fix_hypr_env || exit 1
 wait_for_wayland
-check_running
+
+# When invoked outside systemd on a systemd-managed desktop, hand off supervision
+# to lerp-shell.service so systemd owns Restart=always + WatchdogSec=15.
+if [ "$systemd_mode" = 0 ] && [ "$config_name" = "Lerp" ] && [ "$recovery_mode" = 0 ] \
+   && command -v lerp_systemd_user_active >/dev/null 2>&1 && lerp_systemd_user_active; then
+    self_bin=$(resolve_self_bin)
+    if lerp_ensure_shell_unit "$self_bin"; then
+        export_session_defaults
+        sync_systemd_env
+        [ "$reset_crashes" = 1 ] && rm -f "$runtime_dir/lerp-shell-crash-state" "$runtime_dir/lerp-shell-safe-mode"
+        systemctl --user start --no-block lerp-session.target 2>/dev/null || true
+        if [ "$restart_mode" = 1 ]; then
+            systemctl --user reset-failed lerp-shell.service 2>/dev/null || true
+            systemctl --user restart --no-block lerp-shell.service 2>/dev/null && exit 0
+        else
+            systemctl --user start --no-block lerp-shell.service 2>/dev/null && exit 0
+        fi
+    fi
+fi
+
+if [ "$restart_mode" = 1 ] && [ "$systemd_mode" = 0 ]; then
+    pkill -u "$uid" -f "(^|/)(qs|quickshell)( .*)? (-c|--config) $config_name( |\$)" 2>/dev/null || true
+    rm -f "$runtime_dir/lerp-shell-crash-state" "$runtime_dir/lerp-shell-safe-mode"
+    sleep 0.2
+fi
+
+if [ "$systemd_mode" = 0 ]; then
+    check_running
+fi
 ensure_shell_link
 
 export_session_defaults
@@ -455,7 +624,12 @@ setup_qml_path
 link_ui
 check_settings_core
 set_icon_theme
+set_cursor_theme
 update_activation_env
 restore_wallpaper
+
+if [ "$systemd_mode" = 1 ]; then
+    exec_under_systemd
+fi
 
 supervise
