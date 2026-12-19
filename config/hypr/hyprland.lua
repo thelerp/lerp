@@ -114,7 +114,7 @@ for _, name in ipairs({
     "lerp-spotlight-dismiss", "lerp-switcher-dismiss", "lerp-wallpaper-dismiss",
     "lerp-plugin-dismiss",
     "lerp-screenshot", "lerp-screenshot-status", "lerp-dock-drag",
-    "lerp-dialog", "selection", "hyprpicker",
+    "lerp-dialog", "lerp-recovery", "selection", "hyprpicker",
 }) do
     hl.layer_rule({ name = name, match = { namespace = name }, no_anim = true })
 end
@@ -124,6 +124,53 @@ if not (liquid and pcall(hl.layer_rule, { name = "lerp-notif-bg", match = { name
 end
 
 hl.bind("SUPER + comma", hl.dsp.global("lerp:settings"))
+
+-- Emergency compositor-owned shell restart (works even if Quickshell is dead).
+hl.bind("SUPER + CTRL + SHIFT + R", hl.dsp.exec_cmd(
+    "sh '" .. Paths.bin("lerp-start"):gsub("'", "'\\''") .. "' --restart"
+))
+
+-- Compositor-side shell watchdog: if no shell layer or shortcut is present for
+-- two consecutive 6-second ticks, nudge lerp-start / lerp-shell.service back up.
+if type(hl.timer) == "function" then
+    local missing_ticks = 0
+    local shell_namespaces = {
+        ["lerp-bar"] = true,
+        ["lerp-bar-bg"] = true,
+        ["lerp-bar-strip"] = true,
+        ["lerp-dock"] = true,
+        ["lerp-recovery"] = true,
+        ["lerp-restart-cover"] = true,
+        ["lerp-lock"] = true,
+    }
+    local function shell_alive()
+        if type(hl.global_shortcut_registered) == "function" then
+            local ok, reg = pcall(hl.global_shortcut_registered, "lerp", "spotlight")
+            if ok and reg then return true end
+        end
+        if type(hl.get_layers) == "function" then
+            local ok, layers = pcall(hl.get_layers)
+            if ok and type(layers) == "table" then
+                for _, l in ipairs(layers) do
+                    local ns = l and l.namespace
+                    if ns and shell_namespaces[ns] then return true end
+                end
+            end
+        end
+        return false
+    end
+    hl.timer(function()
+        if shell_alive() then
+            missing_ticks = 0
+            return
+        end
+        missing_ticks = missing_ticks + 1
+        if missing_ticks >= 2 then
+            missing_ticks = 0
+            hl.exec_cmd("sh '" .. Paths.bin("lerp-start"):gsub("'", "'\\''") .. "'")
+        end
+    end, { timeout = 6000, type = "repeat" })
+end
 
 -- User shortcut overrides managed by Lerp Settings.
 pcall(dofile, Paths.config("lerp/shortcuts.lua"))
