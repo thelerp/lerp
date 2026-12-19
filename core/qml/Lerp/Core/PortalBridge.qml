@@ -18,6 +18,8 @@ Scope {
     signal remotePromptRequested(var payload)
     signal screenShareRequested(var payload)
     signal appChooserRequested(var payload)
+    signal screenshotRequested(var payload)
+    signal pickColorRequested(var payload)
     signal promptClosed(string requestId)
 
     function sendJson(obj, targetSock) {
@@ -78,6 +80,40 @@ Scope {
         }, sock);
     }
 
+    function sendScreenshotResult(requestId, accepted, uri) {
+        var reqId = String(requestId || "");
+        var sock = requestSockets[reqId] || portalSocket;
+        if (requestSockets[reqId]) {
+            var copy = Object.assign({}, requestSockets);
+            delete copy[reqId];
+            requestSockets = copy;
+        }
+        return sendJson({
+            type: "screenshot_result",
+            requestId: reqId,
+            accepted: !!accepted,
+            uri: String(uri || "")
+        }, sock);
+    }
+
+    function sendPickColorResult(requestId, accepted, r, g, b) {
+        var reqId = String(requestId || "");
+        var sock = requestSockets[reqId] || portalSocket;
+        if (requestSockets[reqId]) {
+            var copy = Object.assign({}, requestSockets);
+            delete copy[reqId];
+            requestSockets = copy;
+        }
+        return sendJson({
+            type: "pickcolor_result",
+            requestId: reqId,
+            accepted: !!accepted,
+            r: Number(r || 0),
+            g: Number(g || 0),
+            b: Number(b || 0)
+        }, sock);
+    }
+
     function handleMessage(line, sourceSock) {
         var text = String(line || "").trim();
         if (text === "") return;
@@ -103,6 +139,10 @@ Scope {
             screenShareRequested(msg);
         } else if (msg.type === "appchooser_prompt") {
             appChooserRequested(msg);
+        } else if (msg.type === "screenshot_prompt") {
+            screenshotRequested(msg);
+        } else if (msg.type === "pickcolor_prompt") {
+            pickColorRequested(msg);
         } else if (msg.type === "close_prompt") {
             promptClosed(reqId);
         }
