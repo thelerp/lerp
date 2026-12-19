@@ -189,8 +189,29 @@ find_tool() {
     fi
 }
 
+systemd_shell_managed() {
+    [ "$name" = "Lerp" ] || return 1
+    command -v lerp_systemd_user_active >/dev/null 2>&1 || return 1
+    lerp_systemd_user_active || return 1
+    [ -f "$config_home/systemd/user/lerp-shell.service" ] || return 1
+    return 0
+}
+
 launch_shell() {
     trap - EXIT
+    if systemd_shell_managed; then
+        rt=${XDG_RUNTIME_DIR:-/run/user/$uid}
+        rm -f "$rt/lerp-shell-crash-state" 2>/dev/null || :
+        systemctl --user reset-failed lerp-shell.service 2>/dev/null || :
+        systemctl --user start lerp-shell.service >/dev/null 2>&1 || {
+            say "lerp-reload: lerp-shell.service failed to start"
+            reveal_cover
+            return 1
+        }
+        sleep 0.25
+        reveal_cover
+        return 0
+    fi
     launcher=$(find_tool lerp-start || true)
     if [ -z "$launcher" ] || [ ! -f "$launcher" ]; then
         say "lerp-reload: shell launcher not found: $bin_home/lerp-start"
@@ -213,6 +234,10 @@ launch_shell() {
 relaunch_on_exit() {
     rc=$?
     trap - EXIT
+    if systemd_shell_managed; then
+        launch_shell || :
+        exit "$rc"
+    fi
     launcher=$(find_tool lerp-start || true)
     if [ -n "$launcher" ] && [ -f "$launcher" ]; then
         launch_shell || :
@@ -225,7 +250,11 @@ relaunch_on_exit() {
 ensure_hyprland_ipc
 start_cover
 trap relaunch_on_exit EXIT
-# Stop the supervisor first so it cannot respawn the shell.
+if systemd_shell_managed; then
+    say "lerp-reload: stopping lerp-shell.service"
+    systemctl --user stop lerp-shell.service >/dev/null 2>&1 || :
+fi
+# Stop any legacy supervisor/shell processes too so nothing races the reload.
 stop_matching "$supervisor_re" supervisor ||
     say "lerp-reload: supervisor is still running; continuing"
 if ! stop_matching "$shell_re" shell; then
