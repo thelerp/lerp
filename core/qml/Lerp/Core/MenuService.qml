@@ -34,7 +34,17 @@ Scope {
 
     property var activeWin: null
     property int _activeReqId: 0
-    onActiveTlChanged: s.refreshActive()
+    onActiveTlChanged: {
+        if (!s.activeTl) {
+            if (s._activeReqId > 0) {
+                HyprlandRequest.cancel(s._activeReqId)
+                s._activeReqId = 0
+            }
+            s.activeWin = null
+            return
+        }
+        s.refreshActive()
+    }
 
     function refreshActive() {
         if (s._activeReqId > 0)

@@ -3,6 +3,7 @@ pragma Singleton
 import QtQuick
 import Quickshell
 import Quickshell.Hyprland
+import Quickshell.Wayland
 import Lerp.System
 
 Scope {
@@ -35,7 +36,13 @@ Scope {
         setGamingMode(!gamingMode);
     }
 
+    function _activeAppId() {
+        var tl = ToplevelManager.activeToplevel;
+        return (tl && tl.appId) ? String(tl.appId) : "";
+    }
+
     function probeGamingWindow() {
+        if (!root.gamingAuto && !root.gamingAutoActive) return;
         if (root._probeReqId > 0)
             HyprlandRequest.cancel(root._probeReqId);
         root._probeReqId = HyprlandRequest.requestAsync(Hyprland.requestSocketPath, "j/activewindow");
@@ -96,8 +103,29 @@ Scope {
     Connections {
         target: Hyprland
         function onRawEvent(event) {
+            if (!root.gamingAuto && !root.gamingAutoActive) return;
             var n = event.name;
-            if (n === "fullscreen" || n === "activewindowv2" || n === "closewindow" || n === "workspacev2")
+            if (n === "fullscreen") {
+                if (event.data === "0" && !root.gamingAutoActive) return;
+                gameProbeDelay.restart();
+                return;
+            }
+            if (n === "activewindowv2" || n === "closewindow" || n === "workspacev2") {
+                if (!root.gamingAutoActive) {
+                    var appId = root._activeAppId();
+                    if (appId !== "" && !root.gameClassRe.test(appId)) return;
+                }
+                gameProbeDelay.restart();
+            }
+        }
+    }
+
+    Connections {
+        target: ToplevelManager
+        function onActiveToplevelChanged() {
+            if (!root.gamingAuto || root.gamingAutoActive) return;
+            var appId = root._activeAppId();
+            if (appId !== "" && root.gameClassRe.test(appId))
                 gameProbeDelay.restart();
         }
     }
