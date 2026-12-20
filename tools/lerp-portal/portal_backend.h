@@ -75,6 +75,9 @@ public:
     void handleAppChooserCall(const QString &method,
                               const QVariantList &args,
                               const PortalInvocationPtr &inv);
+    void handleFileChooserCall(const QString &method,
+                               const QVariantList &args,
+                               const PortalInvocationPtr &inv);
     void handleScreenshotCall(const QString &method,
                               const QVariantList &args,
                               const PortalInvocationPtr &inv);
@@ -210,6 +213,7 @@ private:
     QSet<QString> m_sessionRegs;
     QSet<QString> m_requestRegs;
     QMap<QString, PendingPrompt> m_pendingPrompts;
+    QMap<QString, QPointer<QLocalSocket>> m_fileChooserSockets;
     QMap<QString, QString> m_boundChords;
 
     QLocalSocket *m_sock = nullptr;

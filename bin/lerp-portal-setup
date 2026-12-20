@@ -78,6 +78,7 @@ org.freedesktop.impl.portal.RemoteDesktop=lerp
 org.freedesktop.impl.portal.Wallpaper=lerp
 org.freedesktop.impl.portal.Background=lerp
 org.freedesktop.impl.portal.AppChooser=lerp
+org.freedesktop.impl.portal.FileChooser=lerp
 org.freedesktop.impl.portal.Secret=gnome-keyring
 EOF
 fi
@@ -116,7 +117,7 @@ done
 cat > "$pdir/lerp.portal" <<'EOF'
 [portal]
 DBusName=org.freedesktop.impl.portal.desktop.lerp
-Interfaces=org.freedesktop.impl.portal.GlobalShortcuts;org.freedesktop.impl.portal.RemoteDesktop;org.freedesktop.impl.portal.Wallpaper;org.freedesktop.impl.portal.Background;org.freedesktop.impl.portal.AppChooser;org.freedesktop.impl.portal.Screenshot
+Interfaces=org.freedesktop.impl.portal.GlobalShortcuts;org.freedesktop.impl.portal.RemoteDesktop;org.freedesktop.impl.portal.Wallpaper;org.freedesktop.impl.portal.Background;org.freedesktop.impl.portal.AppChooser;org.freedesktop.impl.portal.FileChooser;org.freedesktop.impl.portal.Screenshot
 UseIn=Hyprland;hyprlerp;wlroots
 EOF
 

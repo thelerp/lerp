@@ -17,6 +17,12 @@ void registerPortalMetaTypes()
     qDBusRegisterMetaType<PortalShortcut>();
     qDBusRegisterMetaType<PortalShortcutList>();
     qDBusRegisterMetaType<PortalColor>();
+    qDBusRegisterMetaType<PortalFilterRule>();
+    qDBusRegisterMetaType<PortalFilterRuleList>();
+    qDBusRegisterMetaType<PortalFileFilter>();
+    qDBusRegisterMetaType<PortalFileFilterList>();
+    qDBusRegisterMetaType<PortalChoicePair>();
+    qDBusRegisterMetaType<PortalChoicePairList>();
 }
 
 namespace {
@@ -138,6 +144,8 @@ public:
             m_backend->handleBackgroundCall(method, args, inv);
         else if (iface == QLatin1String(PortalDbus::kAcIface))
             m_backend->handleAppChooserCall(method, args, inv);
+        else if (iface == QLatin1String(PortalDbus::kFcIface))
+            m_backend->handleFileChooserCall(method, args, inv);
         else if (iface == QLatin1String(PortalDbus::kScIface))
             m_backend->handleScreenshotCall(method, args, inv);
         else

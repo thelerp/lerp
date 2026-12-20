@@ -1421,3 +1421,252 @@ QString resolveLerpKitPoolSocketPath()
 
 } // namespace
 
+void PortalBackend::handleFileChooserCall(const QString &method,
+                                          const QVariantList &args,
+                                          const PortalInvocationPtr &inv)
+{
+    QString mode;
+    if (method == QLatin1String("OpenFile")) {
+        mode = QStringLiteral("open");
+    } else if (method == QLatin1String("SaveFile")) {
+        mode = QStringLiteral("save");
+    } else if (method == QLatin1String("SaveFiles")) {
+        mode = QStringLiteral("save-files");
+    } else {
+        replyUnknownMethod(inv, method);
+        return;
+    }
+
+    if (!requireArgs(args, 5, method, inv))
+        return;
+
+    const QString requestPath = extractObjectPath(args.at(0));
+    const QString appId = args.at(1).toString();
+    const QString title = args.at(3).toString();
+    const QVariantMap options = extractVariantMap(args.at(4));
+
+    QJsonObject spec;
+    spec.insert(QStringLiteral("mode"), mode);
+    spec.insert(QStringLiteral("app_id"), appId);
+    spec.insert(QStringLiteral("title"), title);
+    spec.insert(QStringLiteral("accept_label"), options.value(QStringLiteral("accept_label")).toString());
+    spec.insert(QStringLiteral("multiple"), options.value(QStringLiteral("multiple")).toBool());
+    spec.insert(QStringLiteral("directory"), options.value(QStringLiteral("directory")).toBool());
+
+    QString folder = decodePortalBytePath(options.value(QStringLiteral("current_folder")));
+    const QString currentFile = decodePortalBytePath(options.value(QStringLiteral("current_file")));
+    QString currentName = options.value(QStringLiteral("current_name")).toString();
+    if (!currentFile.isEmpty()) {
+        const QFileInfo fi(currentFile);
+        if (folder.isEmpty())
+            folder = fi.absolutePath();
+        if (currentName.isEmpty())
+            currentName = fi.fileName();
+    }
+    if (!folder.isEmpty())
+        spec.insert(QStringLiteral("current_folder"), folder);
+    if (!currentName.isEmpty())
+        spec.insert(QStringLiteral("current_name"), currentName);
+
+    const QStringList saveFiles = decodePortalBytePathList(options.value(QStringLiteral("files")));
+    if (!saveFiles.isEmpty()) {
+        QJsonArray arr;
+        for (const QString &f : saveFiles)
+            arr.append(f);
+        spec.insert(QStringLiteral("files"), arr);
+    }
+
+    PortalFileFilterList parsedFilters = decodePortalFilters(options.value(QStringLiteral("filters")));
+    int currentFilterIndex = -1;
+    if (auto cur = decodeSingleFilter(options.value(QStringLiteral("current_filter")))) {
+        for (int i = 0; i < parsedFilters.size(); ++i) {
+            if (filtersEqual(parsedFilters[i], *cur)) {
+                currentFilterIndex = i;
+                break;
+            }
+        }
+        if (currentFilterIndex < 0) {
+            parsedFilters.prepend(*cur);
+            currentFilterIndex = 0;
+        }
+    }
+    if (!parsedFilters.isEmpty()) {
+        QJsonArray filterArr;
+        for (const PortalFileFilter &f : parsedFilters)
+            filterArr.append(filterToJson(f));
+        spec.insert(QStringLiteral("filters"), filterArr);
+        spec.insert(QStringLiteral("current_filter_index"),
+                    currentFilterIndex >= 0 ? currentFilterIndex : 0);
+    }
+
+    const QJsonArray parsedChoices = decodePortalChoices(options.value(QStringLiteral("choices")));
+    if (!parsedChoices.isEmpty()) {
+        spec.insert(QStringLiteral("choices"), parsedChoices);
+    }
+
+    auto *sock = new QLocalSocket(this);
+    const QString poolSock = resolveLerpKitPoolSocketPath();
+    QLocalSocket allocSock;
+    allocSock.connectToServer(poolSock);
+    if (allocSock.state() != QLocalSocket::ConnectedState && !allocSock.waitForConnected(250)) {
+        const QString poolBin = QDir::homePath() + QStringLiteral("/.local/bin/lerpkit-pool");
+        if (qEnvironmentVariableIntValue("LERP_PORTAL_NO_SPAWN_POOL") != 1
+            && QFileInfo::exists(poolBin)
+            && QProcess::startDetached(poolBin, {})) {
+            for (int i = 0; i < 25; ++i) {
+                QThread::msleep(60);
+                allocSock.connectToServer(poolSock);
+                if (allocSock.state() == QLocalSocket::ConnectedState || allocSock.waitForConnected(100))
+                    break;
+            }
+        }
+    }
+    QString workerSock;
+    if (allocSock.state() == QLocalSocket::ConnectedState) {
+        allocSock.write("alloc\tchooser\n");
+        allocSock.flush();
+        QByteArray resp;
+        while (resp.indexOf('\n') == -1 && allocSock.waitForReadyRead(2000)) {
+            resp.append(allocSock.readAll());
+            if (resp.size() > 1024) break;
+        }
+        const QByteArray line = resp.left(resp.indexOf('\n')).trimmed();
+        if (line.startsWith("SOCK ")) {
+            workerSock = QString::fromUtf8(line.mid(5));
+        }
+        allocSock.disconnectFromServer();
+    }
+    if (!workerSock.isEmpty()) {
+        sock->connectToServer(workerSock);
+        if (sock->state() != QLocalSocket::ConnectedState) {
+            sock->waitForConnected(500);
+        }
+    }
+    if (sock->state() != QLocalSocket::ConnectedState) {
+        PortalStores::portalLog(QStringLiteral("FileChooser: lerpkit-pool unavailable at %1").arg(poolSock));
+        sock->deleteLater();
+        replyPortal(inv, 2);
+        return;
+    }
+
+    const QString reqId = QUuid::createUuid().toString(QUuid::WithoutBraces);
+    m_fileChooserSockets.insert(reqId, sock);
+
+    auto done = std::make_shared<bool>(false);
+    auto finish = [this, reqId, requestPath, inv, sock, done](quint32 code, const QVariantMap &results) {
+        if (*done)
+            return;
+        *done = true;
+        m_fileChooserSockets.remove(reqId);
+        unregisterRequestObj(requestPath);
+        if (sock) {
+            sock->disconnect(this);
+            sock->abort();
+            sock->deleteLater();
+        }
+        replyPortal(inv, code, results);
+    };
+
+    if (m_transport && !requestPath.isEmpty()) {
+        m_requestRegs.insert(requestPath);
+        m_transport->registerRequestObject(requestPath, [finish]() {
+            finish(2, {});
+        });
+    }
+
+    auto buf = std::make_shared<QByteArray>();
+    connect(sock, &QLocalSocket::readyRead, this, [sock, buf, finish, parsedFilters]() {
+        buf->append(sock->readAll());
+        const int nl = buf->indexOf('\n');
+        if (nl == -1)
+            return;
+        QByteArray line = buf->left(nl).trimmed();
+        if (line == "CANCEL") {
+            finish(1, {});
+            return;
+        }
+        if (line.startsWith("RESULT ")) {
+            line = line.mid(7).trimmed();
+        } else if (line.startsWith("ERR ")) {
+            finish(2, {});
+            return;
+        }
+        const QJsonObject obj = QJsonDocument::fromJson(line).object();
+        const bool accepted = obj.value(QStringLiteral("accepted")).toBool(false);
+        QStringList uris;
+        for (const QJsonValue &v : obj.value(QStringLiteral("uris")).toArray()) {
+            const QString u = v.toString().trimmed();
+            if (!u.isEmpty())
+                uris.append(u);
+        }
+        if (!accepted || uris.isEmpty()) {
+            finish(1, {});
+            return;
+        }
+        QVariantMap res;
+        res.insert(QStringLiteral("uris"), uris);
+
+        const int filterIdx = obj.value(QStringLiteral("current_filter_index")).toInt(-1);
+        if (filterIdx >= 0 && filterIdx < parsedFilters.size()) {
+            res.insert(QStringLiteral("current_filter"),
+                       QVariant::fromValue(parsedFilters.at(filterIdx)));
+        }
+
+        const QJsonObject choicesObj = obj.value(QStringLiteral("choices")).toObject();
+        if (!choicesObj.isEmpty()) {
+            PortalChoicePairList choicePairs;
+            for (auto it = choicesObj.constBegin(); it != choicesObj.constEnd(); ++it) {
+                choicePairs.append(PortalChoicePair{it.key(), it.value().toString()});
+            }
+            res.insert(QStringLiteral("choices"), QVariant::fromValue(choicePairs));
+        }
+
+        finish(0, res);
+    });
+
+    connect(sock, &QLocalSocket::disconnected, this, [finish]() {
+        finish(1, {});
+    });
+
+    QByteArray jsonBytes = QJsonDocument(spec).toJson(QJsonDocument::Compact);
+    jsonBytes.replace('\t', ' ').replace('\n', ' ').replace('\r', ' ');
+    const QByteArray wire = QByteArrayLiteral("wait\tchooser\t") + jsonBytes + '\n';
+    sock->write(wire);
+    sock->flush();
+}
+
+bool PortalBackend::isPromptSent(const QString &reqId) const
+{
+    const auto it = m_pendingPrompts.constFind(reqId);
+    return it != m_pendingPrompts.constEnd() && it->sent;
+}
+
+QString PortalBackend::promptKind(const QString &reqId) const
+{
+    const auto it = m_pendingPrompts.constFind(reqId);
+    return it != m_pendingPrompts.constEnd() ? it->kind : QString();
+}
+
+QString PortalBackend::promptSessionHandle(const QString &reqId) const
+{
+    const auto it = m_pendingPrompts.constFind(reqId);
+    return it != m_pendingPrompts.constEnd() ? it->sessionHandle : QString();
+}
+
+void PortalBackend::insertStartedRdSessionForTest(const QString &sessionHandle, const QString &appId)
+{
+    RdSession sess;
+    sess.appId = appId;
+    sess.started = true;
+    m_rdSessions.insert(sessionHandle, std::move(sess));
+}
+
+void PortalBackend::injectRdKeysym(const QString &sessionHandle, int keysym, int state)
+{
+    rdKeyboardKeysym(sessionHandle, keysym, state);
+}
+
+void PortalBackend::injectRdKeycode(const QString &sessionHandle, int keycode, int state)
+{
+    rdKeyboardKeycode(sessionHandle, keycode, state);
+}

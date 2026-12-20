@@ -24,6 +24,94 @@ struct PortalColor {
 
 Q_DECLARE_METATYPE(PortalColor)
 
+struct PortalFilterRule {
+    quint32 type = 0; // 0 = glob, 1 = MIME
+    QString pattern;
+};
+using PortalFilterRuleList = QList<PortalFilterRule>;
+
+struct PortalFileFilter {
+    QString name;
+    PortalFilterRuleList rules;
+};
+using PortalFileFilterList = QList<PortalFileFilter>;
+
+struct PortalChoicePair {
+    QString id;
+    QString value;
+};
+using PortalChoicePairList = QList<PortalChoicePair>;
+
+Q_DECLARE_METATYPE(PortalFilterRule)
+Q_DECLARE_METATYPE(PortalFilterRuleList)
+Q_DECLARE_METATYPE(PortalFileFilter)
+Q_DECLARE_METATYPE(PortalFileFilterList)
+Q_DECLARE_METATYPE(PortalChoicePair)
+Q_DECLARE_METATYPE(PortalChoicePairList)
+
+inline QDBusArgument &operator<<(QDBusArgument &arg, const PortalColor &c)
+{
+    arg.beginStructure();
+    arg << c.r << c.g << c.b;
+    arg.endStructure();
+    return arg;
+}
+
+inline const QDBusArgument &operator>>(const QDBusArgument &arg, PortalColor &c)
+{
+    arg.beginStructure();
+    arg >> c.r >> c.g >> c.b;
+    arg.endStructure();
+    return arg;
+}
+
+inline QDBusArgument &operator<<(QDBusArgument &arg, const PortalFilterRule &r)
+{
+    arg.beginStructure();
+    arg << r.type << r.pattern;
+    arg.endStructure();
+    return arg;
+}
+
+inline const QDBusArgument &operator>>(const QDBusArgument &arg, PortalFilterRule &r)
+{
+    arg.beginStructure();
+    arg >> r.type >> r.pattern;
+    arg.endStructure();
+    return arg;
+}
+
+inline QDBusArgument &operator<<(QDBusArgument &arg, const PortalFileFilter &f)
+{
+    arg.beginStructure();
+    arg << f.name << f.rules;
+    arg.endStructure();
+    return arg;
+}
+
+inline const QDBusArgument &operator>>(const QDBusArgument &arg, PortalFileFilter &f)
+{
+    arg.beginStructure();
+    arg >> f.name >> f.rules;
+    arg.endStructure();
+    return arg;
+}
+
+inline QDBusArgument &operator<<(QDBusArgument &arg, const PortalChoicePair &p)
+{
+    arg.beginStructure();
+    arg << p.id << p.value;
+    arg.endStructure();
+    return arg;
+}
+
+inline const QDBusArgument &operator>>(const QDBusArgument &arg, PortalChoicePair &p)
+{
+    arg.beginStructure();
+    arg >> p.id >> p.value;
+    arg.endStructure();
+    return arg;
+}
 
 inline QDBusArgument &operator<<(QDBusArgument &arg, const PortalShortcut &sc)
 {
@@ -53,6 +141,7 @@ inline constexpr const char *kRdIface = "org.freedesktop.impl.portal.RemoteDeskt
 inline constexpr const char *kWpIface = "org.freedesktop.impl.portal.Wallpaper";
 inline constexpr const char *kBgIface = "org.freedesktop.impl.portal.Background";
 inline constexpr const char *kAcIface = "org.freedesktop.impl.portal.AppChooser";
+inline constexpr const char *kFcIface = "org.freedesktop.impl.portal.FileChooser";
 inline constexpr const char *kScIface = "org.freedesktop.impl.portal.Screenshot";
 inline constexpr const char *kSsIface = "org.freedesktop.ScreenSaver";
 inline constexpr const char *kSessionIface = "org.freedesktop.impl.portal.Session";
@@ -274,6 +363,39 @@ inline constexpr const char *kScInterfaceXml = R"xml(
       <arg type="o" name="handle" direction="in"/>
       <arg type="s" name="app_id" direction="in"/>
       <arg type="s" name="parent_window" direction="in"/>
+      <arg type="a{sv}" name="options" direction="in"/>
+      <arg type="u" name="response" direction="out"/>
+      <arg type="a{sv}" name="results" direction="out"/>
+    </method>
+    <property name="version" type="u" access="read"/>
+  </interface>
+)xml";
+
+inline constexpr const char *kFcInterfaceXml = R"xml(
+  <interface name="org.freedesktop.impl.portal.FileChooser">
+    <method name="OpenFile">
+      <arg type="o" name="handle" direction="in"/>
+      <arg type="s" name="app_id" direction="in"/>
+      <arg type="s" name="parent_window" direction="in"/>
+      <arg type="s" name="title" direction="in"/>
+      <arg type="a{sv}" name="options" direction="in"/>
+      <arg type="u" name="response" direction="out"/>
+      <arg type="a{sv}" name="results" direction="out"/>
+    </method>
+    <method name="SaveFile">
+      <arg type="o" name="handle" direction="in"/>
+      <arg type="s" name="app_id" direction="in"/>
+      <arg type="s" name="parent_window" direction="in"/>
+      <arg type="s" name="title" direction="in"/>
+      <arg type="a{sv}" name="options" direction="in"/>
+      <arg type="u" name="response" direction="out"/>
+      <arg type="a{sv}" name="results" direction="out"/>
+    </method>
+    <method name="SaveFiles">
+      <arg type="o" name="handle" direction="in"/>
+      <arg type="s" name="app_id" direction="in"/>
+      <arg type="s" name="parent_window" direction="in"/>
+      <arg type="s" name="title" direction="in"/>
       <arg type="a{sv}" name="options" direction="in"/>
       <arg type="u" name="response" direction="out"/>
       <arg type="a{sv}" name="results" direction="out"/>

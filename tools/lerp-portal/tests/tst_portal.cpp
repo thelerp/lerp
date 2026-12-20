@@ -199,6 +199,7 @@ private slots:
     void wallpaperAwwwFailureGuard();
     void appChooserPromptRoundtrip();
     void screenshotAndPickColorPrompts();
+    void fileChooserPortal();
     void screenSaverSocket2AndActiveChanged();
     void screenSaverInhibitorCapsAndCleanup();
     void screenSaverPrepareForSleepAndWakeDpms();
@@ -1090,6 +1091,167 @@ void TestPortal::sharePickerWrapperRoundtrip()
     QVERIFY(out2.isEmpty());
 }
 
+void TestPortal::fileChooserPortal()
+{
+    QTemporaryDir tmp;
+    QVERIFY(tmp.isValid());
+    const QString rt = tmp.path();
+    const QString poolSockPath = rt + QStringLiteral("/pool.sock");
+    const QString workerSockPath = rt + QStringLiteral("/worker.sock");
+    qputenv("LERPKIT_POOL_SOCKET", poolSockPath.toUtf8());
+    qputenv("LERP_PORTAL_NO_SPAWN_POOL", "1");
+
+    FakePortalTransport transport;
+    PortalBackend backend(&transport);
+
+    QCOMPARE(backend.getProperty(QString::fromLatin1(PortalDbus::kFcIface), QStringLiteral("version")).toUInt(), 4U);
+    QVERIFY(PortalDbus::desktopIntrospectionXml().contains(QStringLiteral("org.freedesktop.impl.portal.FileChooser")));
+
+    // 1. Offline lerpkit-pool returns error code 2 cleanly without hanging
+    {
+        auto inv = std::make_shared<FakeInvocation>();
+        backend.handleFileChooserCall(
+            QStringLiteral("OpenFile"),
+            {QVariant::fromValue(QDBusObjectPath(QStringLiteral("/req/fc_offline"))),
+             QStringLiteral("org.example.App"),
+             QString(),
+             QStringLiteral("Open"),
+             QVariantMap{}},
+            inv);
+        QVERIFY(inv->replied);
+        QCOMPARE(inv->value.first().toUInt(), 2U);
+    }
+
+    // 2. Roundtrip SaveFile through live 2-hop lerpkit-pool (alloc\tchooser -> SOCK -> wait\tchooser\t<json> -> RESULT)
+    // Run the mock pool allocator on a background POSIX thread (mirroring the real lerpkit-pool process)
+    // because PortalBackend performs the sub-millisecond alloc handshake synchronously.
+    ::unlink(poolSockPath.toUtf8().constData());
+    const int poolListenFd = ::socket(AF_UNIX, SOCK_STREAM | SOCK_CLOEXEC, 0);
+    QVERIFY(poolListenFd >= 0);
+    sockaddr_un poolAddr{};
+    poolAddr.sun_family = AF_UNIX;
+    std::strncpy(poolAddr.sun_path, poolSockPath.toUtf8().constData(), sizeof(poolAddr.sun_path) - 1);
+    QCOMPARE(::bind(poolListenFd, reinterpret_cast<sockaddr*>(&poolAddr), sizeof(poolAddr)), 0);
+    QCOMPARE(::listen(poolListenFd, 8), 0);
+
+    std::atomic<bool> stopPool{false};
+    const QByteArray workerSockReply = "SOCK " + workerSockPath.toUtf8() + '\n';
+    std::thread poolThread([poolListenFd, &stopPool, workerSockReply]() {
+        while (!stopPool.load()) {
+            const int cfd = ::accept(poolListenFd, nullptr, nullptr);
+            if (cfd < 0) break;
+            char buf[256]{};
+            const ssize_t n = ::read(cfd, buf, sizeof(buf) - 1);
+            if (n > 0 && QByteArray(buf, n).trimmed() == "alloc\tchooser") {
+                const ssize_t ignored = ::write(cfd, workerSockReply.constData(), static_cast<std::size_t>(workerSockReply.size()));
+                Q_UNUSED(ignored);
+            }
+            ::close(cfd);
+        }
+    });
+
+    QLocalServer workerSrv;
+    QLocalServer::removeServer(workerSockPath);
+    QVERIFY(workerSrv.listen(workerSockPath));
+
+    QJsonObject lastSpec;
+    bool holdOpen = false;
+    bool peerDisconnected = false;
+    QObject::connect(&workerSrv, &QLocalServer::newConnection, &workerSrv, [&]() {
+        QLocalSocket *peer = workerSrv.nextPendingConnection();
+        QObject::connect(peer, &QLocalSocket::disconnected, peer, [peer, &peerDisconnected]() {
+            peerDisconnected = true;
+            peer->deleteLater();
+        });
+        QObject::connect(peer, &QLocalSocket::readyRead, peer, [peer, &lastSpec, &holdOpen]() {
+            const QByteArray line = peer->readAll().trimmed();
+            const QList<QByteArray> parts = line.split('\t');
+            if (parts.size() >= 3 && parts[0] == "wait" && parts[1] == "chooser") {
+                lastSpec = QJsonDocument::fromJson(parts[2]).object();
+                if (holdOpen)
+                    return;
+                QJsonObject reply;
+                reply.insert(QStringLiteral("accepted"), true);
+                QJsonArray uris;
+                uris.append(QStringLiteral("file:///tmp/picked.txt"));
+                reply.insert(QStringLiteral("uris"), uris);
+                reply.insert(QStringLiteral("current_filter_index"), 1);
+                QJsonObject choicesReply;
+                choicesReply.insert(QStringLiteral("encoding"), QStringLiteral("utf8"));
+                reply.insert(QStringLiteral("choices"), choicesReply);
+                peer->write("RESULT " + QJsonDocument(reply).toJson(QJsonDocument::Compact) + '\n');
+                peer->flush();
+                peer->disconnectFromServer();
+            }
+        });
+    });
+
+    {
+        auto inv = std::make_shared<FakeInvocation>();
+        QVariantMap opts;
+        opts.insert(QStringLiteral("current_folder"), QByteArray("/tmp\0", 5));
+        opts.insert(QStringLiteral("current_name"), QStringLiteral("notes.md"));
+        opts.insert(QStringLiteral("accept_label"), QStringLiteral("_Save"));
+        PortalFileFilterList filterList;
+        filterList.append(PortalFileFilter{QStringLiteral("Markdown"), {{0U, QStringLiteral("*.md")}}});
+        filterList.append(PortalFileFilter{QStringLiteral("All Files"), {{0U, QStringLiteral("*")}}});
+        opts.insert(QStringLiteral("filters"), QVariant::fromValue(filterList));
+        opts.insert(QStringLiteral("current_filter"), QVariant::fromValue(filterList.at(1)));
+        backend.handleFileChooserCall(
+            QStringLiteral("SaveFile"),
+            {QVariant::fromValue(QDBusObjectPath(QStringLiteral("/req/fc_save"))),
+             QStringLiteral("org.example.Editor"),
+             QString(),
+             QStringLiteral("Save Document"),
+             opts},
+            inv);
+        QTRY_VERIFY_WITH_TIMEOUT(inv->replied, 2000);
+        QCOMPARE(inv->value.first().toUInt(), 0U);
+        const QVariantMap res = inv->value.at(1).toMap();
+        QCOMPARE(res.value(QStringLiteral("uris")).toStringList(), QStringList{QStringLiteral("file:///tmp/picked.txt")});
+        const auto retFilter = res.value(QStringLiteral("current_filter")).value<PortalFileFilter>();
+        QCOMPARE(retFilter.name, QStringLiteral("All Files"));
+        const auto retChoices = res.value(QStringLiteral("choices")).value<PortalChoicePairList>();
+        QCOMPARE(retChoices.size(), 1);
+        QCOMPARE(retChoices.first().id, QStringLiteral("encoding"));
+        QCOMPARE(retChoices.first().value, QStringLiteral("utf8"));
+        QCOMPARE(lastSpec.value(QStringLiteral("mode")).toString(), QStringLiteral("save"));
+        QCOMPARE(lastSpec.value(QStringLiteral("current_folder")).toString(), QStringLiteral("/tmp"));
+        QCOMPARE(lastSpec.value(QStringLiteral("current_name")).toString(), QStringLiteral("notes.md"));
+        QCOMPARE(lastSpec.value(QStringLiteral("filters")).toArray().size(), 2);
+        QCOMPARE(lastSpec.value(QStringLiteral("current_filter_index")).toInt(), 1);
+    }
+
+    // 3. Request.Close() cancels the dialog and drops the worker socket
+    {
+        holdOpen = true;
+        peerDisconnected = false;
+        auto inv = std::make_shared<FakeInvocation>();
+        const QString reqPath = QStringLiteral("/req/fc_cancel");
+        backend.handleFileChooserCall(
+            QStringLiteral("OpenFile"),
+            {QVariant::fromValue(QDBusObjectPath(reqPath)),
+             QStringLiteral("org.example.App"),
+             QString(),
+             QStringLiteral("Pick"),
+             QVariantMap{}},
+            inv);
+        QTRY_VERIFY_WITH_TIMEOUT(transport.requests.contains(reqPath), 2000);
+        transport.requests.value(reqPath)();
+        QVERIFY(inv->replied);
+        QCOMPARE(inv->value.first().toUInt(), 2U);
+        QTRY_VERIFY_WITH_TIMEOUT(peerDisconnected, 2000);
+    }
+
+    workerSrv.close();
+    stopPool.store(true);
+    ::shutdown(poolListenFd, SHUT_RDWR);
+    ::close(poolListenFd);
+    if (poolThread.joinable()) poolThread.join();
+    ::unlink(poolSockPath.toUtf8().constData());
+    qunsetenv("LERPKIT_POOL_SOCKET");
+    qunsetenv("LERP_PORTAL_NO_SPAWN_POOL");
+}
 
 QTEST_MAIN(TestPortal)
 #include "tst_portal.moc"
