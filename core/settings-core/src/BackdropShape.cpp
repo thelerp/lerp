@@ -47,6 +47,7 @@ struct SampledShape {
 
 struct SampledFrame {
     std::vector<SampledShape> shapes;
+    bool hasActiveShape = false;
     quint32 variant = 0;
     double strength = 1.0;
 };
@@ -291,6 +292,7 @@ private:
                 break;
             if (!shape || !shape->active())
                 continue;
+            out.hasActiveShape = true;
 
             const double w = shape->width();
             const double h = shape->height();
@@ -382,8 +384,12 @@ private:
             return;
 
         const SampledFrame frame = sampleLocked();
-        if (!m_hasSent && frame.shapes.empty())
+        if (!frame.hasActiveShape) {
+            // Release the controller when all shapes are inactive so the compositor can fall back to key-color blur.
+            resetBlurSurfaceLocked();
             return;
+        }
+        // Keep MODE_SHAPES bound even with zero visible shapes so the compositor skips key-color scanning.
 
         if (surf != m_boundSurface) {
             if (m_blurSurface) {
@@ -429,10 +435,9 @@ private:
 #endif
     }
 
-    void destroyBlurSurfaceLocked()
+    void resetBlurSurfaceLocked()
     {
 #if defined(LERP_HAVE_WAYLAND_CLIENT) && defined(LERP_HAVE_BLUR_PROTOCOL)
-        QMutexLocker locker(&m_mutex);
         if (m_blurSurface) {
             lerp_blur_surface_v1_destroy(m_blurSurface);
             m_blurSurface = nullptr;
@@ -440,6 +445,14 @@ private:
         m_boundSurface = nullptr;
         m_hasSent = false;
         m_lastSent.clear();
+#endif
+    }
+
+    void destroyBlurSurfaceLocked()
+    {
+#if defined(LERP_HAVE_WAYLAND_CLIENT) && defined(LERP_HAVE_BLUR_PROTOCOL)
+        QMutexLocker locker(&m_mutex);
+        resetBlurSurfaceLocked();
 #endif
     }
 
