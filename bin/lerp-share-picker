@@ -30,7 +30,8 @@ find_dev() {
 if DEV_BIN=$(find_dev); then
     exec "$DEV_BIN" share-picker "$@"
 fi
-if command -v hyprland-share-picker >/dev/null 2>&1; then
+if [ "${LERP_ALLOW_HYPRLAND_PICKER_FALLBACK:-0}" = "1" ] && command -v hyprland-share-picker >/dev/null 2>&1; then
     exec hyprland-share-picker "$@"
 fi
+printf 'lerp-share-picker: lerp-dev not found\n' >&2
 exit 1
