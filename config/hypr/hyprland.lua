@@ -61,10 +61,6 @@ hl.config({
         disable_hyprland_guiutils_check = true,
         enable_anr_dialog = false,
     },
-    ecosystem = {
-        no_update_news = true,
-        no_donation_nag = true,
-    },
 })
 
 -- Only hyprlerp exposes this key; keep lock recovery enabled in VMs too, and skip Liquid Glass in VMs.
