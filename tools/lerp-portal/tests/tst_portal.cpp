@@ -204,6 +204,7 @@ private slots:
     void screenSaverInhibitorCapsAndCleanup();
     void screenSaverPrepareForSleepAndWakeDpms();
     void sharePickerWrapperRoundtrip();
+    void dialogPromptWrapperRoundtrip();
 };
 
 void TestPortal::hyprRequestFallbackToNewestLiveSocket()
@@ -1089,6 +1090,107 @@ void TestPortal::sharePickerWrapperRoundtrip()
     runCase(false, &msg2, &rc2, &out2);
     QCOMPARE(rc2, 1);
     QVERIFY(out2.isEmpty());
+}
+
+void TestPortal::dialogPromptWrapperRoundtrip()
+{
+    QTemporaryDir tmp;
+    QVERIFY(tmp.isValid());
+    const QString rt = tmp.path();
+    ::chmod(rt.toUtf8().constData(), 0700);
+    const QString sockPath = rt + QStringLiteral("/lerp-globalshortcuts.sock");
+
+    const QString dialogWrapper = QStringLiteral(LERP_REPO_ROOT "/bin/lerp-dialog");
+    const QString devBin = QStringLiteral(LERP_BUILD_DIR "/lerp-dev");
+    QVERIFY(QFileInfo(dialogWrapper).isExecutable());
+    QVERIFY(QFileInfo(devBin).isExecutable());
+
+    auto runCase = [&](const QString &chosenButton, QJsonObject *receivedMsg, int *exitCode, QString *stdoutText) {
+        QLocalServer srv;
+        QLocalServer::removeServer(sockPath);
+        QVERIFY(srv.listen(sockPath));
+
+        QObject::connect(&srv, &QLocalServer::newConnection, &srv, [&]() {
+            QLocalSocket *peer = srv.nextPendingConnection();
+            QObject::connect(peer, &QLocalSocket::readyRead, peer, [peer, chosenButton, receivedMsg]() {
+                const QByteArray raw = peer->readAll().trimmed();
+                const QJsonObject msg = QJsonDocument::fromJson(raw).object();
+                *receivedMsg = msg;
+                QJsonObject reply;
+                reply.insert(QStringLiteral("type"), QStringLiteral("dialog_result"));
+                reply.insert(QStringLiteral("requestId"), msg.value(QStringLiteral("requestId")).toString());
+                reply.insert(QStringLiteral("button"), chosenButton);
+                peer->write(QJsonDocument(reply).toJson(QJsonDocument::Compact) + '\n');
+                peer->flush();
+                peer->disconnectFromServer();
+            });
+        });
+
+        QProcess proc;
+        QProcessEnvironment env = QProcessEnvironment::systemEnvironment();
+        env.insert(QStringLiteral("XDG_RUNTIME_DIR"), rt);
+        env.insert(QStringLiteral("LERP_DEV"), devBin);
+        env.insert(QStringLiteral("LERP_DIALOG_FALLBACK"), QStringLiteral("none"));
+        proc.setProcessEnvironment(env);
+        proc.start(dialogWrapper, {
+            QStringLiteral("--title"), QStringLiteral("Screen Capture Permission"),
+            QStringLiteral("--text"), QStringLiteral("obs-studio wants to capture your screen."),
+            QStringLiteral("--buttons"), QStringLiteral("Deny;Allow once;Allow"),
+            QStringLiteral("--kind"), QStringLiteral("permission"),
+            QStringLiteral("--app"), QStringLiteral("obs-studio"),
+            QStringLiteral("--hint"), QStringLiteral("Manage permissions in Settings."),
+        });
+        QVERIFY(proc.waitForStarted(2000));
+
+        QTRY_VERIFY_WITH_TIMEOUT(proc.state() == QProcess::NotRunning, 5000);
+        *exitCode = proc.exitCode();
+        *stdoutText = QString::fromUtf8(proc.readAllStandardOutput()).trimmed();
+        srv.close();
+    };
+
+    QJsonObject msg1;
+    int rc1 = -1;
+    QString out1;
+    runCase(QStringLiteral("Allow once"), &msg1, &rc1, &out1);
+    QCOMPARE(rc1, 0);
+    QCOMPARE(out1, QStringLiteral("Allow once"));
+    QCOMPARE(msg1.value(QStringLiteral("type")).toString(), QStringLiteral("dialog_prompt"));
+    QCOMPARE(msg1.value(QStringLiteral("kind")).toString(), QStringLiteral("permission"));
+    QCOMPARE(msg1.value(QStringLiteral("app")).toString(), QStringLiteral("obs-studio"));
+    QCOMPARE(msg1.value(QStringLiteral("title")).toString(), QStringLiteral("Screen Capture Permission"));
+    QCOMPARE(msg1.value(QStringLiteral("text")).toString(), QStringLiteral("obs-studio wants to capture your screen."));
+    QCOMPARE(msg1.value(QStringLiteral("hint")).toString(), QStringLiteral("Manage permissions in Settings."));
+    const QJsonArray btns = msg1.value(QStringLiteral("buttons")).toArray();
+    QCOMPARE(btns.size(), 3);
+    QCOMPARE(btns.at(0).toString(), QStringLiteral("Deny"));
+    QCOMPARE(btns.at(1).toString(), QStringLiteral("Allow once"));
+    QCOMPARE(btns.at(2).toString(), QStringLiteral("Allow"));
+
+    // Empty / dismissed response exits 1 with empty stdout
+    QJsonObject msg2;
+    int rc2 = -1;
+    QString out2;
+    runCase(QString(), &msg2, &rc2, &out2);
+    QCOMPARE(rc2, 1);
+    QVERIFY(out2.isEmpty());
+
+    // Offline socket with fallback disabled exits 1 cleanly without hanging
+    {
+        QProcess proc;
+        QProcessEnvironment env = QProcessEnvironment::systemEnvironment();
+        env.insert(QStringLiteral("XDG_RUNTIME_DIR"), rt);
+        env.insert(QStringLiteral("LERP_DEV"), devBin);
+        env.insert(QStringLiteral("LERP_DIALOG_FALLBACK"), QStringLiteral("none"));
+        proc.setProcessEnvironment(env);
+        proc.start(dialogWrapper, {
+            QStringLiteral("--title"), QStringLiteral("Offline"),
+            QStringLiteral("--text"), QStringLiteral("No socket"),
+            QStringLiteral("--buttons"), QStringLiteral("OK"),
+        });
+        QVERIFY(proc.waitForStarted(2000));
+        QTRY_VERIFY_WITH_TIMEOUT(proc.state() == QProcess::NotRunning, 5000);
+        QCOMPARE(proc.exitCode(), 1);
+    }
 }
 
 void TestPortal::fileChooserPortal()
