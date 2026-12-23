@@ -1,0 +1,45 @@
+#!/bin/sh
+# Native Lerp compositor system dialog bridge (permissions, plugin confirmation,
+# ANR, Safe Mode) routing through lerp-dev dialog-prompt to PortalBridge, or
+# falling back to LerpKit's lerp-dialog-fallback when the shell socket is down.
+set -eu
+
+SELF_DIR=$(CDPATH='' cd -- "$(dirname -- "$0")" && pwd)
+
+find_bin() {
+    name=$1
+    env_val=$2
+    if [ -n "$env_val" ]; then
+        if [ -f "$env_val" ] && [ -x "$env_val" ]; then
+            printf '%s\n' "$env_val"
+            return 0
+        fi
+        return 1
+    fi
+    for cand in \
+        "$SELF_DIR/$name" \
+        "$SELF_DIR/../build/tools/$name" \
+        "${LERP_RUNTIME_PREFIX:+$LERP_RUNTIME_PREFIX/bin/$name}" \
+        "${XDG_BIN_HOME:-$HOME/.local/bin}/$name" \
+        "/usr/libexec/lerp/$name" \
+        "/usr/lib/lerp/$name" \
+        "/opt/lerp/current/bin/$name"
+    do
+        if [ -n "$cand" ] && [ -f "$cand" ] && [ -x "$cand" ]; then
+            printf '%s\n' "$cand"
+            return 0
+        fi
+    done
+    command -v "$name" 2>/dev/null || return 1
+}
+
+if DEV_BIN=$(find_bin lerp-dev "${LERP_DEV:-}"); then
+    exec "$DEV_BIN" dialog-prompt "$@"
+fi
+if [ "${LERP_DIALOG_FALLBACK:-}" != "none" ] && [ "${LERP_DIALOG_FALLBACK:-}" != "0" ]; then
+    if FALLBACK_BIN=$(find_bin lerp-dialog-fallback "${LERP_DIALOG_FALLBACK:-}"); then
+        exec "$FALLBACK_BIN" "$@"
+    fi
+fi
+printf 'lerp-dialog: lerp-dev not found\n' >&2
+exit 1

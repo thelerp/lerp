@@ -25,6 +25,9 @@ add_library(lerp_dev_core STATIC
     check_timer.cpp
     checks.h
     checks_internal.h
+    dialog_options.h
+    dialog_prompt.cpp
+    dialog_prompt.h
     io.cpp
     imageops.cpp
     imageops.h
@@ -106,6 +109,20 @@ add_executable(lerp-portal "${LERP_PORTAL_DIR}/main.cpp")
 target_link_libraries(lerp-portal PRIVATE lerp_portal_core)
 
 install(TARGETS lerp-dev lerp-portal RUNTIME DESTINATION "${CMAKE_INSTALL_LIBEXECDIR}/lerp")
+
+list(APPEND CMAKE_PREFIX_PATH "$ENV{HOME}/.local")
+find_package(LerpKit QUIET)
+if(LerpKit_FOUND)
+    add_executable(lerp-dialog-fallback dialog_fallback.cpp dialog_options.h)
+    target_compile_features(lerp-dialog-fallback PRIVATE cxx_std_23)
+    target_link_libraries(lerp-dialog-fallback PRIVATE Lerp::Kit)
+    target_compile_options(lerp-dialog-fallback PRIVATE -Wall -Wextra -O2)
+    set_target_properties(lerp-dialog-fallback PROPERTIES
+        BUILD_WITH_INSTALL_RPATH ON
+        INSTALL_RPATH "$ORIGIN;$ORIGIN/..;$ORIGIN/../lib;$ENV{HOME}/.local/lib;${CMAKE_INSTALL_PREFIX}/${CMAKE_INSTALL_LIBDIR}"
+    )
+    install(TARGETS lerp-dialog-fallback RUNTIME DESTINATION "${CMAKE_INSTALL_LIBEXECDIR}/lerp")
+endif()
 
 if(LERPDEV_BUILD_TESTS)
     enable_testing()

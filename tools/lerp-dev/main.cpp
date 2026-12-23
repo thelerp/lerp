@@ -1,6 +1,7 @@
 #include "bench.h"
 #include "catalog.h"
 #include "checks.h"
+#include "dialog_prompt.h"
 #include "imageops.h"
 #include "io.h"
 #include "keybinds.h"
@@ -58,6 +59,7 @@ constexpr CommandEntry kCommands[] = {
     {"catalog", catalogMain},
     {"socket-hold", socketHoldMain},
     {"share-picker", sharePickerMain},
+    {"dialog-prompt", dialogPromptMain},
     {"shortcuts", shortcutsMain},
     {"ppm-pixel", ppmPixelMain},
     {"probe-cap", probeCapMain},
