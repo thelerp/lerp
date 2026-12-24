@@ -53,6 +53,7 @@ printf 'LANG=%s\n' "${LANG:-}"
 printf 'XDG_SESSION_TYPE=%s\n' "${XDG_SESSION_TYPE:-}"
 printf 'XDG_CURRENT_DESKTOP=%s\n' "${XDG_CURRENT_DESKTOP:-}"
 printf 'GREETD_SEAMLESS_READY_FD=%s\n' "${GREETD_SEAMLESS_READY_FD:-}"
+printf 'GREETD_SEAMLESS_LOGOUT_FD=%s\n' "${GREETD_SEAMLESS_LOGOUT_FD:-}"
 printf 'PORTAL_STATE=%s\n' "$portal_state"
 
 fail_count=0
@@ -71,6 +72,7 @@ fail() {
 
 if [[ "$EXPECT_SEAMLESS_FD" == "no" ]]; then
     [[ -z "${GREETD_SEAMLESS_READY_FD:-}" ]] || fail "leaked GREETD_SEAMLESS_READY_FD=${GREETD_SEAMLESS_READY_FD}"
+    [[ -z "${GREETD_SEAMLESS_LOGOUT_FD:-}" ]] || fail "leaked GREETD_SEAMLESS_LOGOUT_FD=${GREETD_SEAMLESS_LOGOUT_FD}"
 elif [[ "$EXPECT_SEAMLESS_FD" == "yes" ]]; then
     [[ "${LERP_SEAMLESS_FD_SEEN:-0}" == "1" ]] || fail "expected GREETD_SEAMLESS_READY_FD during seamless 2-VT handover"
 fi

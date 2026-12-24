@@ -225,13 +225,16 @@ run_compositor() {
     prepare_user_session
     "$@" &
     _child=$!
-    # Close our duplicate of the greetd Frame-1 readiness pipe so only the
-    # compositor holds the write end and EOF fires immediately on crash.
-    case "${GREETD_SEAMLESS_READY_FD:-}" in
-        [3-9]|[1-9][0-9]*)
-            eval "exec ${GREETD_SEAMLESS_READY_FD}>&-" 2>/dev/null || true
-            ;;
-    esac
+    # Close our duplicates of the greetd Frame-1 readiness pipe and seamless
+    # logout handover socket so only the compositor holds them and EOF fires
+    # immediately on crash.
+    for _seamless_fd in "${GREETD_SEAMLESS_READY_FD:-}" "${GREETD_SEAMLESS_LOGOUT_FD:-}"; do
+        case "$_seamless_fd" in
+            [3-9]|[1-9][0-9]*)
+                eval "exec ${_seamless_fd}>&-" 2>/dev/null || true
+                ;;
+        esac
+    done
     trap 'kill -TERM "$_child" 2>/dev/null || true' INT TERM HUP
     _rc=0
     wait "$_child" || _rc=$?
