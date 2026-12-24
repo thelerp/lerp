@@ -571,6 +571,10 @@ Scope {
         ]
     }
 
+    property bool logoutCurtainEnabled: false
+    property bool loggingOut: false
+    property string logoutWallpaper: ""
+
     function lockScreen() {
         Quickshell.execDetached(["sh", lockHelper])
     }
@@ -578,8 +582,79 @@ Scope {
         // Wait for LerpLock to confirm the session is locked before suspending.
         Quickshell.execDetached(["sh", "-c", 'sh "$1" --wait && systemctl suspend', "sh", lockHelper])
     }
-    function logOut() {
+    function executeLogOut() {
+        logoutFallbackTimer.stop()
+        if (loggingOut) logoutResetTimer.restart()
         AppHelpers.sh('if command -v uwsm >/dev/null 2>&1 && uwsm check is-active >/dev/null 2>&1; then uwsm stop; else hyprctl dispatch "hl.dsp.exit()"; fi')
+    }
+    function logOut() {
+        if (!logoutCurtainEnabled) {
+            executeLogOut()
+            return
+        }
+        if (loggingOut || logoutWallProbe.running) return
+        logoutResetTimer.stop()
+        logoutWallpaper = ""
+        logoutFallbackTimer.restart()
+        logoutWallProbe.running = true
+    }
+    function finishLogOut() {
+        if (!loggingOut) return
+        executeLogOut()
+    }
+
+    Timer {
+        id: logoutFallbackTimer
+        interval: 1500
+        running: false
+        onTriggered: s.executeLogOut()
+    }
+
+    // Keep the opaque logout curtain mounted until the compositor actually
+    // exits; clear only if exit somehow fails so the desktop is never stuck.
+    Timer {
+        id: logoutResetTimer
+        interval: 8000
+        running: false
+        onTriggered: s.loggingOut = false
+    }
+
+    Process {
+        id: logoutWallProbe
+        command: [
+            "sh", "-c",
+            'u=$(id -un 2>/dev/null || printf "%s" "${USER:-}"); ' +
+            'case "$u" in ""|*/*|*..*|*[!A-Za-z0-9._-]*) u="" ;; esac; ' +
+            'cache="${LERP_GREETER_CACHE:-/var/cache/lerp-greeter}"; ' +
+            'etc="${LERP_GREETER_ETC:-/etc/lerp-greeter}"; ' +
+            'wp=""; ' +
+            'check_wp() { ' +
+            '  p=$1; case "$p" in file:///*) p=${p#file://} ;; esac; ' +
+            '  case "$p" in /*) case "$p" in *..*) return 1 ;; esac ;; *) return 1 ;; esac; ' +
+            '  [ -f "$p" ] && [ -r "$p" ] && printf "%s" "$p"; ' +
+            '}; ' +
+            'if [ -n "$u" ] && [ -d "$cache/users/$u" ]; then ' +
+            '  if [ -r "$cache/users/$u/profile.json" ] && command -v jq >/dev/null 2>&1; then ' +
+            '    raw=$(jq -r "(.wallpaper // \\"\\") | tostring | gsub(\\"[\\r\\n]\\"; \\"\\")" "$cache/users/$u/profile.json" 2>/dev/null || true); ' +
+            '    wp=$(check_wp "$raw" || true); ' +
+            '  fi; ' +
+            '  if [ -z "$wp" ]; then ' +
+            '    for f in "$cache/users/$u"/wallpaper "$cache/users/$u"/wallpaper.*; do wp=$(check_wp "$f" || true); [ -n "$wp" ] && break; done; ' +
+            '  fi; ' +
+            'fi; ' +
+            'if [ -z "$wp" ] && [ -r "$etc/config.json" ] && command -v jq >/dev/null 2>&1; then ' +
+            '  raw=$(jq -r "(.defaultWallpaper // \\"\\") | tostring | gsub(\\"[\\r\\n]\\"; \\"\\")" "$etc/config.json" 2>/dev/null || true); ' +
+            '  wp=$(check_wp "$raw" || true); ' +
+            'fi; ' +
+            'printf "%s" "$wp"'
+        ]
+        stdout: StdioCollector {
+            onStreamFinished: {
+                s.logoutWallpaper = String(text || "").trim()
+                s.loggingOut = true
+                s.logoutRequested()
+            }
+        }
     }
     function openSettings() { settingsRequested("") }
     function wifiJoin(ssid) {
@@ -655,6 +730,11 @@ Scope {
         function query(q: string): void { s.spotlightQueryRequested(q) }
     }
 
+    IpcHandler {
+        target: "session"
+        function logout(): void { s.logOut() }
+    }
+
     signal closeQuietlyRequested(var close)
     signal controlCentreRequested(bool open)
     signal wifiJoinRequested(string ssid)
@@ -665,4 +745,5 @@ Scope {
     signal spotlightPanelRequested(string mode)
     signal spotlightQueryRequested(string query)
     signal aboutRequested()
+    signal logoutRequested()
 }
