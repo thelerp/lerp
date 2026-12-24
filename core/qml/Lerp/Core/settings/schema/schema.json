@@ -37,6 +37,57 @@
         },
         "highlightColor": {
           "type": "string"
+        },
+        "darkMode": {
+          "type": "bool"
+        },
+        "appearanceMode": {
+          "type": "string",
+          "enum": [
+            "light",
+            "dark",
+            "auto"
+          ]
+        },
+        "accent": {
+          "type": "string"
+        },
+        "fontFamily": {
+          "type": "string"
+        },
+        "serifFontFamily": {
+          "type": "string"
+        },
+        "monoFontFamily": {
+          "type": "string"
+        },
+        "iconTheme": {
+          "type": "string"
+        },
+        "cursorTheme": {
+          "type": "string"
+        },
+        "cursorSize": {
+          "type": "number",
+          "min": 16,
+          "max": 96
+        },
+        "uiScaleAuto": {
+          "type": "bool"
+        },
+        "uiScaleManual": {
+          "type": "number",
+          "min": 0.5,
+          "max": 1.25
+        },
+        "reduceMotion": {
+          "type": "bool"
+        },
+        "autoContrast": {
+          "type": "bool"
+        },
+        "highContrast": {
+          "type": "bool"
         }
       }
     },
@@ -112,6 +163,11 @@
         "appearanceMode",
         "accent",
         "fontFamily",
+        "serifFontFamily",
+        "monoFontFamily",
+        "iconTheme",
+        "cursorTheme",
+        "cursorSize",
         "uiScaleAuto",
         "uiScaleManual",
         "wallpaperPath",
@@ -178,6 +234,11 @@
           "type": "number",
           "min": 0.5,
           "max": 1.25
+        },
+        "cursorSize": {
+          "type": "number",
+          "min": 16,
+          "max": 96
         }
       }
     },
@@ -330,6 +391,9 @@
             "long",
             "short"
           ]
+        },
+        "lockMediaSlot": {
+          "type": "bool"
         }
       }
     },
@@ -363,6 +427,62 @@
         },
         "gamingClassRegex": {
           "type": "string"
+        },
+        "wallpaperCmd": {
+          "type": "string"
+        },
+        "paperSize": {
+          "type": "string"
+        }
+      }
+    },
+    "accessibility": {
+      "globalOnly": true,
+      "fields": {
+        "zoomKbd": {
+          "type": "bool"
+        },
+        "zoomScroll": {
+          "type": "bool"
+        },
+        "zoomMod": {
+          "type": "string",
+          "enum": [
+            "CTRL",
+            "ALT",
+            "SUPER",
+            "SHIFT"
+          ]
+        },
+        "zoomRigid": {
+          "type": "bool"
+        },
+        "invert": {
+          "type": "bool"
+        },
+        "invertMode": {
+          "type": "string",
+          "enum": [
+            "smart",
+            "all"
+          ]
+        },
+        "showBorders": {
+          "type": "bool"
+        },
+        "speakShortcuts": {
+          "type": "bool"
+        },
+        "ttsVoice": {
+          "type": "string"
+        },
+        "ttsRate": {
+          "type": "number",
+          "min": 0.5,
+          "max": 2.5
+        },
+        "monoAudio": {
+          "type": "bool"
         }
       }
     },

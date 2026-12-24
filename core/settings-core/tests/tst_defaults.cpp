@@ -85,7 +85,8 @@ void TestDefaults::sectionsMatchArtifact()
     const QJsonObject defaults =
         root.value(QStringLiteral("defaults")).toObject();
     QCOMPARE(Defaults::instance().sections(), defaults.keys());
-    QCOMPARE(Defaults::instance().sections().size(), 13);
+    QCOMPARE(Defaults::instance().sections().size(), 14);
+    QVERIFY(Defaults::instance().contains(QStringLiteral("accessibility")));
     QVERIFY(Defaults::instance().contains(QStringLiteral("glass")));
     QVERIFY(Defaults::instance().contains(QStringLiteral("titlebars")));
     QVERIFY(Defaults::instance().contains(QStringLiteral("input")));

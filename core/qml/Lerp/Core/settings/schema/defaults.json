@@ -7,7 +7,21 @@
       "trafficLights": "liquid",
       "iconStyle": "default",
       "accentMode": "multicolor",
-      "highlightColor": "auto"
+      "highlightColor": "auto",
+      "darkMode": true,
+      "appearanceMode": "dark",
+      "accent": "",
+      "fontFamily": "Inter",
+      "serifFontFamily": "Noto Serif",
+      "monoFontFamily": "JetBrains Mono",
+      "iconTheme": "",
+      "cursorTheme": "",
+      "cursorSize": 24,
+      "uiScaleAuto": true,
+      "uiScaleManual": 1.0,
+      "reduceMotion": false,
+      "autoContrast": true,
+      "highContrast": false
     },
     "glass": {
       "enabled": true,
@@ -31,8 +45,13 @@
       "reduceMotion": false,
       "darkMode": true,
       "appearanceMode": "dark",
-      "accent": "#0A84FF",
+      "accent": "",
       "fontFamily": "Inter",
+      "serifFontFamily": "Noto Serif",
+      "monoFontFamily": "JetBrains Mono",
+      "iconTheme": "",
+      "cursorTheme": "",
+      "cursorSize": 24,
       "barHeight": 28,
       "barBackgroundMode": "transparent",
       "uiScaleAuto": true,
@@ -145,7 +164,8 @@
       "lockClockMaterial": "glass",
       "lockClockIntensity": 0.6,
       "lockClockTint": "#FFFFFF",
-      "lockClockDate": "long"
+      "lockClockDate": "long",
+      "lockMediaSlot": true
     },
     "notifications": {
       "notificationsEnabled": true,
@@ -182,7 +202,22 @@
       "recordAudio": false,
       "recordDir": "",
       "recordAllOutputs": false,
-      "centerNewWindows": true
+      "centerNewWindows": true,
+      "wallpaperCmd": "",
+      "paperSize": "A4"
+    },
+    "accessibility": {
+      "zoomKbd": true,
+      "zoomScroll": true,
+      "zoomMod": "CTRL",
+      "zoomRigid": false,
+      "invert": false,
+      "invertMode": "smart",
+      "showBorders": false,
+      "speakShortcuts": false,
+      "ttsVoice": "",
+      "ttsRate": 1.0,
+      "monoAudio": false
     },
     "dock": {
       "dockEnabled": true,
@@ -206,7 +241,7 @@
       "windowCapture": true,
       "pinnedFolders": [],
       "iconTint": false,
-      "iconTintColor": "#0a84ff",
+      "iconTintColor": "#FF402C",
       "iconTintStrength": 1.0
     },
     "widgets": {
