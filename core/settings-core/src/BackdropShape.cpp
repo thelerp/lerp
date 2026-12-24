@@ -167,8 +167,12 @@ quint32 encodeVariant(const QString &name)
         return LERP_BLUR_SURFACE_V1_VARIANT_AURORA;
     if (v == QLatin1String("haze"))
         return LERP_BLUR_SURFACE_V1_VARIANT_HAZE;
-    if (v == QLatin1String("liquid"))
+    if (v == QLatin1String("liquid") || v == QLatin1String("liquid_regular"))
         return LERP_BLUR_SURFACE_V1_VARIANT_LIQUID;
+    if (v == QLatin1String("liquid_clear"))
+        return LERP_BLUR_SURFACE_V1_VARIANT_LIQUID_CLEAR;
+    if (v == QLatin1String("liquid_control"))
+        return LERP_BLUR_SURFACE_V1_VARIANT_LIQUID_CONTROL;
     return LERP_BLUR_SURFACE_V1_VARIANT_DEFAULT;
 }
 
