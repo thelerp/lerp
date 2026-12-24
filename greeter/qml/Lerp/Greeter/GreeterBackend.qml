@@ -52,6 +52,8 @@ Scope {
     property bool stateWritePending: false
     property bool engaged: false
     property bool leaving: false
+    property bool uiControlsLaunch: false
+    property bool launchDispatched: false
     readonly property bool seamlessHandover: Quickshell.env("GREETD_SEAMLESS_HANDOVER") === "1"
 
     property var darkModeOverride: null
@@ -181,6 +183,7 @@ Scope {
     function cancelPendingLaunch() {
         launchTimer.stop();
         leaving = false;
+        launchDispatched = false;
     }
 
     function cancelAuth() {
@@ -191,12 +194,21 @@ Scope {
     }
 
     function beginLaunch() {
+        launchDispatched = false;
         leaving = true;
         persistState();
         launchTimer.restart();
     }
 
+    function completeLaunch() {
+        if (!leaving || launchDispatched) return;
+        launchTimer.stop();
+        executeLaunch();
+    }
+
     function executeLaunch() {
+        if (launchDispatched) return;
+        launchDispatched = true;
         var sess = activeSession;
         var cmd = SessionDiscovery.resolveLaunchCommand(sess, hasStartx ? "startx" : "");
         var baseEnv = sess && sess.environment ? sess.environment : ["XDG_SESSION_TYPE=wayland", "XDG_SESSION_CLASS=user"];
@@ -630,7 +642,9 @@ Scope {
 
     Timer {
         id: launchTimer
-        interval: backend.reduceMotion ? 30 : (backend.seamlessHandover ? 250 : 280)
+        interval: backend.uiControlsLaunch
+            ? (backend.reduceMotion ? 100 : 800)
+            : (backend.reduceMotion ? 30 : (backend.seamlessHandover ? 340 : 280))
         running: false
         onTriggered: backend.executeLaunch()
     }
