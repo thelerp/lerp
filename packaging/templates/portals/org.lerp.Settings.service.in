@@ -1,0 +1,4 @@
+[D-BUS Service]
+Name=org.lerp.Settings
+Exec=@LERP_SETTINGSD_EXEC@
+SystemdService=lerp-settingsd.service

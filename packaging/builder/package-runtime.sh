@@ -41,7 +41,7 @@ is_host_abi_lib() {
 }
 
 step "1. Staging binaries, plugins, QML, and share assets"
-for bin in Hyprland start-hyprland hyprctl quickshell lerp-dev lerp-portal awww awww-daemon cliphist lua luac greetd agreety; do
+for bin in Hyprland start-hyprland hyprctl quickshell lerp-dev lerp-portal lerp-settingsd lerp-sync-toolkits lerp-config-ctl awww awww-daemon cliphist lua luac greetd agreety; do
     [ -e "$SRC_PREFIX/bin/$bin" ] && cp -a "$SRC_PREFIX/bin/$bin" "$STAGE/bin/"
 done
 [ -e "$STAGE/bin/quickshell" ] && ln -sfn quickshell "$STAGE/bin/qs"
@@ -55,6 +55,9 @@ for qsb in "$QT_ROOT/bin/qsb" "$QT_ROOT/libexec/qsb"; do
 done
 
 [ -d "$SRC_PREFIX/libexec" ] && cp -a "$SRC_PREFIX/libexec/." "$STAGE/libexec/"
+for lib in liblerp-settings-core.so liblerp-system-core.so liblerp-system-bridges.so; do
+    cp -a "$SRC_PREFIX/lib"/${lib}* "$STAGE/lib/" 2>/dev/null || true
+done
 cp -a "$SRC_PREFIX/qml/." "$STAGE/qml/"
 
 for qm in QtQml QtQuick QtMultimedia Qt5Compat Qt; do
@@ -231,7 +234,9 @@ done
 unset LD_LIBRARY_PATH
 missing=0
 for bin in "$STAGE/bin/Hyprland" "$STAGE/bin/start-hyprland" "$STAGE/bin/hyprctl" \
-           "$STAGE/bin/qs" "$STAGE/bin/lerp-dev" "$STAGE/bin/lerp-portal" "$STAGE/bin/awww" "$STAGE/bin/cliphist" \
+           "$STAGE/bin/qs" "$STAGE/bin/lerp-dev" "$STAGE/bin/lerp-portal" \
+           "$STAGE/bin/lerp-settingsd" "$STAGE/bin/lerp-sync-toolkits" "$STAGE/bin/lerp-config-ctl" \
+           "$STAGE/bin/awww" "$STAGE/bin/cliphist" \
            "$STAGE/bin/greetd" "$STAGE/bin/agreety" \
            "$STAGE/libexec/xdg-desktop-portal-hyprland" \
            "$STAGE/qml/Lerp/Settings/libsettingscoreplugin.so" \

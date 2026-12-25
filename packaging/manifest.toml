@@ -7,7 +7,6 @@ qml_modules = [
     "Lerp/Files",
     "Lerp/Plugins",
     "Lerp/System",
-    "Lerp/SettingsBackend",
 ]
 
 shell_configs = [

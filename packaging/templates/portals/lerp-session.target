@@ -1,5 +1,5 @@
 [Unit]
 Description=Lerp Wayland compositor session
 BindsTo=graphical-session.target
-Wants=graphical-session-pre.target
-After=graphical-session-pre.target
+Wants=graphical-session-pre.target lerp-settingsd.service
+After=graphical-session-pre.target lerp-settingsd.service

@@ -98,8 +98,7 @@ mkdir -p \
     "$STAGE_RT/qml/Lerp/Settings" \
     "$STAGE_RT/qml/Lerp/Files" \
     "$STAGE_RT/qml/Lerp/Plugins" \
-    "$STAGE_RT/qml/Lerp/System" \
-    "$STAGE_RT/qml/Lerp/SettingsBackend"
+    "$STAGE_RT/qml/Lerp/System"
 
 printf 'import QtQuick\nItem {}\n' > "$STAGE_DESKTOP/config/quickshell/Mac/shell.qml"
 printf 'module UI\n' > "$STAGE_DESKTOP/config/quickshell/Mac/ui/qmldir"
@@ -111,7 +110,7 @@ printf '%s\n' '-- local' > "$STAGE_DESKTOP/config/hypr/conf.d/99-local.lua"
 printf '# helper\n' > "$STAGE_DESKTOP/share/lerp/lib/lerp-common.sh"
 printf '[Default Applications]\n' > "$STAGE_DESKTOP/share/applications/mimeapps.list"
 printf 'ghostty.desktop\n' > "$STAGE_DESKTOP/share/xdg-terminals.list"
-for mod in Lerp/Settings Lerp/Files Lerp/Plugins Lerp/System Lerp/SettingsBackend; do
+for mod in Lerp/Settings Lerp/Files Lerp/Plugins Lerp/System; do
     mkdir -p "$STAGE_RT/qml/$mod"
     printf 'module %s\n' "$(printf '%s' "$mod" | tr / .)" > "$STAGE_RT/qml/$mod/qmldir"
 done
@@ -136,7 +135,6 @@ for req in \
     "$FAKE_HOME/.local/share/lerp/qml/Lerp/Files/qmldir" \
     "$FAKE_HOME/.local/share/lerp/qml/Lerp/Plugins/qmldir" \
     "$FAKE_HOME/.local/share/lerp/qml/Lerp/System/qmldir" \
-    "$FAKE_HOME/.local/share/lerp/qml/Lerp/SettingsBackend/qmldir" \
     "$FAKE_HOME/.local/share/lerp/qml/Lerp/Core/qmldir" \
     "$FAKE_HOME/.local/share/lerp/qml/UI/qmldir" \
     "$FAKE_HOME/.local/share/lerp/qml/Look/Surface/qmldir" \

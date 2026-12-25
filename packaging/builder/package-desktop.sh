@@ -41,7 +41,7 @@ if [ -d "$ROOT/mac/desktop" ]; then
         cp -a "$ROOT/mac/greeter" "$STAGE/share/lerp-greeter/themes/mac"
     fi
     if [ -f "$ROOT/mac/compositor/hyprland.lua" ]; then
-        cp -a "$ROOT/mac/compositor/hyprland.lua" "$STAGE/config/hypr/conf.d/35-look.lua"
+        cp -a "$ROOT/mac/compositor/hyprland.lua" "$STAGE/config/hypr/look.lua"
     fi
 else
     for shell in Mac LerpSettings LerpLock LerpGreeter LerpSurfaceKit; do

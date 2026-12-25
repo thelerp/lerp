@@ -108,10 +108,19 @@ if [ "${SKIP_SETTINGSCORE:-0}" != 1 ]; then
     rm -f "$PREFIX/lib"/libsettingscore*.so* "$PREFIX/lib"/liblerpfiles*.so* \
           "$PREFIX/lib"/liblerpplugins*.so* "$PREFIX/lib"/liblerpsystem*.so* \
           "$PREFIX/lib"/liblerpsettingsbackend*.so*
-    for mod in Lerp/Settings Lerp/Files Lerp/Plugins Lerp/System Lerp/SettingsBackend; do
+    for mod in Lerp/Settings Lerp/Files Lerp/Plugins Lerp/System; do
         mkdir -p "$(dirname -- "$PREFIX/qml/$mod")"
         rm -rf "$PREFIX/qml/$mod"
         cp -a "$WORK/settings-core-build/qml/$mod" "$PREFIX/qml/$mod"
+    done
+    mkdir -p "$PREFIX/lib" "$PREFIX/bin"
+    cp -a "$WORK/settings-core-build"/liblerp-settings-core.so* "$PREFIX/lib/"
+    cp -a "$WORK/settings-core-build"/liblerp-system-core.so* "$PREFIX/lib/"
+    cp -a "$WORK/settings-core-build"/liblerp-system-bridges.so* "$PREFIX/lib/"
+    for bin in lerp-settingsd lerp-sync-toolkits lerp-config-ctl; do
+        if [ -x "$WORK/settings-core-build/$bin" ]; then
+            install -Dm755 "$WORK/settings-core-build/$bin" "$PREFIX/bin/$bin"
+        fi
     done
 fi
 

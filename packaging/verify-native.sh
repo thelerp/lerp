@@ -244,7 +244,6 @@ import Lerp.Settings
 import Lerp.Files
 import Lerp.Plugins
 import Lerp.System
-import Lerp.SettingsBackend
 
 Scope {
     Component.onCompleted: {
