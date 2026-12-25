@@ -78,7 +78,7 @@ local liquid = (not Paths.is_vm) and is_hyprlerp
 if liquid then
     local liquid_cfg = {
         bezel_width = 36,
-        dispersion = 0.09,
+        dispersion = 0,
     }
     if hl.get_config("decoration.lerp_liquid.splay") ~= nil then
         liquid_cfg.splay = 0.55
