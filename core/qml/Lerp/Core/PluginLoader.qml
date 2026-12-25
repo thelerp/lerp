@@ -21,13 +21,14 @@ Item {
     readonly property bool loadFailed: loader.status === Loader.Error || root.isUnhealthy
     readonly property bool showErrorTile: !!root.descriptor && !root.descriptor.builtin && root.loadFailed
     readonly property bool ready: loader.status === Loader.Ready && !root.isUnhealthy
+    readonly property var _loadedItem: loader.item
     visible: !!root.descriptor && (root.ready || root.showErrorTile)
     implicitWidth: root.showErrorTile
         ? errorTile.implicitWidth
-        : (loader.item && loader.item.implicitWidth !== undefined ? loader.item.implicitWidth : 0)
+        : ((loader.item as Item) ? (loader.item as Item).implicitWidth : 0)
     implicitHeight: root.showErrorTile
         ? errorTile.implicitHeight
-        : (loader.item && loader.item.implicitHeight !== undefined ? loader.item.implicitHeight : 28)
+        : ((loader.item as Item) ? (loader.item as Item).implicitHeight : 28)
 
     property bool _loadErrorLogged: false
     onPluginRevChanged: root._loadErrorLogged = false
@@ -59,18 +60,20 @@ Item {
             ? Plugins.entryUrlWithRev(root.pluginId, root.entryUrl)
             : root.entryUrl
         onLoaded: {
-            if (!item)
+            var loaded = root._loadedItem;
+            if (!loaded)
                 return;
             try {
-                item.ctx = ctx;
+                loaded.ctx = ctx;
             } catch (error) {
                 console.log("[loader] " + (root.descriptor ? root.descriptor.id : "?") + " cannot take ctx:", error);
             }
             if (root.fillItem) {
-                if (item.width !== undefined)
-                    item.width = Qt.binding(() => root.width);
-                if (item.height !== undefined)
-                    item.height = Qt.binding(() => root.height);
+                var loadedItem = item as Item;
+                if (loadedItem) {
+                    loadedItem.width = Qt.binding(() => root.width);
+                    loadedItem.height = Qt.binding(() => root.height);
+                }
             }
         }
         onStatusChanged: {

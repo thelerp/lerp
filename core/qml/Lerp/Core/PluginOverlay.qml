@@ -1,3 +1,5 @@
+pragma ComponentBehavior: Bound
+
 import QtQuick
 import Quickshell
 import Quickshell.Hyprland
@@ -37,7 +39,8 @@ Scope {
         }
         return DisplayService.primaryScreen();
     }
-    readonly property var entryItem: (overlayWinLoader.item && overlayWinLoader.item.entryLoader) ? overlayWinLoader.item.entryLoader.item : null
+    readonly property var _overlayWin: overlayWinLoader.item
+    readonly property var entryItem: (scope._overlayWin && scope._overlayWin.entryLoader) ? scope._overlayWin.entryLoader.item : null
 
     function notifyOpen(payload, entry) {
         var target = entry !== undefined ? entry : scope.entryItem;
@@ -53,8 +56,8 @@ Scope {
         pendingOpen = true;
         scope.closeNotified = false;
         visible = true;
-        if (overlayWinLoader.item && overlayWinLoader.item.entryLoader
-                && overlayWinLoader.item.entryLoader.status === Loader.Error) {
+        if (scope._overlayWin && scope._overlayWin.entryLoader
+                && scope._overlayWin.entryLoader.status === Loader.Error) {
             scope.close();
             return;
         }
@@ -62,7 +65,7 @@ Scope {
             pendingOpen = false;
             scope.notifyOpen(scope.pendingPayload);
         }
-        if (overlayWinLoader.item) overlayWinLoader.item.focusOverlay();
+        if (scope._overlayWin) scope._overlayWin.focusOverlay();
     }
 
     function close() {
@@ -97,7 +100,7 @@ Scope {
             kind: "overlay",
             location: "overlay",
             orientation: "horizontal",
-            thickness: overlayWinLoader.item ? overlayWinLoader.item.height : (scope.activeScreen ? scope.activeScreen.height : 1080),
+            thickness: scope._overlayWin ? scope._overlayWin.height : (scope.activeScreen ? scope.activeScreen.height : 1080),
             screen: scope.activeScreen ? String(scope.activeScreen.name || "") : "",
             instanceId: ""
         })
@@ -146,17 +149,18 @@ Scope {
                         : ""
 
                     onLoaded: {
-                        if (!item) return;
+                        var loaded = scope.entryItem;
+                        if (!loaded) return;
                         try {
-                            item.ctx = ctx;
+                            loaded.ctx = ctx;
                         } catch (e) {
                             console.warn(scope.logTag, scope.descriptor ? scope.descriptor.id : "", "cannot take ctx:", e);
                         }
-                        if (item.width !== undefined) item.width = Qt.binding(function() { return win.width; });
-                        if (item.height !== undefined) item.height = Qt.binding(function() { return win.height; });
+                        if (loaded.width !== undefined) loaded.width = Qt.binding(function() { return win.width; });
+                        if (loaded.height !== undefined) loaded.height = Qt.binding(function() { return win.height; });
                         if (scope.pendingOpen) {
                             scope.pendingOpen = false;
-                            scope.notifyOpen(scope.pendingPayload, item);
+                            scope.notifyOpen(scope.pendingPayload, loaded);
                         }
                         if (scope.visible && !overlayFocus.activeFocus)
                             overlayFocus.forceActiveFocus();

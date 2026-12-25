@@ -36,7 +36,7 @@ QtObject {
     readonly property var audioInputs: audioDevices(false)
     // audioTick is read so that the poll in Bar can force a rebuild.
     readonly property var appAudioStreams: {
-        root.audioTick;
+        void root.audioTick;
         return audioApps();
     }
 

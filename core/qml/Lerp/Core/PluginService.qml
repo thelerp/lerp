@@ -71,7 +71,7 @@ Item {
             }
 
             function statusText() {
-                var it = loader.item;
+                var it = entry.mountedItem;
                 if (!it) {
                     if (entry.loadFailed)
                         return "error: failed to load";
@@ -114,17 +114,18 @@ Item {
                 source: Plugins.entryUrlWithRev(entry.descriptor.id, entry.descriptor.serviceEntryUrl)
                 onLoaded: {
                     entry.mountedItem = item;
+                    var loaded = entry.mountedItem;
                     entry.loadFailed = false;
                     entry.startFailed = false;
                     try {
-                        item.ctx = ctx;
+                        loaded.ctx = ctx;
                     } catch (error) {
                         console.log("[service] " + entry.descriptor.id + " cannot take ctx:", error);
                     }
-                    Plugins.registerService(entry.descriptor.id, item);
-                    if (typeof item.start === "function") {
+                    Plugins.registerService(entry.descriptor.id, loaded);
+                    if (typeof loaded.start === "function") {
                         try {
-                            item.start("");
+                            loaded.start("");
                         } catch (error) {
                             entry.startFailed = true;
                             console.log("[service] " + entry.descriptor.id + " start() failed:", error);

@@ -1,4 +1,5 @@
 pragma Singleton
+pragma ComponentBehavior: Bound
 
 import QtQuick
 import Quickshell
@@ -26,17 +27,17 @@ Scope {
 
     // Reading netRevision re-evaluates these bindings when Wi-Fi state changes.
     readonly property var activeWifi: {
-        root.netRevision;
+        void root.netRevision;
         return root.firstConnected(root.networksOf(root.wifiDevice));
     }
 
     readonly property string wifiSsid: {
-        root.netRevision;
+        void root.netRevision;
         return root.activeWifi ? String(root.activeWifi.name || "") : "";
     }
 
     readonly property int wifiSignal: {
-        root.netRevision;
+        void root.netRevision;
         var net = root.activeWifi;
         if (!net) return 0;
         var raw = Number(net.signalStrength);
@@ -45,7 +46,7 @@ Scope {
     }
 
     readonly property var wifiNets: {
-        root.netRevision;
+        void root.netRevision;
         var nets = root.networksOf(root.wifiDevice);
         var rows = [];
         for (var i = 0; i < nets.length; i++) {
@@ -85,11 +86,11 @@ Scope {
 
     property int addressRevision: 0
     readonly property string wifiIp: {
-        root.addressRevision;
+        void root.addressRevision;
         return root.addressFor(root.wifiDevice);
     }
     readonly property string wiredIp: {
-        root.addressRevision;
+        void root.addressRevision;
         return root.addressFor(root.wiredDevice);
     }
 

@@ -1,6 +1,8 @@
 // Minimal zero-dependency software-safe Recovery Shell.
 // Launched automatically by lerp-start / lerp-shell.service if the full Lerp
 // shell crashes repeatedly so the user is never stranded at an empty desktop.
+pragma ComponentBehavior: Bound
+
 import QtQuick
 import Quickshell
 import Quickshell.Wayland
@@ -107,18 +109,19 @@ ShellRoot {
                     ]
 
                     Rectangle {
+                        id: btnRect
                         required property var modelData
                         width: btnLabel.implicitWidth + 20
                         height: 28
                         radius: 6
-                        color: modelData.accent
+                        color: btnRect.modelData.accent
                             ? (btnArea.containsMouse ? "#1a8cff" : "#0a84ff")
                             : (btnArea.containsMouse ? "#40ffffff" : "#24ffffff")
 
                         Text {
                             id: btnLabel
                             anchors.centerIn: parent
-                            text: modelData.label
+                            text: btnRect.modelData.label
                             color: "#ffffff"
                             font.pixelSize: 12
                             font.weight: Font.Medium
@@ -130,15 +133,15 @@ ShellRoot {
                             hoverEnabled: true
                             cursorShape: Qt.PointingHandCursor
                             onClicked: {
-                                if (modelData.action === "restart") {
+                                if (btnRect.modelData.action === "restart") {
                                     root.restartShell(false);
-                                } else if (modelData.action === "safe") {
+                                } else if (btnRect.modelData.action === "safe") {
                                     root.restartShell(true);
-                                } else if (modelData.action === "term") {
+                                } else if (btnRect.modelData.action === "term") {
                                     root.openTerminal("");
-                                } else if (modelData.action === "log") {
+                                } else if (btnRect.modelData.action === "log") {
                                     root.openTerminal("tail -n 100 -f " + JSON.stringify(root.logPath));
-                                } else if (modelData.action === "logout") {
+                                } else if (btnRect.modelData.action === "logout") {
                                     root.runDetached("hyprctl dispatch exit");
                                 }
                             }

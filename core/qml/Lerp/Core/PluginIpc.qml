@@ -14,6 +14,7 @@ Item {
             readonly property var descriptor: entry.modelData
             readonly property string pluginId: (entry.descriptor && entry.descriptor.id) || ""
             readonly property int pluginRev: Plugins.revisionFor(entry.pluginId)
+            readonly property var _loadedItem: loader.item
             property bool _respawning: false
             visible: false
 
@@ -48,10 +49,11 @@ Item {
                     ? Plugins.entryUrlWithRev(entry.pluginId, entry.descriptor.ipcEntryUrl || "")
                     : ""
                 onLoaded: {
-                    if (!item)
+                    var loaded = entry._loadedItem;
+                    if (!loaded)
                         return;
                     try {
-                        item.ctx = ctx;
+                        loaded.ctx = ctx;
                     } catch (error) {
                         console.log("[ipc] " + (entry.descriptor ? entry.descriptor.id : "?") + " cannot take ctx:", error);
                     }

@@ -1,5 +1,4 @@
 import QtQuick
-import Quickshell
 import Quickshell.Io
 
 // Read-only JSON snapshots and fire-and-forget actions for LerpSettings.

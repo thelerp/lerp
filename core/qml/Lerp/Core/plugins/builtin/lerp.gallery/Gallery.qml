@@ -64,7 +64,7 @@ Item {
     }
 
     Flickable {
-        id: flick
+        id: contentFlick
         anchors {
             top: header.bottom
             topMargin: Theme.space.md
@@ -83,7 +83,7 @@ Item {
 
         Column {
             id: body
-            width: flick.width - 18
+            width: contentFlick.width - 18
             spacing: Theme.space.lg
 
             Label { text: "Text and labels"; header: true }
@@ -350,11 +350,11 @@ Item {
     }
 
     LiquidScrollBar {
-        flick: flick
+        flick: contentFlick
         anchors {
-            right: flick.right
-            top: flick.top
-            bottom: flick.bottom
+            right: contentFlick.right
+            top: contentFlick.top
+            bottom: contentFlick.bottom
         }
         dark: Theme.dark
         alwaysVisible: true

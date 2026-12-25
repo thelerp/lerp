@@ -1,3 +1,5 @@
+pragma ComponentBehavior: Bound
+
 import QtQml
 import Quickshell.Services.Notifications
 
@@ -17,7 +19,7 @@ QtObject {
 
     readonly property bool running: enabled && _server !== null
     readonly property int pendingCount: {
-        _queueVersion;
+        void _queueVersion;
         return PendingStore.size();
     }
     readonly property string state: !enabled ? "disabled"

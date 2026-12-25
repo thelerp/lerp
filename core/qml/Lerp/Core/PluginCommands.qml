@@ -109,10 +109,11 @@ Item {
                     ? Plugins.entryUrlWithRev(entry.descriptor.id, entry.descriptor.commandEntryUrl || "")
                     : ""
                 onLoaded: {
-                    if (!item)
+                    var loaded = entry.item;
+                    if (!loaded)
                         return;
                     try {
-                        item.ctx = ctx;
+                        loaded.ctx = ctx;
                     } catch (error) {
                         console.log("[commands] " + (entry.descriptor ? entry.descriptor.id : "?") + " cannot take ctx:", error);
                     }
