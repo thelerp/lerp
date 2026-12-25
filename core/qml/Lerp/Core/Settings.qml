@@ -12,21 +12,25 @@ QtObject {
     readonly property int generation: SettingsStore.generation
 
     // Qt 6 wraps QVariantList inside QVariantMap as a sequence where Array.isArray() is false.
-    function toJs(value) {
+    function toJs(value: var): var {
         if (value === undefined || value === null || typeof value !== "object")
             return value;
         if (Array.isArray(value)
                 || (typeof value.length === "number" && typeof value[Symbol.iterator] === "function")) {
-            var arr = new Array(value.length);
-            for (var i = 0; i < value.length; ++i)
-                arr[i] = toJs(value[i]);
+            var len = value.length;
+            var arr = new Array(len);
+            for (var i = 0; i < len; ++i) {
+                var item = value[i];
+                arr[i] = (item !== null && typeof item === "object") ? toJs(item) : item;
+            }
             return arr;
         }
         var out = {};
         var keys = Object.keys(value);
         for (var j = 0; j < keys.length; ++j) {
             var k = keys[j];
-            out[k] = toJs(value[k]);
+            var v = value[k];
+            out[k] = (v !== null && typeof v === "object") ? toJs(v) : v;
         }
         return out;
     }
@@ -47,50 +51,63 @@ QtObject {
     readonly property var accessibility: root.toJs(SettingsStore.accessibility)
     readonly property var locked: root.toJs(SettingsStore.locked)
 
+    readonly property AppearanceSettingsSection appearanceTyped: SettingsStore.appearanceTyped
+    readonly property GlassSettingsSection glassTyped: SettingsStore.glassTyped
+    readonly property BarSettingsSection barTyped: SettingsStore.barTyped
+    readonly property DockSettingsSection dockTyped: SettingsStore.dockTyped
+    readonly property WidgetsSettingsSection widgetsTyped: SettingsStore.widgetsTyped
+    readonly property TokensSettingsSection tokensTyped: SettingsStore.tokensTyped
+    readonly property PluginsSettingsSection pluginsTyped: SettingsStore.pluginsTyped
+    readonly property TitlebarsSettingsSection titlebarsTyped: SettingsStore.titlebarsTyped
+    readonly property InputSettingsSection inputTyped: SettingsStore.inputTyped
+    readonly property PowerSettingsSection powerTyped: SettingsStore.powerTyped
+    readonly property NotificationsSettingsSection notificationsTyped: SettingsStore.notificationsTyped
+    readonly property SpotlightSettingsSection spotlightTyped: SettingsStore.spotlightTyped
+    readonly property SystemSettingsSection systemTyped: SettingsStore.systemTyped
+    readonly property AccessibilitySettingsSection accessibilityTyped: SettingsStore.accessibilityTyped
+
     function resolveGlassMode(g, profile) {
         if (!g || g.enabled === false || g.blurEnabled === false) return "none";
         if (g.reduceTransparency === true || profile === "lite" || g.style === "frost") return "frost";
         return "liquid";
     }
 
-    function glassMode() {
-        var bar = SettingsStore.bar;
-        var profile = bar && bar.profile !== undefined ? bar.profile : "full";
-        return resolveGlassMode(SettingsStore.glass, profile);
+    function glassMode(): string {
+        return resolveGlassMode(SettingsStore.glassTyped, SettingsStore.barTyped.profile || "full");
     }
 
-    function glassBlurOn() { return glassMode() !== "none" && SettingsStore.glass.blurEnabled !== false; }
+    function glassBlurOn(): bool { return glassMode() !== "none" && SettingsStore.glassTyped.blurEnabled; }
 
-    function get(section, key) { return root.toJs(SettingsStore.get(section, key)); }
-    function set(section, key, value) { return SettingsStore.set(section, key, value); }
-    function patch(section, obj) { return SettingsStore.patch(section, obj); }
-    function patchBatch(sectionPatches) { return SettingsStore.patchBatch(sectionPatches); }
-    function reset(section) { return SettingsStore.reset(section); }
-    function reload() { return SettingsStore.reload(); }
-    function flush() { SettingsStore.flush(); }
+    function get(section: string, key: string): var { return root.toJs(SettingsStore.get(section, key)); }
+    function set(section: string, key: string, value: var): bool { return SettingsStore.set(section, key, value); }
+    function patch(section: string, obj: var): bool { return SettingsStore.patch(section, obj); }
+    function patchBatch(sectionPatches: var): bool { return SettingsStore.patchBatch(sectionPatches); }
+    function reset(section: string): bool { return SettingsStore.reset(section); }
+    function reload(): bool { return SettingsStore.reload(); }
+    function flush(): void { SettingsStore.flush(); }
 
-    function forScreen(section, screenName) { return root.toJs(SettingsStore.forScreen(section, screenName)); }
-    function setForScreen(section, screenName, key, value) { return SettingsStore.setForScreen(section, screenName, key, value); }
+    function forScreen(section: string, screenName: string): var { return root.toJs(SettingsStore.forScreen(section, screenName)); }
+    function setForScreen(section: string, screenName: string, key: string, value: var): bool { return SettingsStore.setForScreen(section, screenName, key, value); }
 
-    function isModified(section, key) { return SettingsStore.isModified(section, key); }
-    function modifiedKeys(section) { return root.toJs(SettingsStore.modifiedKeys(section)); }
-    function modifiedSummary() { return root.toJs(SettingsStore.modifiedSummary()); }
+    function isModified(section: string, key: string): bool { return SettingsStore.isModified(section, key); }
+    function modifiedKeys(section: string): var { return root.toJs(SettingsStore.modifiedKeys(section)); }
+    function modifiedSummary(): var { return root.toJs(SettingsStore.modifiedSummary()); }
 
-    function isLocked(section, key) { return SettingsStore.isLocked(section, key); }
-    function lockedKeys() { return root.toJs(SettingsStore.lockedKeys()); }
+    function isLocked(section: string, key: string): bool { return SettingsStore.isLocked(section, key); }
+    function lockedKeys(): var { return root.toJs(SettingsStore.lockedKeys()); }
 
-    function defaults(section) { return root.toJs(SettingsStore.defaults(section)); }
-    function defaultsBar() { return root.toJs(SettingsStore.defaults("bar")); }
-    function defaultsDock() { return root.toJs(SettingsStore.defaults("dock")); }
-    function defaultGlass() { return root.toJs(SettingsStore.defaults("glass")); }
-    function defaultsWidgets() { return root.toJs(SettingsStore.defaults("widgets")); }
-    function defaultsTitlebars() { return root.toJs(SettingsStore.defaults("titlebars")); }
-    function defaultsPlugins() { return root.toJs(SettingsStore.defaults("plugins")); }
-    function defaultTokens() { return root.toJs(SettingsStore.defaults("tokens")); }
-    function defaultsInput() { return root.toJs(SettingsStore.defaults("input")); }
-    function defaultsPower() { return root.toJs(SettingsStore.defaults("power")); }
-    function defaultsNotifications() { return root.toJs(SettingsStore.defaults("notifications")); }
-    function defaultsSpotlight() { return root.toJs(SettingsStore.defaults("spotlight")); }
-    function defaultsSystem() { return root.toJs(SettingsStore.defaults("system")); }
-    function defaultsAccessibility() { return root.toJs(SettingsStore.defaults("accessibility")); }
+    function defaults(section: string): var { return root.toJs(SettingsStore.defaults(section)); }
+    function defaultsBar(): var { return root.toJs(SettingsStore.defaults("bar")); }
+    function defaultsDock(): var { return root.toJs(SettingsStore.defaults("dock")); }
+    function defaultGlass(): var { return root.toJs(SettingsStore.defaults("glass")); }
+    function defaultsWidgets(): var { return root.toJs(SettingsStore.defaults("widgets")); }
+    function defaultsTitlebars(): var { return root.toJs(SettingsStore.defaults("titlebars")); }
+    function defaultsPlugins(): var { return root.toJs(SettingsStore.defaults("plugins")); }
+    function defaultTokens(): var { return root.toJs(SettingsStore.defaults("tokens")); }
+    function defaultsInput(): var { return root.toJs(SettingsStore.defaults("input")); }
+    function defaultsPower(): var { return root.toJs(SettingsStore.defaults("power")); }
+    function defaultsNotifications(): var { return root.toJs(SettingsStore.defaults("notifications")); }
+    function defaultsSpotlight(): var { return root.toJs(SettingsStore.defaults("spotlight")); }
+    function defaultsSystem(): var { return root.toJs(SettingsStore.defaults("system")); }
+    function defaultsAccessibility(): var { return root.toJs(SettingsStore.defaults("accessibility")); }
 }

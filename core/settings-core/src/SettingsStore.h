@@ -2,6 +2,7 @@
 
 #include "LerpQmlCompat.h"
 #include "SettingsClient.h"
+#include "TypedSettingsSections.h"
 
 #include <QHash>
 #include <QObject>
@@ -38,6 +39,21 @@ class SettingsStore : public QObject
     Q_PROPERTY(QVariantMap accessibility READ accessibility NOTIFY accessibilityChanged)
     Q_PROPERTY(QVariantMap locked READ lockedKeys NOTIFY lockedChanged)
 
+    Q_PROPERTY(SettingsCore::AppearanceSettingsSection *appearanceTyped READ appearanceTyped CONSTANT)
+    Q_PROPERTY(SettingsCore::GlassSettingsSection *glassTyped READ glassTyped CONSTANT)
+    Q_PROPERTY(SettingsCore::BarSettingsSection *barTyped READ barTyped CONSTANT)
+    Q_PROPERTY(SettingsCore::DockSettingsSection *dockTyped READ dockTyped CONSTANT)
+    Q_PROPERTY(SettingsCore::WidgetsSettingsSection *widgetsTyped READ widgetsTyped CONSTANT)
+    Q_PROPERTY(SettingsCore::TokensSettingsSection *tokensTyped READ tokensTyped CONSTANT)
+    Q_PROPERTY(SettingsCore::PluginsSettingsSection *pluginsTyped READ pluginsTyped CONSTANT)
+    Q_PROPERTY(SettingsCore::TitlebarsSettingsSection *titlebarsTyped READ titlebarsTyped CONSTANT)
+    Q_PROPERTY(SettingsCore::InputSettingsSection *inputTyped READ inputTyped CONSTANT)
+    Q_PROPERTY(SettingsCore::PowerSettingsSection *powerTyped READ powerTyped CONSTANT)
+    Q_PROPERTY(SettingsCore::NotificationsSettingsSection *notificationsTyped READ notificationsTyped CONSTANT)
+    Q_PROPERTY(SettingsCore::SpotlightSettingsSection *spotlightTyped READ spotlightTyped CONSTANT)
+    Q_PROPERTY(SettingsCore::SystemSettingsSection *systemTyped READ systemTyped CONSTANT)
+    Q_PROPERTY(SettingsCore::AccessibilitySettingsSection *accessibilityTyped READ accessibilityTyped CONSTANT)
+
     Q_PROPERTY(QString configHome READ configHome CONSTANT)
     Q_PROPERTY(QString path READ path CONSTANT)
     Q_PROPERTY(bool ready READ ready NOTIFY readyChanged)
@@ -64,6 +80,21 @@ public:
     QVariantMap spotlight() const;
     QVariantMap system() const;
     QVariantMap accessibility() const;
+
+    AppearanceSettingsSection *appearanceTyped() const;
+    GlassSettingsSection *glassTyped() const;
+    BarSettingsSection *barTyped() const;
+    DockSettingsSection *dockTyped() const;
+    WidgetsSettingsSection *widgetsTyped() const;
+    TokensSettingsSection *tokensTyped() const;
+    PluginsSettingsSection *pluginsTyped() const;
+    TitlebarsSettingsSection *titlebarsTyped() const;
+    InputSettingsSection *inputTyped() const;
+    PowerSettingsSection *powerTyped() const;
+    NotificationsSettingsSection *notificationsTyped() const;
+    SpotlightSettingsSection *spotlightTyped() const;
+    SystemSettingsSection *systemTyped() const;
+    AccessibilitySettingsSection *accessibilityTyped() const;
 
     QString configHome() const;
     QString path() const;
@@ -119,12 +150,27 @@ signals:
 private:
     void loadColdFromDisk();
     void hydrateAllFromDaemon();
+    void syncTypedSection(const QString &section);
     void emitSectionSignal(const QString &section);
     void bumpGeneration();
 
     QString m_configHome;
     QString m_path;
     SettingsAdminClient m_client;
+    AppearanceSettingsSection *m_appearanceTyped = nullptr;
+    GlassSettingsSection *m_glassTyped = nullptr;
+    BarSettingsSection *m_barTyped = nullptr;
+    DockSettingsSection *m_dockTyped = nullptr;
+    WidgetsSettingsSection *m_widgetsTyped = nullptr;
+    TokensSettingsSection *m_tokensTyped = nullptr;
+    PluginsSettingsSection *m_pluginsTyped = nullptr;
+    TitlebarsSettingsSection *m_titlebarsTyped = nullptr;
+    InputSettingsSection *m_inputTyped = nullptr;
+    PowerSettingsSection *m_powerTyped = nullptr;
+    NotificationsSettingsSection *m_notificationsTyped = nullptr;
+    SpotlightSettingsSection *m_spotlightTyped = nullptr;
+    SystemSettingsSection *m_systemTyped = nullptr;
+    AccessibilitySettingsSection *m_accessibilityTyped = nullptr;
     QHash<QString, QVariantMap> m_sections;
     QHash<QString, QHash<QString, QVariantMap>> m_screenOverrides;
     QVariantList m_diagnostics;

@@ -33,6 +33,22 @@ bool variantsEqual(const QVariant &a, const QVariant &b)
 
 } // namespace
 
+#define LERP_SETTINGS_SECTIONS(X) \
+    X(appearance, Appearance) \
+    X(glass, Glass) \
+    X(bar, Bar) \
+    X(dock, Dock) \
+    X(widgets, Widgets) \
+    X(tokens, Tokens) \
+    X(plugins, Plugins) \
+    X(titlebars, Titlebars) \
+    X(input, Input) \
+    X(power, Power) \
+    X(notifications, Notifications) \
+    X(spotlight, Spotlight) \
+    X(system, System) \
+    X(accessibility, Accessibility)
+
 SettingsStore::SettingsStore(QObject *parent)
     : QObject(parent)
     , m_configHome(xdgConfigHome())
@@ -43,6 +59,12 @@ SettingsStore::SettingsStore(QObject *parent)
         m_sections.insert(sec, Defaults::instance().section(sec));
 
     loadColdFromDisk();
+
+#define INIT_TYPED(name, Pascal) \
+    m_##name##Typed = new Pascal##SettingsSection(this); \
+    m_##name##Typed->applyMap(m_sections.value(LerpSchema::Pascal::Section), false);
+    LERP_SETTINGS_SECTIONS(INIT_TYPED)
+#undef INIT_TYPED
 
     connect(&m_client, &SettingsReader::daemonAvailabilityChanged, this, [this](bool avail) {
         if (avail)
@@ -55,6 +77,7 @@ SettingsStore::SettingsStore(QObject *parent)
                 if (m_sections.value(sec) == vals)
                     return;
                 m_sections.insert(sec, vals);
+                syncTypedSection(sec);
                 emitSectionSignal(sec);
                 bumpGeneration();
             });
@@ -76,8 +99,10 @@ SettingsStore::SettingsStore(QObject *parent)
             });
     connect(&m_client, &SettingsReader::domainReset, this, [this](const QString &sec) {
         const QVariantMap fresh = m_client.getDomain(sec);
-        if (!fresh.isEmpty())
+        if (!fresh.isEmpty()) {
             m_sections.insert(sec, fresh);
+            syncTypedSection(sec);
+        }
         emitSectionSignal(sec);
         bumpGeneration();
     });
@@ -121,28 +146,28 @@ void SettingsStore::hydrateAllFromDaemon()
         const QVariantMap next = all.value(sec).toObject().toVariantMap();
         if (next != m_sections.value(sec)) {
             m_sections.insert(sec, next);
+            syncTypedSection(sec);
             emitSectionSignal(sec);
         }
     }
     bumpGeneration();
 }
 
+void SettingsStore::syncTypedSection(const QString &section)
+{
+    const QVariantMap vals = m_sections.value(section);
+#define SYNC_TYPED(name, Pascal) \
+    if (section == LerpSchema::Pascal::Section) { m_##name##Typed->applyMap(vals); return; }
+    LERP_SETTINGS_SECTIONS(SYNC_TYPED)
+#undef SYNC_TYPED
+}
+
 void SettingsStore::emitSectionSignal(const QString &section)
 {
-    if (section == LerpSchema::Appearance::Section) emit appearanceChanged();
-    else if (section == LerpSchema::Glass::Section) emit glassChanged();
-    else if (section == LerpSchema::Bar::Section) emit barChanged();
-    else if (section == LerpSchema::Dock::Section) emit dockChanged();
-    else if (section == LerpSchema::Widgets::Section) emit widgetsChanged();
-    else if (section == LerpSchema::Tokens::Section) emit tokensChanged();
-    else if (section == LerpSchema::Plugins::Section) emit pluginsChanged();
-    else if (section == LerpSchema::Titlebars::Section) emit titlebarsChanged();
-    else if (section == LerpSchema::Input::Section) emit inputChanged();
-    else if (section == LerpSchema::Power::Section) emit powerChanged();
-    else if (section == LerpSchema::Notifications::Section) emit notificationsChanged();
-    else if (section == LerpSchema::Spotlight::Section) emit spotlightChanged();
-    else if (section == LerpSchema::System::Section) emit systemChanged();
-    else if (section == LerpSchema::Accessibility::Section) emit accessibilityChanged();
+#define EMIT_SECTION(name, Pascal) \
+    if (section == LerpSchema::Pascal::Section) { emit name##Changed(); return; }
+    LERP_SETTINGS_SECTIONS(EMIT_SECTION)
+#undef EMIT_SECTION
 }
 
 void SettingsStore::bumpGeneration()
@@ -152,20 +177,12 @@ void SettingsStore::bumpGeneration()
     emit changed();
 }
 
-QVariantMap SettingsStore::appearance() const { return m_sections.value(LerpSchema::Appearance::Section); }
-QVariantMap SettingsStore::glass() const { return m_sections.value(LerpSchema::Glass::Section); }
-QVariantMap SettingsStore::bar() const { return m_sections.value(LerpSchema::Bar::Section); }
-QVariantMap SettingsStore::dock() const { return m_sections.value(LerpSchema::Dock::Section); }
-QVariantMap SettingsStore::widgets() const { return m_sections.value(LerpSchema::Widgets::Section); }
-QVariantMap SettingsStore::tokens() const { return m_sections.value(LerpSchema::Tokens::Section); }
-QVariantMap SettingsStore::plugins() const { return m_sections.value(LerpSchema::Plugins::Section); }
-QVariantMap SettingsStore::titlebars() const { return m_sections.value(LerpSchema::Titlebars::Section); }
-QVariantMap SettingsStore::input() const { return m_sections.value(LerpSchema::Input::Section); }
-QVariantMap SettingsStore::power() const { return m_sections.value(LerpSchema::Power::Section); }
-QVariantMap SettingsStore::notifications() const { return m_sections.value(LerpSchema::Notifications::Section); }
-QVariantMap SettingsStore::spotlight() const { return m_sections.value(LerpSchema::Spotlight::Section); }
-QVariantMap SettingsStore::system() const { return m_sections.value(LerpSchema::System::Section); }
-QVariantMap SettingsStore::accessibility() const { return m_sections.value(LerpSchema::Accessibility::Section); }
+#define DEFINE_SECTION_GETTERS(name, Pascal) \
+    QVariantMap SettingsStore::name() const { return m_sections.value(LerpSchema::Pascal::Section); } \
+    Pascal##SettingsSection *SettingsStore::name##Typed() const { return m_##name##Typed; }
+LERP_SETTINGS_SECTIONS(DEFINE_SECTION_GETTERS)
+#undef DEFINE_SECTION_GETTERS
+#undef LERP_SETTINGS_SECTIONS
 
 QString SettingsStore::configHome() const { return m_configHome; }
 QString SettingsStore::path() const { return m_path; }
@@ -193,6 +210,7 @@ bool SettingsStore::set(const QString &section, const QString &key, const QVaria
     if (Defaults::instance().contains(section)
         && !variantsEqual(m_sections.value(section).value(key), canonical)) {
         m_sections[section].insert(key, canonical);
+        syncTypedSection(section);
         emitSectionSignal(section);
         emit keyChanged(section, key);
         bumpGeneration();
@@ -220,6 +238,7 @@ bool SettingsStore::patch(const QString &section, const QVariantMap &values)
             }
         }
         if (changedAny) {
+            syncTypedSection(section);
             emitSectionSignal(section);
             for (const QString &k : changedKeys)
                 emit keyChanged(section, k);
@@ -253,6 +272,7 @@ bool SettingsStore::patchBatch(const QVariantMap &sectionPatches)
             }
         }
         if (secChanged) {
+            syncTypedSection(sec);
             emitSectionSignal(sec);
             for (const QString &k : changedKeys)
                 emit keyChanged(sec, k);
@@ -277,6 +297,7 @@ bool SettingsStore::reset(const QString &section)
                                      : Defaults::instance().section(section);
         if (m_sections.value(section) != next) {
             m_sections.insert(section, next);
+            syncTypedSection(section);
             emitSectionSignal(section);
             bumpGeneration();
         }

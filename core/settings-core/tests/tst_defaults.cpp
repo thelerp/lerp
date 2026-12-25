@@ -3,6 +3,7 @@
 #include "Defaults.h"
 #include "Schema.h"
 #include "SettingsStore.h"
+#include "TypedSettingsSections.h"
 
 #include "TestSupport.h"
 
@@ -11,6 +12,8 @@
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QJsonValue>
+#include <QMetaProperty>
+#include <QSignalSpy>
 
 using namespace SettingsCore;
 
@@ -62,6 +65,8 @@ private slots:
     void canonicalValuesAreStable();
     void accessorMatchesArtifact();
     void schemaKnowsEveryDefaultKey();
+    void typedSectionsMatchDefaults();
+    void typedSectionApplyMapEmitsOnlyChangedKey();
 };
 
 void TestDefaults::schemaVersionMatchesArtifact()
@@ -212,6 +217,149 @@ void TestDefaults::schemaKnowsEveryDefaultKey()
                                 + section + QLatin1Char('.') + it.key()));
         }
     }
+}
+
+void TestDefaults::typedSectionsMatchDefaults()
+{
+    QCOMPARE(kTypedSettingsSectionCount, 14);
+    QCOMPARE(kTypedSettingsKeyCount, 200);
+
+    StoreFixture fixture;
+    QVERIFY(fixture.isValid());
+
+    SettingsStore store;
+
+    // Verify compile-time typed getters across each generated C++ value kind.
+    const QVariantMap barDef = Defaults::instance().section(QStringLiteral("bar"));
+    QCOMPARE(store.barTyped()->barHeight(), barDef.value(QStringLiteral("barHeight")).toInt());
+    QCOMPARE(store.barTyped()->barEnabled(), barDef.value(QStringLiteral("barEnabled")).toBool());
+    QCOMPARE(store.barTyped()->profile(), barDef.value(QStringLiteral("profile")).toString());
+    QCOMPARE(store.barTyped()->uiScaleManual(), barDef.value(QStringLiteral("uiScaleManual")).toDouble());
+    QCOMPARE(store.barTyped()->barWidgets().size(),
+             barDef.value(QStringLiteral("barWidgets")).toList().size());
+
+    const QList<QPair<QString, QObject *>> allSections = {
+        {QStringLiteral("appearance"), store.appearanceTyped()},
+        {QStringLiteral("glass"), store.glassTyped()},
+        {QStringLiteral("bar"), store.barTyped()},
+        {QStringLiteral("dock"), store.dockTyped()},
+        {QStringLiteral("widgets"), store.widgetsTyped()},
+        {QStringLiteral("tokens"), store.tokensTyped()},
+        {QStringLiteral("plugins"), store.pluginsTyped()},
+        {QStringLiteral("titlebars"), store.titlebarsTyped()},
+        {QStringLiteral("input"), store.inputTyped()},
+        {QStringLiteral("power"), store.powerTyped()},
+        {QStringLiteral("notifications"), store.notificationsTyped()},
+        {QStringLiteral("spotlight"), store.spotlightTyped()},
+        {QStringLiteral("system"), store.systemTyped()},
+        {QStringLiteral("accessibility"), store.accessibilityTyped()},
+    };
+
+    int totalCheckedKeys = 0;
+    for (const auto &entry : allSections) {
+        QVERIFY2(entry.second != nullptr, qPrintable(entry.first));
+        const QVariantMap defs = Defaults::instance().section(entry.first);
+        const QMetaObject *mo = entry.second->metaObject();
+        for (auto it = defs.cbegin(); it != defs.cend(); ++it) {
+            const int propIdx = mo->indexOfProperty(it.key().toUtf8().constData());
+            QVERIFY2(propIdx >= 0,
+                     qPrintable(QStringLiteral("missing typed Q_PROPERTY ")
+                                + entry.first + QLatin1Char('.') + it.key()));
+            const QMetaProperty prop = mo->property(propIdx);
+            QVERIFY2(prop.hasNotifySignal(),
+                     qPrintable(QStringLiteral("missing NOTIFY on ")
+                                + entry.first + QLatin1Char('.') + it.key()));
+            QCOMPARE(QJsonValue::fromVariant(prop.read(entry.second)), QJsonValue::fromVariant(it.value()));
+            ++totalCheckedKeys;
+        }
+    }
+    QCOMPARE(totalCheckedKeys, kTypedSettingsKeyCount);
+}
+
+void TestDefaults::typedSectionApplyMapEmitsOnlyChangedKey()
+{
+    BarSettingsSection bar;
+    QSignalSpy barHeightSpy(&bar, &BarSettingsSection::barHeightChanged);
+    QSignalSpy showTraySpy(&bar, &BarSettingsSection::showTrayChanged);
+    QSignalSpy profileSpy(&bar, &BarSettingsSection::profileChanged);
+    QSignalSpy widgetsSpy(&bar, &BarSettingsSection::barWidgetsChanged);
+    QSignalSpy scaleSpy(&bar, &BarSettingsSection::uiScaleManualChanged);
+
+    QVariantMap barMap = Defaults::instance().section(QStringLiteral("bar"));
+    bar.applyMap(barMap);
+    QCOMPARE(barHeightSpy.count(), 0);
+    QCOMPARE(showTraySpy.count(), 0);
+    QCOMPARE(profileSpy.count(), 0);
+    QCOMPARE(widgetsSpy.count(), 0);
+    QCOMPARE(scaleSpy.count(), 0);
+
+    barMap.insert(QStringLiteral("barHeight"), 36);
+    bar.applyMap(barMap);
+    QCOMPARE(bar.barHeight(), 36);
+    QCOMPARE(barHeightSpy.count(), 1);
+    QCOMPARE(showTraySpy.count(), 0);
+    QCOMPARE(profileSpy.count(), 0);
+    QCOMPARE(widgetsSpy.count(), 0);
+    QCOMPARE(scaleSpy.count(), 0);
+
+    // JSON round-trip double(36.0) equals int(36) and must not re-emit.
+    barMap.insert(QStringLiteral("barHeight"), 36.0);
+    bar.applyMap(barMap);
+    QCOMPARE(barHeightSpy.count(), 1);
+
+    barMap.insert(QStringLiteral("showTray"), false);
+    bar.applyMap(barMap);
+    QCOMPARE(bar.showTray(), false);
+    QCOMPARE(barHeightSpy.count(), 1);
+    QCOMPARE(showTraySpy.count(), 1);
+    QCOMPARE(profileSpy.count(), 0);
+    QCOMPARE(widgetsSpy.count(), 0);
+    QCOMPARE(scaleSpy.count(), 0);
+
+    GlassSettingsSection glass;
+    QSignalSpy opacitySpy(&glass, &GlassSettingsSection::opacityChanged);
+    QSignalSpy blurSpy(&glass, &GlassSettingsSection::blurChanged);
+    QSignalSpy enabledSpy(&glass, &GlassSettingsSection::enabledChanged);
+    QSignalSpy styleSpy(&glass, &GlassSettingsSection::styleChanged);
+
+    QVariantMap glassMap = Defaults::instance().section(QStringLiteral("glass"));
+    glassMap.insert(QStringLiteral("opacity"), 0.75);
+    glass.applyMap(glassMap);
+    QCOMPARE(glass.opacity(), 0.75);
+    QCOMPARE(opacitySpy.count(), 1);
+    QCOMPARE(blurSpy.count(), 0);
+    QCOMPARE(enabledSpy.count(), 0);
+    QCOMPARE(styleSpy.count(), 0);
+
+    DockSettingsSection dock;
+    QSignalSpy iconSizeSpy(&dock, &DockSettingsSection::iconSizeChanged);
+    QSignalSpy hideModeSpy(&dock, &DockSettingsSection::hideModeChanged);
+    QSignalSpy magSpy(&dock, &DockSettingsSection::magnificationChanged);
+
+    QVariantMap dockMap = Defaults::instance().section(QStringLiteral("dock"));
+    dockMap.insert(QStringLiteral("iconSize"), 64);
+    dock.applyMap(dockMap);
+    QCOMPARE(dock.iconSize(), 64);
+    QCOMPARE(iconSizeSpy.count(), 1);
+    QCOMPARE(hideModeSpy.count(), 0);
+    QCOMPARE(magSpy.count(), 0);
+
+    TokensSettingsSection tokens;
+    QSignalSpy spaceSpy(&tokens, &TokensSettingsSection::spaceChanged);
+    QSignalSpy radiusSpy(&tokens, &TokensSettingsSection::radiusChanged);
+
+    QVariantMap tokensMap = Defaults::instance().section(QStringLiteral("tokens"));
+    tokens.applyMap(tokensMap);
+    QCOMPARE(spaceSpy.count(), 0);
+    QCOMPARE(radiusSpy.count(), 0);
+
+    QVariantMap spaceMap = tokensMap.value(QStringLiteral("space")).toMap();
+    spaceMap.insert(QStringLiteral("md"), 16);
+    tokensMap.insert(QStringLiteral("space"), spaceMap);
+    tokens.applyMap(tokensMap);
+    QCOMPARE(tokens.space().value(QStringLiteral("md")).toInt(), 16);
+    QCOMPARE(spaceSpy.count(), 1);
+    QCOMPARE(radiusSpy.count(), 0);
 }
 
 QTEST_GUILESS_MAIN(TestDefaults)

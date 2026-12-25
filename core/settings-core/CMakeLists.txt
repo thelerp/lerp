@@ -44,6 +44,7 @@ configure_file(
     "${CMAKE_CURRENT_BINARY_DIR}/EmbeddedData.h"
     @ONLY)
 include(cmake/GenerateSchemaKeys.cmake)
+include(cmake/GenerateTypedSettings.cmake)
 
 # Resolve each backing library beside its QML plugin so staged builds work via
 # QML_IMPORT_PATH without LD_LIBRARY_PATH.
@@ -147,6 +148,8 @@ qt_add_qml_module(settingscore
         src/SettingsStore.h
         src/StateStore.cpp
         src/StateStore.h
+        "${CMAKE_CURRENT_BINARY_DIR}/TypedSettingsSections.cpp"
+        "${CMAKE_CURRENT_BINARY_DIR}/TypedSettingsSections.h"
     OUTPUT_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/qml/Lerp/Settings"
 )
 target_compile_definitions(settingscore PRIVATE LERP_ENABLE_QML=1)

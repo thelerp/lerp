@@ -104,6 +104,11 @@ void TestQmlModule::singletonIsImportable()
 
         QtObject {
             property int barHeight: SettingsStore.bar.barHeight
+            property int typedBarHeight: SettingsStore.barTyped.barHeight
+            property int typedDockIconSize: SettingsStore.dockTyped.iconSize
+            property double typedGlassOpacity: SettingsStore.glassTyped.opacity
+            property bool typedSpotlightEnabled: SettingsStore.spotlightTyped.spotlightEnabled
+            property string typedAppearanceVariant: SettingsStore.appearanceTyped.variant
             property string appearanceVariant: SettingsStore.appearance.variant
             property int kbRepeatRate: SettingsStore.input.kbRepeatRate
             property int idleLockMinutes: SettingsStore.power.idleLockMinutes
@@ -146,6 +151,12 @@ void TestQmlModule::singletonIsImportable()
     QVERIFY(object);
 
     QCOMPARE(object->property("barHeight").toInt(), 28);
+    QCOMPARE(object->property("typedBarHeight").toInt(), 28);
+    QCOMPARE(object->property("typedDockIconSize").toInt(), 52);
+    QCOMPARE(object->property("typedGlassOpacity").toDouble(), 0.42);
+    QCOMPARE(object->property("typedSpotlightEnabled").toBool(), true);
+    QCOMPARE(object->property("typedAppearanceVariant").toString(),
+             QStringLiteral("mac"));
     QCOMPARE(object->property("appearanceVariant").toString(),
              QStringLiteral("mac"));
     QCOMPARE(object->property("kbRepeatRate").toInt(), 35);
@@ -209,6 +220,21 @@ void TestQmlModule::facadeIsImportable()
 
         QtObject {
             property int barHeight: Settings.bar.barHeight
+            property int typedBarHeight: Settings.barTyped.barHeight
+            property bool typedShowTray: Settings.barTyped.showTray
+            property int typedDockIconSize: Settings.dockTyped.iconSize
+            property double typedGlassOpacity: Settings.glassTyped.opacity
+            property bool typedSpotlightEnabled: Settings.spotlightTyped.spotlightEnabled
+            property string typedAppearanceVariant: Settings.appearanceTyped.variant
+            property int typedBarHeightNotifies: 0
+            property int typedShowTrayNotifies: 0
+            property int typedProfileNotifies: 0
+            property Connections barTypedTracker: Connections {
+                target: Settings.barTyped
+                function onBarHeightChanged() { typedBarHeightNotifies += 1; }
+                function onShowTrayChanged() { typedShowTrayNotifies += 1; }
+                function onProfileChanged() { typedProfileNotifies += 1; }
+            }
             property bool ready: Settings.ready
             property string glassMode: Settings.glassMode()
             property bool blurOn: Settings.glassBlurOn()
@@ -282,6 +308,12 @@ void TestQmlModule::facadeIsImportable()
     QVERIFY(object);
 
     QCOMPARE(object->property("barHeight").toInt(), 28);
+    QCOMPARE(object->property("typedBarHeight").toInt(), 28);
+    QCOMPARE(object->property("typedShowTray").toBool(), true);
+    QCOMPARE(object->property("typedDockIconSize").toInt(), 52);
+    QCOMPARE(object->property("typedGlassOpacity").toDouble(), 0.42);
+    QCOMPARE(object->property("typedSpotlightEnabled").toBool(), true);
+    QCOMPARE(object->property("typedAppearanceVariant").toString(), QStringLiteral("mac"));
     QCOMPARE(object->property("ready").toBool(), true);
     QCOMPARE(object->property("glassMode").toString(), QStringLiteral("liquid"));
     QCOMPARE(object->property("blurOn").toBool(), true);
@@ -296,22 +328,35 @@ void TestQmlModule::facadeIsImportable()
     QCOMPARE(object->property("widgetsIsArray").toBool(), true);
     QCOMPARE(object->property("globalOnlyIsArray").toBool(), true);
     const int initialDockEvals = object->property("dockEvalCount").toInt();
+    const int initTypedHeight = object->property("typedBarHeightNotifies").toInt();
+    const int initTypedTray = object->property("typedShowTrayNotifies").toInt();
+    const int initTypedProfile = object->property("typedProfileNotifies").toInt();
 
     QVariant result;
     QVERIFY(QMetaObject::invokeMethod(object.data(), "setHeight",
                                       Q_ARG(QVariant, QVariant(35))));
     QCOMPARE(object->property("barHeight").toInt(), 35);
+    QCOMPARE(object->property("typedBarHeight").toInt(), 35);
+    // Changing barHeight must notify ONLY barTyped.barHeightChanged (not sibling keys).
+    QCOMPARE(object->property("typedBarHeightNotifies").toInt(), initTypedHeight + 1);
+    QCOMPARE(object->property("typedShowTrayNotifies").toInt(), initTypedTray);
+    QCOMPARE(object->property("typedProfileNotifies").toInt(), initTypedProfile);
     // Changing bar must not re-evaluate Settings.dock.
     QCOMPARE(object->property("dockEvalCount").toInt(), initialDockEvals);
 
     QVERIFY(QMetaObject::invokeMethod(object.data(), "patchBatchSample",
                                       Q_RETURN_ARG(QVariant, result)));
     QCOMPARE(result.toBool(), true);
+    QCOMPARE(object->property("typedBarHeight").toInt(), 33);
+    QCOMPARE(object->property("typedDockIconSize").toInt(), 66);
     QCOMPARE(object->property("dockEvalCount").toInt(), initialDockEvals + 1);
 
     QVERIFY(QMetaObject::invokeMethod(object.data(), "patchTray",
                                       Q_ARG(QVariant, QVariant(false))));
     QCOMPARE(object->property("trayEnabled").toBool(), false);
+    QCOMPARE(object->property("typedShowTray").toBool(), false);
+    QCOMPARE(object->property("typedShowTrayNotifies").toInt(), initTypedTray + 1);
+    QCOMPARE(object->property("typedProfileNotifies").toInt(), initTypedProfile);
 
     QVERIFY(QMetaObject::invokeMethod(object.data(), "patchSpotlightEmoji",
                                       Q_RETURN_ARG(QVariant, result)));
@@ -371,17 +416,25 @@ void TestQmlModule::remoteWriteUpdatesQmlBindingsAndGeneration()
 
         QtObject {
             property int barHeight: SettingsStore.bar.barHeight
+            property int typedBarHeight: SettingsStore.barTyped.barHeight
             property bool appDark: SettingsStore.appearance.darkMode
             property bool barDark: SettingsStore.bar.darkMode
             property string wpRestore: SettingsStore.bar.wpRestorePath
             property string stateWp: String(StateStore.get("wpRestorePath") || "")
             property int barChangeCount: 0
+            property int typedHeightChangeCount: 0
+            property int typedTrayChangeCount: 0
             property int genChangeCount: 0
             property int stateGen: StateStore.generation
             property Connections tracker: Connections {
                 target: SettingsStore
                 function onBarChanged() { barChangeCount += 1; }
                 function onGenerationChanged() { genChangeCount += 1; }
+            }
+            property Connections typedTracker: Connections {
+                target: SettingsStore.barTyped
+                function onBarHeightChanged() { typedHeightChangeCount += 1; }
+                function onShowTrayChanged() { typedTrayChangeCount += 1; }
             }
             function writeStateDirect(p) { return StateStore.set("wpRestorePath", p); }
             function readStateWp() { return String(StateStore.get("wpRestorePath") || ""); }
@@ -394,6 +447,8 @@ void TestQmlModule::remoteWriteUpdatesQmlBindingsAndGeneration()
     QVERIFY(object);
     QTRY_COMPARE_WITH_TIMEOUT(object->property("barHeight").toInt(), 28, 2000);
     const int initBarChanges = object->property("barChangeCount").toInt();
+    const int initTypedHeightChanges = object->property("typedHeightChangeCount").toInt();
+    const int initTypedTrayChanges = object->property("typedTrayChangeCount").toInt();
     const int initGenChanges = object->property("genChangeCount").toInt();
 
     // Remote client writes via lerp-config-ctl (separate process -> QDBusServer -> session D-Bus).
@@ -412,7 +467,10 @@ void TestQmlModule::remoteWriteUpdatesQmlBindingsAndGeneration()
 
     // Remote QML bindings must update reactively across processes.
     QTRY_COMPARE_WITH_TIMEOUT(object->property("barHeight").toInt(), 41, 2000);
+    QTRY_COMPARE_WITH_TIMEOUT(object->property("typedBarHeight").toInt(), 41, 2000);
     QVERIFY(object->property("barChangeCount").toInt() > initBarChanges);
+    QCOMPARE(object->property("typedHeightChangeCount").toInt(), initTypedHeightChanges + 1);
+    QCOMPARE(object->property("typedTrayChangeCount").toInt(), initTypedTrayChanges);
     QVERIFY(object->property("genChangeCount").toInt() > initGenChanges);
 
     // Direct StateStore mutation MUST propagate to SettingsStore.bar.wpRestorePath.
