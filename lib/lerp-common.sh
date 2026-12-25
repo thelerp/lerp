@@ -350,6 +350,7 @@ StartLimitIntervalSec=0
 WatchdogSec=15
 TimeoutStartSec=25
 TimeoutStopSec=5
+KillMode=process
 OOMScoreAdjust=-500
 Slice=session.slice
 
