@@ -193,6 +193,10 @@ source = "config/hypr/lerp-paths.lua"
 destination = "@config@/hypr/lerp-paths.lua"
 mode = "644"
 [[components.entries]]
+source = "config/hypr/lerp-apply.lua"
+destination = "@config@/hypr/lerp-apply.lua"
+mode = "644"
+[[components.entries]]
 source = "config/hypr/user/99-local.lua"
 destination = "@config@/hypr/conf.d/99-local.lua"
 mode = "644"
@@ -597,7 +601,7 @@ type = "build"
 group = "core"
 source = "core/settings-core"
 command = "sh @core@/settings-core/build.sh --no-tests --prefix @data@/lerp/qml --schema-dir @core@/qml/Lerp/Core/settings/schema"
-description = "Compiles the local C++ QML modules (Lerp.Settings, Lerp.SettingsBackend, Lerp.Files, Lerp.Plugins, Lerp.System) from core/settings-core and installs them to @data@/lerp/qml."
+description = "Compiles the local C++ QML modules (Lerp.Settings, Lerp.Files, Lerp.Plugins, Lerp.System) and pure C++ settings/system libraries from core/settings-core."
 
 # Reference material (listed, not installed)
 

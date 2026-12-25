@@ -275,8 +275,8 @@ if [ -f "$DESKTOP/share/xdg-terminals.list" ]; then
     cp -a "$DESKTOP/share/xdg-terminals.list" "$DATA/xdg-terminals.list"
 fi
 
-# Remove obsolete pre-refactor flat QML module links/dirs left by earlier installs
-for legacy in LerpCore SettingsCore LerpFiles LerpPlugins LerpSystem LerpSettingsBackend LerpSurfaceKit; do
+# Remove obsolete pre-refactor flat & retired QML module links/dirs left by earlier installs
+for legacy in LerpCore SettingsCore LerpFiles LerpPlugins LerpSystem LerpSettingsBackend Lerp/SettingsBackend LerpSurfaceKit; do
     legacy_path="$DATA/lerp/qml/$legacy"
     if [ -L "$legacy_path" ]; then
         rm -f -- "$legacy_path"
@@ -286,7 +286,7 @@ for legacy in LerpCore SettingsCore LerpFiles LerpPlugins LerpSystem LerpSetting
 done
 
 if [ -n "$RUNTIME_QML" ]; then
-    for mod in Lerp/Settings Lerp/Files Lerp/Plugins Lerp/System Lerp/SettingsBackend; do
+    for mod in Lerp/Settings Lerp/Files Lerp/Plugins Lerp/System; do
         if [ -d "$RUNTIME_QML/$mod" ] && { [ ! -e "$DATA/lerp/qml/$mod" ] || [ -L "$DATA/lerp/qml/$mod" ]; }; then
             mkdir -p "$(dirname -- "$DATA/lerp/qml/$mod")"
             ln -sfn "$RUNTIME_QML/$mod" "$DATA/lerp/qml/$mod"

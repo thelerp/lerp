@@ -461,6 +461,12 @@ fi
 %files -n lerp-core
 %license src-tree/lerp/LICENSE
 /usr/lib/lerp/qml
+/usr/lib/liblerp-settings-core.so*
+/usr/lib/liblerp-system-core.so*
+/usr/lib/liblerp-system-bridges.so*
+/usr/bin/lerp-settingsd
+/usr/bin/lerp-sync-toolkits
+/usr/bin/lerp-config-ctl
 /usr/libexec/lerp
 /usr/libexec/lerp-syshelper
 /usr/share/dbus-1/system.d/org.lerp.SysHelper.conf
@@ -496,6 +502,7 @@ fi
 /usr/bin/lerp-brightness-keyboard
 /usr/bin/lerp-capture
 /usr/bin/lerp-config
+/usr/bin/lerp-dialog
 /usr/bin/lerp-hook
 /usr/bin/lerp-ime
 /usr/bin/lerp-portal-globalshortcuts

@@ -20,6 +20,10 @@ const LERP_PORTAL_SYSTEMD_SERVICE_IN: &str =
 const LERP_PORTAL_DBUS_SERVICE_IN: &str =
     include_str!("../../templates/portals/org.freedesktop.impl.portal.desktop.lerp.service.in");
 const LERP_PORTAL_DROPIN_IN: &str = include_str!("../../templates/portals/lerp-portal.conf.in");
+const LERP_SETTINGSD_SERVICE_IN: &str =
+    include_str!("../../templates/portals/lerp-settingsd.service.in");
+const LERP_SETTINGS_DBUS_SERVICE_IN: &str =
+    include_str!("../../templates/portals/org.lerp.Settings.service.in");
 const LERP_DESKTOP_IN: &str = include_str!("../../templates/session/lerp.desktop.in");
 const LERP_LOCK_PAM_IN: &str = include_str!("../../templates/session/lerp-lock.pam.in");
 const HYPRLERP_SESSION_TEMPLATE: &str = include_str!("../../../compositor/hyprlerp-session");
@@ -180,6 +184,39 @@ fn install_user_portal_wiring_for_bin_home(
         Some(0o644),
     )?;
     created.push(session_target_path);
+
+    let settingsd_bin = {
+        let user_bin = bin_home.join("lerp-settingsd");
+        let prefix_bin = prefix.join("current/bin/lerp-settingsd");
+        if is_executable(&user_bin) {
+            user_bin
+        } else if is_executable(&prefix_bin) {
+            prefix_bin
+        } else {
+            PathBuf::from("/usr/bin/lerp-settingsd")
+        }
+    };
+    let settingsd_bin_str = settingsd_bin.to_string_lossy();
+
+    let settingsd_service_path = config_home.join("systemd/user/lerp-settingsd.service");
+    let settingsd_service_content =
+        LERP_SETTINGSD_SERVICE_IN.replace("@LERP_SETTINGSD_EXEC@", &settingsd_bin_str);
+    atomic_write_file(
+        &settingsd_service_path,
+        settingsd_service_content.as_bytes(),
+        Some(0o644),
+    )?;
+    created.push(settingsd_service_path);
+
+    let settings_dbus_service_path = data_home.join("dbus-1/services/org.lerp.Settings.service");
+    let settings_dbus_service_content =
+        LERP_SETTINGS_DBUS_SERVICE_IN.replace("@LERP_SETTINGSD_EXEC@", &settingsd_bin_str);
+    atomic_write_file(
+        &settings_dbus_service_path,
+        settings_dbus_service_content.as_bytes(),
+        Some(0o644),
+    )?;
+    created.push(settings_dbus_service_path);
 
     let portal_src = prefix.join("current/share/xdg-desktop-portal/portals/hyprland.portal");
     if portal_src.is_file() {
@@ -555,11 +592,17 @@ mod tests {
         fs::write(&stub_systemctl, "#!/bin/sh\nexit 0\n").unwrap();
         fs::set_permissions(&stub_systemctl, fs::Permissions::from_mode(0o755)).unwrap();
 
+        let local_bin = tmp.join("home/.local/bin");
+        fs::create_dir_all(&local_bin).unwrap();
+        let stub_settingsd = local_bin.join("lerp-settingsd");
+        fs::write(&stub_settingsd, "#!/bin/sh\nexit 0\n").unwrap();
+        fs::set_permissions(&stub_settingsd, fs::Permissions::from_mode(0o755)).unwrap();
+
         install_user_portal_wiring_for_bin_home(
             &tmp.join("prefix"),
             &rs_cfg,
             &rs_data,
-            &tmp.join("home/.local/bin"),
+            &local_bin,
         )
         .unwrap();
         let rs_conf =
@@ -575,6 +618,7 @@ mod tests {
         );
         let status = Command::new("sh")
             .arg(&setup_script)
+            .arg("--with-session-target")
             .env("HOME", tmp.join("home"))
             .env("XDG_CONFIG_HOME", &sh_cfg)
             .env("XDG_DATA_HOME", &sh_data)
@@ -599,8 +643,23 @@ mod tests {
                 false,
             ),
             (
+                "dbus-1/services/org.lerp.Settings.service",
+                "dbus-1/services/org.lerp.Settings.service",
+                false,
+            ),
+            (
                 "systemd/user/lerp-portal-globalshortcuts.service",
                 "systemd/user/lerp-portal-globalshortcuts.service",
+                true,
+            ),
+            (
+                "systemd/user/lerp-settingsd.service",
+                "systemd/user/lerp-settingsd.service",
+                true,
+            ),
+            (
+                "systemd/user/lerp-session.target",
+                "systemd/user/lerp-session.target",
                 true,
             ),
             (
@@ -618,13 +677,21 @@ mod tests {
                 rs_data.to_string_lossy().as_ref(),
                 sh_data.to_string_lossy().as_ref(),
             );
+            assert!(
+                !rs_text.contains('@'),
+                "unresolved template placeholder in {rs_rel}: {rs_text}"
+            );
             assert_eq!(
                 rs_text,
                 fs::read_to_string(&sh_p).unwrap(),
                 "mismatch for {rs_rel}"
             );
         }
-        assert!(rs_cfg.join("systemd/user/lerp-session.target").is_file());
+        let expected_exec = stub_settingsd.to_string_lossy();
+        let rs_unit = fs::read_to_string(rs_cfg.join("systemd/user/lerp-settingsd.service")).unwrap();
+        assert!(rs_unit.contains(&format!("ExecStart={expected_exec}\n")));
+        let rs_dbus = fs::read_to_string(rs_data.join("dbus-1/services/org.lerp.Settings.service")).unwrap();
+        assert!(rs_dbus.contains(&format!("Exec={expected_exec}\n")));
 
         let _ = fs::remove_dir_all(&tmp);
     }
