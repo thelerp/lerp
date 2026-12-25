@@ -24,4 +24,14 @@
       <allow_active>auth_admin_keep</allow_active>
     </defaults>
   </action>
+
+  <action id="org.lerp.syshelper.greeter-sync">
+    <description>Sync display and input configuration to the login greeter</description>
+    <message>Authentication is required to update login greeter display and input settings.</message>
+    <defaults>
+      <allow_any>no</allow_any>
+      <allow_inactive>no</allow_inactive>
+      <allow_active>auth_admin_keep</allow_active>
+    </defaults>
+  </action>
 </policyconfig>

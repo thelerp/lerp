@@ -20,6 +20,7 @@ public:
 
     static constexpr const char *kActionChargeThreshold = "org.lerp.syshelper.charge-threshold";
     static constexpr const char *kActionFirewall = "org.lerp.syshelper.firewall";
+    static constexpr const char *kActionGreeterSync = "org.lerp.syshelper.greeter-sync";
 
     static constexpr int kDefaultIdleTimeoutMs = 30000;
 
@@ -44,6 +45,7 @@ public Q_SLOTS:
     Q_SCRIPTABLE void SetUfwOptions(bool blockAll, bool stealth, bool logging);
     Q_SCRIPTABLE void SetFirewalldEnabled(bool enabled);
     Q_SCRIPTABLE void SetFirewalldOptions(bool blockAll, bool stealth, bool logging);
+    Q_SCRIPTABLE void SyncGreeter(const QString &compositorJson);
 
 protected:
     bool checkPolkitAuth(const QString &actionId);

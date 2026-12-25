@@ -5,9 +5,13 @@
 #include <QDBusError>
 #include <QDBusMessage>
 #include <QDBusMetaType>
+#include <QDir>
 #include <QFile>
 #include <QFileDevice>
 #include <QFileInfo>
+#include <QJsonArray>
+#include <QJsonDocument>
+#include <QJsonObject>
 #include <QLoggingCategory>
 #include <QMap>
 #include <QProcess>
@@ -148,6 +152,11 @@ QString findFirewallCmdBinary()
 QString findSystemctlBinary()
 {
     return findTrustedExecutable({"/usr/bin/systemctl", "/bin/systemctl"});
+}
+
+QString findRestoreconBinary()
+{
+    return findTrustedExecutable({"/usr/sbin/restorecon", "/sbin/restorecon", "/usr/bin/restorecon"});
 }
 
 QProcessEnvironment sanitizedRootEnvironment()
@@ -786,6 +795,156 @@ void SysHelper::SetFirewalldOptions(bool blockAll, bool stealth, bool logging)
     }
     if (!runFixedCommand(fwBin, {QStringLiteral("--reload")}, &err)) {
         sendErrorReply(QDBusError::Failed, err);
+        return;
+    }
+}
+
+void SysHelper::SyncGreeter(const QString &compositorJson)
+{
+    IdleTimerGuard guard(m_idleTimer, m_idleTimeoutMs);
+
+    if (!checkPolkitAuth(QString::fromLatin1(kActionGreeterSync)))
+        return;
+
+    const QByteArray rawBytes = compositorJson.toUtf8();
+    if (rawBytes.isEmpty() || rawBytes.size() > 64 * 1024) {
+        sendErrorReply(QDBusError::InvalidArgs, QStringLiteral("Invalid greeter payload size."));
+        return;
+    }
+
+    QJsonParseError parseErr;
+    const QJsonDocument doc = QJsonDocument::fromJson(rawBytes, &parseErr);
+    if (parseErr.error != QJsonParseError::NoError || !doc.isObject()) {
+        sendErrorReply(QDBusError::InvalidArgs, QStringLiteral("Greeter payload must be a JSON object."));
+        return;
+    }
+
+    // Strict allowlist sanitization (zero arbitrary Lua/shell strings ever written).
+    const QJsonObject in = doc.object();
+    QJsonObject clean;
+    clean.insert(QStringLiteral("schemaVersion"), 1);
+
+    auto sanitizeMonitorArray = [](const QJsonArray &rawMonitors) {
+        QJsonArray out;
+        int count = 0;
+        for (const QJsonValue &mv : rawMonitors) {
+            if (!mv.isObject() || count >= 16)
+                continue;
+            const QJsonObject m = mv.toObject();
+            const QString sel = m.value(QStringLiteral("selector")).toString().trimmed();
+            const QString conn = m.value(QStringLiteral("connector")).toString().trimmed();
+            if (sel.isEmpty() && conn.isEmpty())
+                continue;
+            QJsonObject cm;
+            if (!sel.isEmpty()) cm.insert(QStringLiteral("selector"), sel.left(128));
+            if (!conn.isEmpty()) cm.insert(QStringLiteral("connector"), conn.left(64));
+            cm.insert(QStringLiteral("mode"), m.value(QStringLiteral("mode")).toString(QStringLiteral("preferred")).left(64));
+            cm.insert(QStringLiteral("position"), m.value(QStringLiteral("position")).toString(QStringLiteral("auto")).left(64));
+            if (m.value(QStringLiteral("scale")).isDouble()) {
+                const double sc = m.value(QStringLiteral("scale")).toDouble(1.0);
+                if (sc > 0.25 && sc <= 4.0)
+                    cm.insert(QStringLiteral("scale"), sc);
+            }
+            const int tr = m.value(QStringLiteral("transform")).toInt(0);
+            if (tr >= 0 && tr <= 7)
+                cm.insert(QStringLiteral("transform"), tr);
+            cm.insert(QStringLiteral("disabled"), m.value(QStringLiteral("disabled")).toBool(false));
+            out.append(cm);
+            ++count;
+        }
+        return out;
+    };
+
+    QJsonObject cleanTopologies;
+    const QJsonObject rawTopologies = in.value(QStringLiteral("topologies")).toObject();
+    int topoCount = 0;
+    for (auto it = rawTopologies.constBegin(); it != rawTopologies.constEnd() && topoCount < 32; ++it) {
+        if (!it.value().isObject())
+            continue;
+        const QString topoKey = it.key().trimmed();
+        if (topoKey.isEmpty() || topoKey.size() > 512)
+            continue;
+        const QJsonArray cleanOutputs = sanitizeMonitorArray(
+            it.value().toObject().value(QStringLiteral("outputs")).toArray());
+        if (cleanOutputs.isEmpty())
+            continue;
+        QJsonObject topoObj;
+        topoObj.insert(QStringLiteral("outputs"), cleanOutputs);
+        cleanTopologies.insert(topoKey, topoObj);
+        ++topoCount;
+    }
+    if (!cleanTopologies.isEmpty())
+        clean.insert(QStringLiteral("topologies"), cleanTopologies);
+
+    const QJsonObject rawInput = in.value(QStringLiteral("input")).toObject();
+    QJsonObject cleanInput;
+    static const QRegularExpression safeKbRe(QStringLiteral("^[A-Za-z0-9_,:+-]{0,128}$"));
+    const QString kbLayout = rawInput.value(QStringLiteral("kb_layout")).toString().trimmed();
+    if (safeKbRe.match(kbLayout).hasMatch())
+        cleanInput.insert(QStringLiteral("kb_layout"), kbLayout);
+    const QString kbOptions = rawInput.value(QStringLiteral("kb_options")).toString().trimmed();
+    if (safeKbRe.match(kbOptions).hasMatch())
+        cleanInput.insert(QStringLiteral("kb_options"), kbOptions);
+    cleanInput.insert(QStringLiteral("repeat_rate"), std::clamp(rawInput.value(QStringLiteral("repeat_rate")).toInt(35), 10, 80));
+    cleanInput.insert(QStringLiteral("repeat_delay"), std::clamp(rawInput.value(QStringLiteral("repeat_delay")).toInt(250), 150, 800));
+    cleanInput.insert(QStringLiteral("sensitivity"), std::clamp(rawInput.value(QStringLiteral("sensitivity")).toDouble(0.0), -1.0, 1.0));
+    cleanInput.insert(QStringLiteral("natural_scroll"), rawInput.value(QStringLiteral("natural_scroll")).toBool(false));
+
+    const QJsonObject rawTp = rawInput.value(QStringLiteral("touchpad")).toObject();
+    QJsonObject cleanTp;
+    cleanTp.insert(QStringLiteral("natural_scroll"), rawTp.value(QStringLiteral("natural_scroll")).toBool(true));
+    cleanTp.insert(QStringLiteral("tap_to_click"), rawTp.value(QStringLiteral("tap_to_click")).toBool(true));
+    cleanTp.insert(QStringLiteral("disable_while_typing"), rawTp.value(QStringLiteral("disable_while_typing")).toBool(true));
+    cleanTp.insert(QStringLiteral("scroll_factor"), std::clamp(rawTp.value(QStringLiteral("scroll_factor")).toDouble(0.7), 0.2, 2.0));
+    cleanInput.insert(QStringLiteral("touchpad"), cleanTp);
+    clean.insert(QStringLiteral("input"), cleanInput);
+
+    const QString etcDir = QStringLiteral("/etc/lerp-greeter");
+    if (!QDir().mkpath(etcDir)) {
+        sendErrorReply(QDBusError::Failed, QStringLiteral("Failed to create /etc/lerp-greeter."));
+        return;
+    }
+
+    const QString outPath = etcDir + QStringLiteral("/compositor.json");
+    QSaveFile out(outPath);
+    out.setDirectWriteFallback(false);
+    if (!out.open(QIODevice::WriteOnly | QIODevice::Truncate)) {
+        sendErrorReply(QDBusError::Failed, QStringLiteral("Failed to open %1: %2").arg(outPath, out.errorString()));
+        return;
+    }
+    const QByteArray outBytes = QJsonDocument(clean).toJson(QJsonDocument::Indented);
+    if (out.write(outBytes) != outBytes.size() || !out.commit()) {
+        out.cancelWriting();
+        sendErrorReply(QDBusError::Failed, QStringLiteral("Failed to commit %1.").arg(outPath));
+        return;
+    }
+    if (::chmod(QFile::encodeName(outPath).constData(), 0644) != 0) {
+        sendErrorReply(QDBusError::Failed, QStringLiteral("Failed to chmod 0644 on %1.").arg(outPath));
+        return;
+    }
+
+    // SELinux relabeling as root (fixes openSUSE Tumbleweed / Fedora xdm_t AVC denials).
+    bool selinuxEnforcing = false;
+    {
+        QFile enf(QStringLiteral("/sys/fs/selinux/enforce"));
+        if (enf.open(QIODevice::ReadOnly))
+            selinuxEnforcing = enf.read(4).trimmed() == "1";
+    }
+    const QString restorecon = findRestoreconBinary();
+    if (!restorecon.isEmpty()) {
+        QStringList paths = {etcDir};
+        if (QFileInfo::exists(QStringLiteral("/var/cache/lerp-greeter")))
+            paths.append(QStringLiteral("/var/cache/lerp-greeter"));
+        QString relabelErr;
+        if (!runFixedCommand(restorecon, QStringList{QStringLiteral("-RF")} + paths, &relabelErr, 10000)
+            && selinuxEnforcing) {
+            sendErrorReply(QDBusError::Failed,
+                           QStringLiteral("SELinux relabel failed: %1").arg(relabelErr));
+            return;
+        }
+    } else if (selinuxEnforcing) {
+        sendErrorReply(QDBusError::Failed,
+                       QStringLiteral("SELinux is enforcing but restorecon was not found."));
         return;
     }
 }
