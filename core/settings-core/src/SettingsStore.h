@@ -1,30 +1,21 @@
 #pragma once
 
+#include "LerpQmlCompat.h"
+#include "SettingsClient.h"
+
 #include <QHash>
-#include <QFileSystemWatcher>
-#include <QJsonObject>
-#include <QSet>
 #include <QObject>
 #include <QString>
 #include <QStringList>
-#include <QTimer>
+#include <QVariant>
 #include <QVariantList>
 #include <QVariantMap>
 
-#include <QtQml/qqmlregistration.h>
-
-class QDBusServiceWatcher;
-
-namespace SettingsCore {
-class SettingsDBusAdaptor;
-class SettingsFile;
-}
-
 namespace SettingsCore {
 
-// Runtime writer of $XDG_CONFIG_HOME/lerp/config.json.
-// Merges embedded defaults, validates against schema.json, preserves unknown
-// keys in a quarantine map, and writes atomically after a 450 ms debounce.
+// Thin reactive QML singleton proxy (`SettingsStore`) backed 100% by lerp-settingsd
+// over read-only session D-Bus + privileged QDBusServer peer bus.
+// Zero local disk writes, zero competing store, zero legacy D-Bus adaptor.
 class SettingsStore : public QObject
 {
     Q_OBJECT
@@ -44,19 +35,20 @@ class SettingsStore : public QObject
     Q_PROPERTY(QVariantMap notifications READ notifications NOTIFY notificationsChanged)
     Q_PROPERTY(QVariantMap spotlight READ spotlight NOTIFY spotlightChanged)
     Q_PROPERTY(QVariantMap system READ system NOTIFY systemChanged)
+    Q_PROPERTY(QVariantMap accessibility READ accessibility NOTIFY accessibilityChanged)
+    Q_PROPERTY(QVariantMap locked READ lockedKeys NOTIFY lockedChanged)
 
     Q_PROPERTY(QString configHome READ configHome CONSTANT)
     Q_PROPERTY(QString path READ path CONSTANT)
-    Q_PROPERTY(QString systemConfigPath READ systemConfigPath CONSTANT)
     Q_PROPERTY(bool ready READ ready NOTIFY readyChanged)
+    Q_PROPERTY(bool daemonManaged READ daemonManaged CONSTANT)
     Q_PROPERTY(int generation READ generation NOTIFY generationChanged)
     Q_PROPERTY(int schemaVersion READ schemaVersion CONSTANT)
     Q_PROPERTY(QVariantList diagnostics READ diagnostics NOTIFY diagnosticsChanged)
-    Q_PROPERTY(QVariantMap locked READ lockedKeys NOTIFY lockedChanged)
 
 public:
     explicit SettingsStore(QObject *parent = nullptr);
-    ~SettingsStore() override;
+    ~SettingsStore() override = default;
 
     QVariantMap appearance() const;
     QVariantMap glass() const;
@@ -71,48 +63,36 @@ public:
     QVariantMap notifications() const;
     QVariantMap spotlight() const;
     QVariantMap system() const;
+    QVariantMap accessibility() const;
 
     QString configHome() const;
     QString path() const;
-    QString systemConfigPath() const;
     bool ready() const;
+    bool daemonManaged() const { return true; }
     int generation() const;
     int schemaVersion() const;
     QVariantList diagnostics() const;
 
     Q_INVOKABLE QVariant get(const QString &section, const QString &key) const;
-    Q_INVOKABLE bool set(const QString &section, const QString &key,
-                         const QVariant &value);
+    Q_INVOKABLE bool set(const QString &section, const QString &key, const QVariant &value);
     Q_INVOKABLE bool patch(const QString &section, const QVariantMap &values);
     Q_INVOKABLE bool patchBatch(const QVariantMap &sectionPatches);
     Q_INVOKABLE bool reset(const QString &section);
     Q_INVOKABLE bool reload();
-    Q_INVOKABLE void flush();
+    Q_INVOKABLE void flush() {}
 
     Q_INVOKABLE QVariantMap defaults(const QString &section) const;
     Q_INVOKABLE bool isModified(const QString &section, const QString &key) const;
     Q_INVOKABLE QStringList modifiedKeys(const QString &section) const;
     Q_INVOKABLE QVariantMap modifiedSummary() const;
 
-    Q_INVOKABLE bool isLocked(const QString &section, const QString &key) const;
-    Q_INVOKABLE QVariantMap lockedKeys() const;
+    Q_INVOKABLE bool isLocked(const QString &, const QString &) const { return false; }
+    Q_INVOKABLE QVariantMap lockedKeys() const { return {}; }
 
-    // Per-monitor overlays: global values, overridden by
-    // $XDG_CONFIG_HOME/lerp/monitors/<name>/config.json. Only keys that are
-    // not global-only can vary per monitor; the returned map carries
-    // `_globalOnly` (list), `_screen` and `_overlay` metadata.
-    Q_INVOKABLE QVariantMap forScreen(const QString &section,
-                                      const QString &screenName);
-    Q_INVOKABLE bool setForScreen(const QString &section,
-                                  const QString &screenName,
-                                  const QString &key,
-                                  const QVariant &value);
+    Q_INVOKABLE QVariantMap forScreen(const QString &section, const QString &screenName);
+    Q_INVOKABLE bool setForScreen(const QString &section, const QString &screenName,
+                                  const QString &key, const QVariant &value);
     Q_INVOKABLE QStringList globalOnly(const QString &section) const;
-    Q_INVOKABLE QString monitorPath(const QString &screenName) const;
-
-    // Pure schema migration runner (vN -> vN+1 ... -> toVersion).
-    static QJsonObject migrateObject(const QJsonObject &raw, int fromVersion,
-                                     int toVersion, bool *migrated = nullptr);
 
 signals:
     void appearanceChanged();
@@ -128,6 +108,7 @@ signals:
     void notificationsChanged();
     void spotlightChanged();
     void systemChanged();
+    void accessibilityChanged();
     void keyChanged(const QString &section, const QString &key);
     void changed();
     void readyChanged();
@@ -135,100 +116,20 @@ signals:
     void diagnosticsChanged();
     void lockedChanged();
 
-private slots:
-    void onDBusSectionChanged(const QString &section, const QString &json);
-
 private:
-    friend class SettingsDBusAdaptor;
-
-    void initDBus();
-    bool canForwardDBus() const;
-    void sendDBusAsync(const QString &method, const QVariantList &args);
-
-    void loadSystemBase();
-    void loadLocks();
-    void enforceLocksOnValues();
-    bool isSectionFullyLocked(const QString &section) const;
-    QVariantMap effectiveDefaults(const QString &section) const;
-    void loadFromDisk(bool initial, bool fromExternalWatch = false);
-    bool backupConfigBeforeMigration() const;
-    void resetToDefaults();
-    void applyObject(const QJsonObject &object, bool *changed);
-    bool applySectionPatch(const QString &section, const QVariantMap &values,
-                           QStringList *changedKeys);
-    QVariantMap parseSection(const QString &section, const QJsonObject &raw,
-                             QVariantMap *quarantine, bool *changed);
-    QVariant coerceValue(const QString &section, const QString &path,
-                         const QVariant &value, const QVariant &fallback,
-                         bool *ok, bool *normalized, QString *code,
-                         QString *message) const;
-    QVariantMap mergeNested(const QString &section, const QString &path,
-                            const QVariantMap &defaults,
-                            const QVariantMap &values, bool *ok,
-                            bool *normalized, QString *code,
-                            QString *message) const;
-    QJsonObject buildSectionObject(const QString &section) const;
-    QJsonObject buildObject() const;
-
-    struct OverlayCacheEntry {
-        bool exists = false;
-        QJsonObject root;
-        QString error;
-    };
-
-    bool knownSection(const QString &section) const;
+    void loadColdFromDisk();
+    void hydrateAllFromDaemon();
     void emitSectionSignal(const QString &section);
-    void scheduleSave();
-    void bumpGeneration(const QStringList &changedSections = {},
-                        const QHash<QString, QStringList> &changedKeys = {},
-                        bool broadcastDBus = true);
-    void scheduleRetry();
-    void watchOverlay(const QString &screenName, const QString &path);
-    void refreshOverlayWatches();
-    void overlayChanged();
-    QByteArray overlayFingerprint(const QString &path) const;
-    const OverlayCacheEntry &cachedOverlay(const QString &path);
-    bool updateOverlayFingerprintForPath(const QString &path, const QByteArray &fingerprint);
-
-    void clearDiagnostics();
-    void addDiagnostic(const QString &code, const QString &path,
-                       const QString &message);
+    void bumpGeneration();
 
     QString m_configHome;
     QString m_path;
-    QString m_systemConfigPath;
-    QString m_locksFilePath;
-    bool m_readOnly = false;
-    bool m_schemaTooNew = false;
-    QHash<QString, QVariantMap> m_effectiveDefaults;
-    QSet<QString> m_lockedSections;
-    QHash<QString, QSet<QString>> m_lockedKeys;
-    QHash<QString, QVariantMap> m_values;
-    QHash<QString, QVariantMap> m_quarantineSections;
-    QHash<QString, QSet<QString>> m_dirtyKeys;
-    QSet<QString> m_resetSections;
-    QVariantMap m_topQuarantine;
+    SettingsAdminClient m_client;
+    QHash<QString, QVariantMap> m_sections;
+    QHash<QString, QHash<QString, QVariantMap>> m_screenOverrides;
     QVariantList m_diagnostics;
-
-    SettingsFile *m_file = nullptr;
-    QString m_dbusService;
-    SettingsDBusAdaptor *m_dbusAdaptor = nullptr;
-    QDBusServiceWatcher *m_dbusWatcher = nullptr;
-    bool m_dbusObjectRegistered = false;
-    bool m_dbusServiceRegistered = false;
-    bool m_dbusSubscribed = false;
-    bool m_dbusPeerPresent = false;
-    bool m_dbusPeerKnown = false;
-
-    QFileSystemWatcher m_overlayWatcher;
-    QHash<QString, QByteArray> m_overlayFingerprints;
-    QHash<QString, OverlayCacheEntry> m_overlayCache;
-    QHash<QString, QVariantMap> m_forScreenCache;
-    QTimer m_retryTimer;
-    int m_retryAttempts = 0;
-    bool m_seenUserFile = false;
-    bool m_ready = false;
     int m_generation = 0;
+    bool m_ready = false;
 };
 
 } // namespace SettingsCore

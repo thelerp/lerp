@@ -1,5 +1,5 @@
 #!/bin/sh
-# Build the SettingsCore, LerpFiles, LerpPlugins, LerpSystem, and LerpSettingsBackend QML modules and, optionally, stage them for the shell.
+# Build the Lerp.Settings, Lerp.Files, Lerp.Plugins, and Lerp.System QML modules plus pure C++ system/settings libraries.
 #
 #   settings-core/build.sh                     # build with the QtTest suites
 #   settings-core/build.sh --clean             # remove build/ first
@@ -101,7 +101,7 @@ fi
 if [ -n "$prefix" ]; then
     mkdir -p "$prefix/Lerp"
     # Atomically swap each built QML module into $prefix/Lerp/<Module>.
-    for module in Settings Files Plugins System SettingsBackend; do
+    for module in Settings Files Plugins System; do
         tmp="$prefix/Lerp/.$module.tmp.$$"
         old="$prefix/Lerp/.$module.old.$$"
         rm -rf "$tmp" "$old"
@@ -114,6 +114,19 @@ if [ -n "$prefix" ]; then
         fi
         rm -rf "$old"
         printf 'Lerp/%s installed to %s\n' "$module" "$prefix/Lerp/$module"
+    done
+    rm -rf "$prefix/Lerp/SettingsBackend"
+    # Also install shared libraries + headless daemon binaries into sibling ~/.local/{lib,bin}.
+    bin_root="${XDG_BIN_HOME:-$HOME/.local/bin}"
+    lib_root="${XDG_LIB_HOME:-$HOME/.local/lib}"
+    mkdir -p "$bin_root" "$lib_root"
+    cp -a "$build_dir"/liblerp-settings-core.so* "$lib_root/"
+    cp -a "$build_dir"/liblerp-system-core.so* "$lib_root/"
+    cp -a "$build_dir"/liblerp-system-bridges.so* "$lib_root/"
+    for bin in lerp-settingsd lerp-sync-toolkits lerp-config-ctl; do
+        if [ -x "$build_dir/$bin" ]; then
+            install -Dm755 "$build_dir/$bin" "$bin_root/$bin"
+        fi
     done
 fi
 
