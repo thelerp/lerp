@@ -6,7 +6,7 @@ QtObject {
 
     property string fallbackId: "mac"
     property string variantsBaseUrl: ""
-    readonly property string id: (Settings.appearance && Settings.appearance.variant) ? String(Settings.appearance.variant) : root.fallbackId
+    readonly property string id: Settings.appearanceTyped.variant !== "" ? Settings.appearanceTyped.variant : root.fallbackId
     readonly property bool mac: root.id === "mac"
     readonly property bool lerp: root.id === "lerp"
 

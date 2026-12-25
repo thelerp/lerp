@@ -124,16 +124,20 @@ Scope {
         return minutes + ":" + (seconds < 10 ? "0" : "") + seconds;
     }
 
+    function _sys() {
+        return Settings.systemTyped || Settings.system || ({});
+    }
+
     function recordAllOutputsSetting() {
-        return !!Settings.system && Settings.system.recordAllOutputs === true;
+        return _sys().recordAllOutputs === true;
     }
 
     function recordAudioSetting() {
-        return !!Settings.system && Settings.system.recordAudio === true;
+        return _sys().recordAudio === true;
     }
 
     function recordDirectory() {
-        return Recording.expandDir(Settings.system ? Settings.system.recordDir : "",
+        return Recording.expandDir(_sys().recordDir || "",
                                    Quickshell.env("XDG_VIDEOS_DIR"),
                                    Quickshell.env("HOME"));
     }

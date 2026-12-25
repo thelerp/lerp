@@ -14,9 +14,9 @@ import "lib/I18n.js" as I18n
 Scope {
     id: s
 
-    readonly property var barCfg: Settings.bar || ({})
-    readonly property var spotlightCfg: Settings.spotlight || ({})
-    readonly property var systemCfg: Settings.system || ({})
+    readonly property var barCfg: Settings.barTyped || Settings.bar || ({})
+    readonly property var spotlightCfg: Settings.spotlightTyped || Settings.spotlight || ({})
+    readonly property var systemCfg: Settings.systemTyped || Settings.system || ({})
     readonly property var appUsage: Core.State.appUsage || Object.create(null)
     readonly property string terminal: String(systemCfg.terminal || "").trim() !== "" ? String(systemCfg.terminal) : "kitty"
     readonly property string filesCmd: String(systemCfg.filesCmd || "") || "xdg-open \"$HOME\""

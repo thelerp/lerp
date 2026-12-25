@@ -53,7 +53,7 @@ Scope {
     }
     GlobalShortcut {
         appid: "lerp"; name: "bar-toggle"; description: "Show or hide the menu bar"
-        onPressed: Settings.patch("bar", { barEnabled: !(Settings.bar && Settings.bar.barEnabled !== false) })
+        onPressed: Settings.patch("bar", { barEnabled: !Settings.barTyped.barEnabled })
     }
     GlobalShortcut {
         appid: "lerp"; name: "wallpapers"; description: "Show or hide the wallpaper picker"

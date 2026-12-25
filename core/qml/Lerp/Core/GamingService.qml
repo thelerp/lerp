@@ -10,11 +10,11 @@ Scope {
     id: root
 
     readonly property string defaultClassRegex: "^(steam_app_\\d+|gamescope|org\\.vinegarhq\\.sober|sober|robloxplayer.*|minecraft.*|com\\.mojang.*|lutris|heroic|.*\\.exe|osu!?|cs2|dota2|hl2_linux|factorio|terraria.*|stardew.*)$"
-    readonly property bool gamingMode: (Settings.system || ({})).gamingMode === true
-    readonly property bool gamingAuto: (Settings.system || ({})).gamingAuto !== false
+    readonly property bool gamingMode: Settings.systemTyped.gamingMode
+    readonly property bool gamingAuto: Settings.systemTyped.gamingAuto
     property bool gamingAutoActive: false
     readonly property bool gaming: gamingMode || gamingAutoActive
-    readonly property string gamingClassRegex: (Settings.system && Settings.system.gamingClassRegex) ? String(Settings.system.gamingClassRegex) : defaultClassRegex
+    readonly property string gamingClassRegex: Settings.systemTyped.gamingClassRegex !== "" ? Settings.systemTyped.gamingClassRegex : defaultClassRegex
     readonly property string gamingScript: Paths.config("hypr-lerp/scripts/lerp-gaming.sh")
     property bool gamingApplied: false
     property int _probeReqId: 0

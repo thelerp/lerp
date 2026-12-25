@@ -11,9 +11,13 @@ import Lerp.System
 Scope {
     id: root
 
-    readonly property var userHidden: Settings.titlebars ? (Settings.titlebars.hidden || []) : []
-    readonly property var userForced: Settings.titlebars ? (Settings.titlebars.forced || []) : []
-    readonly property int buttonStyle: Settings.appearance && Settings.appearance.trafficLights === "flat" ? 1 : 0
+    readonly property var userHidden: Settings.titlebarsTyped
+        ? Settings.toJs(Settings.titlebarsTyped.hidden)
+        : (Settings.titlebars ? (Settings.titlebars.hidden || []) : [])
+    readonly property var userForced: Settings.titlebarsTyped
+        ? Settings.toJs(Settings.titlebarsTyped.forced)
+        : (Settings.titlebars ? (Settings.titlebars.forced || []) : [])
+    readonly property int buttonStyle: (Settings.appearanceTyped || Settings.appearance || ({})).trafficLights === "flat" ? 1 : 0
     readonly property bool darkMode: AppearanceService.darkMode
     readonly property string barColor: darkMode ? "rgba(1c1c1cff)" : "rgba(f5f5f5ff)"
     readonly property string hiddenPath: Paths.state("lerp/titlebars-hidden")

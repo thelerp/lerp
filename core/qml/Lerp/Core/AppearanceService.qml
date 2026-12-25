@@ -7,9 +7,9 @@ import Lerp.Files
 Scope {
     id: root
 
-    readonly property string appearanceMode: (Settings.bar && Settings.bar.appearanceMode) ? String(Settings.bar.appearanceMode) : "dark"
-    readonly property bool darkMode: !(Settings.bar && Settings.bar.darkMode === false)
-    readonly property string iconStyle: (Settings.appearance && Settings.appearance.iconStyle) ? String(Settings.appearance.iconStyle) : "default"
+    readonly property string appearanceMode: Settings.barTyped.appearanceMode !== "" ? Settings.barTyped.appearanceMode : "dark"
+    readonly property bool darkMode: Settings.barTyped.darkMode
+    readonly property string iconStyle: Settings.appearanceTyped.iconStyle !== "" ? Settings.appearanceTyped.iconStyle : "default"
 
     property bool _syncedOnce: false
     property bool _lastSyncedDark: true

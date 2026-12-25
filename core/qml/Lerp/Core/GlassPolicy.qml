@@ -8,8 +8,8 @@ QtObject {
     id: root
 
     readonly property var defaults: Settings.defaultGlass() || {}
-    readonly property var cfg: (Settings.glass && typeof Settings.glass === "object")
-                               ? Settings.glass : defaults
+    readonly property var cfg: Settings.glassTyped
+                               || ((Settings.glass && typeof Settings.glass === "object") ? Settings.glass : defaults)
 
     readonly property string mode: Settings.glassMode()
     readonly property bool solid: mode === "none"
@@ -123,7 +123,7 @@ QtObject {
         : (nativeDark ? "rgba(17171aff)" : "rgba(f7f7f9ff)")
     readonly property real nativeBlurPx: glassBlurPx
     readonly property real nativeGrain: 0.2 * grain
-    readonly property bool nativeDark: Settings.bar.darkMode === true
+    readonly property bool nativeDark: (Settings.barTyped || Settings.bar || ({})).darkMode === true
 
     function detectNativeLiquid() {
         _probeCache.blurMask = -1
@@ -158,12 +158,12 @@ QtObject {
 
     function scheduleBlur() {
         root._blurDirty = true
-        syncTimer.restart()
+        syncTimerObj.restart()
     }
 
     function scheduleLiquid() {
         root._liquidDirty = true
-        syncTimer.restart()
+        syncTimerObj.restart()
     }
 
     function flushCompositor() {
@@ -178,7 +178,7 @@ QtObject {
     }
 
     property Timer syncTimer: Timer {
-        id: syncTimer
+        id: syncTimerObj
         interval: 16
         onTriggered: root.flushCompositor()
     }

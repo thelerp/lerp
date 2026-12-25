@@ -8,12 +8,12 @@ import Lerp.System
 QtObject {
     id: root
 
-    readonly property int lockMinutes: root.minutes(Settings.power ? Settings.power.idleLockMinutes : 10, 10)
-    readonly property int blankMinutes: root.minutes(Settings.power ? Settings.power.idleBlankMinutes : 20, 20)
-    readonly property int suspendMinutes: root.minutes(Settings.power ? Settings.power.idleSuspendMinutes : 0, 0)
+    readonly property int lockMinutes: root.minutes(Settings.powerTyped.idleLockMinutes, 10)
+    readonly property int blankMinutes: root.minutes(Settings.powerTyped.idleBlankMinutes, 20)
+    readonly property int suspendMinutes: root.minutes(Settings.powerTyped.idleSuspendMinutes, 0)
 
     // Keep Awake holds a logind inhibitor, not a Wayland idle inhibitor.
-    readonly property bool keepAwake: Settings.power ? Settings.power.keepAwake === true : false
+    readonly property bool keepAwake: Settings.powerTyped.keepAwake
     readonly property bool lockEnabled: !root.keepAwake && root.lockMinutes > 0
     readonly property bool blankEnabled: !root.keepAwake && root.blankMinutes > 0
     readonly property bool suspendEnabled: !root.keepAwake && root.suspendMinutes > 0
@@ -36,8 +36,8 @@ QtObject {
 
     function runLockCommand(cmd) {
         if (!cmd || cmd.length === 0) return;
-        lockProc.command = cmd;
-        if (!lockProc.running) lockProc.running = true;
+        lockProcObj.command = cmd;
+        if (!lockProcObj.running) lockProcObj.running = true;
     }
 
     function lockNow() {
@@ -52,7 +52,7 @@ QtObject {
         root.runLockCommand(root.fallbackLockCommand);
     }
     property Process lockProc: Process {
-        id: lockProc
+        id: lockProcObj
         command: root.fallbackLockCommand
         onExited: (code, status) => {
             if (code !== 0) console.warn("[Idle] lock helper failed (exit " + code + ")");
@@ -87,7 +87,7 @@ QtObject {
         root.requestDpms("on");
     }
     property Process suspendProc: Process {
-        id: suspendProc
+        id: suspendProcObj
         onExited: (code, status) => {
             if (code !== 0) console.warn("[Idle] suspend aborted: lock failed (exit " + code + ")");
         }
@@ -97,18 +97,18 @@ QtObject {
             Quickshell.execDetached(root.suspendCommand);
             return;
         }
-        if (suspendProc.running) return;
+        if (suspendProcObj.running) return;
         if (root.lockCommand && root.lockCommand.length > 0) {
-            suspendProc.command = ["sh", "-c", '"$@" --wait && systemctl suspend', "sh"].concat(root.lockCommand);
+            suspendProcObj.command = ["sh", "-c", '"$@" --wait && systemctl suspend', "sh"].concat(root.lockCommand);
         } else {
             var lockScript = root.fallbackLockCommand[0];
-            suspendProc.command = [
+            suspendProcObj.command = [
                 "sh", "-c",
                 'if [ ! -f "$1" ]; then printf "[Idle] aborting suspend: missing lock helper %s\\n" "$1" >&2; exit 1; fi; sh "$1" --wait && systemctl suspend',
                 "sh", lockScript
             ];
         }
-        suspendProc.running = true;
+        suspendProcObj.running = true;
     }
 
     property IdleMonitor lockMonitor: IdleMonitor {

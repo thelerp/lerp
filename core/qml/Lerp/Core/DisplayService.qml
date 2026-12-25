@@ -7,7 +7,6 @@ import QtQuick
 import Quickshell
 import Quickshell.Hyprland
 import Quickshell.Io
-import Lerp.Files
 import Lerp.System
 
 Scope {
@@ -15,7 +14,7 @@ Scope {
 
     property var displays: ({})
     property var monList: []
-    property string monitorPrimary: (Settings.dock && Settings.dock.monitor) ? String(Settings.dock.monitor) : ""
+    property string monitorPrimary: String((Settings.dockTyped || Settings.dock || ({})).monitor || "")
     property int _refreshReqId: 0
     property int _initRefreshAttempts: 0
 

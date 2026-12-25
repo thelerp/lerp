@@ -2,7 +2,6 @@ pragma Singleton
 
 import QtQuick
 import Quickshell
-import Quickshell.Io
 
 // Stateless helpers for apps, desktop entries, icons and key chords.
 QtObject {
@@ -16,7 +15,8 @@ QtObject {
     }
 
     function playSound(name, vol) {
-        if (Settings.system && Settings.system.uiSounds === false) return;
+        var sys = Settings.systemTyped || Settings.system;
+        if (sys && sys.uiSounds === false) return;
         var now = Date.now();
         var last = soundLast[name] || 0;
         if (now - last < 90) return;

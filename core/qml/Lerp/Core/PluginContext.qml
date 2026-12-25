@@ -55,15 +55,15 @@ QtObject {
     readonly property var settings: ctx._settings
     readonly property var state: ctx._state
     readonly property var theme: {
-        var bar = Settings.generation >= 0 ? Settings.bar : null;
-        var glass = Settings.glass;
+        var barT = typeof Settings !== "undefined" ? Settings.barTyped : null;
+        var glassT = typeof Settings !== "undefined" ? Settings.glassTyped : null;
         return {
-            dark: bar ? bar.darkMode !== false : true,
-            accent: bar && typeof bar.accent === "string" && bar.accent !== "" ? bar.accent : "#FF402C",
-            fontFamily: bar && typeof bar.fontFamily === "string" && bar.fontFamily !== "" ? bar.fontFamily : "Inter",
-            reduceMotion: !!(bar && bar.reduceMotion === true),
-            highContrast: !!(bar && bar.highContrast === true),
-            reduceTransparency: !!(glass && glass.reduceTransparency === true)
+            dark: barT ? barT.darkMode : true,
+            accent: barT && barT.accent !== "" ? barT.accent : "#FF402C",
+            fontFamily: barT && barT.fontFamily !== "" ? barT.fontFamily : "Inter",
+            reduceMotion: barT ? barT.reduceMotion : false,
+            highContrast: barT ? barT.highContrast : false,
+            reduceTransparency: glassT ? glassT.reduceTransparency : false
         };
     }
     readonly property var system: {

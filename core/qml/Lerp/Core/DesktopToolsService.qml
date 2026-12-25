@@ -26,13 +26,15 @@ Scope {
     property bool dnd: false
     property string nightError: ""
 
-    readonly property int nightTemp: Settings.system && Settings.system.nightTemp !== undefined
-        ? Number(Settings.system.nightTemp) : 4000
-    readonly property bool nightOn: Settings.system ? Settings.system.nightOn === true : false
+    readonly property var _sys: Settings.systemTyped || Settings.system || ({})
+    readonly property var _power: Settings.powerTyped || Settings.power || ({})
+
+    readonly property int nightTemp: _sys.nightTemp !== undefined ? Number(_sys.nightTemp) : 4000
+    readonly property bool nightOn: _sys.nightOn === true
 
     property string awakeError: ""
 
-    readonly property bool keepAwake: Settings.power ? Settings.power.keepAwake === true : false
+    readonly property bool keepAwake: _power.keepAwake === true
 
     // The temperature the running process was started with. Slider changes go
     // through the live IPC request, so they never change the process command.

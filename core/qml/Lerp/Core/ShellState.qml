@@ -1,3 +1,5 @@
+pragma ComponentBehavior: Bound
+
 import QtQuick
 import Quickshell
 import Quickshell.Io
@@ -208,7 +210,7 @@ Scope {
     }
 
     function syncWallpaperFromService() {
-        var wp = WallpaperService.wallpaperPath || (Settings.bar && Settings.bar.wallpaperPath) || "";
+        var wp = WallpaperService.wallpaperPath || Settings.barTyped.wallpaperPath || "";
         if (wp !== "") {
             if (root.wallpaperMap["wallpaper.default"] !== wp)
                 root.wallpaperMap = { "wallpaper.default": wp };
@@ -319,8 +321,8 @@ Scope {
     }
 
     Connections {
-        target: Settings
-        function onBarChanged() { root.syncWallpaperFromService(); }
+        target: Settings.barTyped
+        function onWallpaperPathChanged() { root.syncWallpaperFromService(); }
     }
 
     Process {

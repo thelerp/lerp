@@ -1,3 +1,5 @@
+pragma ComponentBehavior: Bound
+
 import QtQuick
 import Quickshell
 import Quickshell.Wayland
@@ -17,10 +19,12 @@ Scope {
 
     readonly property int menuWidth: 264
     readonly property int edgeMargin: Theme.space.sm
-    readonly property int defaultTop: ((Settings.bar && Settings.bar.barHeight) ? Settings.bar.barHeight : 28) + Theme.space.xs + 2
+    readonly property int defaultTop: (Settings.barTyped.barHeight > 0 ? Settings.barTyped.barHeight : 28) + Theme.space.xs + 2
     readonly property var activeScreen: DisplayService.primaryScreen()
-    readonly property int screenWidth: (menuWinLoader.item && menuWinLoader.item.width > 0) ? menuWinLoader.item.width : (scope.activeScreen ? scope.activeScreen.width : 1920)
-    readonly property int screenHeight: (menuWinLoader.item && menuWinLoader.item.height > 0) ? menuWinLoader.item.height : (scope.activeScreen ? scope.activeScreen.height : 1080)
+    readonly property var _menuWin: menuWinLoader.item
+    readonly property var _entryItem: loader.item
+    readonly property int screenWidth: (scope._menuWin && scope._menuWin.width > 0) ? scope._menuWin.width : (scope.activeScreen ? scope.activeScreen.width : 1920)
+    readonly property int screenHeight: (scope._menuWin && scope._menuWin.height > 0) ? scope._menuWin.height : (scope.activeScreen ? scope.activeScreen.height : 1080)
     readonly property bool isOpen: scope.visible
     readonly property bool keepLoaded: !!(descriptor && descriptor.manifest && descriptor.manifest.keepLoaded === true)
     readonly property string logTag: "[plugin menu]"
@@ -29,7 +33,7 @@ Scope {
 
     function refreshRows() {
         scope.rows = [];
-        var entry = loader.item;
+        var entry = scope._entryItem;
         if (!entry || typeof entry.menu !== "function") return;
         try {
             var r = entry.menu();
@@ -64,7 +68,7 @@ Scope {
         scope.menuY = Math.max(0, Math.min(maxY, Math.round(py)));
         pendingOpen = false;
         visible = true;
-        if (menuWinLoader.item) menuWinLoader.item.focusMenu();
+        if (scope._menuWin) scope._menuWin.focusMenu();
     }
 
     function close() {
@@ -118,9 +122,10 @@ Scope {
             : ""
 
         onLoaded: {
-            if (!item) return;
+            var entry = scope._entryItem;
+            if (!entry) return;
             try {
-                item.ctx = ctx;
+                entry.ctx = ctx;
             } catch (e) {
                 console.warn(scope.logTag, scope.descriptor ? scope.descriptor.id : "", "cannot take ctx:", e);
             }
@@ -205,7 +210,7 @@ Scope {
                 focus: true
                 Component.onCompleted: if (scope.visible) forceActiveFocus()
                 Keys.onEscapePressed: scope.close()
-                Accessible.role: Accessible.Menu
+                Accessible.role: Accessible.PopupMenu
 
                 Repeater {
                     model: scope.rows

@@ -8,7 +8,7 @@ import "lib/ToneMap.js" as ToneMap
 Scope {
     id: tone
 
-    readonly property var barCfg: Settings.bar || {}
+    readonly property var barCfg: Settings.barTyped || Settings.bar || ({})
     readonly property bool darkMode: barCfg.darkMode !== false
     readonly property bool barEnabled: barCfg.barEnabled !== false
     readonly property bool autoContrast: barCfg.autoContrast !== false

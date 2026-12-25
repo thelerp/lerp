@@ -14,8 +14,8 @@ Scope {
 
     readonly property var _bridge: typeof ClipboardBridge !== "undefined" ? ClipboardBridge : null
 
-    readonly property var barCfg: Settings.bar || ({})
-    readonly property var spotlightCfg: Settings.spotlight || ({})
+    readonly property var barCfg: Settings.barTyped || Settings.bar || ({})
+    readonly property var spotlightCfg: Settings.spotlightTyped || Settings.spotlight || ({})
     readonly property bool barEnabled: barCfg.barEnabled !== false
     readonly property bool clipHistory: spotlightCfg.clipHistory !== false
     readonly property bool clipAutoPaste: spotlightCfg.clipAutoPaste !== false

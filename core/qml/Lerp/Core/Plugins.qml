@@ -47,14 +47,8 @@ Scope {
     property bool rescanRequested: false
     property var collectCache: ({})
 
-    readonly property var placements: {
-        Settings.generation; var st = Settings.plugins;
-        return st && Array.isArray(st.placements) ? st.placements : [];
-    }
-    readonly property string themeSelection: {
-        Settings.generation; var st = Settings.plugins;
-        return st && typeof st.theme === "string" ? st.theme : "";
-    }
+    readonly property var placements: Settings.toJs(Settings.pluginsTyped.placements)
+    readonly property string themeSelection: Settings.pluginsTyped.theme
 
     readonly property var entryKinds: [
         { kind: "bar-widget", entryKey: "barWidget", field: "entryUrl" },
@@ -73,22 +67,22 @@ Scope {
     ]
 
     // Each list holds the valid, enabled plugins that declare the kind and an entry for it.
-    readonly property var barWidgets: { root.generation; return root.collect("bar-widget"); }
-    readonly property var settingsPages: { root.generation; return root.collect("settings-page"); }
-    readonly property var commands: { root.generation; return root.collect("command"); }
-    readonly property var panels: { root.generation; return root.collect("panel"); }
-    readonly property var dockItems: { root.generation; return root.collect("dock-item"); }
-    readonly property var desktopWidgets: { root.generation; return root.collect("desktop-widget"); }
-    readonly property var overlays: { root.generation; return root.collect("overlay"); }
-    readonly property var menus: { root.generation; return root.collect("menu"); }
-    readonly property var services: { root.generation; return root.collect("service"); }
-    readonly property var ipcPlugins: { root.generation; return root.collect("ipc"); }
-    readonly property var themes: { root.generation; return root.collect("theme"); }
-    readonly property var controlTiles: { root.generation; return root.collect("control-tile"); }
-    readonly property var searchProviders: { root.generation; return root.collect("search-provider"); }
+    readonly property var barWidgets: { void root.generation; return root.collect("bar-widget"); }
+    readonly property var settingsPages: { void root.generation; return root.collect("settings-page"); }
+    readonly property var commands: { void root.generation; return root.collect("command"); }
+    readonly property var panels: { void root.generation; return root.collect("panel"); }
+    readonly property var dockItems: { void root.generation; return root.collect("dock-item"); }
+    readonly property var desktopWidgets: { void root.generation; return root.collect("desktop-widget"); }
+    readonly property var overlays: { void root.generation; return root.collect("overlay"); }
+    readonly property var menus: { void root.generation; return root.collect("menu"); }
+    readonly property var services: { void root.generation; return root.collect("service"); }
+    readonly property var ipcPlugins: { void root.generation; return root.collect("ipc"); }
+    readonly property var themes: { void root.generation; return root.collect("theme"); }
+    readonly property var controlTiles: { void root.generation; return root.collect("control-tile"); }
+    readonly property var searchProviders: { void root.generation; return root.collect("search-provider"); }
 
     readonly property var barWidgetPlacements: {
-        root.generation;
+        void root.generation;
         var defaults = ({});
         var defaultIndices = ({});
         var widgets = root.barWidgets;

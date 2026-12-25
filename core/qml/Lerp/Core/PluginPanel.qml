@@ -1,3 +1,5 @@
+pragma ComponentBehavior: Bound
+
 import QtQuick
 import Quickshell
 import Quickshell.Wayland
@@ -33,11 +35,13 @@ Scope {
         var kinds = m && Array.isArray(m.kinds) ? m.kinds : [];
         return kinds.indexOf("bar-widget") >= 0;
     }
-    readonly property int barTop: ((Settings.bar && Settings.bar.barHeight) ? Settings.bar.barHeight : 28) + 6
+    readonly property int barTop: (Settings.barTyped.barHeight > 0 ? Settings.barTyped.barHeight : 28) + 6
     readonly property int edgeMargin: 10
     readonly property var activeScreen: scope.anchorScreen || DisplayService.primaryScreen()
-    readonly property int screenWidth: (popoverWinLoader.item && popoverWinLoader.item.width > 0) ? popoverWinLoader.item.width : (scope.activeScreen ? scope.activeScreen.width : 1920)
-    readonly property int screenHeight: (popoverWinLoader.item && popoverWinLoader.item.height > 0) ? popoverWinLoader.item.height : (scope.activeScreen ? scope.activeScreen.height : 1080)
+    readonly property var _popoverWin: popoverWinLoader.item
+    readonly property var _floatWin: floatWinLoader.item
+    readonly property int screenWidth: (scope._popoverWin && scope._popoverWin.width > 0) ? scope._popoverWin.width : (scope.activeScreen ? scope.activeScreen.width : 1920)
+    readonly property int screenHeight: (scope._popoverWin && scope._popoverWin.height > 0) ? scope._popoverWin.height : (scope.activeScreen ? scope.activeScreen.height : 1080)
     readonly property int popoverHeight: Math.max(160, Math.min(scope.wantedHeight, scope.screenHeight - scope.barTop - scope.edgeMargin))
     readonly property int popoverX: {
         var maxX = Math.max(scope.edgeMargin, scope.screenWidth - scope.wantedWidth - scope.edgeMargin);
@@ -49,7 +53,7 @@ Scope {
     }
     readonly property string logTag: "[panel]"
     readonly property var activeLoader: {
-        var w = scope.isPopover ? popoverWinLoader.item : floatWinLoader.item;
+        var w = scope.isPopover ? scope._popoverWin : scope._floatWin;
         return w ? w.entryLoader : null;
     }
 
@@ -81,10 +85,10 @@ Scope {
                 pendingOpen = false;
                 scope.notifyOpen(pendingPayload);
             }
-            if (popoverWinLoader.item) popoverWinLoader.item.focusBox();
+            if (scope._popoverWin) scope._popoverWin.focusBox();
         } else {
             scope.visible = true;
-            var fw = floatWinLoader.item;
+            var fw = scope._floatWin;
             if (fw) {
                 fw.width = scope.wantedWidth;
                 fw.height = scope.wantedHeight;
@@ -125,9 +129,9 @@ Scope {
         id: sizeTimer
         interval: 80
         onTriggered: {
-            if (floatWinLoader.item) {
-                floatWinLoader.item.width = scope.wantedWidth;
-                floatWinLoader.item.height = scope.wantedHeight;
+            if (scope._floatWin) {
+                scope._floatWin.width = scope.wantedWidth;
+                scope._floatWin.height = scope.wantedHeight;
             }
         }
     }

@@ -14,7 +14,7 @@ Scope {
     property string wallpaperPath: ""
     property bool gaming: GamingService.gaming
     property var weather: null
-    readonly property bool darkMode: !(Settings.bar && Settings.bar.darkMode === false)
+    readonly property bool darkMode: (Settings.barTyped || Settings.bar || ({})).darkMode !== false
 
     property string dir: ""
     property var favs: []
@@ -62,7 +62,8 @@ Scope {
     property var screenCovered: ({})
     property var screenFullscreen: ({})
 
-    readonly property bool liveWallGlass: GlassPolicy.mode === "liquid" && (Settings.glass || ({})).liveWallpaper === true
+    readonly property bool liveWallGlass: GlassPolicy.mode === "liquid"
+        && (Settings.glassTyped || Settings.glass || ({})).liveWallpaper === true
     property var glassProxy: ({})
     property var glassProxyFailed: ({})
     property string glassProxyFor: ""
@@ -108,11 +109,16 @@ Scope {
         var prevAppearance = s.appearance
         var prevLight = s.pairLight
         var prevDark = s.pairDark
-        var bar = Settings.bar || ({})
+        var bar = Settings.barTyped || Settings.bar || ({})
         s.applyingStore = true
         for (var i = 0; i < s.storeKeys.length; i++) {
             var key = s.storeKeys[i]
-            if (bar[key] !== undefined) s[s.storeFields[key]] = bar[key]
+            var val = bar[key]
+            if (val !== undefined) {
+                if (key === "wallpaperFavs" && typeof Settings.toJs === "function")
+                    val = Settings.toJs(val)
+                s[s.storeFields[key]] = val
+            }
         }
         s.applyingStore = false
         s.storeReady = true
@@ -430,7 +436,7 @@ Scope {
 
     function wpApplyDone(code) {
         var job = wpApplyProc.job
-        var err = String(wpApplyProc.stderr.text || "").trim()
+        var err = String(wpApplyErr.text || "").trim()
         wpApplyProc.job = null
         if (code !== 0) {
             s.wpStatus = err || "Could not set the wallpaper."
@@ -446,8 +452,8 @@ Scope {
 
     function wpVideoDone(code) {
         var job = setwallProc.job
-        var err = String(setwallProc.stderr.text || "").trim()
-        var out = String(setwallProc.stdout.text || "")
+        var err = String(setwallErr.text || "").trim()
+        var out = String(setwallOut.text || "")
         setwallProc.job = null
         if (code !== 0) {
             s.wpStatus = err || "Could not set the wallpaper."
@@ -641,9 +647,9 @@ Scope {
     Process {
         id: setwallProc
         property var job: null
-        stdout: StdioCollector {}
-        stderr: StdioCollector {}
-        onExited: s.wpVideoDone(exitCode)
+        stdout: StdioCollector { id: setwallOut }
+        stderr: StdioCollector { id: setwallErr }
+        onExited: (exitCode) => s.wpVideoDone(exitCode)
     }
 
     Process {
@@ -657,7 +663,7 @@ Scope {
         id: wpApplyProc
         property var job: null
         stdout: StdioCollector {}
-        stderr: StdioCollector {}
+        stderr: StdioCollector { id: wpApplyErr }
         onExited: (code, status) => {
             s.wpApplyDone(code)
             s.wallpaperApplied()

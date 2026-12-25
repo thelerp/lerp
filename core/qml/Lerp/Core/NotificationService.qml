@@ -2,7 +2,6 @@ pragma Singleton
 
 import QtQuick
 import Quickshell
-import Quickshell.Io
 import Quickshell.Services.Notifications
 import Lerp.Files
 
@@ -72,8 +71,13 @@ Scope {
 
     Connections {
         target: Settings
-        function onNotificationsChanged() { attachTimer.restart(); }
         function onReadyChanged() { attachTimer.restart(); }
+    }
+
+    Connections {
+        target: Settings.notificationsTyped
+        function onNotificationsEnabledChanged() { attachTimer.restart(); }
+        function onNotifDndChanged() { attachTimer.restart(); }
     }
 
     Connections {
@@ -117,12 +121,12 @@ Scope {
 
     function readSettings() {
         if (!Settings.ready) return false;
-        var on = Settings.get("notifications", "notificationsEnabled") !== false;
+        var on = Settings.notificationsTyped.notificationsEnabled;
         if (s.wantEnabled !== on) {
             s.wantEnabled = on;
             if (!on) { s.releaseAllRefs(); s.dropToasts(); }
         }
-        var d = Settings.get("notifications", "notifDnd") === true;
+        var d = Settings.notificationsTyped.notifDnd;
         if (s.dnd !== d) s.dnd = d;
         return true;
     }

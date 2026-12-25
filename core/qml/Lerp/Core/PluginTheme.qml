@@ -15,7 +15,7 @@ QtObject {
     // "" keeps the shell's own tokens even when theme plugins are enabled.
     // A stale selection falls back to the first enabled theme.
     property var descriptor: {
-        Plugins.generation
+        void Plugins.generation
         if (!Settings.ready)
             return null
         var requested = Plugins.themeSelection
@@ -37,14 +37,14 @@ QtObject {
     }
 
     property Loader loader: Loader {
-        id: loader
+        id: themeLoader
         active: root.descriptor !== null && root.loadEnabled
         source: root.descriptor
             ? Plugins.entryUrlWithRev(root.descriptor.id, root.descriptor.themeEntryUrl || "")
             : ""
         onLoaded: root.takeEntry()
         onStatusChanged: {
-            if (loader.status === Loader.Error) {
+            if (themeLoader.status === Loader.Error) {
                 var pid = root.descriptor ? root.descriptor.id : "";
                 console.log("[theme] " + (pid || "?") + " failed to load");
                 if (pid !== "")
@@ -53,8 +53,10 @@ QtObject {
         }
     }
 
+    readonly property var _themeItem: themeLoader.item
+
     property Connections entrySignals: Connections {
-        target: loader.item
+        target: themeLoader.item
         ignoreUnknownSignals: true
         function onPaletteChanged() {
             if (root.themeActive)
@@ -89,21 +91,20 @@ QtObject {
     function captureSnapshot() {
         if (!Settings.ready)
             return
-        var bar = Settings.bar || {}
-        var glass = Settings.glass || {}
-        var tokens = Settings.tokens || {}
+        var bar = Settings.barTyped
+        var glass = Settings.glassTyped
+        var tokens = Settings.tokensTyped
         var defaults = Settings.defaultTokens() || {}
         var snap = {
             accent: bar.accent || "#FF402C",
-            dark: bar.darkMode !== false,
+            dark: bar.darkMode,
             fontFamily: bar.fontFamily || "Inter",
-            reduceMotion: bar.reduceMotion === true,
-            reduceTransparency: glass.reduceTransparency === true
-        }
-        var objectTokens = ["space", "radius", "motion", "type"]
-        for (var i = 0; i < objectTokens.length; i++) {
-            var name = objectTokens[i]
-            snap[name] = ThemeTokens.clone(tokens[name] || defaults[name])
+            reduceMotion: bar.reduceMotion,
+            reduceTransparency: glass.reduceTransparency,
+            space: ThemeTokens.clone(Settings.toJs(tokens.space) || defaults.space),
+            radius: ThemeTokens.clone(Settings.toJs(tokens.radius) || defaults.radius),
+            motion: ThemeTokens.clone(Settings.toJs(tokens.motion) || defaults.motion),
+            type: ThemeTokens.clone(Settings.toJs(tokens.type) || defaults.type)
         }
         root.snapshot = snap
     }
@@ -124,7 +125,7 @@ QtObject {
 
     function takeEntry() {
         root.loadedUrl = root.descriptor ? String(root.descriptor.themeEntryUrl || "") : ""
-        var item = loader.item
+        var item = root._themeItem
         if (!item)
             return
         try {
@@ -136,11 +137,11 @@ QtObject {
     }
 
     function apply() {
-        if (!root.themeTarget || !root.descriptor || !loader.item || loader.status !== Loader.Ready)
+        if (!root.themeTarget || !root.descriptor || !root._themeItem || themeLoader.status !== Loader.Ready)
             return false
         if (root.loadedUrl !== String(root.descriptor.themeEntryUrl || ""))
             return false
-        var clean = ThemeTokens.normalize(loader.item.tokens)
+        var clean = ThemeTokens.normalize(root._themeItem.tokens)
         var names = ThemeTokens.names(clean)
         if (names.length === 0) {
             console.warn("[theme] " + (root.descriptor.id || "?") + " supplied no valid tokens; restoring")
@@ -172,7 +173,7 @@ QtObject {
     }
 
     onThemeTargetChanged: {
-        if (root.themeTarget && root.descriptor && loader.status === Loader.Ready)
+        if (root.themeTarget && root.descriptor && themeLoader.status === Loader.Ready)
             root.apply()
     }
 

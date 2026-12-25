@@ -99,8 +99,7 @@ Scope {
     }
 
     function _resolveSaveDir() {
-        var sys = Settings.system || ({});
-        var dir = sys.screenshotDir ? String(sys.screenshotDir).trim() : "";
+        var dir = Settings.systemTyped.screenshotDir.trim();
         if (dir === "") {
             var desktop = XdgDirs.desktopDir;
             var home = Quickshell.env("HOME") || "";
@@ -298,11 +297,11 @@ Scope {
             shotScreen("");
             return;
         }
-        var sys = Settings.system || ({});
+        var sys = Settings.systemTyped;
         var dir = _resolveSaveDir();
-        var clip = sys.screenshotClipboard !== false;
-        var save = sys.screenshotSave !== false || !clip;
-        var notify = sys.screenshotNotify !== false;
+        var clip = sys.screenshotClipboard;
+        var save = sys.screenshotSave || !clip;
+        var notify = sys.screenshotNotify;
         shotError = "";
         shotErrorVisible = false;
         Quickshell.execDetached([
