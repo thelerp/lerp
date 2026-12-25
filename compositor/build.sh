@@ -59,13 +59,15 @@ fi
 cxx_flags=${HYPRLERP_CXX_FLAGS:--march=native}
 rpath_origin='$ORIGIN/../lib'
 if [ ! -f "$build/CMakeCache.txt" ] || [ "${HYPRLERP_RECONFIGURE:-0}" = 1 ] \
-    || ! grep -Fq "CMAKE_INSTALL_RPATH:STRING=$rpath_origin" "$build/CMakeCache.txt" 2>/dev/null; then
+    || ! grep -Fq "CMAKE_INSTALL_RPATH:STRING=$rpath_origin" "$build/CMakeCache.txt" 2>/dev/null \
+    || ! grep -Fq "CMAKE_INSTALL_RPATH_USE_LINK_PATH:BOOL=ON" "$build/CMakeCache.txt" 2>/dev/null; then
     # shellcheck disable=SC2086
     cmake -S "$src" -B "$build" -G Ninja \
         -DCMAKE_BUILD_TYPE=Release \
         -DCMAKE_CXX_FLAGS="$cxx_flags" \
         -DCMAKE_INSTALL_PREFIX="$prefix" \
         -DCMAKE_INSTALL_RPATH="$rpath_origin" \
+        -DCMAKE_INSTALL_RPATH_USE_LINK_PATH=ON \
         -DCMAKE_BUILD_WITH_INSTALL_RPATH=ON \
         -DCMAKE_EXE_LINKER_FLAGS="$ld_flags" \
         -DCMAKE_SHARED_LINKER_FLAGS="$ld_flags" \
@@ -99,6 +101,17 @@ for pass in 1 2; do
         done
     done
 done
+# Verify the staged Hyprland binary resolves the same libaquamarine it linked against
+# (never silently fall back to an ABI-mismatched /usr/lib copy).
+built_aq=$(sed -n 's/^pkgcfg_lib_aquamarine_dep_aquamarine:FILEPATH=//p' "$build/CMakeCache.txt" 2>/dev/null | head -n 1)
+if [ -n "$built_aq" ] && [ -e "$built_aq" ] && command -v ldd >/dev/null 2>&1; then
+    resolved_aq=$(env -u LD_LIBRARY_PATH ldd "$stage/bin/Hyprland" 2>/dev/null | awk '/libaquamarine\.so/ && $2 == "=>" { print $3; exit }')
+    if [ -z "$resolved_aq" ] || ! cmp -s "$built_aq" "$resolved_aq"; then
+        echo "build.sh: refusing to install — $stage/bin/Hyprland resolved libaquamarine to '${resolved_aq:-missing}', expected copy of '$built_aq'" >&2
+        exit 1
+    fi
+fi
+
 # Drop upstream anime fallback wallpapers (~47 MB); keep lockdead*.png security fallbacks.
 rm -f -- "$stage/share/hypr"/wall*.png
 # Paths baked into installed files (pkg-config) must name the real prefix.
