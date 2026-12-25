@@ -1,0 +1,186 @@
+#!/usr/bin/env python3
+"""Static QML linter for Lerp (lerp/core/qml + mac Look)."""
+import collections
+import concurrent.futures
+import os
+import re
+import shutil
+import subprocess
+import sys
+from pathlib import Path
+
+HDR_RE = re.compile(r"^(Error|Warning|Info):\s+([^:]+):(?:\d+:\d+:)?\s+.*\[([^\]]+)\]\s*$")
+ANY_HDR_RE = re.compile(r"^(Error|Warning|Info):")
+
+
+def find_qmllint() -> str:
+    candidate = os.environ.get("QMLLINT", "/usr/lib/qt6/bin/qmllint")
+    if os.access(candidate, os.X_OK):
+        return candidate
+    found = shutil.which("qmllint")
+    if not found:
+        sys.exit("lint-qml: qmllint not found")
+    return found
+
+
+def sys_qml_dir() -> Path:
+    try:
+        out = subprocess.check_output(["qtpaths6", "--query", "QT_INSTALL_QML"], text=True).strip()
+        if out:
+            return Path(out)
+    except OSError:
+        pass
+    return Path("/usr/lib/qt6/qml")
+
+
+def stage_imports(mac_root: Path) -> Path:
+    cache_home = Path(os.environ.get("XDG_CACHE_HOME", Path.home() / ".cache"))
+    stage = cache_home / "lerp" / "qmllint-imports"
+    (stage / "Look").mkdir(parents=True, exist_ok=True)
+    for src, dst in ((mac_root / "desktop" / "ui", stage / "UI"),
+                     (mac_root / "surface", stage / "Look" / "Surface")):
+        if src.is_dir():
+            if dst.is_symlink() or dst.exists():
+                dst.unlink()
+            dst.symlink_to(src)
+    return stage
+
+
+def collect_qml(roots: list[Path]) -> list[Path]:
+    found: list[Path] = []
+    for p in roots:
+        if p.is_file():
+            found.append(p.resolve())
+        elif p.is_dir():
+            for root, dirs, files in os.walk(p):
+                dirs[:] = sorted(d for d in dirs if d != "tests")
+                for name in sorted(files):
+                    if name.endswith(".qml"):
+                        found.append((Path(root) / name).resolve())
+    return found
+
+
+def bucket_for(rel: str) -> str:
+    parts = rel.split("/")
+    if len(parts) >= 4 and parts[0] == "mac" and parts[2] == "components":
+        return "/".join(parts[:4]) if not parts[3].endswith(".qml") else "mac/desktop/components/*.qml"
+    if len(parts) >= 3:
+        return "/".join(parts[:3]) if not parts[2].endswith(".qml") else "/".join(parts[:2]) + "/*.qml"
+    return rel
+
+
+def main() -> int:
+    lerp_root = Path(__file__).resolve().parent.parent
+    ws_root = lerp_root.parent
+    mac_root = Path(os.environ.get("LERP_MAC_ROOT", ws_root / "mac"))
+
+    summary = False
+    compiler_mode = False
+    positional: list[Path] = []
+    for arg in sys.argv[1:]:
+        if arg == "--summary":
+            summary = True
+        elif arg == "--compiler":
+            compiler_mode = True
+        else:
+            positional.append(Path(arg))
+
+    roots = positional or [
+        lerp_root / "core" / "qml",
+        mac_root / "desktop",
+        mac_root / "surface",
+        mac_root / "lock",
+        mac_root / "greeter",
+    ]
+    files = collect_qml(roots)
+    if not files:
+        print("lint-qml: no QML files found", file=sys.stderr)
+        return 1
+
+    import_args = ["--bare"]
+    for d in (
+        Path.home() / ".local" / "lib" / "qt6" / "qml",
+        lerp_root / "core" / "qml",
+        lerp_root / "core" / "settings-core" / "build" / "qml",
+        lerp_root / "greeter" / "qml",
+        stage_imports(mac_root),
+        sys_qml_dir(),
+    ):
+        if d.is_dir():
+            import_args.extend(["-I", str(d)])
+    if compiler_mode:
+        import_args.append("--compiler=info")
+
+    by_dir: dict[Path, list[str]] = collections.defaultdict(list)
+    for f in files:
+        by_dir[f.parent].append(str(f))
+    batches = [(str(d), flist[i : i + 12]) for d, flist in sorted(by_dir.items()) for i in range(0, len(flist), 12)]
+
+    qmllint = find_qmllint()
+
+    def run_batch(item: tuple[str, list[str]]) -> tuple[int, str]:
+        d, flist = item
+        r = subprocess.run([qmllint, *import_args, "-I", d, *flist], capture_output=True, text=True, errors="replace")
+        return r.returncode, r.stdout + r.stderr
+
+    workers = min(len(batches), os.cpu_count() or 4)
+    with concurrent.futures.ThreadPoolExecutor(max_workers=workers) as ex:
+        results = list(ex.map(run_batch, batches))
+
+    all_output = "".join(out for _, out in results)
+    any_failed = any(rc != 0 for rc, _ in results)
+    ws_prefix = str(ws_root) + "/"
+
+    cat_counts: collections.Counter[tuple[str, str]] = collections.Counter()
+    dir_counts: collections.Counter[str] = collections.Counter()
+    sev_counts: collections.Counter[str] = collections.Counter()
+    file_counts: collections.Counter[str] = collections.Counter()
+
+    for line in all_output.splitlines():
+        m = HDR_RE.match(line)
+        if not m or m.group(1) == "Info":
+            continue
+        sev, fpath, cat = m.group(1), m.group(2), m.group(3)
+        if compiler_mode and cat == "compiler":
+            sev_counts["CompilerInfo"] += 1
+            continue
+        sev_counts[sev] += 1
+        cat_counts[(sev, cat)] += 1
+        rel = fpath[len(ws_prefix) :] if fpath.startswith(ws_prefix) else fpath
+        file_counts[rel] += 1
+        dir_counts[bucket_for(rel)] += 1
+
+    blocking = sev_counts["Error"] + sev_counts["Warning"]
+
+    if summary:
+        print(f"Checked {len(files)} QML files")
+        print(f"Total blocking diagnostics: {blocking} (Errors={sev_counts['Error']}, Warnings={sev_counts['Warning']})")
+        if compiler_mode:
+            print(f"Informational [compiler] hints: {sev_counts['CompilerInfo']}")
+        print("\nBy severity & category:")
+        for (sev, cat), n in cat_counts.most_common():
+            print(f"  {n:5d}  {sev:7s} [{cat}]")
+        print("\nBy directory:")
+        for d, n in dir_counts.most_common():
+            print(f"  {n:5d}  {d}")
+        print("\nTop 20 files:")
+        for f, n in file_counts.most_common(20):
+            print(f"  {n:5d}  {f}")
+        return 1 if blocking > 0 else 0
+
+    if blocking > 0 or (any_failed and not compiler_mode):
+        skip_block = False
+        for line in all_output.splitlines(keepends=True):
+            m = ANY_HDR_RE.match(line)
+            if m:
+                skip_block = m.group(1) == "Info" or (compiler_mode and "[compiler]" in line)
+            if not skip_block:
+                sys.stdout.write(line)
+        return 1
+
+    print(f"lint-qml: OK ({len(files)} QML files checked, 0 errors/warnings)")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
