@@ -1,6 +1,7 @@
 #include "DesktopFiles.h"
 
 #include "FileUtils.h"
+#include "PosixHelpers.h"
 
 #include <QDir>
 #include <QFile>
@@ -508,8 +509,8 @@ bool DesktopFiles::launchDesktopFile(const QString &path) const
             return false;
         QStringList termArgs;
         termArgs << flag << argv;
-        return QProcess::startDetached(termBin, termArgs, workDir);
+        return LerpPosix::startDetachedInAppSlice(termBin, termArgs, workDir);
     }
 
-    return QProcess::startDetached(argv.first(), argv.mid(1), workDir);
+    return LerpPosix::startDetachedInAppSlice(argv.first(), argv.mid(1), workDir);
 }

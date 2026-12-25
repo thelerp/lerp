@@ -5,8 +5,12 @@
 #include <QFile>
 #include <QFileDevice>
 #include <QFileInfo>
+#include <QProcess>
+#include <QProcessEnvironment>
 #include <QSaveFile>
+#include <QStandardPaths>
 #include <QString>
+#include <QStringList>
 
 #include <algorithm>
 #include <cerrno>
@@ -250,6 +254,59 @@ inline bool writeAtomicFile(const QString &path,
         return false;
     }
     return save.commit();
+}
+
+// Launch a detached desktop application outside the shell's systemd service cgroup
+// (in app.slice with normal OOMScoreAdjust) when running under a systemd user service.
+inline bool startDetachedInAppSlice(const QString &program,
+                                    const QStringList &arguments,
+                                    const QString &workingDirectory = QString(),
+                                    const QProcessEnvironment *environment = nullptr)
+{
+    if (program.isEmpty())
+        return false;
+
+    QProcess proc;
+    if (!workingDirectory.isEmpty())
+        proc.setWorkingDirectory(workingDirectory);
+    if (environment)
+        proc.setProcessEnvironment(*environment);
+
+    static const QString systemdRun = QStandardPaths::findExecutable(QStringLiteral("systemd-run"));
+    const bool inSystemdService = !qEnvironmentVariableIsEmpty("INVOCATION_ID")
+        && QFileInfo::exists(QStringLiteral("/run/systemd/system"));
+    const QString runtimeDir = qEnvironmentVariable("XDG_RUNTIME_DIR");
+    const bool hasUserBus = !qEnvironmentVariableIsEmpty("DBUS_SESSION_BUS_ADDRESS")
+        || (!runtimeDir.isEmpty() && QFileInfo::exists(runtimeDir + QStringLiteral("/bus")));
+    const bool alreadyScoped =
+        program == QLatin1String("systemd-run") || program.endsWith(QLatin1String("/systemd-run"));
+
+    if (inSystemdService && hasUserBus && !alreadyScoped && !systemdRun.isEmpty()) {
+        QStringList scopeArgs;
+        scopeArgs.reserve(arguments.size() + 6);
+        scopeArgs << QStringLiteral("--user")
+                  << QStringLiteral("--scope")
+                  << QStringLiteral("--slice=app.slice")
+                  << QStringLiteral("--quiet")
+                  << QStringLiteral("--")
+                  << program;
+        scopeArgs.append(arguments);
+        proc.setProgram(systemdRun);
+        proc.setArguments(scopeArgs);
+        proc.setChildProcessModifier([]() {
+            const int fd = ::open("/proc/self/oom_score_adj", O_WRONLY | O_CLOEXEC);
+            if (fd >= 0) {
+                const auto ignored = ::write(fd, "0", 1);
+                (void)ignored;
+                ::close(fd);
+            }
+        });
+    } else {
+        proc.setProgram(program);
+        proc.setArguments(arguments);
+    }
+
+    return proc.startDetached();
 }
 
 } // namespace LerpPosix

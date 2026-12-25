@@ -376,7 +376,7 @@ bool PortalDialogs::openFolder(const QString &dir)
     };
     for (const char *fm : kFileManagers) {
         const QString exe = QStandardPaths::findExecutable(QString::fromLatin1(fm));
-        if (!exe.isEmpty() && QProcess::startDetached(exe, {targetDir}))
+        if (!exe.isEmpty() && LerpPosix::startDetachedInAppSlice(exe, {targetDir}))
             return true;
     }
 
@@ -411,17 +411,18 @@ bool PortalDialogs::openPath(const QString &path)
     if (lower.endsWith(QLatin1String(".appimage"))) {
         if (fi.isExecutable()) {
             const QString absPath = fi.absoluteFilePath();
-            QProcess proc;
-            proc.setProgram(absPath);
-            proc.setWorkingDirectory(fi.absolutePath());
-            if (QStandardPaths::findExecutable(QStringLiteral("fusermount3")).isEmpty()
-                && QStandardPaths::findExecutable(QStringLiteral("fusermount")).isEmpty()) {
-                QProcessEnvironment env = QProcessEnvironment::systemEnvironment();
+            QProcessEnvironment env;
+            const bool needExtractEnv =
+                QStandardPaths::findExecutable(QStringLiteral("fusermount3")).isEmpty()
+                && QStandardPaths::findExecutable(QStringLiteral("fusermount")).isEmpty();
+            if (needExtractEnv) {
+                env = QProcessEnvironment::systemEnvironment();
                 env.insert(QStringLiteral("APPIMAGE_EXTRACT_AND_RUN"), QStringLiteral("1"));
-                proc.setProcessEnvironment(env);
             }
-            if (proc.startDetached())
+            if (LerpPosix::startDetachedInAppSlice(
+                    absPath, {}, fi.absolutePath(), needExtractEnv ? &env : nullptr)) {
                 return true;
+            }
             LerpDBus::sendDesktopNotification(QStringLiteral("Can't run AppImage"),
                                               path + QStringLiteral(" exited unexpectedly"));
             return false;
