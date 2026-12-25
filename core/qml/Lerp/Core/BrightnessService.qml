@@ -67,9 +67,12 @@ Scope {
 
     function hwKeyboard(d) {
         if (kbdBusy) return;
+        var st = Brightness.kbdBacklightStatus();
+        if (!st || !st.available) return;
+        var cur = Number(st.percent) || 0;
+        var next = Math.max(0, Math.min(100, cur + (d > 0 ? 10 : -10)));
         kbdBusy = true;
-        kbdProc.dir = d > 0 ? "+" : "-";
-        kbdProc.running = true;
+        Brightness.setKbdBacklight(next);
     }
 
     onBrightnessChanged: osdRequested("brightness", brightness)
@@ -78,6 +81,14 @@ Scope {
         target: Brightness
         function onChanged() { root.applyNativeBrightness(); }
         function onSetBrightnessFailed(percent, error) { root.applyBrightnessViaScript(percent); }
+        function onKbdBacklightChanged() {
+            root.kbdBusy = false;
+            var after = Brightness.kbdBacklightStatus();
+            root.osdRequested("keyboard", Math.max(0, Math.min(1, (Number(after.percent) || 0) / 100)));
+        }
+        function onKbdBacklightFailed(percent, error) {
+            root.kbdBusy = false;
+        }
     }
 
     Process {
@@ -119,23 +130,6 @@ Scope {
             }
             root.applyBrightnessViaScript(v);
         }
-    }
-
-    Process {
-        id: kbdProc
-        property string dir: "+"
-        command: ["sh", "-c",
-            "b=\"brightnessctl\"; d=\"*kbd_backlight*\"; "
-            + "$b -q -d \"$d\" set \"10%$1\" 2>/dev/null || exit 1; "
-            + "$b -m -d \"$d\" info 2>/dev/null | awk -F, '{gsub(/%/,\"\",$4); print $4}'",
-            "sh", kbdProc.dir]
-        stdout: StdioCollector {
-            onStreamFinished: {
-                var n = Number(text.trim());
-                if (isFinite(n)) root.osdRequested("keyboard", Math.max(0, Math.min(1, n / 100)));
-            }
-        }
-        onExited: root.kbdBusy = false
     }
 
     Component.onCompleted: {

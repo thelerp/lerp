@@ -64,16 +64,9 @@ Scope {
 
     function refresh() {
         var sock = Hyprland.requestSocketPath || "";
-        if (sock !== "" && typeof HyprlandRequest !== "undefined" && typeof HyprlandRequest.requestAsync === "function") {
-            if (pendingScanId > 0)
-                return;
-            pendingScanId = HyprlandRequest.requestAsync(sock, "j/clients");
+        if (sock === "" || pendingScanId > 0)
             return;
-        }
-        if (!scanProc.running) {
-            scanProc.buf = "";
-            scanProc.running = true;
-        }
+        pendingScanId = HyprlandRequest.requestAsync(sock, "j/clients");
     }
 
     function forceQuitPid(pid, hard) {
@@ -83,7 +76,7 @@ Scope {
         var next = Object.assign({}, signaledPids);
         next[p] = true;
         signaledPids = next;
-        Quickshell.execDetached(["kill", force ? "-KILL" : "-TERM", String(p)]);
+        ProcessInfo.terminatePid(p, force);
         if (mode === "alert" && alertTarget.pid === p)
             close();
         else
@@ -142,17 +135,6 @@ Scope {
             root.pendingScanId = 0;
             if (ok)
                 root.parseClients(reply);
-        }
-    }
-
-    Process {
-        id: scanProc
-        property string buf: ""
-        command: ["hyprctl", "clients", "-j"]
-        stdout: SplitParser { splitMarker: ""; onRead: data => scanProc.buf += data }
-        onExited: {
-            root.parseClients(scanProc.buf);
-            scanProc.buf = "";
         }
     }
 
