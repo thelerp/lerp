@@ -81,6 +81,10 @@ public:
     void handleScreenshotCall(const QString &method,
                               const QVariantList &args,
                               const PortalInvocationPtr &inv);
+    void handleSettingsCall(const QString &method,
+                            const QVariantList &args,
+                            const PortalInvocationPtr &inv);
+    void applySettingsAppearance(const QVariantMap &delta, bool emitSignals);
 
     bool connectShell();
     void dropShell();
@@ -112,7 +116,22 @@ public:
     void injectRdKeysym(const QString &sessionHandle, int keysym, int state);
     void injectRdKeycode(const QString &sessionHandle, int keycode, int state);
 
+private slots:
+    void onLerpSettingsAppearanceChanged(const QVariantMap &delta);
+
 private:
+    void initSettingsPortalAdapter();
+    void loadSettingsAppearanceFromDisk();
+    void hydrateSettingsAppearanceAsync();
+    QVariant portalSettingValue(const QString &ns, const QString &key) const;
+    PortalSettingsMap buildPortalSettingsAll(const QStringList &patterns) const;
+
+    bool m_portalDark = true;
+    QString m_portalAccent;
+    bool m_portalHighContrast = false;
+    bool m_portalReduceMotion = false;
+    QString m_portalVariant = QStringLiteral("mac");
+
     struct GsSession {
         QString appId;
         QMap<QString, PortalStores::ShortcutEntry> shortcuts;

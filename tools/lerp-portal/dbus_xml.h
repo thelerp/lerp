@@ -22,7 +22,10 @@ struct PortalColor {
     double b = 0.0;
 };
 
+using PortalSettingsMap = QMap<QString, QVariantMap>;
+
 Q_DECLARE_METATYPE(PortalColor)
+Q_DECLARE_METATYPE(PortalSettingsMap)
 
 struct PortalFilterRule {
     quint32 type = 0; // 0 = glob, 1 = MIME
@@ -143,6 +146,7 @@ inline constexpr const char *kBgIface = "org.freedesktop.impl.portal.Background"
 inline constexpr const char *kAcIface = "org.freedesktop.impl.portal.AppChooser";
 inline constexpr const char *kFcIface = "org.freedesktop.impl.portal.FileChooser";
 inline constexpr const char *kScIface = "org.freedesktop.impl.portal.Screenshot";
+inline constexpr const char *kSettingsIface = "org.freedesktop.impl.portal.Settings";
 inline constexpr const char *kSsIface = "org.freedesktop.ScreenSaver";
 inline constexpr const char *kSessionIface = "org.freedesktop.impl.portal.Session";
 inline constexpr const char *kRequestIface = "org.freedesktop.impl.portal.Request";
@@ -437,6 +441,31 @@ inline constexpr const char *kRequestInterfaceXml = R"xml(
   </interface>
 )xml";
 
+inline constexpr const char *kSettingsInterfaceXml = R"xml(
+  <interface name="org.freedesktop.impl.portal.Settings">
+    <method name="ReadAll">
+      <arg type="as" name="namespaces" direction="in"/>
+      <arg type="a{sa{sv}}" name="value" direction="out"/>
+    </method>
+    <method name="Read">
+      <arg type="s" name="namespace" direction="in"/>
+      <arg type="s" name="key" direction="in"/>
+      <arg type="v" name="value" direction="out"/>
+    </method>
+    <method name="ReadOne">
+      <arg type="s" name="namespace" direction="in"/>
+      <arg type="s" name="key" direction="in"/>
+      <arg type="v" name="value" direction="out"/>
+    </method>
+    <signal name="SettingChanged">
+      <arg type="s" name="namespace" direction="out"/>
+      <arg type="s" name="key" direction="out"/>
+      <arg type="v" name="value" direction="out"/>
+    </signal>
+    <property name="version" type="u" access="read"/>
+  </interface>
+)xml";
+
 inline QString desktopIntrospectionXml()
 {
     return QString::fromLatin1(kGsInterfaceXml)
@@ -445,7 +474,8 @@ inline QString desktopIntrospectionXml()
         + QString::fromLatin1(kBgInterfaceXml)
         + QString::fromLatin1(kAcInterfaceXml)
         + QString::fromLatin1(kFcInterfaceXml)
-        + QString::fromLatin1(kScInterfaceXml);
+        + QString::fromLatin1(kScInterfaceXml)
+        + QString::fromLatin1(kSettingsInterfaceXml);
 }
 
 inline bool isRdNoopMethod(const QString &method)
