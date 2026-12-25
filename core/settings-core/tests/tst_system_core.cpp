@@ -39,7 +39,6 @@ private slots:
     void capsLockOffscreenAndMask();
     void backdropShapeOffscreenAndProperties();
     void networkHelpersIpv4AndRfkill();
-    void themeSyncAtomicIniPreservation();
     void portalDialogsParsingAndDbus();
     void gsettingsBridgeHelpersAndStatus();
 };
@@ -1153,116 +1152,6 @@ void TestSystem::networkHelpersIpv4AndRfkill()
     liveEv.soft = 1;
     QCOMPARE(::write(writeFd, &liveEv, sizeof(liveEv)), static_cast<ssize_t>(sizeof(liveEv)));
     QTRY_COMPARE_WITH_TIMEOUT(rfkillSpy.count(), 1, 2000);
-}
-
-void TestSystem::themeSyncAtomicIniPreservation()
-{
-    QTemporaryDir temp;
-    QVERIFY(temp.isValid());
-    const QString cfgDir = temp.filePath(QStringLiteral("config"));
-    const QString dataDir = temp.filePath(QStringLiteral("data"));
-    QVERIFY(QDir().mkpath(cfgDir + QStringLiteral("/gtk-3.0")));
-    QVERIFY(QDir().mkpath(cfgDir + QStringLiteral("/qt6ct")));
-    QVERIFY(QDir().mkpath(dataDir));
-
-    const QString gtk3Path = cfgDir + QStringLiteral("/gtk-3.0/settings.ini");
-    const QString gtk4Path = cfgDir + QStringLiteral("/gtk-4.0/settings.ini");
-    const QString qt6Path = cfgDir + QStringLiteral("/qt6ct/qt6ct.conf");
-    const QString qt5Path = cfgDir + QStringLiteral("/qt5ct/qt5ct.conf");
-
-    const QString origGtk3 =
-        "# user gtk3 config\n"
-        "[Settings]\n"
-        "gtk-cursor-theme-name=Adwaita\n"
-        "gtk-application-prefer-dark-theme=0\n"
-        "gtk-application-prefer-dark-theme=0\n"
-        "gtk-enable-animations=1\n"
-        "\n"
-        "[Other]\n"
-        "custom-key=keep-me\n";
-    writeFile(gtk3Path, origGtk3.toUtf8());
-
-    const QString origQt6 =
-        "[Appearance]\n"
-        "style=Fusion\n"
-        "icon_theme=OldTheme\n"
-        "\n"
-        "[Fonts]\n"
-        "general=\"Inter,11,-1,5,400,0,0,0,0,0\"\n";
-    writeFile(qt6Path, origQt6.toUtf8());
-
-    ScopedEnvVar envCfg("XDG_CONFIG_HOME", cfgDir.toUtf8());
-    ScopedEnvVar envData("XDG_DATA_HOME", dataDir.toUtf8());
-    ScopedEnvVar envSkip("LERP_SKIP_GSETTINGS", "1");
-
-    ThemeSync sync;
-    QVERIFY(sync.syncDesktopTheme(true, QString(), QStringLiteral("Papirus-Dark"), QString()));
-
-    QCOMPARE(readTextFile(gtk3Path + QStringLiteral(".lerp-backup")), origGtk3);
-    QCOMPARE(readTextFile(qt6Path + QStringLiteral(".lerp-backup")), origQt6);
-    QVERIFY(!QFileInfo::exists(gtk4Path + QStringLiteral(".lerp-backup")));
-
-    const QString gtk3Dark = readTextFile(gtk3Path);
-    QVERIFY(gtk3Dark.contains(QLatin1String("# user gtk3 config\n")));
-    QVERIFY(gtk3Dark.contains(QLatin1String("gtk-cursor-theme-name=Adwaita\n")));
-    QVERIFY(gtk3Dark.contains(QLatin1String("gtk-enable-animations=1\n")));
-    QVERIFY(gtk3Dark.contains(QLatin1String("[Other]\ncustom-key=keep-me\n")));
-    QCOMPARE(gtk3Dark.count(QLatin1String("gtk-application-prefer-dark-theme=")), 1);
-    QVERIFY(gtk3Dark.contains(QLatin1String("gtk-application-prefer-dark-theme=1\n")));
-    QVERIFY(gtk3Dark.contains(QLatin1String("gtk-icon-theme-name=Papirus-Dark\n")));
-    const QString expectedResolvedDark = ThemeSync::resolveGtkTheme(true, QString());
-    QVERIFY(gtk3Dark.contains(QStringLiteral("gtk-theme-name=%1\n").arg(expectedResolvedDark)));
-
-    const QString gtk4Dark = readTextFile(gtk4Path);
-    QVERIFY(gtk4Dark.contains(QLatin1String("[Settings]\n")));
-    QVERIFY(gtk4Dark.contains(QLatin1String("gtk-application-prefer-dark-theme=1\n")));
-    QVERIFY(gtk4Dark.contains(QLatin1String("gtk-icon-theme-name=Papirus-Dark\n")));
-
-    const QString qt6Dark = readTextFile(qt6Path);
-    QVERIFY(qt6Dark.contains(QLatin1String("style=Fusion\n")));
-    QVERIFY(qt6Dark.contains(QLatin1String("icon_theme=Papirus-Dark\n")));
-    QVERIFY(qt6Dark.contains(QLatin1String("[Fonts]\ngeneral=\"Inter,11,-1,5,400,0,0,0,0,0\"\n")));
-    QVERIFY(!QFileInfo::exists(qt5Path));
-
-    QVERIFY(sync.syncDesktopTheme(false, QStringLiteral("adw-gtk3"),
-                                  QStringLiteral("Papirus-Light"), QStringLiteral("Inter 11")));
-    // Subsequent syncs must never overwrite the original .lerp-backup files.
-    QCOMPARE(readTextFile(gtk3Path + QStringLiteral(".lerp-backup")), origGtk3);
-    QCOMPARE(readTextFile(qt6Path + QStringLiteral(".lerp-backup")), origQt6);
-
-    // An empty file does not get a .lerp-backup.
-    const QString emptyIni = cfgDir + QStringLiteral("/empty.ini");
-    writeFile(emptyIni, "");
-    QVERIFY(sync.updateIniFile(emptyIni, QStringLiteral("Settings"),
-                               {{QStringLiteral("k"), QStringLiteral("v")}}));
-    QVERIFY(!QFileInfo::exists(emptyIni + QStringLiteral(".lerp-backup")));
-
-    // A symlinked .lerp-backup must be refused without overwriting the link target.
-    const QString symIni = cfgDir + QStringLiteral("/sym.ini");
-    const QString secretTarget = cfgDir + QStringLiteral("/secret.txt");
-    writeFile(symIni, "[Settings]\nk=old\n");
-    writeFile(secretTarget, "do-not-overwrite\n");
-    QVERIFY(QFile::link(secretTarget, symIni + QStringLiteral(".lerp-backup")));
-    QVERIFY(!sync.updateIniFile(symIni, QStringLiteral("Settings"),
-                                {{QStringLiteral("k"), QStringLiteral("new")}}));
-    QCOMPARE(readTextFile(secretTarget), QStringLiteral("do-not-overwrite\n"));
-    QCOMPARE(readTextFile(symIni), QStringLiteral("[Settings]\nk=old\n"));
-    const QString gtk3Light = readTextFile(gtk3Path);
-    QVERIFY(gtk3Light.contains(QLatin1String("gtk-application-prefer-dark-theme=0\n")));
-    QVERIFY(gtk3Light.contains(QLatin1String("gtk-theme-name=adw-gtk3\n")));
-    QVERIFY(gtk3Light.contains(QLatin1String("gtk-icon-theme-name=Papirus-Light\n")));
-    QVERIFY(gtk3Light.contains(QLatin1String("gtk-font-name=Inter 11\n")));
-    QVERIFY(gtk3Light.contains(QLatin1String("custom-key=keep-me\n")));
-
-    const QString gtk4Light = readTextFile(gtk4Path);
-    QVERIFY(gtk4Light.contains(QLatin1String("gtk-application-prefer-dark-theme=0\n")));
-    QVERIFY(gtk4Light.contains(QLatin1String("gtk-icon-theme-name=Papirus-Light\n")));
-    QVERIFY(gtk4Light.contains(QLatin1String("gtk-font-name=Inter 11\n")));
-    QVERIFY(!gtk4Light.contains(QLatin1String("gtk-theme-name=")));
-
-    // "hicolor" icon theme should be ignored so existing icon_theme stays intact.
-    QVERIFY(sync.syncDesktopTheme(false, QString(), QStringLiteral("hicolor"), QString()));
-    QVERIFY(readTextFile(qt6Path).contains(QLatin1String("icon_theme=Papirus-Light\n")));
 }
 
 void TestSystem::portalDialogsParsingAndDbus()

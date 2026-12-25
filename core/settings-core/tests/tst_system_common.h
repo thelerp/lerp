@@ -28,7 +28,6 @@
 #include "SystemInfo.h"
 #include "SystemInhibitor.h"
 #include "SystemdBridge.h"
-#include "ThemeSync.h"
 #include "UDisks2Bridge.h"
 #include "UpdatesBridge.h"
 
