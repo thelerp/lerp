@@ -1,5 +1,5 @@
 #!/bin/sh
-# Accessibility helpers via the running Lerp shell's config IPC (never writes config.json directly).
+# Accessibility helpers via lerp-settingsd (`lerp-config-ctl`, never writes config.json directly).
 set -eu
 
 _bin_home=${XDG_BIN_HOME:-${HOME:-}/.local/bin}
@@ -10,8 +10,6 @@ if [ -n "${HOME:-}" ]; then
     esac
 fi
 
-NAME="${LERP_NAME:-Lerp}"
-
 die() {
     printf '%s\n' "lerp-a11y: $1" >&2
     exit "${2:-1}"
@@ -21,25 +19,28 @@ usage() {
     cat <<'EOF'
 Usage: lerp-a11y <command> [value]
 
-  status                         show the accessibility state of the shell
+  status                         show the accessibility state
   orca                           launch Orca (fails cleanly when not installed)
   high-contrast on|off|toggle    switch the high-contrast UI tokens
   reduce-motion on|off|toggle    switch reduced motion
   --help                         show this help
 
-The shell must be running for the setting commands. See also:
+See also:
   lerp-ime status            input method status
 EOF
 }
 
-shell_get() {
-    qs -c "$NAME" ipc call config get bar "$1" 2>/dev/null
+has_settingsd() {
+    command -v lerp-config-ctl >/dev/null 2>&1 && lerp-config-ctl ping >/dev/null 2>&1
 }
 
-shell_set() {
-    result=$(qs -c "$NAME" ipc call config set bar "$1" "$2" 2>/dev/null) ||
-        die "could not write $1; is Lerp running?"
-    [ "$result" != false ] || die "the shell rejected $1"
+a11y_get() {
+    lerp-config-ctl get appearance "$1" 2>/dev/null
+}
+
+a11y_set() {
+    lerp-config-ctl set appearance "$1" "$2" 2>/dev/null ||
+        die "could not write $1 via lerp-settingsd"
 }
 
 bool_label() {
@@ -51,22 +52,14 @@ bool_label() {
 }
 
 status() {
-    hc=''
-    if command -v qs >/dev/null 2>&1; then
-        hc=$(shell_get highContrast || true)
-    fi
-    if [ -n "$hc" ]; then
-        printf 'shell: running (%s)\n' "$NAME"
-        printf 'high contrast: %s\n' "$(bool_label "$hc")"
-        printf 'reduce motion: %s\n' "$(bool_label "$(shell_get reduceMotion || true)")"
+    if has_settingsd; then
+        printf 'settingsd: running\n'
+        printf 'high contrast: %s\n' "$(bool_label "$(a11y_get highContrast || true)")"
+        printf 'reduce motion: %s\n' "$(bool_label "$(a11y_get reduceMotion || true)")"
     else
-        if command -v qs >/dev/null 2>&1; then
-            printf 'shell: not running (%s)\n' "$NAME"
-        else
-            printf 'shell: qs not found\n'
-        fi
-        printf 'high contrast: unknown (Lerp is not running)\n'
-        printf 'reduce motion: unknown (Lerp is not running)\n'
+        printf 'settingsd: not running\n'
+        printf 'high contrast: unknown (lerp-settingsd is not running)\n'
+        printf 'reduce motion: unknown (lerp-settingsd is not running)\n'
     fi
     if command -v orca >/dev/null 2>&1; then
         printf 'orca: installed\n'
@@ -86,19 +79,18 @@ set_switch() {
             exit 2
             ;;
     esac
-    command -v qs >/dev/null 2>&1 && [ -n "$(shell_get highContrast)" ] ||
-        die "Lerp is not running (no IPC endpoint for $NAME)."
+    has_settingsd || die "lerp-settingsd is not running."
     if [ "$value" = toggle ]; then
-        current=$(shell_get "$key") || exit 1
+        current=$(a11y_get "$key") || exit 1
         case "$current" in
             true) value=off ;;
             false) value=on ;;
-            *) die "cannot read $key from the shell." ;;
+            *) die "cannot read $key from lerp-settingsd." ;;
         esac
     fi
     bool=false
     [ "$value" = on ] && bool=true
-    shell_set "$key" "$bool"
+    a11y_set "$key" "$bool"
     printf '%s: %s\n' "$label" "$value"
 }
 
@@ -106,30 +98,22 @@ case "${1:-}" in
     --help|-h|help)
         usage
         ;;
-    status)
+    ""|status)
         status
         ;;
     orca)
-        shift
-        command -v orca >/dev/null 2>&1 ||
-            die "orca is not installed. Install the Orca screen reader (package: orca)."
-        exec orca "$@"
+        command -v orca >/dev/null 2>&1 || die "orca is not installed; install your distro's orca package to enable screen reading."
+        exec orca
         ;;
     high-contrast)
-        shift
-        set_switch highContrast "${1:-}" high-contrast
+        [ $# -eq 2 ] || { printf '%s\n' "usage: lerp-a11y high-contrast on|off|toggle" >&2; exit 2; }
+        set_switch highContrast "$2" high-contrast
         ;;
     reduce-motion)
-        shift
-        set_switch reduceMotion "${1:-}" reduce-motion
-        ;;
-    "")
-        usage >&2
-        exit 2
+        [ $# -eq 2 ] || { printf '%s\n' "usage: lerp-a11y reduce-motion on|off|toggle" >&2; exit 2; }
+        set_switch reduceMotion "$2" reduce-motion
         ;;
     *)
-        printf '%s\n' "lerp-a11y: unknown command: $1" >&2
-        usage >&2
-        exit 2
+        die "unknown command: $1 (try: lerp-a11y --help)" 2
         ;;
 esac

@@ -76,13 +76,14 @@ bind_out=$(env -i HOME="$TMP/p-home" XDG_CONFIG_HOME="$TMP/cfg70" LERP_HYPR_CONF
 # 3. hyprland.lua: no forced en_US.UTF-8, no gsettings mutation, allow_session_lock_restore in VM.
 mkdir -p "$TMP/hlcfg/conf.d" "$TMP/hlstate/lerp"
 cp "$ROOT/config/hypr/lerp-paths.lua" "$TMP/hlcfg/lerp-paths.lua"
+cp "$ROOT/config/hypr/lerp-apply.lua" "$TMP/hlcfg/lerp-apply.lua"
 cp "$ROOT/config/hypr/lerp.lua" "$TMP/hlcfg/lerp.lua"
 cp "$ROOT/config/hypr/hyprland.lua" "$TMP/hlcfg/hyprland.lua"
 printf '%s\n' '-- stub' > "$TMP/hlcfg/conf.d/00-stub.lua"
 cat > "$TMP/harness-hl.lua" <<'LUA'
 local orig_require = require
 function require(mod)
-    if mod:match("/%*%.lua$") then return end
+    if mod:match("%*%.lua$") then return end
     if mod:match("%.lua$") then return dofile(mod) end
     return orig_require(mod)
 end

@@ -1,5 +1,5 @@
 #!/bin/sh
-# Launch, raise, or toggle the standalone LerpSettings app.
+# Launch native C++23 Lerp System Settings (via lerpkit-pool or standalone worker).
 set -eu
 
 _bin_home=${XDG_BIN_HOME:-${HOME:-}/.local/bin}
@@ -9,166 +9,33 @@ if [ -n "${HOME:-}" ]; then
         *) PATH="$_bin_home:${PATH:-/usr/local/bin:/usr/bin:/bin}"; export PATH ;;
     esac
 fi
-_rt_path=""
-for _rt_bin in \
-    "${LERP_RUNTIME_PREFIX:+$LERP_RUNTIME_PREFIX/bin}" \
-    /usr/lib/quicklerp/bin \
-    /opt/lerp/current/bin; do
-    [ -n "$_rt_bin" ] && [ -d "$_rt_bin" ] && _rt_path="${_rt_path:+$_rt_path:}$_rt_bin"
-done
-if [ -n "$_rt_path" ]; then
-    if [ -n "${HOME:-}" ]; then
-        PATH="$_bin_home:${_rt_path}:${PATH:-/usr/local/bin:/usr/bin:/bin}"
-    else
-        PATH="${_rt_path}:${PATH:-/usr/local/bin:/usr/bin:/bin}"
+
+find_tool() {
+    name=$1
+    if [ -x "$_bin_home/$name" ]; then
+        printf '%s\n' "$_bin_home/$name"
+        return 0
     fi
-    export PATH
-fi
-
-QSG_DISTANCEFIELD_ANTIALIASING=${QSG_DISTANCEFIELD_ANTIALIASING:-gray}
-export QSG_DISTANCEFIELD_ANTIALIASING
-
-MALLOC_CONF=${MALLOC_CONF:-narenas:2,dirty_decay_ms:1000,muzzy_decay_ms:1000}
-export MALLOC_CONF
-
-QSG_NO_DEPTH_BUFFER=${QSG_NO_DEPTH_BUFFER-1}
-export QSG_NO_DEPTH_BUFFER
-
-if command -v locale >/dev/null 2>&1; then
-    _lerp_loc_err=$(locale charmap 2>&1 >/dev/null || true)
-    _lerp_charmap=$(locale charmap 2>/dev/null || true)
-    case "$_lerp_charmap" in
-        UTF-8|utf8|UTF8)
-            if [ -n "$_lerp_loc_err" ]; then
-                export LC_ALL=C.UTF-8 LANG=C.UTF-8
-            fi
-            ;;
-        *)
-            export LC_ALL=C.UTF-8 LANG=C.UTF-8
-            ;;
-    esac
-fi
-
-pane=""
-mode="open"
-case "${1:-}" in
-    --pane|-p) pane="${2:-}"; shift 2 ;;
-    --toggle) mode="toggle"; shift ;;
-esac
-
-warn() {
-    printf '%s\n' "lerp-settings: warning: $1" >&2
+    if _found=$(command -v "$name" 2>/dev/null) && [ -x "$_found" ]; then
+        printf '%s\n' "$_found"
+        return 0
+    fi
+    for _cand in "/usr/bin/$name" "/opt/lerp/current/bin/$name"; do
+        if [ -x "$_cand" ]; then
+            printf '%s\n' "$_cand"
+            return 0
+        fi
+    done
+    return 1
 }
 
-# Fast path: talk to a running instance in one IPC call without cold-start checks.
-try_ipc() {
-    if [ "$mode" = "toggle" ]; then
-        qs -c LerpSettings ipc call settingsapp toggle >/dev/null 2>&1
-    elif [ -n "$pane" ]; then
-        qs -c LerpSettings ipc call settingsapp pane "$pane" >/dev/null 2>&1
-    else
-        qs -c LerpSettings ipc call settingsapp open >/dev/null 2>&1
-    fi
-}
-
-if ! command -v pgrep >/dev/null 2>&1 \
-   || pgrep -u "$(id -u)" -f '(^|/)(qs|quickshell)( .*)? (-c|--config) LerpSettings( |$)' >/dev/null 2>&1; then
-    if try_ipc; then
-        exit 0
-    fi
+if launcher=$(find_tool lerpkit-launch); then
+    exec "$launcher" settings "$@"
 fi
 
-# Keep in sync with `//@ pragma AppId` in LerpSettings/shell.qml and the desktop entry.
-APP_ID="org.lerp.Settings"
-DESKTOP_ID="$APP_ID.desktop"
-QS_APP_ID="$APP_ID"
-export QS_APP_ID
-
-DATA="${XDG_DATA_HOME:-$HOME/.local/share}"
-CONF="${XDG_CONFIG_HOME:-$HOME/.config}"
-
-case "$0" in
-    */*) _self_dir=$(CDPATH='' cd -- "${0%/*}" && pwd) ;;
-    *) _self_dir=$PWD ;;
-esac
-for _c in \
-    "$(CDPATH='' cd -- "$_self_dir/.." 2>/dev/null && pwd)/lib/lerp-common.sh" \
-    "$DATA/lerp/lib/lerp-common.sh" \
-    "${LERP_DESKTOP_DIR:+$LERP_DESKTOP_DIR/share/lerp/lib/lerp-common.sh}" \
-    "/usr/share/lerp/lib/lerp-common.sh" \
-    "/opt/lerp/desktop/share/lerp/lib/lerp-common.sh" \
-    "/opt/lerp/current/share/lerp/lib/lerp-common.sh"; do
-    if [ -n "$_c" ] && [ -r "$_c" ]; then
-        # shellcheck source=/dev/null
-        . "$_c"
-        break
-    fi
-done
-
-# Warn rather than abort if the portal desktop entry is missing or mismatched.
-portal_dirs="${XDG_DATA_DIRS:-/usr/local/share:/usr/share}"
-entry=""
-old_ifs=$IFS
-IFS=:
-for dir in "$DATA/applications" $portal_dirs; do
-    [ -n "$dir" ] || continue
-    if [ -f "$dir/$DESKTOP_ID" ]; then
-        entry="$dir/$DESKTOP_ID"
-        break
-    fi
-done
-IFS=$old_ifs
-if [ -z "$entry" ]; then
-    warn "$DESKTOP_ID is not installed; the desktop portal cannot resolve $APP_ID"
-else
-    wmclass=""
-    exec_line=""
-    while IFS= read -r line; do
-        case "$line" in
-            StartupWMClass=*) [ -n "$wmclass" ] || wmclass=${line#StartupWMClass=} ;;
-            Exec=*) [ -n "$exec_line" ] || exec_line=${line#Exec=} ;;
-        esac
-        [ -n "$wmclass" ] && [ -n "$exec_line" ] && break
-    done <"$entry"
-    if [ -n "$wmclass" ] && [ "$wmclass" != "$APP_ID" ]; then
-        warn "$entry sets StartupWMClass=$wmclass, expected $APP_ID"
-    fi
-    # xdg-desktop-portal resolves Exec with a minimal PATH (no $XDG_BIN_HOME).
-    exec_prog=${exec_line%% *}
-    if [ -n "$exec_prog" ] \
-       && ! PATH=/usr/local/bin:/usr/bin command -v "$exec_prog" >/dev/null 2>&1; then
-        warn "$entry starts with '$exec_prog', which the portal PATH cannot resolve"
-    fi
+if worker=$(find_tool lerpkit-worker); then
+    exec "$worker" --standalone settings "$@"
 fi
 
-lerp_link_ui "$CONF/quickshell/Lerp/ui" "$DATA/lerp/qml" 0 2>/dev/null || true
-QML_IMPORT_PATH="$DATA/lerp/qml${QML_IMPORT_PATH:+:$QML_IMPORT_PATH}"
-for _qml_dir in \
-    "${LERP_RUNTIME_PREFIX:+$LERP_RUNTIME_PREFIX/qml}" \
-    /usr/lib/lerp/qml \
-    /usr/share/lerp/qml \
-    /opt/lerp/current/qml; do
-    [ -n "$_qml_dir" ] && [ -d "$_qml_dir" ] || continue
-    case ":$QML_IMPORT_PATH:" in
-        *":$_qml_dir:"*) ;;
-        *) QML_IMPORT_PATH="${QML_IMPORT_PATH}:$_qml_dir" ;;
-    esac
-done
-export QML_IMPORT_PATH
-LERP_SETTINGS_READ_ONLY=1
-export LERP_SETTINGS_READ_ONLY
-
-# Adopt the live Hyprland socket if launched from a stale environment.
-_rt=${XDG_RUNTIME_DIR:-/run/user/$(id -u)}
-if [ -z "${HYPRLAND_INSTANCE_SIGNATURE:-}" ] \
-   || [ ! -S "$_rt/hypr/$HYPRLAND_INSTANCE_SIGNATURE/.socket.sock" ]; then
-    if _sig=$(lerp_find_hypr_sig "$_rt"); then
-        HYPRLAND_INSTANCE_SIGNATURE="$_sig"
-        export HYPRLAND_INSTANCE_SIGNATURE
-    fi
-fi
-
-if [ -n "$pane" ]; then
-    LERP_SETTINGS_PANE="$pane" exec qs -c LerpSettings
-fi
-exec qs -c LerpSettings
+printf '%s\n' "lerp-settings: neither lerpkit-launch nor lerpkit-worker found" >&2
+exit 1
