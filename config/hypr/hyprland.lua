@@ -1,11 +1,17 @@
--- Hyprland entry point: conf.d/*.lua, native titlebars, lerp.lua, user block last.
+-- Hyprland entry point:
+--   1. conf.d/[0-8]*.lua (engine defaults; 99-local.lua explicitly excluded)
+--   2. look.lua (active Look overrides, after 50-look-and-feel.lua)
+--   3. lerp.lua (session binds, glass layer rules, watchdog)
+--   4. lerp-apply.lua (canonical GUI JSON state on Frame 0, zero D-Bus)
+--   5. conf.d/99-local.lua + preserved user block ALWAYS LAST (single execution)
 
 local home = os.getenv("HOME") or ""
 local config_home = os.getenv("XDG_CONFIG_HOME") or (home .. "/.config")
 local hypr_dir = os.getenv("LERP_HYPR_CONFIG_DIR") or (config_home .. "/hypr")
 local Paths = dofile(hypr_dir .. "/lerp-paths.lua")
 
-require(hypr_dir .. "/conf.d/*.lua")
+require(hypr_dir .. "/conf.d/[0-8]*.lua")
+pcall(require, hypr_dir .. "/look.lua")
 
 local function read_file(path)
     local file = io.open(path, "r")
@@ -37,10 +43,6 @@ if not windows_disabled then
 end
 
 require(hypr_dir .. "/lerp.lua")
-
-if not windows_disabled then
-    hl.exec_cmd("sh '" .. Paths.bin("lerp-titlebars"):gsub("'", "'\\''") .. "'")
-end
 
 hl.bind("SUPER + SHIFT + W", hl.dsp.exec_cmd("sh '" .. Paths.bin("hypr-titlebars"):gsub("'", "'\\''") .. "'"))
 hl.bind("SUPER + SHIFT + B", hl.dsp.global("lerp:bar-toggle"))
@@ -168,57 +170,18 @@ if type(hl.timer) == "function" then
     end, { timeout = 6000, type = "repeat" })
 end
 
--- User shortcut overrides managed by Lerp Settings.
-pcall(dofile, Paths.config("lerp/shortcuts.lua"))
-
--- Persisted display rules saved by Lerp Settings (before the user block so manual overrides still win).
-local function normalize_display_mode(raw)
-    if type(raw) ~= "string" then return nil end
-    local trimmed = raw:match("^%s*(.-)%s*$")
-    local lower = trimmed:lower()
-    if lower == "preferred" or lower == "highres" or lower == "highrr" or lower == "auto" then
-        return trimmed
-    end
-    local stripped = trimmed:gsub("[Hh][Zz]$", "")
-    local w, h, rr = stripped:match("^(%d+)x(%d+)@(%d+%.%d+)$")
-    if not w then
-        w, h, rr = stripped:match("^(%d+)x(%d+)@(%d+)$")
-    end
-    if not w then return nil end
-    local rate = tonumber(rr)
-    if not rate or rate <= 0 then return nil end
-    return string.format("%sx%s@%.2f", w, h, rate)
+-- Canonical GUI settings, shortcuts, and displays applied synchronously on Frame 0
+-- via built-in glaze JSON (`hl.json.decode`), before user overrides so 99-local.lua wins.
+local LerpApply = dofile(hypr_dir .. "/lerp-apply.lua")
+if type(LerpApply) == "table" and type(LerpApply.boot) == "function" then
+    pcall(LerpApply.boot)
+end
+if type(LerpApply) == "table" and type(LerpApply.track_user_monitors) == "function" then
+    pcall(LerpApply.track_user_monitors)
 end
 
-local function apply_saved_displays()
-    if not (hl.json and hl.json.decode) then return end
-    local text = read_file(Paths.state("lerp/displays.json"))
-    if not text or text == "" then return end
-    local data = hl.json.decode(text)
-    if type(data) ~= "table" or type(data.modes) ~= "table" then return end
-    local geometries = type(data.geometry) == "table" and data.geometry or {}
-    local outputs = {}
-    for output in pairs(data.modes) do
-        if type(output) == "string" and output ~= "" then
-            outputs[#outputs + 1] = output
-        end
-    end
-    table.sort(outputs)
-    for _, output in ipairs(outputs) do
-        local mode = normalize_display_mode(data.modes[output])
-        if mode then
-            local g = type(geometries[output]) == "table" and geometries[output] or {}
-            local pos = type(g.pos) == "string" and g.pos:match("^%s*(.-)%s*$") or ""
-            if pos ~= "auto" and not pos:match("^%-?%d+x%-?%d+$") then
-                pos = "auto"
-            end
-            local scale = type(g.scale) == "number" and g.scale == g.scale and g.scale > 0 and g.scale < math.huge and g.scale or 1
-            pcall(hl.monitor, { output = output, mode = mode, position = pos, scale = scale })
-        end
-    end
-end
-
-pcall(apply_saved_displays)
+-- Power-user overrides ALWAYS LAST (single execution, never edited by GUI).
+pcall(require, hypr_dir .. "/conf.d/99-local.lua")
 
 -- >>> Lerp user block >>>
 -- Runs last and survives installer updates. Keep machine overrides here or in conf.d/99-local.lua.
