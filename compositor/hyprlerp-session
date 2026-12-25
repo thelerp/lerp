@@ -179,6 +179,9 @@ prepare_user_session() {
 cleanup_user_session() {
     [ "$_lerp_top_level" = 1 ] || return 0
     if command -v systemctl >/dev/null 2>&1; then
+        # Stop lerp-settingsd synchronously so logout/re-login releases the
+        # config lock and admin socket cleanly before the next session starts.
+        systemctl --user stop lerp-settingsd.service 2>/dev/null || true
         systemctl --user stop --no-block \
             lerp-session.target \
             lerp-portal-globalshortcuts.service \
