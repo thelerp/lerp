@@ -3,7 +3,7 @@
 #include <QObject>
 #include <QStringList>
 #include <QVariantList>
-#include <QtQml/qqmlregistration.h>
+#include "LerpQmlCompat.h"
 
 class QFileSystemWatcher;
 class QTimer;

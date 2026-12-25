@@ -10,13 +10,13 @@
 #include <QString>
 #include <QStringList>
 #include <QVariantMap>
-#include <QtQml/qqmlregistration.h>
+#include "LerpQmlCompat.h"
 
 #include <functional>
 
 class QTimer;
 
-// LerpSettingsBackend.SystemdBridge: native D-Bus bridge for systemd timedate1,
+// SystemdBridge: native D-Bus bridge for systemd timedate1,
 // hostname1, locale1, and systemd1 unit state and control.
 // All privileged mutations use async D-Bus calls with interactive Polkit
 // authorization enabled so the UI thread never blocks.

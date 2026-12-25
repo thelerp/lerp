@@ -3,7 +3,7 @@
 #include <QHash>
 #include <QObject>
 #include <QString>
-#include <QtQml/qqmlregistration.h>
+#include "LerpQmlCompat.h"
 
 // LerpSystem.HyprlandRequest: synchronous and asynchronous requests to Hyprland's IPC socket.
 class HyprlandRequest : public QObject

@@ -10,11 +10,11 @@
 #include <QStringList>
 #include <QVariantList>
 #include <QVariantMap>
-#include <QtQml/qqmlregistration.h>
+#include "LerpQmlCompat.h"
 
 class QTimer;
 
-// LerpSettingsBackend.NetworkBridge: native QtDBus client for NetworkManager.
+// NetworkBridge: native QtDBus client for NetworkManager.
 // Connects lazily on first query or mutation so idle overhead is zero.
 // LERP_NETWORK_BUS=session selects the session bus for tests;
 // LERP_NM_SERVICE overrides the D-Bus service name for tests.

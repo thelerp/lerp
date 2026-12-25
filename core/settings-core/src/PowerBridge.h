@@ -7,7 +7,7 @@
 #include <QString>
 #include <QStringList>
 #include <QVariantMap>
-#include <QtQml/qqmlregistration.h>
+#include "LerpQmlCompat.h"
 
 // LerpSystem.PowerBridge: native sysfs battery inspection, UPower charge history
 // and EnableChargeThreshold via QtDBus (with validated pkexec tee fallback), and

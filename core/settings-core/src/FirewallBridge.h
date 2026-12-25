@@ -12,13 +12,13 @@
 #include <QStringList>
 #include <QVariantList>
 #include <QVariantMap>
-#include <QtQml/qqmlregistration.h>
+#include "LerpQmlCompat.h"
 
 #include <functional>
 
 class QTimer;
 
-// LerpSettingsBackend.FirewallBridge: firewalld/ufw/nftables status and
+// FirewallBridge: firewalld/ufw/nftables status and
 // control, including firewalld D-Bus reload signals and systemd job tracking.
 // LERP_SECURITY_BUS=session switches to the session bus for tests;
 // LERP_FIREWALLD_SERVICE and LERP_POLKIT_SERVICE override service names for tests.

@@ -9,11 +9,11 @@
 #include <QString>
 #include <QVariantList>
 #include <QVariantMap>
-#include <QtQml/qqmlregistration.h>
+#include "LerpQmlCompat.h"
 
 #include <functional>
 
-// LerpSettingsBackend.AccountsBridge: native D-Bus bridge for org.freedesktop.Accounts
+// AccountsBridge: native D-Bus bridge for org.freedesktop.Accounts
 // with /etc/passwd and /etc/group fallback and display-manager auto-login
 // detection. All privileged mutations run asynchronously with interactive
 // Polkit authorization enabled.

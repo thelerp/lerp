@@ -2,7 +2,7 @@
 
 #include <QObject>
 #include <QString>
-#include <QtQml/qqmlregistration.h>
+#include "LerpQmlCompat.h"
 
 // LerpFiles.XdgDirs: configured user directories from $XDG_CONFIG_HOME/user-dirs.dirs
 // and the current user's display name.

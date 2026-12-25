@@ -2,7 +2,7 @@
 
 #include <QObject>
 #include <QStringList>
-#include <QtQml/qqmlregistration.h>
+#include "LerpQmlCompat.h"
 
 class QFileSystemWatcher;
 class QTimer;

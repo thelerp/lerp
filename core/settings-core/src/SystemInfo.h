@@ -7,7 +7,7 @@
 #include <QString>
 #include <QVariantList>
 #include <QVariantMap>
-#include <QtQml/qqmlregistration.h>
+#include "LerpQmlCompat.h"
 
 // LerpSystem.SystemInfo: native hardware and OS facts.
 class SystemInfo : public QObject

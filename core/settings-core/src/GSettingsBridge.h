@@ -5,7 +5,7 @@
 #include <QString>
 #include <QVariant>
 #include <QVariantMap>
-#include <QtQml/qqmlregistration.h>
+#include "LerpQmlCompat.h"
 
 #include <memory>
 

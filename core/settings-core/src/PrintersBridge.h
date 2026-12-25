@@ -10,14 +10,14 @@
 #include <QString>
 #include <QVariantList>
 #include <QVariantMap>
-#include <QtQml/qqmlregistration.h>
+#include "LerpQmlCompat.h"
 
 #include <functional>
 #include <memory>
 
 class QThread;
 
-// LerpSettingsBackend.PrintersBridge: direct local-socket CUPS IPP client, native
+// PrintersBridge: direct local-socket CUPS IPP client, native
 // paper-size preference manager, and async libsane scanner discovery. Avoids
 // cupsGetDests() so zero-printer hosts never stall on Avahi/mDNS discovery.
 class PrintersBridge : public QObject

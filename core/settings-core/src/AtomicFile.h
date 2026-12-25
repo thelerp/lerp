@@ -2,7 +2,7 @@
 
 #include <QObject>
 #include <QString>
-#include <QtQml/qqmlregistration.h>
+#include "LerpQmlCompat.h"
 
 // LerpFiles.AtomicFile: QSaveFile-backed writes for small JSON state files.
 class AtomicFile : public QObject

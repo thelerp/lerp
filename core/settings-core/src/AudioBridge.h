@@ -7,7 +7,7 @@
 #include <QStringList>
 #include <QVariantList>
 #include <QVariantMap>
-#include <QtQml/qqmlregistration.h>
+#include "LerpQmlCompat.h"
 
 // LerpSystem.AudioBridge: PulseAudio/PipeWire sound facts, sink balance,
 // channel volumes, mono-audio accessibility and default-node selection.

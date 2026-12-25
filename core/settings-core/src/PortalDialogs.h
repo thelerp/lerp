@@ -5,7 +5,7 @@
 #include <QObject>
 #include <QString>
 #include <QVariantMap>
-#include <QtQml/qqmlregistration.h>
+#include "LerpQmlCompat.h"
 
 class QDBusServiceWatcher;
 

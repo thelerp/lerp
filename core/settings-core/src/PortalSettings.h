@@ -3,7 +3,7 @@
 #include <QDBusVariant>
 #include <QObject>
 #include <QVariant>
-#include <QtQml/qqmlregistration.h>
+#include "LerpQmlCompat.h"
 
 // LerpSystem.PortalSettings: the desktop's color-scheme preference from the
 // freedesktop settings portal. The portal emits SettingChanged over D-Bus, so

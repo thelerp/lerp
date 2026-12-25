@@ -3,7 +3,7 @@
 #include <QDBusMessage>
 #include <QObject>
 #include <QString>
-#include <QtQml/qqmlregistration.h>
+#include "LerpQmlCompat.h"
 
 class QDBusServiceWatcher;
 class QTimer;

@@ -7,7 +7,7 @@
 #include <QSet>
 #include <QString>
 
-#include <QtQml/qqmlregistration.h>
+#include "LerpQmlCompat.h"
 
 class QProcess;
 class QTimer;

@@ -4,7 +4,7 @@
 #include <QString>
 #include <QVariantList>
 #include <QVariantMap>
-#include <QtQml/qqmlregistration.h>
+#include "LerpQmlCompat.h"
 
 // LerpSystem.ProcessInfo: direct /proc/<pid>/statm RSS lookup and owned-process
 // termination without shelling out.

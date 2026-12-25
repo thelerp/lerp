@@ -11,7 +11,7 @@
 #include <QStringList>
 #include <QVariant>
 #include <QVariantMap>
-#include <QtQml/qqmlregistration.h>
+#include "LerpQmlCompat.h"
 
 #include <atomic>
 

@@ -5,7 +5,7 @@
 #include <QObject>
 #include <QString>
 #include <QVariantList>
-#include <QtQml/qqmlregistration.h>
+#include "LerpQmlCompat.h"
 
 // LerpSystem.ShortcutsBridge: native keyboard shortcut manager backed by
 // $XDG_CONFIG_HOME/lerp/shortcuts.json, generated shortcuts.lua, and direct

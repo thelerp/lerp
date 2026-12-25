@@ -1,7 +1,7 @@
 #pragma once
 
 #include <QObject>
-#include <QtQml/qqmlregistration.h>
+#include "LerpQmlCompat.h"
 
 struct wl_keyboard;
 struct wl_registry;

@@ -7,9 +7,9 @@
 #include <QString>
 #include <QStringList>
 #include <QVariantMap>
-#include <QtQml/qqmlregistration.h>
+#include "LerpQmlCompat.h"
 
-// LerpSettingsBackend.BluetoothBridge: native QtDBus client for the BlueZ
+// BluetoothBridge: native QtDBus client for the BlueZ
 // device metadata that Quickshell's Bluetooth service does not expose
 // (adapter-independent details, modalias, trust state and battery level).
 // Connects lazily on first query or mutation so idle overhead is zero.

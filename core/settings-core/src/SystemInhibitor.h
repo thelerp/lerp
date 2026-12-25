@@ -4,7 +4,7 @@
 #include <QObject>
 #include <QString>
 #include <QStringList>
-#include <QtQml/qqmlregistration.h>
+#include "LerpQmlCompat.h"
 
 // LerpSystem.SystemInhibitor: logind idle/sleep inhibitor over D-Bus.
 // LERP_LOGIND_BUS=session selects the session bus for tests.
