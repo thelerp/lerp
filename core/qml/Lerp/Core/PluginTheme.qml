@@ -94,7 +94,7 @@ QtObject {
         var tokens = Settings.tokens || {}
         var defaults = Settings.defaultTokens() || {}
         var snap = {
-            accent: bar.accent || "#0a84ff",
+            accent: bar.accent || "#FF402C",
             dark: bar.darkMode !== false,
             fontFamily: bar.fontFamily || "Inter",
             reduceMotion: bar.reduceMotion === true,

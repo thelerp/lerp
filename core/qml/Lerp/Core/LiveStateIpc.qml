@@ -79,18 +79,9 @@ Item {
             });
             return JSON.stringify({
                 monList: list,
-                monitorPrimary: DisplayService.monitorPrimary || "",
-                pendingOut: DisplayService.pendingOut || "",
-                pendingScale: DisplayService.pendingOut !== "" ? (DisplayService.pendingScale || 0) : 0,
-                revertLeft: DisplayService.revertLeft || 0
+                monitorPrimary: DisplayService.monitorPrimary || ""
             });
         }
-        function displayTryMode(out: string, mode: string): void { DisplayService.tryMode(out, mode); }
-        function displayTryPosition(out: string, pos: string): void { DisplayService.tryPosition(out, pos); }
-        function displayTryScale(out: string, scale: real): void { DisplayService.tryScale(out, scale); }
-        function displaySetScale(out: string, scale: real): void { DisplayService.setScale(out, scale); }
-        function displayKeep(): void { DisplayService.keepMode(); }
-        function displayRevert(): void { DisplayService.revertMode(); }
         function displaySetPrimary(name: string): void { DisplayService.setPrimary(name); }
         function displayRefresh(): void { DisplayService.refresh(); }
     }

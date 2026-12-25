@@ -3,7 +3,6 @@ pragma Singleton
 import QtQuick
 import Quickshell
 import Lerp.Files
-import Lerp.System
 
 Scope {
     id: root
@@ -41,11 +40,8 @@ Scope {
     function syncDesktopTheme(isDark, skipClearSync) {
         _lastSyncedDark = isDark;
         _lastSyncedIconStyle = iconStyle;
-        var iconTheme = typeof IconCache.setThemeForStyle === "function"
-            ? IconCache.setThemeForStyle(iconStyle, isDark)
-            : IconCache.setThemeForDark(isDark);
-        if (iconTheme === "hicolor") iconTheme = "";
-        ThemeSync.syncDesktopTheme(isDark, "", iconTheme, "");
+        // lerp-settingsd owns one-way async toolkit projection (lerp-sync-toolkits)
+        // and lerp-portal serves XDG Settings v2 directly — only refresh clear icon caches here.
         if (!skipClearSync && (iconStyle === "clear" || iconStyle === "tinted") && typeof IconCache.ensureClearThemes === "function")
             IconCache.ensureClearThemes();
     }
@@ -59,21 +55,6 @@ Scope {
         }
     }
 
-    function syncPortalScheme() {
-        var scheme = PortalSettings.colorScheme;
-        if (scheme === 2 && root.darkMode && root.appearanceMode !== "dark") {
-            Settings.patch("bar", { darkMode: false });
-            root.syncDesktopTheme(false);
-            return true;
-        }
-        if (scheme === 1 && !root.darkMode && root.appearanceMode !== "light") {
-            Settings.patch("bar", { darkMode: true });
-            root.syncDesktopTheme(true);
-            return true;
-        }
-        return false;
-    }
-
     function syncInitial() {
         if (_syncedOnce || !Settings.ready) return;
         _syncedOnce = true;
@@ -84,7 +65,7 @@ Scope {
                 return;
             }
         }
-        if (!syncPortalScheme()) syncDesktopTheme(darkMode);
+        syncDesktopTheme(darkMode);
     }
 
     Timer {
@@ -97,11 +78,6 @@ Scope {
             var d = root.autoIsDark();
             if (d !== root.darkMode) root.setAppearance("auto");
         }
-    }
-
-    Connections {
-        target: PortalSettings
-        function onColorSchemeChanged() { root.syncPortalScheme(); }
     }
 
     Connections {

@@ -59,7 +59,7 @@ QtObject {
         var glass = Settings.glass;
         return {
             dark: bar ? bar.darkMode !== false : true,
-            accent: bar && typeof bar.accent === "string" && bar.accent !== "" ? bar.accent : "#0A84FF",
+            accent: bar && typeof bar.accent === "string" && bar.accent !== "" ? bar.accent : "#FF402C",
             fontFamily: bar && typeof bar.fontFamily === "string" && bar.fontFamily !== "" ? bar.fontFamily : "Inter",
             reduceMotion: !!(bar && bar.reduceMotion === true),
             highContrast: !!(bar && bar.highContrast === true),

@@ -8,6 +8,7 @@ QtObject {
     id: root
 
     readonly property bool ready: SettingsStore.ready
+    readonly property bool daemonManaged: SettingsStore.daemonManaged === true
     readonly property int generation: SettingsStore.generation
 
     // Qt 6 wraps QVariantList inside QVariantMap as a sequence where Array.isArray() is false.
@@ -43,6 +44,7 @@ QtObject {
     readonly property var notifications: root.toJs(SettingsStore.notifications)
     readonly property var spotlight: root.toJs(SettingsStore.spotlight)
     readonly property var system: root.toJs(SettingsStore.system)
+    readonly property var accessibility: root.toJs(SettingsStore.accessibility)
     readonly property var locked: root.toJs(SettingsStore.locked)
 
     function resolveGlassMode(g, profile) {
@@ -90,4 +92,5 @@ QtObject {
     function defaultsNotifications() { return root.toJs(SettingsStore.defaults("notifications")); }
     function defaultsSpotlight() { return root.toJs(SettingsStore.defaults("spotlight")); }
     function defaultsSystem() { return root.toJs(SettingsStore.defaults("system")); }
+    function defaultsAccessibility() { return root.toJs(SettingsStore.defaults("accessibility")); }
 }

@@ -77,6 +77,11 @@ Scope {
     }
 
     function apply() {
+        // When lerp-settingsd is active, it owns live titlebar delta sync + config.json boot.
+        if (Settings.daemonManaged) {
+            root.retryNeeded = false
+            return
+        }
         var hidden = root.userHidden.join(",")
         var forced = root.userForced.join(",")
         var style = root.buttonsStyle()
