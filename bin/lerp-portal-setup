@@ -37,8 +37,8 @@ if [ "$WITH_SESSION_TARGET" = 1 ]; then
 [Unit]
 Description=Lerp Wayland compositor session
 BindsTo=graphical-session.target
-Wants=graphical-session-pre.target
-After=graphical-session-pre.target
+Wants=graphical-session-pre.target lerp-settingsd.service
+After=graphical-session-pre.target lerp-settingsd.service
 EOF
 fi
 
@@ -72,13 +72,14 @@ if [ "$KEEP_CONF" = 0 ] || [ ! -e "$portals_conf" ]; then
 [preferred]
 default=hyprland;gtk
 org.freedesktop.impl.portal.ScreenCast=hyprland
-org.freedesktop.impl.portal.Screenshot=lerp
+org.freedesktop.impl.portal.Screenshot=hyprland
 org.freedesktop.impl.portal.GlobalShortcuts=lerp
 org.freedesktop.impl.portal.RemoteDesktop=lerp
 org.freedesktop.impl.portal.Wallpaper=lerp
 org.freedesktop.impl.portal.Background=lerp
 org.freedesktop.impl.portal.AppChooser=lerp
 org.freedesktop.impl.portal.FileChooser=lerp
+org.freedesktop.impl.portal.Settings=lerp
 org.freedesktop.impl.portal.Secret=gnome-keyring
 EOF
 fi
@@ -117,7 +118,7 @@ done
 cat > "$pdir/lerp.portal" <<'EOF'
 [portal]
 DBusName=org.freedesktop.impl.portal.desktop.lerp
-Interfaces=org.freedesktop.impl.portal.GlobalShortcuts;org.freedesktop.impl.portal.RemoteDesktop;org.freedesktop.impl.portal.Wallpaper;org.freedesktop.impl.portal.Background;org.freedesktop.impl.portal.AppChooser;org.freedesktop.impl.portal.FileChooser;org.freedesktop.impl.portal.Screenshot
+Interfaces=org.freedesktop.impl.portal.GlobalShortcuts;org.freedesktop.impl.portal.RemoteDesktop;org.freedesktop.impl.portal.Wallpaper;org.freedesktop.impl.portal.Background;org.freedesktop.impl.portal.AppChooser;org.freedesktop.impl.portal.FileChooser;org.freedesktop.impl.portal.Screenshot;org.freedesktop.impl.portal.Settings
 UseIn=Hyprland;hyprlerp;wlroots
 EOF
 
@@ -146,6 +147,54 @@ Name=org.freedesktop.impl.portal.desktop.lerp
 Exec=$portal_bin
 SystemdService=lerp-portal-globalshortcuts.service
 EOF
+
+resolve_settingsd_bin() {
+    if [ -x "$bin_home/lerp-settingsd" ]; then
+        printf '%s\n' "$bin_home/lerp-settingsd"
+        return 0
+    fi
+    _found=$(command -v lerp-settingsd 2>/dev/null || true)
+    if [ -n "$_found" ] && [ -x "$_found" ]; then
+        printf '%s\n' "$_found"
+        return 0
+    fi
+    for _cand in /usr/bin/lerp-settingsd /opt/lerp/current/bin/lerp-settingsd; do
+        if [ -x "$_cand" ]; then
+            printf '%s\n' "$_cand"
+            return 0
+        fi
+    done
+    printf '%s\n' ""
+}
+settingsd_bin=$(resolve_settingsd_bin)
+if [ -n "$settingsd_bin" ]; then
+    cat > "$XDG_CONFIG_HOME/systemd/user/lerp-settingsd.service" <<EOF
+[Unit]
+Description=Lerp Desktop Settings Daemon
+PartOf=lerp-session.target
+Before=lerp-shell.service lerp-portal-globalshortcuts.service lerpkit-pool.service
+After=dbus.socket
+
+[Service]
+Type=dbus
+BusName=org.lerp.Settings
+ExecStart=$settingsd_bin
+Restart=on-failure
+RestartSec=1s
+TimeoutStopSec=5s
+OOMScoreAdjust=-500
+Slice=session.slice
+
+[Install]
+WantedBy=lerp-session.target
+EOF
+    cat > "$XDG_DATA_HOME/dbus-1/services/org.lerp.Settings.service" <<EOF
+[D-BUS Service]
+Name=org.lerp.Settings
+Exec=$settingsd_bin
+SystemdService=lerp-settingsd.service
+EOF
+fi
 
 cat > "$XDG_CONFIG_HOME/systemd/user/xdg-desktop-portal.service.d/lerp-portal.conf" <<EOF
 [Service]
@@ -185,6 +234,11 @@ WantedBy=lerp-session.target
 EOF
     systemctl --user daemon-reload 2>/dev/null || true
     # Re-enable so any stale WantedBy=graphical-session.target symlink from older installs is replaced.
+    if [ -n "$settingsd_bin" ]; then
+        systemctl --user reenable lerp-settingsd.service 2>/dev/null \
+            || systemctl --user enable lerp-settingsd.service 2>/dev/null || true
+        systemctl --user start lerp-settingsd.service 2>/dev/null || true
+    fi
     systemctl --user reenable lerp-portal-globalshortcuts.service 2>/dev/null \
         || systemctl --user enable lerp-portal-globalshortcuts.service 2>/dev/null || true
     if [ -n "${HYPRLAND_INSTANCE_SIGNATURE:-}" ]; then
