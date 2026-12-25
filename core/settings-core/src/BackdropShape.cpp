@@ -33,6 +33,8 @@ struct SampledShape {
     double height = 0.0;
     double radius = 0.0;
     double alpha = 1.0;
+    int order = 0;
+    size_t seq = 0;
 
     bool operator==(const SampledShape &o) const
     {
@@ -50,6 +52,8 @@ struct SampledFrame {
     bool hasActiveShape = false;
     quint32 variant = 0;
     double strength = 1.0;
+    double blendPrimaryK = 0.0;
+    double blendGroupK = 0.0;
 };
 
 #if defined(LERP_HAVE_WAYLAND_CLIENT) && defined(LERP_HAVE_BLUR_PROTOCOL)
@@ -58,6 +62,7 @@ struct BlurGlobal {
     QMutex mutex;
     wl_display *display = nullptr;
     lerp_blur_manager_v1 *manager = nullptr;
+    uint32_t protocolVersion = 0;
     bool initialized = false;
 };
 
@@ -73,8 +78,10 @@ void onRegistryGlobal(void *data, wl_registry *registry, uint32_t name, const ch
 {
     auto *g = static_cast<BlurGlobal *>(data);
     if (!g->manager && std::strcmp(interface, lerp_blur_manager_v1_interface.name) == 0) {
+        const uint32_t bindVer = std::min<uint32_t>(version, 2u);
         g->manager = static_cast<lerp_blur_manager_v1 *>(
-            wl_registry_bind(registry, name, &lerp_blur_manager_v1_interface, std::min<uint32_t>(version, 1u)));
+            wl_registry_bind(registry, name, &lerp_blur_manager_v1_interface, bindVer));
+        g->protocolVersion = g->manager ? bindVer : 0u;
     }
 }
 
@@ -356,7 +363,14 @@ private:
             sh.height = sceneRect.height();
             sh.radius = effRadius;
             sh.alpha = std::clamp(effOpacity, 0.0, 1.0);
+            sh.order = shape->order();
+            sh.seq = out.shapes.size();
             out.shapes.push_back(sh);
+
+            if (shape->blendPrimaryK() > 0.0)
+                out.blendPrimaryK = std::max(out.blendPrimaryK, shape->blendPrimaryK() * scaleAvg);
+            if (shape->blendGroupK() > 0.0)
+                out.blendGroupK = std::max(out.blendGroupK, shape->blendGroupK() * scaleAvg);
 
 #if defined(LERP_HAVE_WAYLAND_CLIENT) && defined(LERP_HAVE_BLUR_PROTOCOL)
             if (out.variant == LERP_BLUR_SURFACE_V1_VARIANT_DEFAULT
@@ -369,6 +383,12 @@ private:
 #endif
             if (shape->strength() < out.strength)
                 out.strength = shape->strength();
+        }
+
+        if (out.shapes.size() > 1) {
+            std::stable_sort(out.shapes.begin(), out.shapes.end(), [](const SampledShape &a, const SampledShape &b) {
+                return a.order != b.order ? a.order < b.order : a.seq < b.seq;
+            });
         }
 
         return out;
@@ -412,7 +432,9 @@ private:
         const double resolvedStrength = frame.strength;
 
         if (m_hasSent && frame.shapes == m_lastSent && resolvedVariant == m_lastVariant
-            && approxEq(resolvedStrength, m_lastStrength)) {
+            && approxEq(resolvedStrength, m_lastStrength)
+            && approxEq(frame.blendPrimaryK, m_lastBlendPrimaryK)
+            && approxEq(frame.blendGroupK, m_lastBlendGroupK)) {
             return;
         }
 
@@ -430,11 +452,21 @@ private:
                 wl_fixed_from_double(sh.radius),
                 wl_fixed_from_double(sh.alpha));
         }
+#ifdef LERP_BLUR_SURFACE_V1_SET_SHAPE_BLEND_SINCE_VERSION
+        if (g.protocolVersion >= LERP_BLUR_SURFACE_V1_SET_SHAPE_BLEND_SINCE_VERSION) {
+            lerp_blur_surface_v1_set_shape_blend(
+                m_blurSurface,
+                wl_fixed_from_double(frame.blendPrimaryK),
+                wl_fixed_from_double(frame.blendGroupK));
+        }
+#endif
 
         // Let eglSwapBuffers commit both the frame and pending blur state together.
         m_lastSent = frame.shapes;
         m_lastVariant = resolvedVariant;
         m_lastStrength = resolvedStrength;
+        m_lastBlendPrimaryK = frame.blendPrimaryK;
+        m_lastBlendGroupK = frame.blendGroupK;
         m_hasSent = true;
 #endif
     }
@@ -478,6 +510,8 @@ private:
     std::vector<SampledShape> m_lastSent;
     quint32 m_lastVariant = 0;
     double m_lastStrength = 1.0;
+    double m_lastBlendPrimaryK = 0.0;
+    double m_lastBlendGroupK = 0.0;
     bool m_hasSent = false;
 #endif
 };
@@ -496,10 +530,24 @@ bool BackdropShape::protocolAvailable()
     return ensureBlurManager();
 }
 
+bool BackdropShape::protocolBlendSupported()
+{
+#if defined(LERP_HAVE_WAYLAND_CLIENT) && defined(LERP_HAVE_BLUR_PROTOCOL) && defined(LERP_BLUR_SURFACE_V1_SET_SHAPE_BLEND_SINCE_VERSION)
+    if (!ensureBlurManager())
+        return false;
+    auto &g = blurGlobal();
+    QMutexLocker locker(&g.mutex);
+    return g.protocolVersion >= LERP_BLUR_SURFACE_V1_SET_SHAPE_BLEND_SINCE_VERSION;
+#else
+    return false;
+#endif
+}
+
 BackdropShape::BackdropShape(QQuickItem *parent)
     : QQuickItem(parent)
 {
     m_available = protocolAvailable();
+    m_blendSupported = protocolBlendSupported();
     connect(this, &QQuickItem::visibleChanged, this, &BackdropShape::notifyHostDirty);
     connect(this, &QQuickItem::opacityChanged, this, &BackdropShape::notifyHostDirty);
 }
@@ -551,6 +599,35 @@ void BackdropShape::setStrength(qreal value)
     m_strength = clamped;
     notifyHostDirty();
     emit strengthChanged();
+}
+
+void BackdropShape::setBlendPrimaryK(qreal value)
+{
+    const qreal clamped = std::clamp<qreal>(value, 0.0, 128.0);
+    if (approxEq(m_blendPrimaryK, clamped))
+        return;
+    m_blendPrimaryK = clamped;
+    notifyHostDirty();
+    emit blendPrimaryKChanged();
+}
+
+void BackdropShape::setBlendGroupK(qreal value)
+{
+    const qreal clamped = std::clamp<qreal>(value, 0.0, 128.0);
+    if (approxEq(m_blendGroupK, clamped))
+        return;
+    m_blendGroupK = clamped;
+    notifyHostDirty();
+    emit blendGroupKChanged();
+}
+
+void BackdropShape::setOrder(int value)
+{
+    if (m_order == value)
+        return;
+    m_order = value;
+    notifyHostDirty();
+    emit orderChanged();
 }
 
 void BackdropShape::itemChange(ItemChange change, const ItemChangeData &value)
