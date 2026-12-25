@@ -1,13 +1,75 @@
 #include <QtTest>
 
 #include <QDir>
+#include <QElapsedTimer>
 #include <QFile>
+#include <QFileInfo>
+#include <QProcess>
+#include <QProcessEnvironment>
 #include <QQmlComponent>
 #include <QQmlEngine>
 #include <QScopedPointer>
+#include <QStandardPaths>
 #include <QTemporaryDir>
 
+#include <unistd.h>
+
 #include "TestSupport.h"
+
+namespace {
+
+struct ScopedSettingsDaemon {
+    QTemporaryDir runtimeDir;
+    QTemporaryDir cacheDir;
+    QProcess proc;
+    bool hadBusEnv = false;
+    QByteArray oldBusEnv;
+
+    bool start(const StoreFixture &fixture, const QString &dbusService = QStringLiteral("none"),
+               const QString &dbusAddr = {})
+    {
+        if (!runtimeDir.isValid() || !cacheDir.isValid())
+            return false;
+        const QString busPath = runtimeDir.path() + QStringLiteral("/lerp-admin/bus");
+        hadBusEnv = qEnvironmentVariableIsSet("LERP_SETTINGS_ADMIN_BUS");
+        oldBusEnv = qgetenv("LERP_SETTINGS_ADMIN_BUS");
+        qputenv("LERP_SETTINGS_ADMIN_BUS", busPath.toLocal8Bit());
+
+        QProcessEnvironment env = QProcessEnvironment::systemEnvironment();
+        env.insert(QStringLiteral("XDG_CONFIG_HOME"), fixture.root());
+        env.insert(QStringLiteral("XDG_STATE_HOME"), fixture.stateRoot());
+        env.insert(QStringLiteral("XDG_CACHE_HOME"), cacheDir.path());
+        env.insert(QStringLiteral("XDG_RUNTIME_DIR"), runtimeDir.path());
+        env.insert(QStringLiteral("LERP_SETTINGS_ADMIN_BUS"), busPath);
+        env.insert(QStringLiteral("LERP_SETTINGS_DBUS_SERVICE"), dbusService);
+        if (!dbusAddr.isEmpty())
+            env.insert(QStringLiteral("DBUS_SESSION_BUS_ADDRESS"), dbusAddr);
+        proc.setProcessEnvironment(env);
+        proc.start(QStringLiteral(LERP_SETTINGSD_BIN), {});
+        if (!proc.waitForStarted(2000))
+            return false;
+        QElapsedTimer t;
+        t.start();
+        while (!QFileInfo::exists(busPath) && t.elapsed() < 2000)
+            QTest::qWait(10);
+        return QFileInfo::exists(busPath);
+    }
+
+    ~ScopedSettingsDaemon()
+    {
+        if (proc.state() != QProcess::NotRunning) {
+            proc.terminate();
+            if (!proc.waitForFinished(1500))
+                proc.kill();
+        }
+        if (hadBusEnv)
+            qputenv("LERP_SETTINGS_ADMIN_BUS", oldBusEnv);
+        else
+            qunsetenv("LERP_SETTINGS_ADMIN_BUS");
+    }
+};
+
+} // namespace
 
 class TestQmlModule : public QObject
 {
@@ -16,6 +78,7 @@ class TestQmlModule : public QObject
 private slots:
     void singletonIsImportable();
     void facadeIsImportable();
+    void remoteWriteUpdatesQmlBindingsAndGeneration();
 };
 
 QString qmlImportPath()
@@ -28,6 +91,8 @@ void TestQmlModule::singletonIsImportable()
 {
     StoreFixture fixture;
     QVERIFY(fixture.isValid());
+    ScopedSettingsDaemon daemon;
+    QVERIFY(daemon.start(fixture));
 
     QQmlEngine engine;
     engine.addImportPath(qmlImportPath());
@@ -120,6 +185,8 @@ void TestQmlModule::facadeIsImportable()
 
     StoreFixture fixture;
     QVERIFY(fixture.isValid());
+    ScopedSettingsDaemon daemon;
+    QVERIFY(daemon.start(fixture));
 
     QTemporaryDir moduleRoot;
     QVERIFY(moduleRoot.isValid());
@@ -267,6 +334,129 @@ void TestQmlModule::facadeIsImportable()
     QVERIFY(QMetaObject::invokeMethod(object.data(), "screenHeightNow",
                                       Q_RETURN_ARG(QVariant, result)));
     QCOMPARE(result.toInt(), 36);
+}
+
+void TestQmlModule::remoteWriteUpdatesQmlBindingsAndGeneration()
+{
+    const QString dbusDaemonBin = QStandardPaths::findExecutable(QStringLiteral("dbus-daemon"));
+    if (dbusDaemonBin.isEmpty())
+        QSKIP("dbus-daemon not available");
+
+    QProcess busProc;
+    busProc.start(dbusDaemonBin, {QStringLiteral("--session"), QStringLiteral("--nofork"),
+                                  QStringLiteral("--print-address=1")});
+    QVERIFY(busProc.waitForStarted(3000));
+    QVERIFY(busProc.waitForReadyRead(3000));
+    const QString busAddr = QString::fromUtf8(busProc.readAllStandardOutput()).trimmed();
+    QVERIFY(!busAddr.isEmpty());
+
+    const QByteArray prevAddr = qgetenv("DBUS_SESSION_BUS_ADDRESS");
+    const bool hadAddr = qEnvironmentVariableIsSet("DBUS_SESSION_BUS_ADDRESS");
+    qputenv("DBUS_SESSION_BUS_ADDRESS", busAddr.toUtf8());
+
+    StoreFixture fixture;
+    QVERIFY(fixture.isValid());
+    const QString svcName = QStringLiteral("org.lerp.SettingsQmlTest_%1").arg(::getpid());
+    qputenv("LERP_SETTINGS_DBUS_SERVICE", svcName.toUtf8());
+
+    ScopedSettingsDaemon daemon;
+    QVERIFY(daemon.start(fixture, svcName, busAddr));
+
+    QQmlEngine engine;
+    engine.addImportPath(qmlImportPath());
+    QQmlComponent component(&engine);
+    component.setData(QByteArrayLiteral(R"QML(
+        import QtQml
+        import Lerp.Settings
+
+        QtObject {
+            property int barHeight: SettingsStore.bar.barHeight
+            property bool appDark: SettingsStore.appearance.darkMode
+            property bool barDark: SettingsStore.bar.darkMode
+            property string wpRestore: SettingsStore.bar.wpRestorePath
+            property string stateWp: String(StateStore.get("wpRestorePath") || "")
+            property int barChangeCount: 0
+            property int genChangeCount: 0
+            property int stateGen: StateStore.generation
+            property Connections tracker: Connections {
+                target: SettingsStore
+                function onBarChanged() { barChangeCount += 1; }
+                function onGenerationChanged() { genChangeCount += 1; }
+            }
+            function writeStateDirect(p) { return StateStore.set("wpRestorePath", p); }
+            function readStateWp() { return String(StateStore.get("wpRestorePath") || ""); }
+        }
+    )QML"),
+                      QUrl(QStringLiteral("qrc:/tst_qmlmodule/remote.qml")));
+
+    QVERIFY2(component.isReady(), qPrintable(component.errorString()));
+    QScopedPointer<QObject> object(component.create());
+    QVERIFY(object);
+    QTRY_COMPARE_WITH_TIMEOUT(object->property("barHeight").toInt(), 28, 2000);
+    const int initBarChanges = object->property("barChangeCount").toInt();
+    const int initGenChanges = object->property("genChangeCount").toInt();
+
+    // Remote client writes via lerp-config-ctl (separate process -> QDBusServer -> session D-Bus).
+    QProcess ctl;
+    QProcessEnvironment env = QProcessEnvironment::systemEnvironment();
+    env.insert(QStringLiteral("DBUS_SESSION_BUS_ADDRESS"), busAddr);
+    env.insert(QStringLiteral("LERP_SETTINGS_ADMIN_BUS"),
+               daemon.runtimeDir.path() + QStringLiteral("/lerp-admin/bus"));
+    env.insert(QStringLiteral("LERP_SETTINGS_DBUS_SERVICE"), svcName);
+    ctl.setProcessEnvironment(env);
+    ctl.start(QStringLiteral(LERP_CONFIG_CTL_BIN),
+              {QStringLiteral("set"), QStringLiteral("bar"), QStringLiteral("barHeight"), QStringLiteral("41")});
+    QVERIFY(ctl.waitForStarted(2000));
+    QVERIFY(ctl.waitForFinished(3000));
+    QCOMPARE(ctl.exitCode(), 0);
+
+    // Remote QML bindings must update reactively across processes.
+    QTRY_COMPARE_WITH_TIMEOUT(object->property("barHeight").toInt(), 41, 2000);
+    QVERIFY(object->property("barChangeCount").toInt() > initBarChanges);
+    QVERIFY(object->property("genChangeCount").toInt() > initGenChanges);
+
+    // Direct StateStore mutation MUST propagate to SettingsStore.bar.wpRestorePath.
+    QVariant writeOk;
+    QVERIFY(QMetaObject::invokeMethod(object.data(), "writeStateDirect",
+                                      Q_RETURN_ARG(QVariant, writeOk),
+                                      Q_ARG(QVariant, QVariant(QStringLiteral("/tmp/direct.png")))));
+    QCOMPARE(writeOk.toBool(), true);
+    QTRY_COMPARE_WITH_TIMEOUT(object->property("wpRestore").toString(),
+                              QStringLiteral("/tmp/direct.png"), 2000);
+
+    // External deletion of state.json MUST clear StateStore AND SettingsStore.bar.wpRestorePath.
+    const QString stateFile = fixture.stateRoot() + QStringLiteral("/lerp/state.json");
+    QVERIFY(QFile::exists(stateFile));
+    QVERIFY(QFile::remove(stateFile));
+    QTRY_COMPARE_WITH_TIMEOUT(object->property("wpRestore").toString(), QString(), 3000);
+    QVariant stAfterDel;
+    QVERIFY(QMetaObject::invokeMethod(object.data(), "readStateWp",
+                                      Q_RETURN_ARG(QVariant, stAfterDel)));
+    QCOMPARE(stAfterDel.toString(), QString());
+
+    // External edit to config.json changing appearance.darkMode MUST update BOTH appearance and bar aliases.
+    const bool prevDark = object->property("appDark").toBool();
+    const QString cfgFile = fixture.root() + QStringLiteral("/lerp/config.json");
+    QFile cf(cfgFile);
+    QVERIFY(cf.open(QIODevice::ReadOnly));
+    QJsonObject cfgDoc = QJsonDocument::fromJson(cf.readAll()).object();
+    cf.close();
+    QJsonObject appObj = cfgDoc.value(QStringLiteral("appearance")).toObject();
+    appObj.insert(QStringLiteral("darkMode"), !prevDark);
+    cfgDoc.insert(QStringLiteral("appearance"), appObj);
+    QVERIFY(cf.open(QIODevice::WriteOnly | QIODevice::Truncate));
+    cf.write(QJsonDocument(cfgDoc).toJson(QJsonDocument::Indented));
+    cf.close();
+    QTRY_COMPARE_WITH_TIMEOUT(object->property("appDark").toBool(), !prevDark, 3000);
+    QTRY_COMPARE_WITH_TIMEOUT(object->property("barDark").toBool(), !prevDark, 3000);
+
+    if (hadAddr)
+        qputenv("DBUS_SESSION_BUS_ADDRESS", prevAddr);
+    else
+        qunsetenv("DBUS_SESSION_BUS_ADDRESS");
+    busProc.terminate();
+    if (!busProc.waitForFinished(1500))
+        busProc.kill();
 }
 
 QTEST_GUILESS_MAIN(TestQmlModule)
