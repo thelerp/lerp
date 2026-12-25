@@ -2,9 +2,15 @@
 #include "background.h"
 #include "keymaps.h"
 
+#include <QDBusConnection>
+#include <QDBusMessage>
 #include <QDBusObjectPath>
+#include <QDBusPendingCall>
+#include <QDBusPendingCallWatcher>
+#include <QDBusServiceWatcher>
 #include <QDBusVariant>
 #include <QDir>
+#include <QFile>
 #include <QFileInfo>
 #include <QJsonDocument>
 #include <QPointer>
@@ -149,6 +155,7 @@ PortalBackend::PortalBackend(PortalTransport *transport, QObject *parent)
     , m_rdGrants(PortalStores::configDir() + QStringLiteral("/lerp/remote-desktop.json"))
 {
     connectShell();
+    initSettingsPortalAdapter();
     m_reconnectTimer.setInterval(1000);
     connect(&m_reconnectTimer, &QTimer::timeout, this, &PortalBackend::ensureShellConnected);
     m_reconnectTimer.start();
@@ -170,7 +177,8 @@ QVariantMap PortalBackend::getAllProperties(const QString &iface) const
     QVariantMap out;
     if (iface == QLatin1String(PortalDbus::kGsIface)
         || iface == QLatin1String(PortalDbus::kAcIface)
-        || iface == QLatin1String(PortalDbus::kScIface)) {
+        || iface == QLatin1String(PortalDbus::kScIface)
+        || iface == QLatin1String(PortalDbus::kSettingsIface)) {
         out.insert(QStringLiteral("version"), QVariant::fromValue<quint32>(2));
     } else if (iface == QLatin1String(PortalDbus::kFcIface)) {
         out.insert(QStringLiteral("version"), QVariant::fromValue<quint32>(4));
@@ -1063,21 +1071,324 @@ void PortalBackend::handleWallpaperCall(const QString &method,
         return;
     }
 
+    // Persist FIRST via lerp-settingsd QDBusServer peer bus (authenticated with 0600 token),
+    // and only apply visibly via `awww img` once persistence succeeds so a failed portal
+    // response never leaves the desktop visually mutated.
+    QString adminBus = qEnvironmentVariable("LERP_SETTINGS_ADMIN_BUS").trimmed();
+    if (adminBus.isEmpty()) {
+        const QString rt = qEnvironmentVariable("XDG_RUNTIME_DIR").trimmed();
+        if (!rt.isEmpty())
+            adminBus = rt + QStringLiteral("/lerp-admin/bus");
+    }
+    bool persisted = false;
+    if (!adminBus.isEmpty()) {
+        QFile tokFile(adminBus + QStringLiteral(".token"));
+        const QString token = tokFile.open(QIODevice::ReadOnly)
+                                  ? QString::fromUtf8(tokFile.read(256)).trimmed()
+                                  : QString();
+        if (!token.isEmpty()) {
+            const QString connName = QStringLiteral("lerp-portal-wallpaper-peer");
+            QDBusConnection peer = QDBusConnection::connectToPeer(
+                QStringLiteral("unix:path=") + adminBus, connName);
+            if (peer.isConnected()) {
+                QDBusMessage authMsg = QDBusMessage::createMethodCall(
+                    QString(), QStringLiteral("/org/lerp/Settings/Admin"),
+                    QStringLiteral("org.lerp.Settings.Admin"), QStringLiteral("Authenticate"));
+                authMsg << token;
+                const QDBusMessage authReply = peer.call(authMsg, QDBus::Block, 1500);
+                bool authed = false;
+                if (authReply.type() == QDBusMessage::ReplyMessage && !authReply.arguments().isEmpty()) {
+                    const QJsonDocument adoc =
+                        QJsonDocument::fromJson(authReply.arguments().at(0).toString().toUtf8());
+                    authed = adoc.isObject() && adoc.object().value(QStringLiteral("ok")).toBool(false);
+                }
+                if (authed) {
+                    QDBusMessage msg = QDBusMessage::createMethodCall(
+                        QString(), QStringLiteral("/org/lerp/Settings/Admin"),
+                        QStringLiteral("org.lerp.Settings.Admin"), QStringLiteral("Patch"));
+                    const QString vals = QString::fromUtf8(
+                        QJsonDocument(QJsonObject{{QStringLiteral("wallpaperPath"), imgPath}})
+                            .toJson(QJsonDocument::Compact));
+                    msg << QStringLiteral("bar") << vals;
+                    const QDBusMessage reply = peer.call(msg, QDBus::Block, 2000);
+                    if (reply.type() == QDBusMessage::ReplyMessage && !reply.arguments().isEmpty()) {
+                        const QJsonDocument rdoc =
+                            QJsonDocument::fromJson(reply.arguments().at(0).toString().toUtf8());
+                        persisted = rdoc.isObject()
+                            && rdoc.object().value(QStringLiteral("ok")).toBool(false);
+                    }
+                }
+            }
+            QDBusConnection::disconnectFromPeer(connName);
+        }
+    }
+    if (!persisted) {
+        inv->returnValue({QVariant::fromValue<quint32>(2U)});
+        return;
+    }
+
     PortalStores::runAsync(
         {QStringLiteral("awww"), QStringLiteral("img"),
          QStringLiteral("--transition-type"), QStringLiteral("fade"),
          QStringLiteral("--transition-duration"), QStringLiteral("0.5"),
          QStringLiteral("--"), imgPath},
         5000,
-        [inv, imgPath](int rc) {
-            if (rc == 0 && !QStandardPaths::findExecutable(QStringLiteral("qs")).isEmpty()) {
-                PortalStores::spawnQuiet(
-                    {QStringLiteral("qs"), QStringLiteral("-c"), QStringLiteral("Lerp"),
-                     QStringLiteral("ipc"), QStringLiteral("call"), QStringLiteral("wallpapers"),
-                     QStringLiteral("set"), QStringLiteral("--"), imgPath});
-            }
+        [inv](int rc) {
             inv->returnValue({QVariant::fromValue<quint32>(rc == 0 ? 0U : 2U)});
         });
+}
+
+// ---------------- org.freedesktop.impl.portal.Settings v2 (Thin RO Adapter) ----------------
+
+namespace {
+
+PortalColor parsePortalAccentColor(const QString &hexRaw)
+{
+    QString s = hexRaw.trimmed();
+    if (s.startsWith(QLatin1Char('#')))
+        s.remove(0, 1);
+    if (s.size() == 6) {
+        bool okR = false, okG = false, okB = false;
+        const int r = s.mid(0, 2).toInt(&okR, 16);
+        const int g = s.mid(2, 2).toInt(&okG, 16);
+        const int b = s.mid(4, 2).toInt(&okB, 16);
+        if (okR && okG && okB)
+            return PortalColor{r / 255.0, g / 255.0, b / 255.0};
+    }
+    // Canonical Lerp Scarlet (#FF402C) default when accent is empty/unset.
+    return PortalColor{1.0, 64.0 / 255.0, 44.0 / 255.0};
+}
+
+bool namespaceMatchesPattern(const QString &ns, const QString &pattern)
+{
+    if (pattern.isEmpty() || pattern == QLatin1String("*"))
+        return true;
+    if (pattern.endsWith(QLatin1String(".*"))) {
+        const QString prefix = pattern.left(pattern.size() - 1);
+        return ns.startsWith(prefix);
+    }
+    return ns == pattern;
+}
+
+} // namespace
+
+void PortalBackend::initSettingsPortalAdapter()
+{
+    loadSettingsAppearanceFromDisk();
+
+    QDBusConnection bus = QDBusConnection::sessionBus();
+    if (!bus.isConnected())
+        return;
+
+    const QString svc = QStringLiteral("org.lerp.Settings");
+    bus.connect(svc, QStringLiteral("/org/lerp/Settings"), svc,
+                QStringLiteral("AppearanceChanged"),
+                this, SLOT(onLerpSettingsAppearanceChanged(QVariantMap)));
+
+    auto *watcher = new QDBusServiceWatcher(
+        svc, bus, QDBusServiceWatcher::WatchForOwnerChange, this);
+    connect(watcher, &QDBusServiceWatcher::serviceOwnerChanged, this,
+            [this](const QString &, const QString &oldOwner, const QString &newOwner) {
+                if (!newOwner.isEmpty() && newOwner != oldOwner)
+                    hydrateSettingsAppearanceAsync();
+            });
+
+    hydrateSettingsAppearanceAsync();
+}
+
+void PortalBackend::loadSettingsAppearanceFromDisk()
+{
+    const QString cacheEnv = qEnvironmentVariable("XDG_CACHE_HOME").trimmed();
+    const QString themeCache = (cacheEnv.isEmpty() ? (QDir::homePath() + QStringLiteral("/.cache")) : cacheEnv)
+        + QStringLiteral("/lerp/theme.json");
+    QFile cf(themeCache);
+    if (cf.open(QIODevice::ReadOnly)) {
+        const QJsonDocument doc = QJsonDocument::fromJson(cf.read(256 * 1024));
+        if (doc.isObject()) {
+            const QJsonObject obj = doc.object();
+            m_portalDark = obj.value(QStringLiteral("dark")).toBool(true);
+            m_portalAccent = obj.value(QStringLiteral("accent")).toString();
+            m_portalHighContrast = obj.value(QStringLiteral("highContrast")).toBool(false);
+            m_portalReduceMotion = obj.value(QStringLiteral("reduceMotion")).toBool(false);
+            m_portalVariant = obj.value(QStringLiteral("variant")).toString(QStringLiteral("mac"));
+            return;
+        }
+    }
+
+    QFile f(PortalStores::configDir() + QStringLiteral("/lerp/config.json"));
+    if (f.open(QIODevice::ReadOnly)) {
+        const QJsonDocument doc = QJsonDocument::fromJson(f.read(256 * 1024));
+        if (doc.isObject()) {
+            const QJsonObject app = doc.object().value(QStringLiteral("appearance")).toObject();
+            m_portalDark = app.value(QStringLiteral("darkMode")).toBool(true);
+            m_portalAccent = app.value(QStringLiteral("accent")).toString();
+            m_portalHighContrast = app.value(QStringLiteral("highContrast")).toBool(false);
+            m_portalReduceMotion = app.value(QStringLiteral("reduceMotion")).toBool(false);
+            m_portalVariant = app.value(QStringLiteral("variant")).toString(QStringLiteral("mac"));
+        }
+    }
+}
+
+void PortalBackend::hydrateSettingsAppearanceAsync()
+{
+    QDBusConnection bus = QDBusConnection::sessionBus();
+    if (!bus.isConnected())
+        return;
+
+    QDBusMessage msg = QDBusMessage::createMethodCall(
+        QStringLiteral("org.lerp.Settings"),
+        QStringLiteral("/org/lerp/Settings"),
+        QStringLiteral("org.lerp.Settings"),
+        QStringLiteral("GetTheme"));
+    auto *watcher = new QDBusPendingCallWatcher(bus.asyncCall(msg, 1500), this);
+    connect(watcher, &QDBusPendingCallWatcher::finished, this,
+            [this](QDBusPendingCallWatcher *w) {
+                w->deleteLater();
+                const QDBusMessage reply = w->reply();
+                if (reply.type() != QDBusMessage::ReplyMessage || reply.arguments().isEmpty())
+                    return;
+                const QJsonDocument doc = QJsonDocument::fromJson(reply.arguments().at(0).toString().toUtf8());
+                if (!doc.isObject())
+                    return;
+                applySettingsAppearance(doc.object().toVariantMap(), true);
+            });
+}
+
+void PortalBackend::onLerpSettingsAppearanceChanged(const QVariantMap &delta)
+{
+    applySettingsAppearance(delta, true);
+}
+
+void PortalBackend::applySettingsAppearance(const QVariantMap &delta, bool emitSignals)
+{
+    auto emitChange = [this, emitSignals](const QString &ns, const QString &key) {
+        if (!emitSignals || !m_transport)
+            return;
+        m_transport->emitSignal(
+            QString::fromLatin1(PortalDbus::kObjectPath),
+            QString::fromLatin1(PortalDbus::kSettingsIface),
+            QStringLiteral("SettingChanged"),
+            {ns, key, QVariant::fromValue(QDBusVariant(portalSettingValue(ns, key)))});
+    };
+
+    const QString appNs = QStringLiteral("org.freedesktop.appearance");
+    if (delta.contains(QStringLiteral("dark"))) {
+        const bool nextDark = delta.value(QStringLiteral("dark"), true).toBool();
+        if (nextDark != m_portalDark) {
+            m_portalDark = nextDark;
+            emitChange(appNs, QStringLiteral("color-scheme"));
+        }
+    }
+    if (delta.contains(QStringLiteral("accent"))) {
+        const QString nextAccent = delta.value(QStringLiteral("accent")).toString();
+        if (nextAccent != m_portalAccent) {
+            m_portalAccent = nextAccent;
+            emitChange(appNs, QStringLiteral("accent-color"));
+        }
+    }
+    if (delta.contains(QStringLiteral("highContrast"))) {
+        const bool nextHc = delta.value(QStringLiteral("highContrast"), false).toBool();
+        if (nextHc != m_portalHighContrast) {
+            m_portalHighContrast = nextHc;
+            emitChange(appNs, QStringLiteral("contrast"));
+        }
+    }
+    if (delta.contains(QStringLiteral("reduceMotion"))) {
+        const bool nextRm = delta.value(QStringLiteral("reduceMotion"), false).toBool();
+        if (nextRm != m_portalReduceMotion) {
+            m_portalReduceMotion = nextRm;
+            emitChange(appNs, QStringLiteral("reduced-motion"));
+        }
+    }
+    if (delta.contains(QStringLiteral("variant"))) {
+        const QString nextVar = delta.value(QStringLiteral("variant")).toString();
+        if (!nextVar.isEmpty() && nextVar != m_portalVariant) {
+            m_portalVariant = nextVar;
+            emitChange(QStringLiteral("org.freedesktop.window-management"),
+                       QStringLiteral("button-layout"));
+        }
+    }
+}
+
+QVariant PortalBackend::portalSettingValue(const QString &ns, const QString &key) const
+{
+    if (ns == QLatin1String("org.freedesktop.appearance")) {
+        if (key == QLatin1String("color-scheme"))
+            return QVariant::fromValue<quint32>(m_portalDark ? 1U : 2U);
+        if (key == QLatin1String("accent-color"))
+            return QVariant::fromValue(parsePortalAccentColor(m_portalAccent));
+        if (key == QLatin1String("contrast"))
+            return QVariant::fromValue<quint32>(m_portalHighContrast ? 1U : 0U);
+        if (key == QLatin1String("reduced-motion"))
+            return QVariant::fromValue<quint32>(m_portalReduceMotion ? 1U : 0U);
+    } else if (ns == QLatin1String("org.freedesktop.window-management")) {
+        if (key == QLatin1String("button-layout")) {
+            return m_portalVariant == QLatin1String("mac")
+                ? QStringLiteral("close,minimize,maximize:")
+                : QStringLiteral(":minimize,maximize,close");
+        }
+    }
+    return {};
+}
+
+PortalSettingsMap PortalBackend::buildPortalSettingsAll(const QStringList &patterns) const
+{
+    const QStringList effective = patterns.isEmpty() ? QStringList{QString()} : patterns;
+    PortalSettingsMap out;
+
+    auto matchesAny = [&effective](const QString &ns) {
+        for (const QString &p : effective) {
+            if (namespaceMatchesPattern(ns, p))
+                return true;
+        }
+        return false;
+    };
+
+    const QString appNs = QStringLiteral("org.freedesktop.appearance");
+    if (matchesAny(appNs)) {
+        QVariantMap m;
+        m.insert(QStringLiteral("color-scheme"), portalSettingValue(appNs, QStringLiteral("color-scheme")));
+        m.insert(QStringLiteral("accent-color"), portalSettingValue(appNs, QStringLiteral("accent-color")));
+        m.insert(QStringLiteral("contrast"), portalSettingValue(appNs, QStringLiteral("contrast")));
+        m.insert(QStringLiteral("reduced-motion"), portalSettingValue(appNs, QStringLiteral("reduced-motion")));
+        out.insert(appNs, m);
+    }
+
+    const QString wmNs = QStringLiteral("org.freedesktop.window-management");
+    if (matchesAny(wmNs)) {
+        QVariantMap m;
+        m.insert(QStringLiteral("button-layout"), portalSettingValue(wmNs, QStringLiteral("button-layout")));
+        out.insert(wmNs, m);
+    }
+
+    return out;
+}
+
+void PortalBackend::handleSettingsCall(const QString &method,
+                                       const QVariantList &args,
+                                       const PortalInvocationPtr &inv)
+{
+    if (method == QLatin1String("ReadAll")) {
+        const QStringList patterns = args.isEmpty() ? QStringList{} : extractStringList(args.at(0));
+        inv->returnValue({QVariant::fromValue(buildPortalSettingsAll(patterns))});
+        return;
+    }
+    if (method == QLatin1String("ReadOne") || method == QLatin1String("Read")) {
+        if (!requireArgs(args, 2, method, inv))
+            return;
+        const QString ns = args.at(0).toString();
+        const QString key = args.at(1).toString();
+        const QVariant val = portalSettingValue(ns, key);
+        if (!val.isValid()) {
+            inv->returnError(QStringLiteral("org.freedesktop.portal.Error.NotFound"),
+                             QStringLiteral("Requested setting not found"));
+            return;
+        }
+        // ReadOne returns v; legacy Read returns v wrapping v (handled by xdg-desktop-portal).
+        inv->returnValue({QVariant::fromValue(QDBusVariant(val))});
+        return;
+    }
+    replyUnknownMethod(inv, method);
 }
 
 void PortalBackend::handleBackgroundCall(const QString &method,

@@ -17,6 +17,7 @@ void registerPortalMetaTypes()
     qDBusRegisterMetaType<PortalShortcut>();
     qDBusRegisterMetaType<PortalShortcutList>();
     qDBusRegisterMetaType<PortalColor>();
+    qDBusRegisterMetaType<PortalSettingsMap>();
     qDBusRegisterMetaType<PortalFilterRule>();
     qDBusRegisterMetaType<PortalFilterRuleList>();
     qDBusRegisterMetaType<PortalFileFilter>();
@@ -148,6 +149,8 @@ public:
             m_backend->handleFileChooserCall(method, args, inv);
         else if (iface == QLatin1String(PortalDbus::kScIface))
             m_backend->handleScreenshotCall(method, args, inv);
+        else if (iface == QLatin1String(PortalDbus::kSettingsIface))
+            m_backend->handleSettingsCall(method, args, inv);
         else
             inv->returnError(QStringLiteral("org.freedesktop.DBus.Error.UnknownInterface"), iface);
         return true;
