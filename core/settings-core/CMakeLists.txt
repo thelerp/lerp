@@ -324,6 +324,8 @@ qt_add_qml_module(lerpsystem
         src/ProcessInfo.h
         src/BackdropShape.cpp
         src/BackdropShape.h
+        src/BarGlyphItem.cpp
+        src/BarGlyphItem.h
         src/DBusHelpers.h
         src/DlopenHelpers.h
         src/HyprIpcHelpers.h
@@ -684,6 +686,16 @@ if(SETTINGSCORE_BUILD_TESTS)
             ENVIRONMENT "QT_QPA_PLATFORM=offscreen"
             TIMEOUT 45)
     endforeach()
+
+    add_executable(tst_barglyph tests/tst_barglyph.cpp)
+    target_link_libraries(tst_barglyph PRIVATE lerpsystem Qt6::Gui Qt6::Quick Qt6::Qml Qt6::Test)
+    target_include_directories(tst_barglyph PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/src")
+    target_compile_definitions(tst_barglyph PRIVATE
+        SETTINGSCORE_QML_DIR="${CMAKE_CURRENT_BINARY_DIR}/qml")
+    add_test(NAME tst_barglyph COMMAND tst_barglyph)
+    set_tests_properties(tst_barglyph PROPERTIES
+        ENVIRONMENT "QT_QPA_PLATFORM=offscreen"
+        TIMEOUT 30)
 
     add_executable(tst_config_store
         tests/tst_config_store.cpp
