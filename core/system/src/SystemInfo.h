@@ -7,24 +7,21 @@
 #include <QString>
 #include <QVariantList>
 #include <QVariantMap>
-#include <QtQml/qqmlregistration.h>
 
-// LerpSystem.SystemInfo: native hardware and OS facts.
+// SystemInfo: native hardware and OS facts.
 class SystemInfo : public QObject
 {
     Q_OBJECT
-    QML_ELEMENT
-    QML_SINGLETON
 
 public:
     explicit SystemInfo(QObject *parent = nullptr);
     ~SystemInfo() override = default;
 
-    Q_INVOKABLE QVariantMap aboutInfo() const;
-    Q_INVOKABLE void refreshAboutInfo();
-    Q_INVOKABLE QVariantList xkbLayouts() const;
-    Q_INVOKABLE void refreshXkbLayouts();
-    Q_INVOKABLE void cancelPending();
+    QVariantMap aboutInfo() const;
+    void refreshAboutInfo();
+    QVariantList xkbLayouts() const;
+    void refreshXkbLayouts();
+    void cancelPending();
 
     static bool isJunkDmi(const QString &value);
     static QString cleanVendor(const QString &vendor);
@@ -39,5 +36,5 @@ signals:
     void xkbLayoutsReady(const QVariantList &layouts);
 
 private:
-    LerpAsync::Runner m_async{this};
+    lerp::core::async::Runner m_async{this};
 };

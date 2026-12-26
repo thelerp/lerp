@@ -50,15 +50,15 @@ struct ShortcutState {
     QList<CustomShortcut> custom;
 };
 
-QString lerpConfigDir()
+QString appConfigDir()
 {
-    return LerpPosix::xdgDir("XDG_CONFIG_HOME", QStringLiteral(".config"))
+    return lerp::core::posix::xdgDir("XDG_CONFIG_HOME", QStringLiteral(".config"))
         + QStringLiteral("/lerp");
 }
 
 QString stateJsonPath()
 {
-    return lerpConfigDir() + QStringLiteral("/shortcuts.json");
+    return appConfigDir() + QStringLiteral("/shortcuts.json");
 }
 
 QString luaStr(const QString &s)
@@ -72,7 +72,7 @@ QString luaStr(const QString &s)
         else if (u >= 0x20 && u != 0x7f)
             sanitized.append(c);
     }
-    return QLatin1Char('"') + LerpHypr::luaEscape(sanitized) + QLatin1Char('"');
+    return QLatin1Char('"') + lerp::core::hypr::luaEscape(sanitized) + QLatin1Char('"');
 }
 
 QString luaUnbind(const QString &chord)
@@ -185,13 +185,13 @@ QList<BuiltinShortcut> buildBuiltins()
         QStringLiteral("hl.dsp.global(\"lerp:emoji\")"));
 
     add("a11y.invert", "Accessibility", "Invert colours", "CTRL + ALT + SUPER + 8",
-        LerpHypr::luaInvertToggle(), false);
+        lerp::core::hypr::luaInvertToggle(), false);
     add("a11y.zoom_toggle", "Accessibility", "Turn zoom on or off", "ALT + SUPER + 8",
-        LerpHypr::luaZoomToggle(), false);
+        lerp::core::hypr::luaZoomToggle(), false);
     add("a11y.zoom_in", "Accessibility", "Zoom in", "ALT + SUPER + equal",
-        LerpHypr::luaZoomStep(0.5), false);
+        lerp::core::hypr::luaZoomStep(0.5), false);
     add("a11y.zoom_out", "Accessibility", "Zoom out", "ALT + SUPER + minus",
-        LerpHypr::luaZoomStep(-0.5), false);
+        lerp::core::hypr::luaZoomStep(-0.5), false);
 
     return list;
 }
@@ -200,7 +200,7 @@ ShortcutState loadState(const QString &jsonPath)
 {
     ShortcutState st;
     const auto raw =
-        LerpPosix::readFileBoundedNoFollow(jsonPath, kMaxShortcutsJsonBytes + 1, true);
+        lerp::core::posix::readFileBoundedNoFollow(jsonPath, kMaxShortcutsJsonBytes + 1, true);
     if (!raw.has_value() || raw->size() > kMaxShortcutsJsonBytes)
         return st;
 
@@ -279,8 +279,8 @@ bool writeStateAndLua(const ShortcutState &state, const QList<BuiltinShortcut> &
         {QStringLiteral("overrides"), ovObj},
         {QStringLiteral("custom"), cuArr},
     };
-    const QString dir = lerpConfigDir();
-    if (!LerpPosix::writeAtomicFile(dir + QStringLiteral("/shortcuts.json"),
+    const QString dir = appConfigDir();
+    if (!lerp::core::posix::writeAtomicFile(dir + QStringLiteral("/shortcuts.json"),
                                     QJsonDocument(root).toJson(QJsonDocument::Indented),
                                     0700, kMode0600)) {
         return false;
@@ -311,7 +311,7 @@ bool writeStateAndLua(const ShortcutState &state, const QList<BuiltinShortcut> &
             lines.append(luaBind(chord, luaExecCmd(cmd)));
         }
     }
-    return LerpPosix::writeAtomicFile(dir + QStringLiteral("/shortcuts.lua"),
+    return lerp::core::posix::writeAtomicFile(dir + QStringLiteral("/shortcuts.lua"),
                                       (lines.join(QLatin1Char('\n')) + QLatin1Char('\n')).toUtf8(),
                                       0700, kMode0644);
 }
@@ -328,7 +328,7 @@ void rebindLive(const QString &oldChord,
         live.append(luaUnbind(newChord));
         live.append(luaBind(newChord, luaAction));
     }
-    (void)LerpHypr::eval(live.join(QStringLiteral("; ")));
+    (void)lerp::core::hypr::eval(live.join(QStringLiteral("; ")));
 }
 
 QVariantList buildList(const ShortcutState &state, const QList<BuiltinShortcut> &builtins)
@@ -437,8 +437,8 @@ QVariantList ShortcutsBridge::setShortcut(const QString &id, const QString &chor
     const QList<BuiltinShortcut> builtins = buildBuiltins();
     ShortcutState state = loadState();
 
-    if (id.trimmed().isEmpty() || LerpDBus::hasControlChars(id)
-        || LerpDBus::hasControlChars(chord)) {
+    if (id.trimmed().isEmpty() || lerp::core::dbus::hasControlChars(id)
+        || lerp::core::dbus::hasControlChars(chord)) {
         emit errorOccurred(QStringLiteral("Invalid shortcut id or key chord."));
         return buildList(state, builtins);
     }
@@ -494,8 +494,8 @@ QVariantList ShortcutsBridge::addCustom(const QString &title, const QString &cho
     const QList<BuiltinShortcut> builtins = buildBuiltins();
     ShortcutState state = loadState();
 
-    if (LerpDBus::hasControlChars(title) || LerpDBus::hasControlChars(chord)
-        || LerpDBus::hasControlChars(command)) {
+    if (lerp::core::dbus::hasControlChars(title) || lerp::core::dbus::hasControlChars(chord)
+        || lerp::core::dbus::hasControlChars(command)) {
         emit errorOccurred(QStringLiteral("Shortcut fields must not contain control characters."));
         return buildList(state, builtins);
     }
@@ -541,7 +541,7 @@ QVariantList ShortcutsBridge::removeCustom(const QString &id)
     const QList<BuiltinShortcut> builtins = buildBuiltins();
     ShortcutState state = loadState();
 
-    if (id.trimmed().isEmpty() || LerpDBus::hasControlChars(id)) {
+    if (id.trimmed().isEmpty() || lerp::core::dbus::hasControlChars(id)) {
         emit errorOccurred(QStringLiteral("Invalid shortcut id."));
         return buildList(state, builtins);
     }
@@ -574,7 +574,7 @@ QVariantList ShortcutsBridge::removeCustom(const QString &id)
         live.reserve(removedChords.size());
         for (const QString &ch : std::as_const(removedChords))
             live.append(luaUnbind(ch));
-        (void)LerpHypr::eval(live.join(QStringLiteral("; ")));
+        (void)lerp::core::hypr::eval(live.join(QStringLiteral("; ")));
     }
     emit shortcutsChanged();
     return buildList(state, builtins);
@@ -605,7 +605,7 @@ QVariantList ShortcutsBridge::restoreDefaults()
         emit errorOccurred(QStringLiteral("Failed to write shortcuts configuration."));
         return buildList(loadState(), builtins);
     }
-    (void)LerpHypr::eval(live.join(QStringLiteral("; ")));
+    (void)lerp::core::hypr::eval(live.join(QStringLiteral("; ")));
     emit shortcutsChanged();
     return buildList(state, builtins);
 }

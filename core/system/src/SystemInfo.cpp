@@ -45,7 +45,7 @@ QString readDmi(const QString &attr)
 
 QVariantMap queryHostname1Properties(const QDBusConnection &sysBus)
 {
-    return LerpDBus::getAllProperties(
+    return lerp::core::dbus::getAllProperties(
                sysBus,
                QStringLiteral("org.freedesktop.hostname1"),
                QStringLiteral("/org/freedesktop/hostname1"),
@@ -566,12 +566,10 @@ QString detectHyprlandVersion(const QString &hyprSig, const QString &runtimeDir)
     });
 }
 
-QString queryQuickshellVersionCliOnce(const QStringList &pathDirs)
+QString queryShellVersionCliOnce(const QStringList &pathDirs)
 {
     static const QString cached = [&pathDirs]() -> QString {
-        QString bin = QStandardPaths::findExecutable(QStringLiteral("qs"), pathDirs);
-        if (bin.isEmpty())
-            bin = QStandardPaths::findExecutable(QStringLiteral("quickshell"), pathDirs);
+        const QString bin = QStandardPaths::findExecutable(QStringLiteral("lerp-shell"), pathDirs);
         if (bin.isEmpty())
             return {};
 
@@ -599,25 +597,17 @@ QString queryQuickshellVersionCliOnce(const QStringList &pathDirs)
     return cached;
 }
 
-QString detectQuickshellVersion(const QString &appName, const QString &appVer,
-                                const QStringList &pathDirs)
+QString detectShellVersion(const QString &appName, const QString &appVer,
+                           const QStringList &pathDirs)
 {
-    if (appName.contains(QLatin1String("quickshell"), Qt::CaseInsensitive)
-        || appName.contains(QLatin1String("quicklerp"), Qt::CaseInsensitive)) {
-        if (!appVer.isEmpty())
-            return appVer;
-    }
+    if (appName.contains(QLatin1String("lerp"), Qt::CaseInsensitive) && !appVer.isEmpty())
+        return appVer;
 
-    const QString pkgVer = readPacmanPackageVersion({
-        QStringLiteral("quicklerp"),
-        QStringLiteral("quicklerp-git"),
-        QStringLiteral("quickshell"),
-        QStringLiteral("quickshell-git"),
-    });
-    if (!pkgVer.isEmpty())
-        return pkgVer;
+    const QString cliVer = queryShellVersionCliOnce(pathDirs);
+    if (!cliVer.isEmpty())
+        return cliVer;
 
-    return queryQuickshellVersionCliOnce(pathDirs);
+    return QStringLiteral("1.0.0");
 }
 
 quint64 readMemTotalKiB()
@@ -856,8 +846,8 @@ QVariantMap buildAboutInfo(const QDBusConnection &sysBus, const AboutContext &ct
     out.insert(QStringLiteral("kernel"),
                hasUname ? QString::fromLocal8Bit(uts.release) : QString());
     out.insert(QStringLiteral("hyprland"), detectHyprlandVersion(ctx.hyprSig, ctx.runtimeDir));
-    out.insert(QStringLiteral("quickshell"),
-               detectQuickshellVersion(ctx.appName, ctx.appVer, ctx.pathDirs));
+    out.insert(QStringLiteral("shell"),
+               detectShellVersion(ctx.appName, ctx.appVer, ctx.pathDirs));
 
     QString osReleaseText = readTrimmedFile(QStringLiteral("/etc/os-release"), 16384);
     if (osReleaseText.isEmpty())
@@ -1034,7 +1024,7 @@ void SystemInfo::refreshAboutInfo()
     m_async.run(
         QStringLiteral("aboutInfo"),
         [ctx]() {
-            LerpDBus::ScopedConnection scoped(QDBusConnection::SystemBus, "lerp-sysinfo-about");
+            lerp::core::dbus::ScopedConnection scoped(QDBusConnection::SystemBus, "lerp-sysinfo-about");
             return buildAboutInfo(scoped.connection(), ctx);
         },
         [this](QVariantMap info) { emit aboutInfoReady(info); });

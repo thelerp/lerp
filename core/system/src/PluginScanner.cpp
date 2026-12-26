@@ -223,6 +223,13 @@ QVariantMap readManifestRow(const QString &dirPath, const QString &manifestPath,
             if (!err.isEmpty())
                 return fail(err, QStringLiteral("unsafe startupCheck"));
         }
+        const QJsonValue libraryVal = obj.value(QStringLiteral("library"));
+        if (!canonicalRoot.isEmpty() && libraryVal.isString()) {
+            const QString err = checkSafeRelativePath(
+                dirPath, canonicalRoot, libraryVal.toString(), QStringLiteral("library"));
+            if (!err.isEmpty())
+                return fail(err, QStringLiteral("unsafe library"));
+        }
     }
 
     row.insert(QStringLiteral("manifest"), doc.toVariant());
