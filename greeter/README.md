@@ -1,6 +1,6 @@
 # greeter
 
-Pure C++23 [LerpKit](../../lerpkit) Wayland [`greetlerp`](https://github.com/thelerp/greetlerp) / `greetd` greeter for [Lerp](https://github.com/thelerp/lerp) — zero QML, zero V4 JS, GPU-accelerated Liquid Glass.
+Pure C++23 [LerpKit](https://github.com/thelerp/lerpkit) Wayland [`greetlerp`](https://github.com/thelerp/greetlerp) / `greetd` greeter for [Lerp](https://github.com/thelerp/lerp) — zero QML, zero V4 JS, GPU-accelerated Liquid Glass.
 
 | Path | Contents |
 | --- | --- |

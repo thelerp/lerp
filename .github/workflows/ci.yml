@@ -164,6 +164,14 @@ jobs:
               cmake --build /work/build-shell -j"$(nproc)"
               ctest --test-dir /work/build-shell --output-on-failure
 
+              cmake -S /work/lerp/greeter -B /work/build-greeter -G Ninja \
+                -DCMAKE_BUILD_TYPE=Release \
+                -DCMAKE_INSTALL_PREFIX="$PREFIX" \
+                -DCMAKE_PREFIX_PATH="$PREFIX" \
+                -DBUILD_TESTING=ON
+              cmake --build /work/build-greeter -j"$(nproc)"
+              ctest --test-dir /work/build-greeter --output-on-failure
+
               ccache --show-stats || true
             '
 
