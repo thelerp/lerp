@@ -47,7 +47,7 @@ QVariant demarshalValue(const QVariant &value, bool *ok, bool *hadUnsupported)
 {
     if (ok)
         *ok = true;
-    const QVariant unwrapped = LerpDBus::unwrapVariant(value);
+    const QVariant unwrapped = lerp::core::dbus::unwrapVariant(value);
     if (unwrapped.userType() != qMetaTypeId<QDBusArgument>())
         return unwrapped;
 
@@ -142,9 +142,9 @@ QVariantMap dbusGetAll(const QDBusConnection &conn, const QString &service,
 {
     if (ok)
         *ok = false;
-    if (!LerpDBus::isValidObjectPath(path))
+    if (!lerp::core::dbus::isValidObjectPath(path))
         return {};
-    const auto props = LerpDBus::getAllProperties(conn, service, path, interface, kQueryTimeoutMs);
+    const auto props = lerp::core::dbus::getAllProperties(conn, service, path, interface, kQueryTimeoutMs);
     if (!props)
         return {};
     if (ok)
@@ -158,9 +158,9 @@ QVariant dbusGetProp(const QDBusConnection &conn, const QString &service,
 {
     if (ok)
         *ok = false;
-    if (!LerpDBus::isValidObjectPath(path))
+    if (!lerp::core::dbus::isValidObjectPath(path))
         return {};
-    const auto val = LerpDBus::getProperty(conn, service, path, interface, prop, kQueryTimeoutMs);
+    const auto val = lerp::core::dbus::getProperty(conn, service, path, interface, prop, kQueryTimeoutMs);
     if (!val)
         return {};
     if (ok)
@@ -180,7 +180,7 @@ QString decodedSsid(const NMSettingsMap &settings)
 NMManagedObjectsMap demarshalManagedObjects(const QVariant &raw)
 {
     NMManagedObjectsMap out;
-    const QVariant unwrapped = LerpDBus::unwrapVariant(raw);
+    const QVariant unwrapped = lerp::core::dbus::unwrapVariant(raw);
     if (unwrapped.userType() == qMetaTypeId<NMManagedObjectsMap>()) {
         return unwrapped.value<NMManagedObjectsMap>();
     }
@@ -195,7 +195,7 @@ NMSettingsMap demarshalSettings(const QVariant &raw, bool *hadUnsupported)
     if (hadUnsupported)
         *hadUnsupported = false;
     NMSettingsMap out;
-    const QVariant unwrapped = LerpDBus::unwrapVariant(raw);
+    const QVariant unwrapped = lerp::core::dbus::unwrapVariant(raw);
     if (unwrapped.userType() == qMetaTypeId<NMSettingsMap>()) {
         const NMSettingsMap src = unwrapped.value<NMSettingsMap>();
         for (auto it = src.cbegin(); it != src.cend(); ++it)
@@ -368,7 +368,7 @@ WifiDeviceInfo findPrimaryWifiDevice(const QDBusConnection &conn, const QString 
             out.hwMac = wirelessProps.value(QStringLiteral("HwAddress")).toString();
         out.bitrate = wirelessProps.value(QStringLiteral("Bitrate")).toUInt();
         out.activeApPath = wirelessProps.value(QStringLiteral("ActiveAccessPoint")).value<QDBusObjectPath>().path();
-        if (LerpDBus::isValidObjectPath(out.activeApPath)) {
+        if (lerp::core::dbus::isValidObjectPath(out.activeApPath)) {
             out.signal = dbusGetProp(conn, service, out.activeApPath,
                                      QString::fromLatin1(kNmAccessPointInterface),
                                      QStringLiteral("Strength")).toInt();
@@ -397,7 +397,7 @@ NMSettingsMap getConnectionSettings(const QDBusConnection &conn, const QString &
         *ok = false;
     if (hadUnsupported)
         *hadUnsupported = false;
-    if (!conn.isConnected() || !LerpDBus::isValidObjectPath(conPath))
+    if (!conn.isConnected() || !lerp::core::dbus::isValidObjectPath(conPath))
         return {};
     QDBusMessage msg = QDBusMessage::createMethodCall(
         service, conPath, QString::fromLatin1(kNmConnectionInterface),
@@ -469,7 +469,7 @@ bool isApWepOnly(quint32 flags, quint32 wpaFlags, quint32 rsnFlags)
 NMObjectPathList listAccessPointPaths(const QDBusConnection &conn, const QString &service,
                                       const QString &wifiDevPath)
 {
-    if (!conn.isConnected() || !LerpDBus::isValidObjectPath(wifiDevPath))
+    if (!conn.isConnected() || !lerp::core::dbus::isValidObjectPath(wifiDevPath))
         return {};
     QDBusMessage msg = QDBusMessage::createMethodCall(
         service, wifiDevPath,
@@ -497,7 +497,7 @@ QList<ActiveConInfo> listActiveConnections(const QDBusConnection &conn, const QS
     const NMObjectPathList paths = extractObjectPaths(nmProps.value(QStringLiteral("ActiveConnections")));
     for (const QDBusObjectPath &p : paths) {
         const QString pathStr = p.path();
-        if (!LerpDBus::isValidObjectPath(pathStr))
+        if (!lerp::core::dbus::isValidObjectPath(pathStr))
             continue;
         const QVariantMap props = dbusGetAll(conn, service, pathStr,
                                              QString::fromLatin1(kNmActiveConInterface));
@@ -513,7 +513,7 @@ QList<ActiveConInfo> listActiveConnections(const QDBusConnection &conn, const QS
         info.ip4ConfigPath = props.value(QStringLiteral("Ip4Config")).value<QDBusObjectPath>().path();
         info.ip6ConfigPath = props.value(QStringLiteral("Ip6Config")).value<QDBusObjectPath>().path();
         for (const QDBusObjectPath &dp : extractObjectPaths(props.value(QStringLiteral("Devices")))) {
-            if (LerpDBus::isValidObjectPath(dp.path()))
+            if (lerp::core::dbus::isValidObjectPath(dp.path()))
                 info.devicePaths.append(dp.path());
         }
         out.append(std::move(info));
@@ -604,7 +604,7 @@ bool parseMetered(const QVariant &v, qint32 *outCode)
     }
     if (v.typeId() == QMetaType::QString) {
         const QString raw = v.toString();
-        if (LerpDBus::hasControlChars(raw))
+        if (lerp::core::dbus::hasControlChars(raw))
             return false;
         const QString s = raw.trimmed().toLower();
         if (s == QLatin1String("unknown") || s == QLatin1String("0") || s == QLatin1String("default")) {
@@ -645,7 +645,7 @@ bool parseMtu(const QVariant &v, quint32 *outMtu)
         return false;
     if (v.typeId() == QMetaType::QString) {
         const QString raw = v.toString();
-        if (LerpDBus::hasControlChars(raw))
+        if (lerp::core::dbus::hasControlChars(raw))
             return false;
         const QString s = raw.trimmed();
         if (s.compare(QLatin1String("auto"), Qt::CaseInsensitive) == 0) {
@@ -680,7 +680,7 @@ bool parseMtu(const QVariant &v, quint32 *outMtu)
 Ip4Details readIp4Config(const QDBusConnection &conn, const QString &service, const QString &path)
 {
     Ip4Details out;
-    if (!LerpDBus::isValidObjectPath(path))
+    if (!lerp::core::dbus::isValidObjectPath(path))
         return out;
     const QVariantMap props = dbusGetAll(conn, service, path,
                                          QString::fromLatin1(kNmIp4ConfigInterface));
@@ -732,7 +732,7 @@ Ip4Details readIp4Config(const QDBusConnection &conn, const QString &service, co
 Ip6Details readIp6Config(const QDBusConnection &conn, const QString &service, const QString &path)
 {
     Ip6Details out;
-    if (!LerpDBus::isValidObjectPath(path))
+    if (!lerp::core::dbus::isValidObjectPath(path))
         return out;
     const QVariantMap props = dbusGetAll(conn, service, path,
                                          QString::fromLatin1(kNmIp6ConfigInterface));
@@ -882,11 +882,11 @@ void updateConnectionAsync(NetworkBridge *self,
                                                   if (reply2.type() == QDBusMessage::ReplyMessage)
                                                       onDone(true, QString());
                                                   else
-                                                      onDone(false, LerpDBus::formatError(QDBusError(reply2), fallbackError));
+                                                      onDone(false, lerp::core::dbus::formatError(QDBusError(reply2), fallbackError));
                                               });
                              return;
                          }
-                         onDone(false, LerpDBus::formatError(QDBusError(reply), fallbackError));
+                         onDone(false, lerp::core::dbus::formatError(QDBusError(reply), fallbackError));
                      });
 }
 

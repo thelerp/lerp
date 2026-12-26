@@ -127,32 +127,16 @@ QStringList configuredIpv6Dns(const QVariantMap &ipv6)
     return out;
 }
 
-QVariantMap queryWifiStateOnBus(const QDBusConnection &conn, const QString &service)
+lerp::core::WifiStateInfo queryWifiStateOnBus(const QDBusConnection &conn, const QString &service)
 {
     ensureMetaTypesRegistered();
 
+    lerp::core::WifiStateInfo out;
     bool nmOk = false;
     const QVariantMap nmProps = dbusGetAll(conn, service, QString::fromLatin1(kNmPath),
                                            QString::fromLatin1(kNmInterface), &nmOk);
-    if (!nmOk) {
-        return {
-            {QStringLiteral("available"), false},
-            {QStringLiteral("enabled"), false},
-            {QStringLiteral("hardwareEnabled"), false},
-            {QStringLiteral("device"), QString()},
-            {QStringLiteral("devicePath"), QString()},
-            {QStringLiteral("mac"), QString()},
-            {QStringLiteral("permMac"), QString()},
-            {QStringLiteral("autoconnect"), true},
-            {QStringLiteral("active"), false},
-            {QStringLiteral("ssid"), QString()},
-            {QStringLiteral("activeConnection"), QString()},
-            {QStringLiteral("activeUuid"), QString()},
-            {QStringLiteral("state"), 0},
-            {QStringLiteral("bitrate"), 0},
-            {QStringLiteral("signal"), 0},
-        };
-    }
+    if (!nmOk)
+        return out;
 
     const WifiDeviceInfo wdev = findPrimaryWifiDevice(conn, service);
     bool active = false;
@@ -160,7 +144,7 @@ QVariantMap queryWifiStateOnBus(const QDBusConnection &conn, const QString &serv
     QString activeConName;
     QString activeUuid;
 
-    if (LerpDBus::isValidObjectPath(wdev.activeConPath)) {
+    if (lerp::core::dbus::isValidObjectPath(wdev.activeConPath)) {
         const QVariantMap acProps = dbusGetAll(conn, service, wdev.activeConPath,
                                                QString::fromLatin1(kNmActiveConInterface));
         const quint32 acState = acProps.value(QStringLiteral("State")).toUInt();
@@ -169,7 +153,7 @@ QVariantMap queryWifiStateOnBus(const QDBusConnection &conn, const QString &serv
             activeConName = acProps.value(QStringLiteral("Id")).toString();
             activeUuid = acProps.value(QStringLiteral("Uuid")).toString();
             const QString conPath = acProps.value(QStringLiteral("Connection")).value<QDBusObjectPath>().path();
-            if (LerpDBus::isValidObjectPath(conPath)) {
+            if (lerp::core::dbus::isValidObjectPath(conPath)) {
                 const NMSettingsMap settings = getConnectionSettings(conn, service, conPath);
                 ssid = decodedSsid(settings);
             }
@@ -178,7 +162,7 @@ QVariantMap queryWifiStateOnBus(const QDBusConnection &conn, const QString &serv
         }
     }
 
-    if (ssid.isEmpty() && LerpDBus::isValidObjectPath(wdev.activeApPath)) {
+    if (ssid.isEmpty() && lerp::core::dbus::isValidObjectPath(wdev.activeApPath)) {
         const QByteArray rawSsid = extractByteArray(
             dbusGetProp(conn, service, wdev.activeApPath,
                         QString::fromLatin1(kNmAccessPointInterface), QStringLiteral("Ssid")));
@@ -186,33 +170,33 @@ QVariantMap queryWifiStateOnBus(const QDBusConnection &conn, const QString &serv
             ssid = QString::fromUtf8(rawSsid);
     }
 
-    return {
-        {QStringLiteral("available"), true},
-        {QStringLiteral("enabled"), nmProps.value(QStringLiteral("WirelessEnabled")).toBool()},
-        {QStringLiteral("hardwareEnabled"), nmProps.value(QStringLiteral("WirelessHardwareEnabled")).toBool()},
-        {QStringLiteral("device"), wdev.interface},
-        {QStringLiteral("devicePath"), wdev.path},
-        {QStringLiteral("mac"), wdev.hwMac},
-        {QStringLiteral("permMac"), wdev.permMac},
-        {QStringLiteral("autoconnect"), wdev.autoconnect},
-        {QStringLiteral("active"), active},
-        {QStringLiteral("ssid"), ssid},
-        {QStringLiteral("activeConnection"), activeConName},
-        {QStringLiteral("activeUuid"), activeUuid},
-        {QStringLiteral("state"), static_cast<int>(wdev.state)},
-        {QStringLiteral("bitrate"), static_cast<int>(wdev.bitrate)},
-        {QStringLiteral("signal"), wdev.signal},
-    };
+    out.available = true;
+    out.enabled = nmProps.value(QStringLiteral("WirelessEnabled")).toBool();
+    out.hardwareEnabled = nmProps.value(QStringLiteral("WirelessHardwareEnabled")).toBool();
+    out.device = wdev.interface;
+    out.devicePath = wdev.path;
+    out.mac = wdev.hwMac;
+    out.permMac = wdev.permMac;
+    out.autoconnect = wdev.autoconnect;
+    out.active = active;
+    out.ssid = ssid;
+    out.activeConnection = activeConName;
+    out.activeUuid = activeUuid;
+    out.state = static_cast<int>(wdev.state);
+    out.bitrate = static_cast<int>(wdev.bitrate);
+    out.signal = wdev.signal;
+    return out;
 }
 
-QVariantList queryWifiAccessPointsOnBus(const QDBusConnection &conn, const QString &service)
+QVector<lerp::core::WifiAccessPointInfo> queryWifiAccessPointsOnBus(const QDBusConnection &conn,
+                                                                    const QString &service)
 {
     ensureMetaTypesRegistered();
     if (!conn.isConnected())
         return {};
 
     const WifiDeviceInfo wdev = findPrimaryWifiDevice(conn, service);
-    if (!LerpDBus::isValidObjectPath(wdev.path))
+    if (!lerp::core::dbus::isValidObjectPath(wdev.path))
         return {};
 
     QSet<QString> knownSsids;
@@ -230,25 +214,12 @@ QVariantList queryWifiAccessPointsOnBus(const QDBusConnection &conn, const QStri
             knownSsids.insert(savedSsid);
     }
 
-    struct ApEntry
-    {
-        QString ssid;
-        int signal = 0;
-        QString security;
-        bool secure = false;
-        bool owe = false;
-        bool active = false;
-        bool known = false;
-        QString bssid;
-        int frequency = 0;
-        QString apPath;
-    };
-
+    using ApEntry = lerp::core::WifiAccessPointInfo;
     QHash<QString, ApEntry> bySsid;
     const NMObjectPathList apPaths = listAccessPointPaths(conn, service, wdev.path);
     for (const QDBusObjectPath &apObj : apPaths) {
         const QString apPath = apObj.path();
-        if (!LerpDBus::isValidObjectPath(apPath))
+        if (!lerp::core::dbus::isValidObjectPath(apPath))
             continue;
 
         const QVariantMap props = dbusGetAll(conn, service, apPath,
@@ -271,7 +242,7 @@ QVariantList queryWifiAccessPointsOnBus(const QDBusConnection &conn, const QStri
         const bool owe = isApOweOnly(flags, wpaFlags, rsnFlags);
         const bool secure = !owe
             && (((flags & kNmApFlagsPrivacy) != 0u) || (wpaFlags != 0u) || (rsnFlags != 0u));
-        const bool active = LerpDBus::isValidObjectPath(wdev.activeApPath) && (apPath == wdev.activeApPath);
+        const bool active = lerp::core::dbus::isValidObjectPath(wdev.activeApPath) && (apPath == wdev.activeApPath);
         const bool known = knownSsids.contains(ssid);
         const QString bssid = props.value(QStringLiteral("HwAddress")).toString();
         const int frequency = props.value(QStringLiteral("Frequency")).toInt();
@@ -297,7 +268,7 @@ QVariantList queryWifiAccessPointsOnBus(const QDBusConnection &conn, const QStri
         }
     }
 
-    QList<ApEntry> entries = bySsid.values();
+    QVector<ApEntry> entries = bySsid.values().toVector();
     std::sort(entries.begin(), entries.end(), [](const ApEntry &a, const ApEntry &b) {
         if (a.active != b.active)
             return a.active;
@@ -306,26 +277,11 @@ QVariantList queryWifiAccessPointsOnBus(const QDBusConnection &conn, const QStri
         return a.ssid.compare(b.ssid, Qt::CaseInsensitive) < 0;
     });
 
-    QVariantList out;
-    out.reserve(entries.size());
-    for (const ApEntry &e : entries) {
-        out.append(QVariantMap{
-            {QStringLiteral("ssid"), e.ssid},
-            {QStringLiteral("signal"), e.signal},
-            {QStringLiteral("security"), e.security},
-            {QStringLiteral("secure"), e.secure},
-            {QStringLiteral("owe"), e.owe},
-            {QStringLiteral("active"), e.active},
-            {QStringLiteral("known"), e.known},
-            {QStringLiteral("bssid"), e.bssid},
-            {QStringLiteral("frequency"), e.frequency},
-            {QStringLiteral("apPath"), e.apPath},
-        });
-    }
-    return out;
+    return entries;
 }
 
-QVariantList queryServicesOnBus(const QDBusConnection &conn, const QString &service)
+QVector<lerp::core::NetworkServiceInfo> queryServicesOnBus(const QDBusConnection &conn,
+                                                           const QString &service)
 {
     ensureMetaTypesRegistered();
 
@@ -363,7 +319,7 @@ QVariantList queryServicesOnBus(const QDBusConnection &conn, const QString &serv
 
     QHash<QString, QVariantMap> devPropsCache;
     auto deviceProps = [&](const QString &devPath) -> QVariantMap {
-        if (!LerpDBus::isValidObjectPath(devPath))
+        if (!lerp::core::dbus::isValidObjectPath(devPath))
             return {};
         if (!devPropsCache.contains(devPath)) {
             devPropsCache.insert(devPath, dbusGetAll(conn, service, devPath,
@@ -372,7 +328,7 @@ QVariantList queryServicesOnBus(const QDBusConnection &conn, const QString &serv
         return devPropsCache.value(devPath);
     };
 
-    QVariantList out;
+    QVector<lerp::core::NetworkServiceInfo> out;
     QSet<QString> seenKeys;
     for (const QDBusObjectPath &cp : listConnectionPaths(conn, service)) {
         bool ok = false;
@@ -434,21 +390,21 @@ QVariantList queryServicesOnBus(const QDBusConnection &conn, const QString &serv
             }
         }
 
-        out.append(QVariantMap{
-            {QStringLiteral("name"), name},
-            {QStringLiteral("con"), name},
-            {QStringLiteral("uuid"), uuid},
-            {QStringLiteral("type"), type},
-            {QStringLiteral("device"), device},
-            {QStringLiteral("state"), state},
-            {QStringLiteral("active"), active},
-            {QStringLiteral("ip"), ip},
-            {QStringLiteral("mac"), mac},
-            {QStringLiteral("metric"), metric},
-            {QStringLiteral("priority"), priority},
-            {QStringLiteral("autoconnect"), settingAutoconnect(settings)},
-            {QStringLiteral("virtual"), kVirtualTypes.contains(type)},
-        });
+        lerp::core::NetworkServiceInfo svc;
+        svc.name = name;
+        svc.con = name;
+        svc.uuid = uuid;
+        svc.type = type;
+        svc.device = device;
+        svc.state = state;
+        svc.active = active;
+        svc.ip = ip;
+        svc.mac = mac;
+        svc.metric = metric;
+        svc.priority = priority;
+        svc.autoconnect = settingAutoconnect(settings);
+        svc.isVirtual = kVirtualTypes.contains(type);
+        out.append(std::move(svc));
     }
 
     return out;
@@ -728,7 +684,7 @@ QVariantMap queryWifiDetailsOnBus(const QDBusConnection &conn, const QString &se
                 hwMac = devPerm;
             speed = wlProps.value(QStringLiteral("Bitrate")).toUInt();
             const QString apPath = wlProps.value(QStringLiteral("ActiveAccessPoint")).value<QDBusObjectPath>().path();
-            if (LerpDBus::isValidObjectPath(apPath)) {
+            if (lerp::core::dbus::isValidObjectPath(apPath)) {
                 signal = dbusGetProp(conn, service, apPath,
                                      QString::fromLatin1(kNmAccessPointInterface),
                                      QStringLiteral("Strength")).toInt();

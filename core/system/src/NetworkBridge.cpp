@@ -241,7 +241,7 @@ bool NetworkBridge::isValidIfname(const QString &ifname)
 
 bool NetworkBridge::isValidPacUrl(const QString &url)
 {
-    if (url.isEmpty() || url.size() > 2048 || LerpDBus::hasControlChars(url))
+    if (url.isEmpty() || url.size() > 2048 || lerp::core::dbus::hasControlChars(url))
         return false;
     const QUrl parsed(url, QUrl::StrictMode);
     if (!parsed.isValid())
@@ -256,7 +256,7 @@ bool NetworkBridge::isValidPacUrl(const QString &url)
 
 bool NetworkBridge::isValidWifiSsid(const QString &ssid)
 {
-    if (ssid.isEmpty() || LerpDBus::hasControlChars(ssid))
+    if (ssid.isEmpty() || lerp::core::dbus::hasControlChars(ssid))
         return false;
     const QByteArray utf8 = ssid.toUtf8();
     return utf8.size() >= 1 && utf8.size() <= 32;
@@ -264,7 +264,7 @@ bool NetworkBridge::isValidWifiSsid(const QString &ssid)
 
 bool NetworkBridge::isValidWifiPassphrase(const QString &password)
 {
-    if (password.isEmpty() || LerpDBus::hasControlChars(password))
+    if (password.isEmpty() || lerp::core::dbus::hasControlChars(password))
         return false;
     const qsizetype len = password.size();
     if (len == 64) {
@@ -290,13 +290,13 @@ bool NetworkBridge::isValidWifiPassphrase(const QString &password)
 
 bool NetworkBridge::isValidSaePassphrase(const QString &password)
 {
-    if (password.isEmpty() || LerpDBus::hasControlChars(password))
+    if (password.isEmpty() || lerp::core::dbus::hasControlChars(password))
         return false;
     const QByteArray utf8 = password.toUtf8();
     return !utf8.isEmpty() && utf8.size() <= 256;
 }
 
-QVariantMap NetworkBridge::wifiState()
+lerp::core::WifiStateInfo NetworkBridge::wifiStateTyped()
 {
     ensureNmSubscribed();
     return queryWifiStateOnBus(networkBus(), nmServiceName());
@@ -310,11 +310,11 @@ void NetworkBridge::refreshWifiState()
     m_async.run(
         QStringLiteral("wifiState"),
         [busType, service]() {
-            LerpDBus::ScopedConnection scoped(busType, "lerp-nm-wifistate");
+            lerp::core::dbus::ScopedConnection scoped(busType, "lerp-nm-wifistate");
             return queryWifiStateOnBus(scoped.connection(), service);
         },
-        [this](QVariantMap state) {
-            emit wifiStateReady(state);
+        [this](lerp::core::WifiStateInfo state) {
+            emit wifiStateInfoReady(state);
         });
 }
 
@@ -332,7 +332,7 @@ void NetworkBridge::refreshWifiAdvanced()
     m_async.run(
         QStringLiteral("wifiAdvanced"),
         [busType, service]() {
-            LerpDBus::ScopedConnection scoped(busType, "lerp-nm-wifiadv");
+            lerp::core::dbus::ScopedConnection scoped(busType, "lerp-nm-wifiadv");
             return queryWifiAdvancedOnBus(scoped.connection(), service);
         },
         [this](QVariantMap info) {
@@ -354,7 +354,7 @@ void NetworkBridge::refreshWifiDetails(const QString &ssid)
     m_async.run(
         QStringLiteral("wifiDetails"),
         [busType, service, ssid]() {
-            LerpDBus::ScopedConnection scoped(busType, "lerp-nm-wifidetails");
+            lerp::core::dbus::ScopedConnection scoped(busType, "lerp-nm-wifidetails");
             return queryWifiDetailsOnBus(scoped.connection(), service, ssid);
         },
         [this, ssid](QVariantMap info) {
@@ -362,12 +362,10 @@ void NetworkBridge::refreshWifiDetails(const QString &ssid)
         });
 }
 
-QVariantList NetworkBridge::wifiAccessPoints()
+QVector<lerp::core::WifiAccessPointInfo> NetworkBridge::wifiAccessPointsTyped()
 {
     ensureNmSubscribed();
-    const QVariantList out = queryWifiAccessPointsOnBus(networkBus(), nmServiceName());
-    m_wifiModel->update(out);
-    return out;
+    return queryWifiAccessPointsOnBus(networkBus(), nmServiceName());
 }
 
 void NetworkBridge::refreshWifiAccessPoints()
@@ -378,21 +376,18 @@ void NetworkBridge::refreshWifiAccessPoints()
     m_async.run(
         QStringLiteral("wifiAccessPoints"),
         [busType, service]() {
-            LerpDBus::ScopedConnection scoped(busType, "lerp-nm-aps");
+            lerp::core::dbus::ScopedConnection scoped(busType, "lerp-nm-aps");
             return queryWifiAccessPointsOnBus(scoped.connection(), service);
         },
-        [this](QVariantList aps) {
-            m_wifiModel->update(aps);
-            emit wifiAccessPointsReady(aps);
+        [this](QVector<lerp::core::WifiAccessPointInfo> aps) {
+            emit wifiAccessPointsInfoReady(aps);
         });
 }
 
-QVariantList NetworkBridge::services()
+QVector<lerp::core::NetworkServiceInfo> NetworkBridge::servicesTyped()
 {
     ensureNmSubscribed();
-    const QVariantList out = queryServicesOnBus(networkBus(), nmServiceName());
-    m_servicesModel->update(out);
-    return out;
+    return queryServicesOnBus(networkBus(), nmServiceName());
 }
 
 void NetworkBridge::refreshServices()
@@ -403,21 +398,18 @@ void NetworkBridge::refreshServices()
     m_async.run(
         QStringLiteral("services"),
         [busType, service]() {
-            LerpDBus::ScopedConnection scoped(busType, "lerp-nm-services");
+            lerp::core::dbus::ScopedConnection scoped(busType, "lerp-nm-services");
             return queryServicesOnBus(scoped.connection(), service);
         },
-        [this](QVariantList result) {
-            m_servicesModel->update(result);
-            emit servicesReady(result);
+        [this](QVector<lerp::core::NetworkServiceInfo> result) {
+            emit servicesInfoReady(result);
         });
 }
 
 QVariantList NetworkBridge::vpnList()
 {
     ensureNmSubscribed();
-    const QVariantList out = queryVpnListOnBus(networkBus(), nmServiceName());
-    m_vpnModel->update(out);
-    return out;
+    return queryVpnListOnBus(networkBus(), nmServiceName());
 }
 
 void NetworkBridge::refreshVpnList()
@@ -428,11 +420,10 @@ void NetworkBridge::refreshVpnList()
     m_async.run(
         QStringLiteral("vpnList"),
         [busType, service]() {
-            LerpDBus::ScopedConnection scoped(busType, "lerp-nm-vpns");
+            lerp::core::dbus::ScopedConnection scoped(busType, "lerp-nm-vpns");
             return queryVpnListOnBus(scoped.connection(), service);
         },
         [this](QVariantList vpns) {
-            m_vpnModel->update(vpns);
             emit vpnListReady(vpns);
         });
 }
@@ -456,12 +447,40 @@ void NetworkBridge::refreshVpnDetails(const QString &nameOrUuid)
     m_async.run(
         QStringLiteral("vpnDetails"),
         [busType, service, nameOrUuid]() {
-            LerpDBus::ScopedConnection scoped(busType, "lerp-nm-vpndetails");
+            lerp::core::dbus::ScopedConnection scoped(busType, "lerp-nm-vpndetails");
             return queryVpnDetailsOnBus(scoped.connection(), service, nameOrUuid);
         },
         [this, nameOrUuid](QVariantMap info) {
             emit vpnDetailsReady(nameOrUuid, info);
         });
+}
+
+void NetworkBridge::callNmAsync(const QDBusConnection &conn,
+                                const QDBusMessage &msg,
+                                const QString &op,
+                                const QString &fallbackError,
+                                bool scheduleApRefresh,
+                                std::function<bool(const QDBusError &err)> onError)
+{
+    auto *watcher = new QDBusPendingCallWatcher(
+        const_cast<QDBusConnection &>(conn).asyncCall(msg, kInteractiveTimeoutMs), this);
+    connect(watcher, &QDBusPendingCallWatcher::finished, this,
+            [this, op, fallbackError, scheduleApRefresh, onError = std::move(onError)](
+                QDBusPendingCallWatcher *w) {
+                w->deleteLater();
+                const QDBusMessage reply = w->reply();
+                if (reply.type() == QDBusMessage::ReplyMessage) {
+                    emit operationFinished(op, true, QString());
+                    emit networkChanged();
+                    if (scheduleApRefresh)
+                        scheduleWifiAccessPointsChanged();
+                    return;
+                }
+                const QDBusError err(reply);
+                if (onError && onError(err))
+                    return;
+                emit operationFinished(op, false, lerp::core::dbus::formatError(err, fallbackError));
+            });
 }
 
 void NetworkBridge::setWifiEnabled(bool enabled)
@@ -481,20 +500,7 @@ void NetworkBridge::setWifiEnabled(bool enabled)
     msg << QString::fromLatin1(kNmInterface) << QStringLiteral("WirelessEnabled")
         << QVariant::fromValue(QDBusVariant(enabled));
 
-    auto *watcher = new QDBusPendingCallWatcher(conn.asyncCall(msg, kInteractiveTimeoutMs), this);
-    connect(watcher, &QDBusPendingCallWatcher::finished, this,
-            [this, op](QDBusPendingCallWatcher *w) {
-                w->deleteLater();
-                const QDBusMessage reply = w->reply();
-                if (reply.type() == QDBusMessage::ReplyMessage) {
-                    emit operationFinished(op, true, QString());
-                    emit networkChanged();
-                } else {
-                    emit operationFinished(
-                        op, false,
-                        LerpDBus::formatError(QDBusError(reply), QStringLiteral("Failed to toggle Wi-Fi.")));
-                }
-            });
+    callNmAsync(conn, msg, op, QStringLiteral("Failed to toggle Wi-Fi."));
 }
 
 void NetworkBridge::requestWifiScan()
@@ -509,7 +515,7 @@ void NetworkBridge::requestWifiScan()
 
     const QString service = nmServiceName();
     const WifiDeviceInfo wdev = findPrimaryWifiDevice(conn, service);
-    if (!LerpDBus::isValidObjectPath(wdev.path)) {
+    if (!lerp::core::dbus::isValidObjectPath(wdev.path)) {
         emit operationFinished(op, false, QStringLiteral("No Wi-Fi device found."));
         return;
     }
@@ -520,31 +526,19 @@ void NetworkBridge::requestWifiScan()
     msg.setInteractiveAuthorizationAllowed(true);
     msg << QVariantMap{};
 
-    auto *watcher = new QDBusPendingCallWatcher(conn.asyncCall(msg, kInteractiveTimeoutMs), this);
-    connect(watcher, &QDBusPendingCallWatcher::finished, this,
-            [this, op](QDBusPendingCallWatcher *w) {
-                w->deleteLater();
-                const QDBusMessage reply = w->reply();
-                if (reply.type() == QDBusMessage::ReplyMessage) {
+    callNmAsync(conn, msg, op, QStringLiteral("Failed to scan for Wi-Fi networks."), true,
+                [this, op](const QDBusError &err) {
+                    const QString errMsg = err.message();
+                    const bool scanCooldown =
+                        err.name() == QLatin1String("org.freedesktop.NetworkManager.Device.NotAllowed")
+                        && (errMsg.contains(QLatin1String("immediately following previous scan"), Qt::CaseInsensitive)
+                            || errMsg.contains(QLatin1String("already scanning"), Qt::CaseInsensitive));
+                    if (!scanCooldown)
+                        return false;
                     emit operationFinished(op, true, QString());
                     scheduleWifiAccessPointsChanged();
-                    return;
-                }
-                const QDBusError err(reply);
-                const QString errMsg = err.message();
-                const bool scanCooldown =
-                    err.name() == QLatin1String("org.freedesktop.NetworkManager.Device.NotAllowed")
-                    && (errMsg.contains(QLatin1String("immediately following previous scan"), Qt::CaseInsensitive)
-                        || errMsg.contains(QLatin1String("already scanning"), Qt::CaseInsensitive));
-                if (scanCooldown) {
-                    emit operationFinished(op, true, QString());
-                    scheduleWifiAccessPointsChanged();
-                } else {
-                    emit operationFinished(
-                        op, false,
-                        LerpDBus::formatError(err, QStringLiteral("Failed to scan for Wi-Fi networks.")));
-                }
-            });
+                    return true;
+                });
 }
 
 void NetworkBridge::connectWifi(const QString &ssid, const QString &password)
@@ -554,7 +548,7 @@ void NetworkBridge::connectWifi(const QString &ssid, const QString &password)
         emit operationFinished(op, false, QStringLiteral("Invalid Wi-Fi network name."));
         return;
     }
-    if (!password.isEmpty() && LerpDBus::hasControlChars(password)) {
+    if (!password.isEmpty() && lerp::core::dbus::hasControlChars(password)) {
         emit operationFinished(op, false, QStringLiteral("Invalid Wi-Fi passphrase."));
         return;
     }
@@ -568,7 +562,7 @@ void NetworkBridge::connectWifi(const QString &ssid, const QString &password)
 
     const QString service = nmServiceName();
     const WifiDeviceInfo wdev = findPrimaryWifiDevice(conn, service);
-    if (!LerpDBus::isValidObjectPath(wdev.path)) {
+    if (!lerp::core::dbus::isValidObjectPath(wdev.path)) {
         emit operationFinished(op, false, QStringLiteral("No Wi-Fi device found."));
         return;
     }
@@ -584,21 +578,7 @@ void NetworkBridge::connectWifi(const QString &ssid, const QString &password)
             << QVariant::fromValue(QDBusObjectPath(wdev.path))
             << QVariant::fromValue(QDBusObjectPath(QStringLiteral("/")));
 
-        auto *watcher = new QDBusPendingCallWatcher(conn.asyncCall(msg, kInteractiveTimeoutMs), this);
-        connect(watcher, &QDBusPendingCallWatcher::finished, this,
-                [this, op](QDBusPendingCallWatcher *w) {
-                    w->deleteLater();
-                    const QDBusMessage reply = w->reply();
-                    if (reply.type() == QDBusMessage::ReplyMessage) {
-                        emit operationFinished(op, true, QString());
-                        emit networkChanged();
-                        scheduleWifiAccessPointsChanged();
-                    } else {
-                        emit operationFinished(
-                            op, false,
-                            LerpDBus::formatError(QDBusError(reply), QStringLiteral("Failed to connect to Wi-Fi network.")));
-                    }
-                });
+        callNmAsync(conn, msg, op, QStringLiteral("Failed to connect to Wi-Fi network."), true);
         return;
     }
 
@@ -611,7 +591,7 @@ void NetworkBridge::connectWifi(const QString &ssid, const QString &password)
     const QByteArray wantedSsidBytes = ssid.toUtf8();
     for (const QDBusObjectPath &apObj : listAccessPointPaths(conn, service, wdev.path)) {
         const QString apPath = apObj.path();
-        if (!LerpDBus::isValidObjectPath(apPath))
+        if (!lerp::core::dbus::isValidObjectPath(apPath))
             continue;
         const QVariantMap props = dbusGetAll(conn, service, apPath,
                                              QString::fromLatin1(kNmAccessPointInterface));
@@ -705,23 +685,7 @@ void NetworkBridge::connectWifi(const QString &ssid, const QString &password)
                 act << QVariant::fromValue(QDBusObjectPath(conPath))
                     << QVariant::fromValue(QDBusObjectPath(devPath))
                     << QVariant::fromValue(QDBusObjectPath(bestApPath));
-                auto *w2 = new QDBusPendingCallWatcher(bus.asyncCall(act, kInteractiveTimeoutMs), this);
-                connect(w2, &QDBusPendingCallWatcher::finished, this,
-                        [this, op](QDBusPendingCallWatcher *watcher2) {
-                            watcher2->deleteLater();
-                            const QDBusMessage reply2 = watcher2->reply();
-                            if (reply2.type() == QDBusMessage::ReplyMessage) {
-                                emit operationFinished(op, true, QString());
-                                emit networkChanged();
-                                scheduleWifiAccessPointsChanged();
-                            } else {
-                                emit operationFinished(
-                                    op, false,
-                                    LerpDBus::formatError(
-                                        QDBusError(reply2),
-                                        QStringLiteral("Failed to connect to Wi-Fi network.")));
-                            }
-                        });
+                callNmAsync(bus, act, op, QStringLiteral("Failed to connect to Wi-Fi network."), true);
             });
         return;
     }
@@ -756,21 +720,7 @@ void NetworkBridge::connectWifi(const QString &ssid, const QString &password)
         << QVariant::fromValue(QDBusObjectPath(wdev.path))
         << QVariant::fromValue(QDBusObjectPath(bestApPath));
 
-    auto *watcher = new QDBusPendingCallWatcher(conn.asyncCall(msg, kInteractiveTimeoutMs), this);
-    connect(watcher, &QDBusPendingCallWatcher::finished, this,
-            [this, op](QDBusPendingCallWatcher *w) {
-                w->deleteLater();
-                const QDBusMessage reply = w->reply();
-                if (reply.type() == QDBusMessage::ReplyMessage) {
-                    emit operationFinished(op, true, QString());
-                    emit networkChanged();
-                    scheduleWifiAccessPointsChanged();
-                } else {
-                    emit operationFinished(
-                        op, false,
-                        LerpDBus::formatError(QDBusError(reply), QStringLiteral("Failed to connect to Wi-Fi network.")));
-                }
-            });
+    callNmAsync(conn, msg, op, QStringLiteral("Failed to connect to Wi-Fi network."), true);
 }
 
 void NetworkBridge::setWifiDeviceAutoconnect(bool autoconnect)
@@ -785,7 +735,7 @@ void NetworkBridge::setWifiDeviceAutoconnect(bool autoconnect)
 
     const QString service = nmServiceName();
     const WifiDeviceInfo wdev = findPrimaryWifiDevice(conn, service);
-    if (!LerpDBus::isValidObjectPath(wdev.path)) {
+    if (!lerp::core::dbus::isValidObjectPath(wdev.path)) {
         emit operationFinished(op, false, QStringLiteral("No Wi-Fi device found."));
         return;
     }
@@ -796,20 +746,7 @@ void NetworkBridge::setWifiDeviceAutoconnect(bool autoconnect)
     msg << QString::fromLatin1(kNmDeviceInterface) << QStringLiteral("Autoconnect")
         << QVariant::fromValue(QDBusVariant(autoconnect));
 
-    auto *watcher = new QDBusPendingCallWatcher(conn.asyncCall(msg, kInteractiveTimeoutMs), this);
-    connect(watcher, &QDBusPendingCallWatcher::finished, this,
-            [this, op](QDBusPendingCallWatcher *w) {
-                w->deleteLater();
-                const QDBusMessage reply = w->reply();
-                if (reply.type() == QDBusMessage::ReplyMessage) {
-                    emit operationFinished(op, true, QString());
-                    emit networkChanged();
-                } else {
-                    emit operationFinished(
-                        op, false,
-                        LerpDBus::formatError(QDBusError(reply), QStringLiteral("Failed to update Wi-Fi autoconnect.")));
-                }
-            });
+    callNmAsync(conn, msg, op, QStringLiteral("Failed to update Wi-Fi autoconnect."));
 }
 
 void NetworkBridge::setHotspotAutoconnect(bool autoconnect)
@@ -925,20 +862,7 @@ void NetworkBridge::activateConnection(const QString &uuidOrName, bool up)
             << QVariant::fromValue(QDBusObjectPath(QStringLiteral("/")))
             << QVariant::fromValue(QDBusObjectPath(QStringLiteral("/")));
 
-        auto *watcher = new QDBusPendingCallWatcher(conn.asyncCall(msg, kInteractiveTimeoutMs), this);
-        connect(watcher, &QDBusPendingCallWatcher::finished, this,
-                [this, op](QDBusPendingCallWatcher *w) {
-                    w->deleteLater();
-                    const QDBusMessage reply = w->reply();
-                    if (reply.type() == QDBusMessage::ReplyMessage) {
-                        emit operationFinished(op, true, QString());
-                        emit networkChanged();
-                    } else {
-                        emit operationFinished(
-                            op, false,
-                            LerpDBus::formatError(QDBusError(reply), QStringLiteral("Failed to activate connection.")));
-                    }
-                });
+        callNmAsync(conn, msg, op, QStringLiteral("Failed to activate connection."));
         return;
     }
 
@@ -953,7 +877,7 @@ void NetworkBridge::activateConnection(const QString &uuidOrName, bool up)
             break;
         }
     }
-    if (!LerpDBus::isValidObjectPath(activePath)) {
+    if (!lerp::core::dbus::isValidObjectPath(activePath)) {
         emit operationFinished(op, true, QString());
         return;
     }
@@ -964,20 +888,7 @@ void NetworkBridge::activateConnection(const QString &uuidOrName, bool up)
     msg.setInteractiveAuthorizationAllowed(true);
     msg << QVariant::fromValue(QDBusObjectPath(activePath));
 
-    auto *watcher = new QDBusPendingCallWatcher(conn.asyncCall(msg, kInteractiveTimeoutMs), this);
-    connect(watcher, &QDBusPendingCallWatcher::finished, this,
-            [this, op](QDBusPendingCallWatcher *w) {
-                w->deleteLater();
-                const QDBusMessage reply = w->reply();
-                if (reply.type() == QDBusMessage::ReplyMessage) {
-                    emit operationFinished(op, true, QString());
-                    emit networkChanged();
-                } else {
-                    emit operationFinished(
-                        op, false,
-                        LerpDBus::formatError(QDBusError(reply), QStringLiteral("Failed to deactivate connection.")));
-                }
-            });
+    callNmAsync(conn, msg, op, QStringLiteral("Failed to deactivate connection."));
 }
 
 void NetworkBridge::deleteConnection(const QString &uuidOrName)
@@ -1006,20 +917,7 @@ void NetworkBridge::deleteConnection(const QString &uuidOrName)
         service, matched.path, QString::fromLatin1(kNmConnectionInterface), QStringLiteral("Delete"));
     msg.setInteractiveAuthorizationAllowed(true);
 
-    auto *watcher = new QDBusPendingCallWatcher(conn.asyncCall(msg, kInteractiveTimeoutMs), this);
-    connect(watcher, &QDBusPendingCallWatcher::finished, this,
-            [this, op](QDBusPendingCallWatcher *w) {
-                w->deleteLater();
-                const QDBusMessage reply = w->reply();
-                if (reply.type() == QDBusMessage::ReplyMessage) {
-                    emit operationFinished(op, true, QString());
-                    emit networkChanged();
-                } else {
-                    emit operationFinished(
-                        op, false,
-                        LerpDBus::formatError(QDBusError(reply), QStringLiteral("Failed to delete connection.")));
-                }
-            });
+    callNmAsync(conn, msg, op, QStringLiteral("Failed to delete connection."));
 }
 
 void NetworkBridge::setConnectionAutoconnect(const QString &uuidOrName, bool autoconnect)
@@ -1211,11 +1109,11 @@ void NetworkBridge::addService(const QString &type, const QString &name, const Q
         emit operationFinished(op, false, QStringLiteral("Service name is required."));
         return;
     }
-    if (trimmedName.size() > 128 || LerpDBus::hasControlChars(name)) {
+    if (trimmedName.size() > 128 || lerp::core::dbus::hasControlChars(name)) {
         emit operationFinished(op, false, QStringLiteral("Invalid service name."));
         return;
     }
-    if (LerpDBus::hasControlChars(ifname)) {
+    if (lerp::core::dbus::hasControlChars(ifname)) {
         emit operationFinished(op, false, QStringLiteral("Invalid network interface name."));
         return;
     }
@@ -1290,20 +1188,7 @@ void NetworkBridge::addService(const QString &type, const QString &name, const Q
     msg.setInteractiveAuthorizationAllowed(true);
     msg << QVariant::fromValue(settings);
 
-    auto *watcher = new QDBusPendingCallWatcher(conn.asyncCall(msg, kInteractiveTimeoutMs), this);
-    connect(watcher, &QDBusPendingCallWatcher::finished, this,
-            [this, op](QDBusPendingCallWatcher *w) {
-                w->deleteLater();
-                const QDBusMessage reply = w->reply();
-                if (reply.type() == QDBusMessage::ReplyMessage) {
-                    emit operationFinished(op, true, QString());
-                    emit networkChanged();
-                } else {
-                    emit operationFinished(
-                        op, false,
-                        LerpDBus::formatError(QDBusError(reply), QStringLiteral("Failed to create network service.")));
-                }
-            });
+    callNmAsync(conn, msg, op, QStringLiteral("Failed to create network service."));
 }
 
 void NetworkBridge::renewWifiLease(const QString &ssid)
@@ -1350,23 +1235,10 @@ void NetworkBridge::renewWifiLease(const QString &ssid)
         msg << QVariant::fromValue(QDBusObjectPath(conPath))
             << QVariant::fromValue(QDBusObjectPath(devPath.isEmpty() ? QStringLiteral("/") : devPath))
             << QVariant::fromValue(QDBusObjectPath(QStringLiteral("/")));
-        auto *w2 = new QDBusPendingCallWatcher(bus.asyncCall(msg, kInteractiveTimeoutMs), this);
-        connect(w2, &QDBusPendingCallWatcher::finished, this,
-                [this, op](QDBusPendingCallWatcher *watcher) {
-                    watcher->deleteLater();
-                    const QDBusMessage reply = watcher->reply();
-                    if (reply.type() == QDBusMessage::ReplyMessage) {
-                        emit operationFinished(op, true, QString());
-                        emit networkChanged();
-                    } else {
-                        emit operationFinished(
-                            op, false,
-                            LerpDBus::formatError(QDBusError(reply), QStringLiteral("Failed to renew DHCP lease.")));
-                    }
-                });
+        callNmAsync(bus, msg, op, QStringLiteral("Failed to renew DHCP lease."));
     };
 
-    if (!LerpDBus::isValidObjectPath(activeDevPath)) {
+    if (!lerp::core::dbus::isValidObjectPath(activeDevPath)) {
         activateFallback();
         return;
     }
@@ -1378,32 +1250,58 @@ void NetworkBridge::renewWifiLease(const QString &ssid)
         << static_cast<quint64>(0)
         << static_cast<quint32>(0);
 
-    auto *watcher = new QDBusPendingCallWatcher(conn.asyncCall(msg, kInteractiveTimeoutMs), this);
-    connect(watcher, &QDBusPendingCallWatcher::finished, this,
-            [this, op, activateFallback](QDBusPendingCallWatcher *w) {
-                w->deleteLater();
-                const QDBusMessage reply = w->reply();
-                if (reply.type() == QDBusMessage::ReplyMessage) {
-                    emit operationFinished(op, true, QString());
-                    emit networkChanged();
-                } else if (LerpDBus::isAuthCancelled(QDBusError(reply))) {
-                    emit operationFinished(
-                        op, false,
-                        LerpDBus::formatError(QDBusError(reply), QStringLiteral("Failed to renew DHCP lease.")));
-                } else {
+    callNmAsync(conn, msg, op, QStringLiteral("Failed to renew DHCP lease."), false,
+                [activateFallback](const QDBusError &err) {
+                    if (lerp::core::dbus::isAuthCancelled(err))
+                        return false;
                     activateFallback();
-                }
-            });
+                    return true;
+                });
 }
 
-void NetworkBridge::applyWifiDetails(const QString &uuidOrName, const QVariantMap &changes)
-{
-    const QString op = QStringLiteral("applyWifiDetails");
-    if (uuidOrName.trimmed().isEmpty()) {
-        emit operationFinished(op, false, QStringLiteral("Connection identifier is required."));
-        return;
-    }
+namespace {
 
+struct WifiDetailsPatch
+{
+    bool hasAutoconnect = false;
+    bool autoconnect = false;
+
+    bool hasMetered = false;
+    qint32 meteredCode = 0;
+
+    bool hasMac = false;
+    QString normalizedMac;
+
+    bool hasMtu = false;
+    quint32 parsedMtu = 0;
+
+    bool hasM4 = false;
+    QString ipv4Method;
+    QString manualIp;
+    int manualPrefix = 24;
+    QString manualGw;
+
+    bool hasDhcpId = false;
+    QString dhcpClientId;
+
+    bool hasM6 = false;
+    QString ipv6Method;
+
+    bool hasDns = false;
+    bool dnsCustom = false;
+    NMUIntList dnsEncoded;
+
+    bool hasSearch = false;
+    QStringList searchDomains;
+
+    bool hasProxy = false;
+    bool proxyPacOn = false;
+    bool proxyAutoOn = false;
+    QString proxyPacUrl;
+};
+
+bool parseClonedMacPatch(const QVariantMap &changes, WifiDetailsPatch *patch, QString *error)
+{
     static const QSet<QString> kValidClonedMacModes = {
         QStringLiteral("permanent"),
         QStringLiteral("preserve"),
@@ -1411,6 +1309,34 @@ void NetworkBridge::applyWifiDetails(const QString &uuidOrName, const QVariantMa
         QStringLiteral("stable"),
         QStringLiteral("stable-ssid"),
     };
+    const QVariant macVal = lookupChange(changes, "clonedMac", "cloned_mac", &patch->hasMac);
+    if (!patch->hasMac)
+        return true;
+
+    const QString rawMac = macVal.toString();
+    if (lerp::core::dbus::hasControlChars(rawMac)) {
+        *error = QStringLiteral("Invalid cloned MAC address or mode.");
+        return false;
+    }
+    const QString mode = rawMac.trimmed();
+    if (mode.isEmpty())
+        return true;
+
+    const QString lower = mode.toLower();
+    if (kValidClonedMacModes.contains(lower)) {
+        patch->normalizedMac = lower;
+        return true;
+    }
+    if (lerp::core::dbus::isValidMac(mode)) {
+        patch->normalizedMac = mode.toUpper();
+        return true;
+    }
+    *error = QStringLiteral("Invalid cloned MAC address or mode.");
+    return false;
+}
+
+bool parseIpv4Patch(const QVariantMap &changes, WifiDetailsPatch *patch, QString *error)
+{
     static const QSet<QString> kValidIpv4Methods = {
         QStringLiteral("auto"),
         QStringLiteral("manual"),
@@ -1418,6 +1344,148 @@ void NetworkBridge::applyWifiDetails(const QString &uuidOrName, const QVariantMa
         QStringLiteral("disabled"),
         QStringLiteral("shared"),
     };
+    const QVariant m4Val = lookupChange(changes, "ipv4Method", "ipv4_method", &patch->hasM4);
+    if (!patch->hasM4)
+        return true;
+
+    patch->ipv4Method = m4Val.toString().trimmed().toLower();
+    if (!kValidIpv4Methods.contains(patch->ipv4Method)) {
+        *error = QStringLiteral("Unsupported IPv4 method.");
+        return false;
+    }
+    if (patch->ipv4Method != QLatin1String("manual"))
+        return true;
+
+    patch->manualIp = lookupChange(changes, "ipv4Address", "ipv4_ip").toString().trimmed();
+    const QString mask = lookupChange(changes, "ipv4Mask", "ipv4_mask").toString().trimmed();
+    patch->manualGw = lookupChange(changes, "ipv4Gateway", "ipv4_gw").toString().trimmed();
+    if (patch->manualIp.contains(QLatin1Char('/'))) {
+        const QStringList parts = patch->manualIp.split(QLatin1Char('/'));
+        if (parts.size() != 2) {
+            *error = QStringLiteral("Enter a valid IPv4 CIDR prefix (1-32).");
+            return false;
+        }
+        patch->manualIp = parts.at(0).trimmed();
+        bool pOk = false;
+        const int parsed = parts.at(1).trimmed().toInt(&pOk, 10);
+        if (!pOk || parsed < 1 || parsed > 32) {
+            *error = QStringLiteral("Enter a valid IPv4 CIDR prefix (1-32).");
+            return false;
+        }
+        patch->manualPrefix = parsed;
+    } else if (!mask.isEmpty()) {
+        bool maskOk = false;
+        const int parsed = NetworkBridge::maskToPrefix(mask, &maskOk);
+        if (!maskOk || parsed < 1 || parsed > 32) {
+            *error = QStringLiteral("Enter a valid IPv4 subnet mask.");
+            return false;
+        }
+        patch->manualPrefix = parsed;
+    }
+
+    bool ipOk = false;
+    NetworkBridge::ipv4ToNetworkOrder(patch->manualIp, &ipOk);
+    if (!ipOk) {
+        *error = QStringLiteral("Enter a valid IPv4 address for manual configuration.");
+        return false;
+    }
+    if (!patch->manualGw.isEmpty()) {
+        QHostAddress gwAddr;
+        if (!gwAddr.setAddress(patch->manualGw) || gwAddr.protocol() != QAbstractSocket::IPv4Protocol) {
+            *error = QStringLiteral("Enter a valid IPv4 gateway address.");
+            return false;
+        }
+    }
+    return true;
+}
+
+bool parseDnsPatch(const QVariantMap &changes, WifiDetailsPatch *patch, QString *error)
+{
+    bool hasDnsCustom = false;
+    const QVariant dnsCustomVal = lookupChange(changes, "dnsCustom", "dns_custom", &hasDnsCustom);
+    bool hasDnsList = false;
+    const QVariant dnsListVal = lookupChange(changes, "dnsList", "dns_list", &hasDnsList);
+    if (hasDnsCustom || hasDnsList) {
+        patch->hasDns = true;
+        patch->dnsCustom = hasDnsCustom ? dnsCustomVal.toBool() : true;
+        const QStringList servers = splitListInput(dnsListVal);
+        if (patch->dnsCustom && !servers.isEmpty()) {
+            for (const QString &srv : servers) {
+                bool ipOk = false;
+                const quint32 n = NetworkBridge::ipv4ToNetworkOrder(srv, &ipOk);
+                if (!ipOk) {
+                    *error = QStringLiteral("Invalid IPv4 DNS server address: %1").arg(srv);
+                    return false;
+                }
+                patch->dnsEncoded.append(n);
+            }
+        }
+    }
+
+    const QVariant searchVal = lookupChange(changes, "dnsSearch", "dns_search", &patch->hasSearch);
+    if (!patch->hasSearch)
+        return true;
+
+    if (searchVal.typeId() == QMetaType::QStringList) {
+        for (const QString &s : searchVal.toStringList()) {
+            if (lerp::core::dbus::hasControlChars(s)) {
+                *error = QStringLiteral("Invalid DNS search domain.");
+                return false;
+            }
+        }
+    } else if (searchVal.typeId() == QMetaType::QVariantList) {
+        for (const QVariant &item : searchVal.toList()) {
+            if (lerp::core::dbus::hasControlChars(item.toString())) {
+                *error = QStringLiteral("Invalid DNS search domain.");
+                return false;
+            }
+        }
+    } else if (lerp::core::dbus::hasControlChars(searchVal.toString())) {
+        *error = QStringLiteral("Invalid DNS search domain.");
+        return false;
+    }
+
+    patch->searchDomains = splitListInput(searchVal);
+    if (patch->searchDomains.size() > 32) {
+        *error = QStringLiteral("Too many DNS search domains.");
+        return false;
+    }
+    for (const QString &d : patch->searchDomains) {
+        if (d.size() > 253) {
+            *error = QStringLiteral("DNS search domain is too long.");
+            return false;
+        }
+    }
+    return true;
+}
+
+bool parseProxyPatch(const QVariantMap &changes, WifiDetailsPatch *patch, QString *error)
+{
+    bool hasProxyAuto = false;
+    const QVariant proxyAutoVal = lookupChange(changes, "proxyAuto", "proxy_auto", &hasProxyAuto);
+    bool hasProxyPac = false;
+    const QVariant proxyPacVal = lookupChange(changes, "proxyPac", "proxy_pac", &hasProxyPac);
+    bool hasProxyUrl = false;
+    const QVariant proxyUrlVal = lookupChange(changes, "proxyPacUrl", "proxy_pac_url", &hasProxyUrl);
+    if (!hasProxyAuto && !hasProxyPac && !hasProxyUrl)
+        return true;
+
+    patch->hasProxy = true;
+    patch->proxyPacOn = proxyPacVal.toBool();
+    patch->proxyAutoOn = proxyAutoVal.toBool();
+    const QString rawPacUrl = proxyUrlVal.toString();
+    patch->proxyPacUrl = rawPacUrl.trimmed();
+    const bool mustValidate = patch->proxyPacOn
+        || (hasProxyUrl && !hasProxyPac && !patch->proxyPacUrl.isEmpty());
+    if (mustValidate && (lerp::core::dbus::hasControlChars(rawPacUrl) || !NetworkBridge::isValidPacUrl(patch->proxyPacUrl))) {
+        *error = QStringLiteral("Enter a valid http:// or https:// PAC URL.");
+        return false;
+    }
+    return true;
+}
+
+bool parseWifiDetailsChanges(const QVariantMap &changes, WifiDetailsPatch *patch, QString *error)
+{
     static const QSet<QString> kValidIpv6Methods = {
         QStringLiteral("auto"),
         QStringLiteral("dhcp"),
@@ -1428,210 +1496,188 @@ void NetworkBridge::applyWifiDetails(const QString &uuidOrName, const QVariantMa
         QStringLiteral("shared"),
     };
 
-    bool hasAutoconnect = false;
-    const QVariant acVal = lookupChange(changes, "autoconnect", nullptr, &hasAutoconnect);
+    const QVariant acVal = lookupChange(changes, "autoconnect", nullptr, &patch->hasAutoconnect);
+    if (patch->hasAutoconnect)
+        patch->autoconnect = acVal.toBool();
 
-    bool hasMetered = false;
-    qint32 meteredCode = 0;
-    const QVariant meteredVal = lookupChange(changes, "lowDataMode", "metered", &hasMetered);
-    if (hasMetered && !parseMetered(meteredVal, &meteredCode)) {
-        emit operationFinished(op, false, QStringLiteral("Invalid metered setting."));
-        return;
+    const QVariant meteredVal = lookupChange(changes, "lowDataMode", "metered", &patch->hasMetered);
+    if (patch->hasMetered && !parseMetered(meteredVal, &patch->meteredCode)) {
+        *error = QStringLiteral("Invalid metered setting.");
+        return false;
     }
 
-    bool hasMac = false;
-    QString normalizedMac;
-    const QVariant macVal = lookupChange(changes, "clonedMac", "cloned_mac", &hasMac);
-    if (hasMac) {
-        const QString rawMac = macVal.toString();
-        if (LerpDBus::hasControlChars(rawMac)) {
-            emit operationFinished(op, false, QStringLiteral("Invalid cloned MAC address or mode."));
-            return;
-        }
-        const QString mode = rawMac.trimmed();
-        if (!mode.isEmpty()) {
-            const QString lower = mode.toLower();
-            if (kValidClonedMacModes.contains(lower)) {
-                normalizedMac = lower;
-            } else if (LerpDBus::isValidMac(mode)) {
-                normalizedMac = mode.toUpper();
-            } else {
-                emit operationFinished(op, false, QStringLiteral("Invalid cloned MAC address or mode."));
-                return;
-            }
-        }
+    if (!parseClonedMacPatch(changes, patch, error))
+        return false;
+
+    const QVariant mtuVal = lookupChange(changes, "mtu", nullptr, &patch->hasMtu);
+    if (patch->hasMtu && !parseMtu(mtuVal, &patch->parsedMtu)) {
+        *error = QStringLiteral("MTU must be 0 (automatic) or between 68 and 9000.");
+        return false;
     }
 
-    bool hasMtu = false;
-    quint32 parsedMtu = 0;
-    const QVariant mtuVal = lookupChange(changes, "mtu", nullptr, &hasMtu);
-    if (hasMtu && !parseMtu(mtuVal, &parsedMtu)) {
-        emit operationFinished(op, false, QStringLiteral("MTU must be 0 (automatic) or between 68 and 9000."));
-        return;
-    }
+    if (!parseIpv4Patch(changes, patch, error))
+        return false;
 
-    bool hasM4 = false;
-    QString ipv4Method;
-    QString manualIp;
-    int manualPrefix = 24;
-    QString manualGw;
-    const QVariant m4Val = lookupChange(changes, "ipv4Method", "ipv4_method", &hasM4);
-    if (hasM4) {
-        ipv4Method = m4Val.toString().trimmed().toLower();
-        if (!kValidIpv4Methods.contains(ipv4Method)) {
-            emit operationFinished(op, false, QStringLiteral("Unsupported IPv4 method."));
-            return;
-        }
-        if (ipv4Method == QLatin1String("manual")) {
-            manualIp = lookupChange(changes, "ipv4Address", "ipv4_ip").toString().trimmed();
-            const QString mask = lookupChange(changes, "ipv4Mask", "ipv4_mask").toString().trimmed();
-            manualGw = lookupChange(changes, "ipv4Gateway", "ipv4_gw").toString().trimmed();
-            if (manualIp.contains(QLatin1Char('/'))) {
-                const QStringList parts = manualIp.split(QLatin1Char('/'));
-                if (parts.size() != 2) {
-                    emit operationFinished(op, false, QStringLiteral("Enter a valid IPv4 CIDR prefix (1-32)."));
-                    return;
-                }
-                manualIp = parts.at(0).trimmed();
-                bool pOk = false;
-                const int parsed = parts.at(1).trimmed().toInt(&pOk, 10);
-                if (!pOk || parsed < 1 || parsed > 32) {
-                    emit operationFinished(op, false, QStringLiteral("Enter a valid IPv4 CIDR prefix (1-32)."));
-                    return;
-                }
-                manualPrefix = parsed;
-            } else if (!mask.isEmpty()) {
-                bool maskOk = false;
-                const int parsed = maskToPrefix(mask, &maskOk);
-                if (!maskOk || parsed < 1 || parsed > 32) {
-                    emit operationFinished(op, false, QStringLiteral("Enter a valid IPv4 subnet mask."));
-                    return;
-                }
-                manualPrefix = parsed;
-            }
-            bool ipOk = false;
-            ipv4ToNetworkOrder(manualIp, &ipOk);
-            if (!ipOk) {
-                emit operationFinished(op, false,
-                                       QStringLiteral("Enter a valid IPv4 address for manual configuration."));
-                return;
-            }
-            if (!manualGw.isEmpty()) {
-                QHostAddress gwAddr;
-                if (!gwAddr.setAddress(manualGw) || gwAddr.protocol() != QAbstractSocket::IPv4Protocol) {
-                    emit operationFinished(op, false, QStringLiteral("Enter a valid IPv4 gateway address."));
-                    return;
-                }
-            }
-        }
-    }
-
-    bool hasDhcpId = false;
-    QString dhcpClientId;
-    const QVariant dhcpIdVal = lookupChange(changes, "dhcpClientId", "dhcp_id", &hasDhcpId);
-    if (hasDhcpId) {
+    const QVariant dhcpIdVal = lookupChange(changes, "dhcpClientId", "dhcp_id", &patch->hasDhcpId);
+    if (patch->hasDhcpId) {
         const QString rawId = dhcpIdVal.toString();
-        dhcpClientId = rawId.trimmed();
-        if (LerpDBus::hasControlChars(rawId) || dhcpClientId.size() > 255) {
-            emit operationFinished(op, false, QStringLiteral("Invalid DHCP client ID."));
-            return;
+        patch->dhcpClientId = rawId.trimmed();
+        if (lerp::core::dbus::hasControlChars(rawId) || patch->dhcpClientId.size() > 255) {
+            *error = QStringLiteral("Invalid DHCP client ID.");
+            return false;
         }
     }
 
-    bool hasM6 = false;
-    QString ipv6Method;
-    const QVariant m6Val = lookupChange(changes, "ipv6Method", "ipv6_method", &hasM6);
-    if (hasM6) {
-        ipv6Method = m6Val.toString().trimmed().toLower();
-        if (!kValidIpv6Methods.contains(ipv6Method)) {
-            emit operationFinished(op, false, QStringLiteral("Unsupported IPv6 method."));
-            return;
+    const QVariant m6Val = lookupChange(changes, "ipv6Method", "ipv6_method", &patch->hasM6);
+    if (patch->hasM6) {
+        patch->ipv6Method = m6Val.toString().trimmed().toLower();
+        if (!kValidIpv6Methods.contains(patch->ipv6Method)) {
+            *error = QStringLiteral("Unsupported IPv6 method.");
+            return false;
         }
     }
 
-    bool hasDnsCustom = false;
-    const QVariant dnsCustomVal = lookupChange(changes, "dnsCustom", "dns_custom", &hasDnsCustom);
-    bool hasDnsList = false;
-    const QVariant dnsListVal = lookupChange(changes, "dnsList", "dns_list", &hasDnsList);
-    bool dnsCustom = false;
-    NMUIntList dnsEncoded;
-    if (hasDnsCustom || hasDnsList) {
-        dnsCustom = hasDnsCustom ? dnsCustomVal.toBool() : true;
-        const QStringList servers = splitListInput(dnsListVal);
-        if (dnsCustom && !servers.isEmpty()) {
-            for (const QString &srv : servers) {
-                bool ipOk = false;
-                const quint32 n = ipv4ToNetworkOrder(srv, &ipOk);
-                if (!ipOk) {
-                    emit operationFinished(op, false,
-                                           QStringLiteral("Invalid IPv4 DNS server address: %1").arg(srv));
-                    return;
-                }
-                dnsEncoded.append(n);
-            }
+    return parseDnsPatch(changes, patch, error) && parseProxyPatch(changes, patch, error);
+}
+
+void applyWifiDetailsPatch(NMSettingsMap *settings, const WifiDetailsPatch &patch)
+{
+    QVariantMap con = settings->value(QStringLiteral("connection"));
+    QVariantMap wireless = settings->value(QStringLiteral("802-11-wireless"));
+    QVariantMap ipv4 = settings->value(QStringLiteral("ipv4"));
+    QVariantMap ipv6 = settings->value(QStringLiteral("ipv6"));
+    QVariantMap proxy = settings->value(QStringLiteral("proxy"));
+
+    if (patch.hasAutoconnect)
+        con.insert(QStringLiteral("autoconnect"), patch.autoconnect);
+    if (patch.hasMetered)
+        con.insert(QStringLiteral("metered"), patch.meteredCode);
+
+    if (patch.hasMac) {
+        wireless.remove(QStringLiteral("cloned-mac-address"));
+        if (patch.normalizedMac.isEmpty())
+            wireless.remove(QStringLiteral("assigned-mac-address"));
+        else
+            wireless.insert(QStringLiteral("assigned-mac-address"), patch.normalizedMac);
+    }
+    if (patch.hasMtu) {
+        if (patch.parsedMtu == 0u)
+            wireless.remove(QStringLiteral("mtu"));
+        else
+            wireless.insert(QStringLiteral("mtu"), patch.parsedMtu);
+    }
+
+    if (patch.hasM4) {
+        ipv4.insert(QStringLiteral("method"), patch.ipv4Method);
+        ipv4.remove(QStringLiteral("addresses"));
+        if (patch.ipv4Method == QLatin1String("manual")) {
+            NMVariantMapList addrData;
+            addrData.append(QVariantMap{
+                {QStringLiteral("address"), patch.manualIp},
+                {QStringLiteral("prefix"), static_cast<quint32>(patch.manualPrefix)},
+            });
+            ipv4.insert(QStringLiteral("address-data"), QVariant::fromValue(addrData));
+            if (patch.manualGw.isEmpty())
+                ipv4.remove(QStringLiteral("gateway"));
+            else
+                ipv4.insert(QStringLiteral("gateway"), patch.manualGw);
+        } else {
+            ipv4.remove(QStringLiteral("address-data"));
+            ipv4.remove(QStringLiteral("gateway"));
+        }
+    }
+    if (patch.hasDhcpId) {
+        if (patch.dhcpClientId.isEmpty())
+            ipv4.remove(QStringLiteral("dhcp-client-id"));
+        else
+            ipv4.insert(QStringLiteral("dhcp-client-id"), patch.dhcpClientId);
+    }
+
+    if (patch.hasM6) {
+        ipv6.insert(QStringLiteral("method"), patch.ipv6Method);
+        if (patch.ipv6Method != QLatin1String("manual")) {
+            ipv6.remove(QStringLiteral("address-data"));
+            ipv6.remove(QStringLiteral("addresses"));
+            ipv6.remove(QStringLiteral("gateway"));
+        }
+        if (patch.ipv6Method == QLatin1String("disabled")
+            || patch.ipv6Method == QLatin1String("ignore")
+            || patch.ipv6Method == QLatin1String("link-local")) {
+            ipv6.remove(QStringLiteral("dns"));
+            ipv6.remove(QStringLiteral("dns-data"));
+            ipv6.remove(QStringLiteral("dns-search"));
+            ipv6.remove(QStringLiteral("ignore-auto-dns"));
         }
     }
 
-    bool hasSearch = false;
-    QStringList searchDomains;
-    const QVariant searchVal = lookupChange(changes, "dnsSearch", "dns_search", &hasSearch);
-    if (hasSearch) {
-        if (searchVal.typeId() == QMetaType::QStringList) {
-            for (const QString &s : searchVal.toStringList()) {
-                if (LerpDBus::hasControlChars(s)) {
-                    emit operationFinished(op, false, QStringLiteral("Invalid DNS search domain."));
-                    return;
-                }
-            }
-        } else if (searchVal.typeId() == QMetaType::QVariantList) {
-            for (const QVariant &item : searchVal.toList()) {
-                if (LerpDBus::hasControlChars(item.toString())) {
-                    emit operationFinished(op, false, QStringLiteral("Invalid DNS search domain."));
-                    return;
-                }
-            }
-        } else if (LerpDBus::hasControlChars(searchVal.toString())) {
-            emit operationFinished(op, false, QStringLiteral("Invalid DNS search domain."));
-            return;
+    if (patch.hasDns) {
+        ipv4.remove(QStringLiteral("dns-data"));
+        if (patch.dnsCustom && !patch.dnsEncoded.isEmpty()) {
+            ipv4.insert(QStringLiteral("dns"), QVariant::fromValue(patch.dnsEncoded));
+            ipv4.insert(QStringLiteral("ignore-auto-dns"), true);
+        } else {
+            ipv4.remove(QStringLiteral("dns"));
+            ipv4.insert(QStringLiteral("ignore-auto-dns"), false);
         }
-        searchDomains = splitListInput(searchVal);
-        if (searchDomains.size() > 32) {
-            emit operationFinished(op, false, QStringLiteral("Too many DNS search domains."));
-            return;
-        }
-        for (const QString &d : searchDomains) {
-            if (d.size() > 253) {
-                emit operationFinished(op, false, QStringLiteral("DNS search domain is too long."));
-                return;
-            }
+    }
+    if (patch.hasSearch) {
+        if (patch.searchDomains.isEmpty())
+            ipv4.remove(QStringLiteral("dns-search"));
+        else
+            ipv4.insert(QStringLiteral("dns-search"), patch.searchDomains);
+    }
+
+    const QString finalIpv4Method = ipv4.contains(QStringLiteral("method"))
+        ? ipv4.value(QStringLiteral("method")).toString().trimmed().toLower()
+        : QStringLiteral("auto");
+    if (finalIpv4Method == QLatin1String("disabled")
+        || finalIpv4Method == QLatin1String("link-local")) {
+        ipv4.remove(QStringLiteral("address-data"));
+        ipv4.remove(QStringLiteral("addresses"));
+        ipv4.remove(QStringLiteral("gateway"));
+        ipv4.remove(QStringLiteral("dns"));
+        ipv4.remove(QStringLiteral("dns-data"));
+        ipv4.remove(QStringLiteral("dns-search"));
+        ipv4.remove(QStringLiteral("ignore-auto-dns"));
+        ipv4.remove(QStringLiteral("dhcp-client-id"));
+    }
+
+    if (patch.hasProxy) {
+        if (patch.proxyPacOn && !patch.proxyPacUrl.isEmpty()) {
+            proxy.insert(QStringLiteral("method"), static_cast<qint32>(1));
+            proxy.insert(QStringLiteral("pac-url"), patch.proxyPacUrl);
+        } else if (patch.proxyAutoOn) {
+            proxy.insert(QStringLiteral("method"), static_cast<qint32>(1));
+            proxy.remove(QStringLiteral("pac-url"));
+        } else {
+            proxy.insert(QStringLiteral("method"), static_cast<qint32>(0));
+            proxy.remove(QStringLiteral("pac-url"));
         }
     }
 
-    bool hasProxyAuto = false;
-    const QVariant proxyAutoVal = lookupChange(changes, "proxyAuto", "proxy_auto", &hasProxyAuto);
-    bool hasProxyPac = false;
-    const QVariant proxyPacVal = lookupChange(changes, "proxyPac", "proxy_pac", &hasProxyPac);
-    bool hasProxyUrl = false;
-    const QVariant proxyUrlVal = lookupChange(changes, "proxyPacUrl", "proxy_pac_url", &hasProxyUrl);
-    bool proxyPacOn = false;
-    bool proxyAutoOn = false;
-    QString proxyPacUrl;
-    if (hasProxyAuto || hasProxyPac || hasProxyUrl) {
-        proxyPacOn = proxyPacVal.toBool();
-        proxyAutoOn = proxyAutoVal.toBool();
-        const QString rawPacUrl = proxyUrlVal.toString();
-        proxyPacUrl = rawPacUrl.trimmed();
-        if (proxyPacOn) {
-            if (LerpDBus::hasControlChars(rawPacUrl) || !isValidPacUrl(proxyPacUrl)) {
-                emit operationFinished(op, false, QStringLiteral("Enter a valid http:// or https:// PAC URL."));
-                return;
-            }
-        } else if (hasProxyUrl && !hasProxyPac && !proxyPacUrl.isEmpty()) {
-            if (LerpDBus::hasControlChars(rawPacUrl) || !isValidPacUrl(proxyPacUrl)) {
-                emit operationFinished(op, false, QStringLiteral("Enter a valid http:// or https:// PAC URL."));
-                return;
-            }
-        }
+    settings->insert(QStringLiteral("connection"), con);
+    settings->insert(QStringLiteral("802-11-wireless"), wireless);
+    settings->insert(QStringLiteral("ipv4"), ipv4);
+    settings->insert(QStringLiteral("ipv6"), ipv6);
+    if (!proxy.isEmpty())
+        settings->insert(QStringLiteral("proxy"), proxy);
+}
+
+} // namespace
+
+void NetworkBridge::applyWifiDetails(const QString &uuidOrName, const QVariantMap &changes)
+{
+    const QString op = QStringLiteral("applyWifiDetails");
+    if (uuidOrName.trimmed().isEmpty()) {
+        emit operationFinished(op, false, QStringLiteral("Connection identifier is required."));
+        return;
+    }
+
+    WifiDetailsPatch patch;
+    QString parseError;
+    if (!parseWifiDetailsChanges(changes, &patch, &parseError)) {
+        emit operationFinished(op, false, parseError);
+        return;
     }
 
     ensureNmSubscribed();
@@ -1654,129 +1700,7 @@ void NetworkBridge::applyWifiDetails(const QString &uuidOrName, const QVariantMa
         return;
     }
 
-    QVariantMap con = matched.settings.value(QStringLiteral("connection"));
-    QVariantMap wireless = matched.settings.value(QStringLiteral("802-11-wireless"));
-    QVariantMap ipv4 = matched.settings.value(QStringLiteral("ipv4"));
-    QVariantMap ipv6 = matched.settings.value(QStringLiteral("ipv6"));
-    QVariantMap proxy = matched.settings.value(QStringLiteral("proxy"));
-
-    if (hasAutoconnect)
-        con.insert(QStringLiteral("autoconnect"), acVal.toBool());
-
-    if (hasMetered)
-        con.insert(QStringLiteral("metered"), meteredCode);
-
-    if (hasMac) {
-        wireless.remove(QStringLiteral("cloned-mac-address"));
-        if (normalizedMac.isEmpty())
-            wireless.remove(QStringLiteral("assigned-mac-address"));
-        else
-            wireless.insert(QStringLiteral("assigned-mac-address"), normalizedMac);
-    }
-
-    if (hasMtu) {
-        if (parsedMtu == 0u)
-            wireless.remove(QStringLiteral("mtu"));
-        else
-            wireless.insert(QStringLiteral("mtu"), parsedMtu);
-    }
-
-    if (hasM4) {
-        ipv4.insert(QStringLiteral("method"), ipv4Method);
-        ipv4.remove(QStringLiteral("addresses"));
-        if (ipv4Method == QLatin1String("manual")) {
-            NMVariantMapList addrData;
-            addrData.append(QVariantMap{
-                {QStringLiteral("address"), manualIp},
-                {QStringLiteral("prefix"), static_cast<quint32>(manualPrefix)},
-            });
-            ipv4.insert(QStringLiteral("address-data"), QVariant::fromValue(addrData));
-            if (manualGw.isEmpty())
-                ipv4.remove(QStringLiteral("gateway"));
-            else
-                ipv4.insert(QStringLiteral("gateway"), manualGw);
-        } else {
-            ipv4.remove(QStringLiteral("address-data"));
-            ipv4.remove(QStringLiteral("gateway"));
-        }
-    }
-
-    if (hasDhcpId) {
-        if (dhcpClientId.isEmpty())
-            ipv4.remove(QStringLiteral("dhcp-client-id"));
-        else
-            ipv4.insert(QStringLiteral("dhcp-client-id"), dhcpClientId);
-    }
-
-    if (hasM6) {
-        ipv6.insert(QStringLiteral("method"), ipv6Method);
-        if (ipv6Method != QLatin1String("manual")) {
-            ipv6.remove(QStringLiteral("address-data"));
-            ipv6.remove(QStringLiteral("addresses"));
-            ipv6.remove(QStringLiteral("gateway"));
-        }
-        if (ipv6Method == QLatin1String("disabled")
-            || ipv6Method == QLatin1String("ignore")
-            || ipv6Method == QLatin1String("link-local")) {
-            ipv6.remove(QStringLiteral("dns"));
-            ipv6.remove(QStringLiteral("dns-data"));
-            ipv6.remove(QStringLiteral("dns-search"));
-            ipv6.remove(QStringLiteral("ignore-auto-dns"));
-        }
-    }
-
-    if (hasDnsCustom || hasDnsList) {
-        ipv4.remove(QStringLiteral("dns-data"));
-        if (dnsCustom && !dnsEncoded.isEmpty()) {
-            ipv4.insert(QStringLiteral("dns"), QVariant::fromValue(dnsEncoded));
-            ipv4.insert(QStringLiteral("ignore-auto-dns"), true);
-        } else {
-            ipv4.remove(QStringLiteral("dns"));
-            ipv4.insert(QStringLiteral("ignore-auto-dns"), false);
-        }
-    }
-
-    if (hasSearch) {
-        if (searchDomains.isEmpty())
-            ipv4.remove(QStringLiteral("dns-search"));
-        else
-            ipv4.insert(QStringLiteral("dns-search"), searchDomains);
-    }
-
-    const QString finalIpv4Method = ipv4.contains(QStringLiteral("method"))
-        ? ipv4.value(QStringLiteral("method")).toString().trimmed().toLower()
-        : QStringLiteral("auto");
-    if (finalIpv4Method == QLatin1String("disabled")
-        || finalIpv4Method == QLatin1String("link-local")) {
-        ipv4.remove(QStringLiteral("address-data"));
-        ipv4.remove(QStringLiteral("addresses"));
-        ipv4.remove(QStringLiteral("gateway"));
-        ipv4.remove(QStringLiteral("dns"));
-        ipv4.remove(QStringLiteral("dns-data"));
-        ipv4.remove(QStringLiteral("dns-search"));
-        ipv4.remove(QStringLiteral("ignore-auto-dns"));
-        ipv4.remove(QStringLiteral("dhcp-client-id"));
-    }
-
-    if (hasProxyAuto || hasProxyPac || hasProxyUrl) {
-        if (proxyPacOn && !proxyPacUrl.isEmpty()) {
-            proxy.insert(QStringLiteral("method"), static_cast<qint32>(1));
-            proxy.insert(QStringLiteral("pac-url"), proxyPacUrl);
-        } else if (proxyAutoOn) {
-            proxy.insert(QStringLiteral("method"), static_cast<qint32>(1));
-            proxy.remove(QStringLiteral("pac-url"));
-        } else {
-            proxy.insert(QStringLiteral("method"), static_cast<qint32>(0));
-            proxy.remove(QStringLiteral("pac-url"));
-        }
-    }
-
-    matched.settings.insert(QStringLiteral("connection"), con);
-    matched.settings.insert(QStringLiteral("802-11-wireless"), wireless);
-    matched.settings.insert(QStringLiteral("ipv4"), ipv4);
-    matched.settings.insert(QStringLiteral("ipv6"), ipv6);
-    if (!proxy.isEmpty())
-        matched.settings.insert(QStringLiteral("proxy"), proxy);
+    applyWifiDetailsPatch(&matched.settings, patch);
 
     const bool reapply = changes.value(QStringLiteral("reapply")).toBool();
     const QString conPath = matched.path;
@@ -1802,13 +1726,11 @@ void NetworkBridge::applyWifiDetails(const QString &uuidOrName, const QVariantMa
             act << QVariant::fromValue(QDBusObjectPath(conPath))
                 << QVariant::fromValue(QDBusObjectPath(QStringLiteral("/")))
                 << QVariant::fromValue(QDBusObjectPath(QStringLiteral("/")));
-            auto *w2 = new QDBusPendingCallWatcher(bus.asyncCall(act, kInteractiveTimeoutMs), this);
-            connect(w2, &QDBusPendingCallWatcher::finished, this,
-                    [this, op](QDBusPendingCallWatcher *watcher2) {
-                        watcher2->deleteLater();
-                        // Re-activation is best-effort after a successful update.
-                        emit operationFinished(op, true, QString());
-                        emit networkChanged();
-                    });
+            callNmAsync(bus, act, op, QString(), false, [this, op](const QDBusError &) {
+                // Re-activation is best-effort after a successful update.
+                emit operationFinished(op, true, QString());
+                emit networkChanged();
+                return true;
+            });
         });
 }

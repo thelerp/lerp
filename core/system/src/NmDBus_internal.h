@@ -1,6 +1,6 @@
 #pragma once
 
-// Internal NetworkManager D-Bus layer. Not a QML module API.
+// Internal NetworkManager D-Bus layer. Not part of the public C++ API.
 
 #include <QByteArray>
 #include <QDBusArgument>
@@ -71,7 +71,6 @@ inline const QDBusArgument &operator>>(const QDBusArgument &arg, NMIPv6Route &r)
 
 using NMIPv6AddressList = QList<NMIPv6Address>;
 using NMIPv6RouteList = QList<NMIPv6Route>;
-
 
 namespace Nm {
 
