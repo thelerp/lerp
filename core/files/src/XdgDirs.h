@@ -2,17 +2,12 @@
 
 #include <QObject>
 #include <QString>
-#include <QtQml/qqmlregistration.h>
 
-// LerpFiles.XdgDirs: configured user directories from $XDG_CONFIG_HOME/user-dirs.dirs
+// XdgDirs: configured user directories from $XDG_CONFIG_HOME/user-dirs.dirs
 // and the current user's display name.
 class XdgDirs : public QObject
 {
     Q_OBJECT
-    QML_ELEMENT
-    QML_SINGLETON
-    Q_PROPERTY(QString desktopDir READ desktopDir CONSTANT)
-    Q_PROPERTY(QString userName READ userName CONSTANT)
 
 public:
     explicit XdgDirs(QObject *parent = nullptr);

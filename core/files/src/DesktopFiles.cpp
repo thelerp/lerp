@@ -509,8 +509,8 @@ bool DesktopFiles::launchDesktopFile(const QString &path) const
             return false;
         QStringList termArgs;
         termArgs << flag << argv;
-        return LerpPosix::startDetachedInAppSlice(termBin, termArgs, workDir);
+        return lerp::core::posix::startDetachedInAppSlice(termBin, termArgs, workDir);
     }
 
-    return LerpPosix::startDetachedInAppSlice(argv.first(), argv.mid(1), workDir);
+    return lerp::core::posix::startDetachedInAppSlice(argv.first(), argv.mid(1), workDir);
 }

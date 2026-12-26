@@ -6,13 +6,11 @@
 #include <QVariantList>
 #include <QVariantMap>
 
-#include <QtQml/qqmlregistration.h>
-
 #include <memory>
 
 class ThumbnailService;
 
-// LerpFiles.PathInfo: what a file manager knows about a path, natively.
+// PathInfo: what a file manager knows about a path, natively.
 //
 //   info(path)             -> { path, kind: "d"|"f"|"x", mime, icon, genericIcon, thumb }
 //   stat(path)             -> { size, birth, mod, perms, owner, extra, link, ready }
@@ -34,27 +32,25 @@ class ThumbnailService;
 class PathInfo : public QObject
 {
     Q_OBJECT
-    QML_ELEMENT
-    QML_SINGLETON
 
 public:
     explicit PathInfo(QObject *parent = nullptr);
     ~PathInfo() override;
 
-    Q_INVOKABLE QVariantMap info(const QString &path) const;
-    Q_INVOKABLE QVariantMap stat(const QString &path) const;
-    Q_INVOKABLE QVariantList listStack(const QString &dirPath, int limit = 12) const;
-    Q_INVOKABLE QVariantList scanDesktopEntries(const QStringList &dirs = {},
+    QVariantMap info(const QString &path) const;
+    QVariantMap stat(const QString &path) const;
+    QVariantList listStack(const QString &dirPath, int limit = 12) const;
+    QVariantList scanDesktopEntries(const QStringList &dirs = {},
                                                 const QVariantMap &options = {}) const;
-    Q_INVOKABLE QString writeSolidColorPng(const QString &hex) const;
-    Q_INVOKABLE QVariantList recentFiles(int limit = 40, const QString &xbelPath = QString()) const;
-    Q_INVOKABLE QVariantMap sampleImageTone(const QString &imagePath,
+    QString writeSolidColorPng(const QString &hex) const;
+    QVariantList recentFiles(int limit = 40, const QString &xbelPath = QString()) const;
+    QVariantMap sampleImageTone(const QString &imagePath,
                                             double yFraction = 0.0,
                                             double heightFraction = 0.08) const;
-    Q_INVOKABLE bool ensureDir(const QString &path, int mode = 0700) const;
-    Q_INVOKABLE QString findExecutable(const QString &name,
+    bool ensureDir(const QString &path, int mode = 0700) const;
+    QString findExecutable(const QString &name,
                                        const QString &preferredDir = QString()) const;
-    Q_INVOKABLE void requestThumbnail(const QString &path);
+    void requestThumbnail(const QString &path);
 
 signals:
     void thumbnailReady(const QString &path, const QString &thumb);

@@ -753,7 +753,7 @@ QVariantMap PathInfo::sampleImageTone(const QString &imagePath,
 
 bool PathInfo::ensureDir(const QString &path, int mode) const
 {
-    return LerpPosix::ensureOwnedDir(path, static_cast<mode_t>(mode & 0777));
+    return lerp::core::posix::ensureOwnedDir(path, static_cast<mode_t>(mode & 0777));
 }
 
 QString PathInfo::findExecutable(const QString &name, const QString &preferredDir) const
