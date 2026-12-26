@@ -45,7 +45,7 @@ constexpr const char *kMonoSinkName = "lerp_a11y_mono";
 
 QString monoPrevSinkFilePath()
 {
-    const QString stateHome = LerpPosix::xdgDir("XDG_STATE_HOME", QStringLiteral(".local/state"));
+    const QString stateHome = lerp::core::posix::xdgDir("XDG_STATE_HOME", QStringLiteral(".local/state"));
     return stateHome + QStringLiteral("/lerp/a11y-audio-prev-sink");
 }
 
@@ -53,7 +53,7 @@ bool writeMonoPrevSinkFile(const QString &filePath, const QString &sinkName)
 {
     constexpr QFileDevice::Permissions kMode0600 =
         QFileDevice::ReadOwner | QFileDevice::WriteOwner;
-    return LerpPosix::writeAtomicFile(filePath, sinkName.toUtf8() + '\n', 0700, kMode0600);
+    return lerp::core::posix::writeAtomicFile(filePath, sinkName.toUtf8() + '\n', 0700, kMode0600);
 }
 
 QString readMonoPrevSinkFile(const QString &filePath)
@@ -68,7 +68,7 @@ QString readMonoPrevSinkFile(const QString &filePath)
     }
 
     constexpr qsizetype kMaxPrevSinkBytes = 512;
-    const auto bytes = LerpPosix::readFileBoundedNoFollow(filePath, kMaxPrevSinkBytes, true);
+    const auto bytes = lerp::core::posix::readFileBoundedNoFollow(filePath, kMaxPrevSinkBytes, true);
     return bytes ? QString::fromUtf8(*bytes).trimmed() : QString();
 }
 
@@ -198,32 +198,104 @@ public:
         return completed;
     }
 
-    QString defaultSinkName()
+    struct ServerDefaults
     {
-        struct State
-        {
-            QString sink;
-        } st;
+        QString sink;
+        QString source;
+    };
 
+    ServerDefaults serverDefaults()
+    {
+        ServerDefaults st;
         pa_operation *op = pa_context_get_server_info(
             m_ctx,
             [](pa_context *, const pa_server_info *info, void *userdata) {
-                auto *s = static_cast<State *>(userdata);
-                if (info && info->default_sink_name)
+                auto *s = static_cast<ServerDefaults *>(userdata);
+                if (!info)
+                    return;
+                if (info->default_sink_name)
                     s->sink = QString::fromUtf8(info->default_sink_name);
+                if (info->default_source_name)
+                    s->source = QString::fromUtf8(info->default_source_name);
             },
             &st);
         waitOperation(op);
-        return st.sink;
+        return st;
+    }
+
+    QString defaultSinkName()
+    {
+        return serverDefaults().sink;
     }
 
     struct SinkSnapshot
     {
         bool valid = false;
         QString name;
+        QString description;
+        int mute = 0;
         pa_cvolume volume{};
         pa_channel_map channelMap{};
     };
+
+    static double averageVolume(const pa_cvolume &vol)
+    {
+        if (!pa_cvolume_valid(&vol) || vol.channels == 0)
+            return 0.0;
+        const double avg = static_cast<double>(pa_cvolume_avg(&vol))
+            / static_cast<double>(PA_VOLUME_NORM);
+        return std::isfinite(avg) ? std::clamp(avg, 0.0, 1.5) : 0.0;
+    }
+
+    static double channelVolume(const pa_cvolume &vol, const pa_channel_map &cmap,
+                                bool wantRight, double fallback)
+    {
+        if (!pa_cvolume_valid(&vol) || vol.channels == 0)
+            return fallback;
+        double sum = 0.0;
+        int count = 0;
+        for (uint8_t i = 0; i < vol.channels && i < cmap.channels; ++i) {
+            const pa_channel_position_t pos = cmap.map[i];
+            const bool isLeft = pos == PA_CHANNEL_POSITION_FRONT_LEFT
+                || pos == PA_CHANNEL_POSITION_REAR_LEFT
+                || pos == PA_CHANNEL_POSITION_SIDE_LEFT
+                || pos == PA_CHANNEL_POSITION_FRONT_LEFT_OF_CENTER
+                || pos == PA_CHANNEL_POSITION_TOP_FRONT_LEFT
+                || pos == PA_CHANNEL_POSITION_TOP_REAR_LEFT;
+            const bool isRight = pos == PA_CHANNEL_POSITION_FRONT_RIGHT
+                || pos == PA_CHANNEL_POSITION_REAR_RIGHT
+                || pos == PA_CHANNEL_POSITION_SIDE_RIGHT
+                || pos == PA_CHANNEL_POSITION_FRONT_RIGHT_OF_CENTER
+                || pos == PA_CHANNEL_POSITION_TOP_FRONT_RIGHT
+                || pos == PA_CHANNEL_POSITION_TOP_REAR_RIGHT;
+            if ((wantRight && isRight) || (!wantRight && isLeft)) {
+                sum += static_cast<double>(vol.values[i]) / static_cast<double>(PA_VOLUME_NORM);
+                ++count;
+            }
+        }
+        if (count == 0) {
+            if (vol.channels >= 2) {
+                const pa_volume_t v = wantRight ? vol.values[1] : vol.values[0];
+                const double frac = static_cast<double>(v) / static_cast<double>(PA_VOLUME_NORM);
+                return std::isfinite(frac) ? std::clamp(frac, 0.0, 1.5) : fallback;
+            }
+            return fallback;
+        }
+        const double avg = sum / static_cast<double>(count);
+        return std::isfinite(avg) ? std::clamp(avg, 0.0, 1.5) : fallback;
+    }
+
+    static QString nodeIcon(pa_proplist *props, bool isSource)
+    {
+        if (props) {
+            if (const char *icon = pa_proplist_gets(props, "device.icon_name")) {
+                if (icon[0] != '\0')
+                    return QString::fromUtf8(icon);
+            }
+        }
+        return isSource ? QStringLiteral("audio-input-microphone")
+                        : QStringLiteral("audio-speakers");
+    }
 
     SinkSnapshot getSink(const QString &sinkName)
     {
@@ -241,12 +313,74 @@ public:
                 auto *s = static_cast<SinkSnapshot *>(userdata);
                 s->valid = true;
                 s->name = info->name ? QString::fromUtf8(info->name) : QString();
+                s->description = info->description ? QString::fromUtf8(info->description) : s->name;
+                s->mute = info->mute;
                 s->volume = info->volume;
                 s->channelMap = info->channel_map;
             },
             &snap);
         waitOperation(op);
         return snap;
+    }
+
+    QVector<lerp::core::AudioNodeInfo> listSinks(const QString &defaultSinkName)
+    {
+        struct Ctx {
+            QString defName;
+            QVector<lerp::core::AudioNodeInfo> out;
+        } ctx{defaultSinkName, {}};
+
+        pa_operation *op = pa_context_get_sink_info_list(
+            m_ctx,
+            [](pa_context *, const pa_sink_info *info, int eol, void *userdata) {
+                if (eol != 0 || !info || !info->name)
+                    return;
+                auto *c = static_cast<Ctx *>(userdata);
+                lerp::core::AudioNodeInfo node;
+                node.name = QString::fromUtf8(info->name);
+                node.description = info->description ? QString::fromUtf8(info->description) : node.name;
+                node.displayName = node.description;
+                node.icon = nodeIcon(info->proplist, false);
+                node.isDefault = !c->defName.isEmpty() && node.name == c->defName;
+                node.muted = info->mute != 0;
+                node.volume = averageVolume(info->volume);
+                node.isSource = false;
+                c->out.append(std::move(node));
+            },
+            &ctx);
+        waitOperation(op);
+        return ctx.out;
+    }
+
+    QVector<lerp::core::AudioNodeInfo> listSources(const QString &defaultSourceName)
+    {
+        struct Ctx {
+            QString defName;
+            QVector<lerp::core::AudioNodeInfo> out;
+        } ctx{defaultSourceName, {}};
+
+        pa_operation *op = pa_context_get_source_info_list(
+            m_ctx,
+            [](pa_context *, const pa_source_info *info, int eol, void *userdata) {
+                if (eol != 0 || !info || !info->name)
+                    return;
+                if (info->monitor_of_sink != PA_INVALID_INDEX)
+                    return;
+                auto *c = static_cast<Ctx *>(userdata);
+                lerp::core::AudioNodeInfo node;
+                node.name = QString::fromUtf8(info->name);
+                node.description = info->description ? QString::fromUtf8(info->description) : node.name;
+                node.displayName = node.description;
+                node.icon = nodeIcon(info->proplist, true);
+                node.isDefault = !c->defName.isEmpty() && node.name == c->defName;
+                node.muted = info->mute != 0;
+                node.volume = averageVolume(info->volume);
+                node.isSource = true;
+                c->out.append(std::move(node));
+            },
+            &ctx);
+        waitOperation(op);
+        return ctx.out;
     }
 
     QStringList listSinkNames()
@@ -492,46 +626,58 @@ struct SoundContext
 SoundContext captureSoundContext()
 {
     return {
-        LerpPosix::xdgDir("XDG_DATA_HOME", QStringLiteral(".local/share")),
+        lerp::core::posix::xdgDir("XDG_DATA_HOME", QStringLiteral(".local/share")),
         qEnvironmentVariable("PATH").split(QDir::listSeparator(), Qt::SkipEmptyParts),
     };
 }
 
-QVariantMap buildSoundInfo(const SoundContext &ctx)
+lerp::core::AudioStateInfo buildSoundState(const SoundContext &ctx)
 {
-    QVariantMap out;
-    out.insert(QStringLiteral("player"), findAudioPlayer(ctx.pathDirs));
-
-    bool pulseOk = false;
-    double balance = 0.0;
+    lerp::core::AudioStateInfo out;
+    out.player = findAudioPlayer(ctx.pathDirs);
 
 #ifdef LERP_HAVE_PULSE
     PulseSession pa;
     if (pa.connect()) {
-        pulseOk = true;
-        const QString defSink = pa.defaultSinkName();
-        const PulseSession::SinkSnapshot snap = pa.getSink(defSink);
-        if (snap.valid
-            && pa_cvolume_valid(&snap.volume)
-            && pa_channel_map_valid(&snap.channelMap)
-            && pa_cvolume_compatible_with_channel_map(&snap.volume, &snap.channelMap)
-            && pa_channel_map_can_balance(&snap.channelMap)) {
-            const float b = pa_cvolume_get_balance(&snap.volume, &snap.channelMap);
-            if (std::isfinite(b))
-                balance = std::clamp(static_cast<double>(b), -1.0, 1.0);
+        out.available = true;
+        const PulseSession::ServerDefaults defaults = pa.serverDefaults();
+        const PulseSession::SinkSnapshot snap = pa.getSink(defaults.sink);
+        if (snap.valid) {
+            out.sinkName = snap.name;
+            out.sinkDescription = snap.description;
+            out.muted = snap.mute != 0;
+            out.volume = PulseSession::averageVolume(snap.volume);
+            out.leftVolume = PulseSession::channelVolume(snap.volume, snap.channelMap, false, out.volume);
+            out.rightVolume = PulseSession::channelVolume(snap.volume, snap.channelMap, true, out.volume);
+            if (pa_cvolume_valid(&snap.volume)
+                && pa_channel_map_valid(&snap.channelMap)
+                && pa_cvolume_compatible_with_channel_map(&snap.volume, &snap.channelMap)
+                && pa_channel_map_can_balance(&snap.channelMap)) {
+                const float b = pa_cvolume_get_balance(&snap.volume, &snap.channelMap);
+                if (std::isfinite(b))
+                    out.balance = std::clamp(static_cast<double>(b), -1.0, 1.0);
+            }
+        }
+        out.outputs = pa.listSinks(defaults.sink);
+        out.inputs = pa.listSources(defaults.source);
+        out.sourceName = defaults.source;
+        for (const lerp::core::AudioNodeInfo &node : std::as_const(out.inputs)) {
+            if (node.isDefault || (!defaults.source.isEmpty() && node.name == defaults.source)) {
+                out.sourceName = node.name;
+                out.sourceDescription = node.description;
+                out.sourceVolume = node.volume;
+                out.sourceMuted = node.muted;
+                break;
+            }
         }
     }
 #endif
-
-    out.insert(QStringLiteral("pulseAvailable"), pulseOk);
-    out.insert(QStringLiteral("pactl"), pulseOk ? QStringLiteral("1") : QStringLiteral("0"));
-    out.insert(QStringLiteral("balance"), balance);
 
     const QStringList soundDirs = {
         ctx.dataHome + QStringLiteral("/sounds/lerp"),
         QStringLiteral("/usr/share/sounds/freedesktop/stereo"),
     };
-    out.insert(QStringLiteral("sounds"), AudioBridge::scanAlertSounds(soundDirs));
+    out.sounds = lerp::core::AudioAlertSoundInfo::fromVariantList(AudioBridge::scanAlertSounds(soundDirs));
 
     return out;
 }
@@ -655,9 +801,9 @@ bool AudioBridge::isValidPulseSinkName(const QString &name)
 }
 
 
-QVariantMap AudioBridge::soundInfo() const
+lerp::core::AudioStateInfo AudioBridge::soundState() const
 {
-    return buildSoundInfo(captureSoundContext());
+    return buildSoundState(captureSoundContext());
 }
 
 void AudioBridge::refreshSoundInfo()
@@ -665,8 +811,10 @@ void AudioBridge::refreshSoundInfo()
     const SoundContext ctx = captureSoundContext();
     m_async.run(
         QStringLiteral("soundInfo"),
-        [ctx]() { return buildSoundInfo(ctx); },
-        [this](QVariantMap info) { emit soundInfoReady(info); });
+        [ctx]() { return buildSoundState(ctx); },
+        [this](lerp::core::AudioStateInfo state) {
+            emit soundStateReady(state);
+        });
 }
 
 bool AudioBridge::setSinkBalance(double balance)
