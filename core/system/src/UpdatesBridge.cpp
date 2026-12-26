@@ -57,7 +57,7 @@ struct UpdatesBridge::ShutdownGuard
 namespace {
 
 constexpr int kDBusTimeoutMs = 1500;
-constexpr int kLerpTimeoutMs = 15000;
+constexpr int kUpdaterTimeoutMs = 15000;
 constexpr int kPkgTimeoutMs = 15000;
 constexpr int kPacmanQueryTimeoutMs = 10000;
 constexpr int kFlatpakFallbackTimeoutMs = 10000;
@@ -196,9 +196,9 @@ QVariantMap makeFlatpakResult(bool available, int count, const QVariantList &ite
 
 QVariantMap queryOsAndKernel()
 {
-    auto rawOsRelease = LerpPosix::readFileBoundedNoFollow(QStringLiteral("/etc/os-release"), 262144);
+    auto rawOsRelease = lerp::core::posix::readFileBoundedNoFollow(QStringLiteral("/etc/os-release"), 262144);
     if (!rawOsRelease || rawOsRelease->isEmpty())
-        rawOsRelease = LerpPosix::readFileBoundedNoFollow(QStringLiteral("/usr/lib/os-release"), 262144);
+        rawOsRelease = lerp::core::posix::readFileBoundedNoFollow(QStringLiteral("/usr/lib/os-release"), 262144);
     const QString osReleaseText = rawOsRelease ? QString::fromUtf8(*rawOsRelease) : QString();
 
     const QHash<QString, QString> fields = SystemInfo::parseOsRelease(osReleaseText);
@@ -228,7 +228,7 @@ QVariantMap querySystemdAutoTimer()
     const QDBusConnection bus = systemdBus();
     const QString service = systemdService();
     if (bus.isConnected()) {
-        if (const auto stateVar = LerpDBus::getProperty(
+        if (const auto stateVar = lerp::core::dbus::getProperty(
                 bus,
                 service,
                 QString::fromLatin1(kSystemdPath),
@@ -314,22 +314,22 @@ struct AlpmApi
     AlpmApi()
     {
         // Lazy process-lifetime dlopen avoids a hard link dependency on libalpm.
-        handle = LerpDlopen::openFirst({"libalpm.so.16", "libalpm.so.15", "libalpm.so.14", "libalpm.so"});
+        handle = lerp::core::dlopen::openFirst({"libalpm.so.16", "libalpm.so.15", "libalpm.so.14", "libalpm.so"});
         if (!handle)
             return;
 
         const bool ok =
-            LerpDlopen::resolveSym(handle, "alpm_initialize", initialize)
-            && LerpDlopen::resolveSym(handle, "alpm_release", release)
-            && LerpDlopen::resolveSym(handle, "alpm_register_syncdb", register_syncdb)
-            && LerpDlopen::resolveSym(handle, "alpm_get_localdb", get_localdb)
-            && LerpDlopen::resolveSym(handle, "alpm_get_syncdbs", get_syncdbs)
-            && LerpDlopen::resolveSym(handle, "alpm_db_get_pkgcache", db_get_pkgcache)
-            && LerpDlopen::resolveSym(handle, "alpm_sync_get_new_version", sync_get_new_version)
-            && LerpDlopen::resolveSym(handle, "alpm_pkg_get_name", pkg_get_name)
-            && LerpDlopen::resolveSym(handle, "alpm_pkg_get_version", pkg_get_version)
-            && LerpDlopen::resolveSym(handle, "alpm_strerror", strerror)
-            && LerpDlopen::resolveSym(handle, "alpm_errno", get_errno);
+            lerp::core::dlopen::resolveSym(handle, "alpm_initialize", initialize)
+            && lerp::core::dlopen::resolveSym(handle, "alpm_release", release)
+            && lerp::core::dlopen::resolveSym(handle, "alpm_register_syncdb", register_syncdb)
+            && lerp::core::dlopen::resolveSym(handle, "alpm_get_localdb", get_localdb)
+            && lerp::core::dlopen::resolveSym(handle, "alpm_get_syncdbs", get_syncdbs)
+            && lerp::core::dlopen::resolveSym(handle, "alpm_db_get_pkgcache", db_get_pkgcache)
+            && lerp::core::dlopen::resolveSym(handle, "alpm_sync_get_new_version", sync_get_new_version)
+            && lerp::core::dlopen::resolveSym(handle, "alpm_pkg_get_name", pkg_get_name)
+            && lerp::core::dlopen::resolveSym(handle, "alpm_pkg_get_version", pkg_get_version)
+            && lerp::core::dlopen::resolveSym(handle, "alpm_strerror", strerror)
+            && lerp::core::dlopen::resolveSym(handle, "alpm_errno", get_errno);
 
         if (!ok) {
             ::dlclose(handle);
@@ -361,7 +361,7 @@ void discoverPacmanReposFromFile(const QString &path,
         return;
     visitedFiles.insert(key);
 
-    const auto raw = LerpPosix::readFileBoundedNoFollow(key, 262144);
+    const auto raw = lerp::core::posix::readFileBoundedNoFollow(key, 262144);
     if (!raw || raw->isEmpty())
         return;
     const QString content = QString::fromUtf8(*raw);
@@ -669,21 +669,21 @@ struct FlatpakApi
     FlatpakApi()
     {
         // Lazy process-lifetime dlopen avoids a hard link dependency on libflatpak.
-        handle = LerpDlopen::openFirst({"libflatpak.so.0", "libflatpak.so"});
+        handle = lerp::core::dlopen::openFirst({"libflatpak.so.0", "libflatpak.so"});
         if (!handle)
             return;
 
         const bool ok =
-            LerpDlopen::resolveSym(handle, "flatpak_installation_new_system", installation_new_system)
-            && LerpDlopen::resolveSym(handle, "flatpak_installation_new_user", installation_new_user)
-            && LerpDlopen::resolveSym(handle, "flatpak_installation_list_installed_refs_for_update", installation_list_installed_refs_for_update)
-            && LerpDlopen::resolveSym(handle, "flatpak_ref_get_type", ref_get_type)
-            && LerpDlopen::resolveSym(handle, "flatpak_ref_get_name", ref_get_name)
-            && LerpDlopen::resolveSym(handle, "flatpak_ref_get_arch", ref_get_arch)
-            && LerpDlopen::resolveSym(handle, "flatpak_ref_get_branch", ref_get_branch)
-            && LerpDlopen::resolveSym(handle, "flatpak_installed_ref_get_appdata_name", installed_ref_get_appdata_name)
-            && LerpDlopen::resolveSym(handle, "flatpak_installed_ref_get_appdata_version", installed_ref_get_appdata_version);
-        LerpDlopen::resolveSym(handle, "flatpak_ref_format_ref_cached", ref_format_ref_cached);
+            lerp::core::dlopen::resolveSym(handle, "flatpak_installation_new_system", installation_new_system)
+            && lerp::core::dlopen::resolveSym(handle, "flatpak_installation_new_user", installation_new_user)
+            && lerp::core::dlopen::resolveSym(handle, "flatpak_installation_list_installed_refs_for_update", installation_list_installed_refs_for_update)
+            && lerp::core::dlopen::resolveSym(handle, "flatpak_ref_get_type", ref_get_type)
+            && lerp::core::dlopen::resolveSym(handle, "flatpak_ref_get_name", ref_get_name)
+            && lerp::core::dlopen::resolveSym(handle, "flatpak_ref_get_arch", ref_get_arch)
+            && lerp::core::dlopen::resolveSym(handle, "flatpak_ref_get_branch", ref_get_branch)
+            && lerp::core::dlopen::resolveSym(handle, "flatpak_installed_ref_get_appdata_name", installed_ref_get_appdata_name)
+            && lerp::core::dlopen::resolveSym(handle, "flatpak_installed_ref_get_appdata_version", installed_ref_get_appdata_version);
+        lerp::core::dlopen::resolveSym(handle, "flatpak_ref_format_ref_cached", ref_format_ref_cached);
 
         if (!ok) {
             ::dlclose(handle);
@@ -794,7 +794,7 @@ QVariantMap queryFlatpakUpdatesNative(GCancellable *cancellable)
         g_object_unref(userInst);
     }
 
-    const QString dataHome = LerpPosix::xdgDir("XDG_DATA_HOME", QStringLiteral(".local/share"));
+    const QString dataHome = lerp::core::posix::xdgDir("XDG_DATA_HOME", QStringLiteral(".local/share"));
     const bool flatpakPresent = !QStandardPaths::findExecutable(QStringLiteral("flatpak")).isEmpty()
         || QDir(QStringLiteral("/var/lib/flatpak")).exists()
         || (!dataHome.isEmpty() && QDir(dataHome + QStringLiteral("/flatpak")).exists());
@@ -842,7 +842,7 @@ QString readFirstNonSpaceLine(const QString &path)
 {
     if (path.isEmpty())
         return {};
-    const auto raw = LerpPosix::readFileBoundedNoFollow(path, 1024);
+    const auto raw = lerp::core::posix::readFileBoundedNoFollow(path, 1024);
     if (!raw)
         return {};
     const QString text = QString::fromUtf8(*raw);
@@ -972,9 +972,9 @@ bool isNativeLerpPackageName(const QString &name)
 
 QVariantMap queryLerpStatus(std::atomic<bool> *cancelFlag)
 {
-    const QString configHome = LerpPosix::xdgDir("XDG_CONFIG_HOME", QStringLiteral(".config"));
-    const QString stateHome = LerpPosix::xdgDir("XDG_STATE_HOME", QStringLiteral(".local/state"));
-    const QString binHome = LerpPosix::xdgDir("XDG_BIN_HOME", QStringLiteral(".local/bin"));
+    const QString configHome = lerp::core::posix::xdgDir("XDG_CONFIG_HOME", QStringLiteral(".config"));
+    const QString stateHome = lerp::core::posix::xdgDir("XDG_STATE_HOME", QStringLiteral(".local/state"));
+    const QString binHome = lerp::core::posix::xdgDir("XDG_BIN_HOME", QStringLiteral(".local/bin"));
 
     UpdatesBridge::LerpInstallProbe probe;
 
@@ -982,7 +982,7 @@ QVariantMap queryLerpStatus(std::atomic<bool> *cancelFlag)
         const QString ledgerPath = stateHome + QStringLiteral("/lerp/ledger.json");
         if (QFileInfo(ledgerPath).isFile()) {
             probe.hasLedger = true;
-            if (const auto ledgerRaw = LerpPosix::readFileBoundedNoFollow(ledgerPath, 1024 * 1024)) {
+            if (const auto ledgerRaw = lerp::core::posix::readFileBoundedNoFollow(ledgerPath, 1024 * 1024)) {
                 probe.ledgerChannel = UpdatesBridge::parseLedgerChannel(*ledgerRaw);
                 probe.ledgerVersion = UpdatesBridge::parseLedgerVersion(*ledgerRaw);
             }
@@ -1061,7 +1061,7 @@ QVariantMap queryLerpStatus(std::atomic<bool> *cancelFlag)
         const QString out = runProcessWithTimeout(
             probe.lerpUpPath,
             {QStringLiteral("update"), QStringLiteral("--dry-run")},
-            kLerpTimeoutMs,
+            kUpdaterTimeoutMs,
             true,
             &timedOut,
             cancelFlag);
@@ -1134,7 +1134,7 @@ QVariantMap queryLerpStatus(std::atomic<bool> *cancelFlag)
         const QString out = runProcessWithTimeout(
             probe.lerpUpdatePath,
             {QStringLiteral("--check")},
-            kLerpTimeoutMs,
+            kUpdaterTimeoutMs,
             true,
             &timedOut,
             cancelFlag);

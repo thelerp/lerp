@@ -7,19 +7,16 @@
 #include <QString>
 #include <QStringList>
 #include <QVariantMap>
-#include <QtQml/qqmlregistration.h>
 
 #include <memory>
 
 class QThread;
 
-// LerpSystem.UpdatesBridge: native OS/kernel, systemd timer, libalpm, libflatpak,
+// UpdatesBridge: native OS/kernel, systemd timer, libalpm, libflatpak,
 // and Lerp updater probes plus parallel asynchronous refresh for Software Update.
 class UpdatesBridge : public QObject
 {
     Q_OBJECT
-    QML_ELEMENT
-    QML_SINGLETON
 
 public:
     // Pure snapshot of detected Lerp installation markers for testable mode/channel classification.
@@ -44,15 +41,15 @@ public:
     ~UpdatesBridge() override;
 
     // Granular native probes (also usable directly for tests and micro-benchmarks).
-    Q_INVOKABLE QVariantMap osAndKernel() const;
-    Q_INVOKABLE QVariantMap systemdAutoTimer() const;
-    Q_INVOKABLE QVariantMap alpmUpdates() const;
-    Q_INVOKABLE QVariantMap flatpakUpdates() const;
-    Q_INVOKABLE QVariantMap lerpStatus() const;
+    QVariantMap osAndKernel() const;
+    QVariantMap systemdAutoTimer() const;
+    QVariantMap alpmUpdates() const;
+    QVariantMap flatpakUpdates() const;
+    QVariantMap lerpStatus() const;
 
     // Parallel asynchronous checks emitting checkFinished / desktopCheckFinished on the GUI thread.
-    Q_INVOKABLE void checkAll(bool syncPacman = false);
-    Q_INVOKABLE void checkDesktop();
+    void checkAll(bool syncPacman = false);
+    void checkDesktop();
 
     // Pure parsing helpers exposed for unit testing.
     static QStringList parsePacmanConfRepos(const QString &content);

@@ -10,53 +10,50 @@
 #include <QString>
 #include <QStringList>
 #include <QVariantMap>
-#include <QtQml/qqmlregistration.h>
 
 #include <functional>
 
 class QTimer;
 
-// LerpSettingsBackend.SystemdBridge: native D-Bus bridge for systemd timedate1,
+// SystemdBridge: native D-Bus bridge for systemd timedate1,
 // hostname1, locale1, and systemd1 unit state and control.
 // All privileged mutations use async D-Bus calls with interactive Polkit
 // authorization enabled so the UI thread never blocks.
 class SystemdBridge : public QObject
 {
     Q_OBJECT
-    QML_ELEMENT
-    QML_SINGLETON
 
 public:
     explicit SystemdBridge(QObject *parent = nullptr);
     ~SystemdBridge() override;
 
-    Q_INVOKABLE void subscribe();
+    void subscribe();
 
     // Timedate (org.freedesktop.timedate1)
-    Q_INVOKABLE QVariantMap timedateStatus();
-    Q_INVOKABLE void refreshTimedate();
-    Q_INVOKABLE QStringList listTimezones() const;
-    Q_INVOKABLE void refreshTimezones();
-    Q_INVOKABLE void setTimezone(const QString &tz);
-    Q_INVOKABLE void setNtp(bool enabled);
+    QVariantMap timedateStatus();
+    void refreshTimedate();
+    QStringList listTimezones() const;
+    void refreshTimezones();
+    void setTimezone(const QString &tz);
+    void setNtp(bool enabled);
 
     // Hostname (org.freedesktop.hostname1)
-    Q_INVOKABLE QVariantMap hostnameInfo();
-    Q_INVOKABLE void refreshHostname();
-    Q_INVOKABLE void setHostname(const QString &staticName, const QString &prettyName);
+    QVariantMap hostnameInfo();
+    void refreshHostname();
+    void setHostname(const QString &staticName, const QString &prettyName);
 
     // Locale (org.freedesktop.locale1)
-    Q_INVOKABLE QVariantMap localeStatus();
-    Q_INVOKABLE void refreshLocale();
-    Q_INVOKABLE void setLocale(const QString &lang);
+    QVariantMap localeStatus();
+    void refreshLocale();
+    void setLocale(const QString &lang);
 
     // Systemd units and sharing summary (org.freedesktop.systemd1)
-    Q_INVOKABLE QVariantMap unitStatus(const QString &unit);
-    Q_INVOKABLE void refreshUnitStatus(const QString &unit);
-    Q_INVOKABLE void setUnitEnabled(const QString &unit, bool enabled, bool now = true);
-    Q_INVOKABLE QVariantMap sharingInfo();
-    Q_INVOKABLE void refreshSharing();
-    Q_INVOKABLE void cancelPending();
+    QVariantMap unitStatus(const QString &unit);
+    void refreshUnitStatus(const QString &unit);
+    void setUnitEnabled(const QString &unit, bool enabled, bool now = true);
+    QVariantMap sharingInfo();
+    void refreshSharing();
+    void cancelPending();
 
     // Pure parsing and validation helpers exposed for unit tests.
     static bool isValidUnitName(const QString &unit);
@@ -126,5 +123,5 @@ private:
     bool m_systemdManagerSubscribed = false;
     QHash<QString, PendingUnitJob> m_pendingJobs;
     QList<CompletedUnitJob> m_recentCompletedJobs;
-    LerpAsync::Runner m_async{this};
+    lerp::core::async::Runner m_async{this};
 };

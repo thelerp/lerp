@@ -316,7 +316,7 @@ bool isEnabledFileState(const QString &state)
 
 QVariantMap queryTimedateOnBus(const QDBusConnection &bus, const QString &service)
 {
-    const auto propsOpt = LerpDBus::getAllProperties(
+    const auto propsOpt = lerp::core::dbus::getAllProperties(
         bus, service, QString::fromLatin1(kTimedatePath),
         QString::fromLatin1(kTimedateInterface), kQueryTimeoutMs);
 
@@ -352,7 +352,7 @@ QStringList queryTimezones(const QDBusConnection *bus, const QString &service,
             QString::fromLatin1(kTimedateInterface), QStringLiteral("ListTimezones"));
         const QDBusMessage reply = bus->call(msg, QDBus::Block, kQueryTimeoutMs);
         if (reply.type() == QDBusMessage::ReplyMessage && !reply.arguments().isEmpty()) {
-            const QStringList zones = LerpDBus::variantToStringList(reply.arguments().at(0));
+            const QStringList zones = lerp::core::dbus::variantToStringList(reply.arguments().at(0));
             if (!zones.isEmpty())
                 return zones;
         }
@@ -370,7 +370,7 @@ QStringList queryTimezones(const QDBusConnection *bus, const QString &service,
 
 QVariantMap queryHostnameOnBus(const QDBusConnection &bus, const QString &service)
 {
-    const auto propsOpt = LerpDBus::getAllProperties(
+    const auto propsOpt = lerp::core::dbus::getAllProperties(
         bus, service, QString::fromLatin1(kHostnamePath),
         QString::fromLatin1(kHostnameInterface), kQueryTimeoutMs);
 
@@ -407,14 +407,14 @@ QVariantMap queryHostnameOnBus(const QDBusConnection &bus, const QString &servic
 QVariantMap queryLocaleOnBus(const QDBusConnection &bus, const QString &service,
                              const QString &envLang)
 {
-    const auto propsOpt = LerpDBus::getAllProperties(
+    const auto propsOpt = lerp::core::dbus::getAllProperties(
         bus, service, QString::fromLatin1(kLocalePath),
         QString::fromLatin1(kLocaleInterface), kQueryTimeoutMs);
 
     QVariantMap result;
     if (propsOpt) {
         const QVariantMap &props = *propsOpt;
-        const QStringList localeList = LerpDBus::variantToStringList(props.value(QStringLiteral("Locale")));
+        const QStringList localeList = lerp::core::dbus::variantToStringList(props.value(QStringLiteral("Locale")));
         QString lang = extractLangFromList(localeList);
         QString source = QStringLiteral("locale1");
         if (lang.isEmpty()) {
@@ -459,7 +459,7 @@ QVariantMap queryLocaleOnBus(const QDBusConnection &bus, const QString &service,
 
 bool querySystemdAvailableOnBus(const QDBusConnection &bus, const QString &svc)
 {
-    const auto state = LerpDBus::getProperty(
+    const auto state = lerp::core::dbus::getProperty(
         bus, svc, QString::fromLatin1(kSystemdPath),
         QString::fromLatin1(kSystemdManagerInterface), QStringLiteral("SystemState"),
         kQueryTimeoutMs);
@@ -519,7 +519,7 @@ QVariantMap queryUnitStatusOnBus(const QDBusConnection &bus, const QString &svc,
                 systemdReachable = true;
                 const QString unitPath = reply.arguments().at(0).value<QDBusObjectPath>().path();
                 if (!unitPath.isEmpty()) {
-                    if (const auto props = LerpDBus::getAllProperties(
+                    if (const auto props = lerp::core::dbus::getAllProperties(
                             bus, svc, unitPath, QString::fromLatin1(kSystemdUnitInterface),
                             kQueryTimeoutMs)) {
                         loadState = props->value(QStringLiteral("LoadState")).toString();
@@ -665,7 +665,7 @@ bool SystemdBridge::isValidUnitName(const QString &unit)
         return false;
     if (unit.contains(QLatin1Char('/')) || unit.contains(QLatin1String("..")))
         return false;
-    if (LerpDBus::hasControlChars(unit))
+    if (lerp::core::dbus::hasControlChars(unit))
         return false;
     static const QRegularExpression re(
         QStringLiteral("\\A[A-Za-z0-9:_.-]+\\.(service|timer|socket)\\z"));
@@ -707,7 +707,7 @@ bool SystemdBridge::isValidStaticHostname(const QString &hostname)
 
 bool SystemdBridge::isValidPrettyHostname(const QString &hostname)
 {
-    return hostname.size() <= 64 && !LerpDBus::hasControlChars(hostname);
+    return hostname.size() <= 64 && !lerp::core::dbus::hasControlChars(hostname);
 }
 
 bool SystemdBridge::isValidLocale(const QString &locale)
@@ -725,7 +725,7 @@ bool SystemdBridge::isValidTimezoneName(const QString &tz)
         return false;
     if (tz.startsWith(QLatin1Char('/')) || tz.contains(QLatin1String("..")))
         return false;
-    if (LerpDBus::hasControlChars(tz) || tz.contains(QLatin1Char(' ')))
+    if (lerp::core::dbus::hasControlChars(tz) || tz.contains(QLatin1Char(' ')))
         return false;
     static const QRegularExpression re(
         QStringLiteral("\\A[A-Za-z0-9_+-]+(/[A-Za-z0-9_+-]+)*\\z"));
@@ -798,11 +798,9 @@ void SystemdBridge::ensureSubscribed()
 }
 
 void SystemdBridge::onTimedatePropertiesChanged(const QString &interfaceName,
-                                                const QVariantMap &changed,
-                                                const QStringList &invalidated)
+                                                const QVariantMap &,
+                                                const QStringList &)
 {
-    Q_UNUSED(changed)
-    Q_UNUSED(invalidated)
     if (interfaceName == QLatin1String(kTimedateInterface)) {
         ::tzset();
         emit timedateChanged();
@@ -810,21 +808,17 @@ void SystemdBridge::onTimedatePropertiesChanged(const QString &interfaceName,
 }
 
 void SystemdBridge::onHostnamePropertiesChanged(const QString &interfaceName,
-                                                const QVariantMap &changed,
-                                                const QStringList &invalidated)
+                                                const QVariantMap &,
+                                                const QStringList &)
 {
-    Q_UNUSED(changed)
-    Q_UNUSED(invalidated)
     if (interfaceName == QLatin1String(kHostnameInterface))
         emit hostnameChanged();
 }
 
 void SystemdBridge::onLocalePropertiesChanged(const QString &interfaceName,
-                                              const QVariantMap &changed,
-                                              const QStringList &invalidated)
+                                              const QVariantMap &,
+                                              const QStringList &)
 {
-    Q_UNUSED(changed)
-    Q_UNUSED(invalidated)
     if (interfaceName == QLatin1String(kLocaleInterface))
         emit localeChanged();
 }
@@ -841,10 +835,9 @@ void SystemdBridge::finishTrackedJob(const QString &unit, const QString &op, con
     emit operationFinished(op, ok, err);
 }
 
-void SystemdBridge::onSystemdJobRemoved(uint id, const QDBusObjectPath &job,
+void SystemdBridge::onSystemdJobRemoved(uint, const QDBusObjectPath &job,
                                         const QString &unit, const QString &result)
 {
-    Q_UNUSED(id)
     const QString jobPath = job.path();
     auto it = m_pendingJobs.find(jobPath);
     if (it != m_pendingJobs.end()) {
@@ -880,7 +873,7 @@ void SystemdBridge::sendInteractiveCall(const QString &service, const QString &p
                                         const std::function<void(const QString &error)> &onError)
 {
     ensureSubscribed();
-    LerpDBus::callAsyncInteractive(
+    lerp::core::dbus::callAsyncInteractive(
         this, systemdBus(), service, path, interface, method, args,
         [this, op, onSuccess](const QDBusMessage &reply) {
             if (onSuccess)
@@ -889,7 +882,7 @@ void SystemdBridge::sendInteractiveCall(const QString &service, const QString &p
                 emit operationFinished(op, true, QString());
         },
         [this, op, onError](const QDBusError &dbusErr) {
-            const QString err = LerpDBus::formatError(dbusErr);
+            const QString err = lerp::core::dbus::formatError(dbusErr);
             qCInfo(lcSystemdBridge) << op << "failed:" << err;
             if (onError)
                 onError(err);
@@ -934,7 +927,7 @@ void SystemdBridge::refreshTimedate()
     m_async.run(
         QStringLiteral("timedate"),
         [busType, service]() {
-            LerpDBus::ScopedConnection scoped(busType, "lerp-systemd-timedate");
+            lerp::core::dbus::ScopedConnection scoped(busType, "lerp-systemd-timedate");
             return queryTimedateOnBus(scoped.connection(), service);
         },
         [this](QVariantMap info) {
@@ -1029,7 +1022,7 @@ void SystemdBridge::refreshTimezones()
         QStringLiteral("timezones"),
         [busType, service, override]() {
             if (override.isEmpty()) {
-                LerpDBus::ScopedConnection scoped(busType, "lerp-systemd-timezones");
+                lerp::core::dbus::ScopedConnection scoped(busType, "lerp-systemd-timezones");
                 return queryTimezones(&scoped.connection(), service, override);
             }
             return queryTimezones(nullptr, service, override);
@@ -1096,7 +1089,7 @@ void SystemdBridge::refreshHostname()
     m_async.run(
         QStringLiteral("hostname"),
         [busType, service]() {
-            LerpDBus::ScopedConnection scoped(busType, "lerp-systemd-hostname");
+            lerp::core::dbus::ScopedConnection scoped(busType, "lerp-systemd-hostname");
             return queryHostnameOnBus(scoped.connection(), service);
         },
         [this](QVariantMap info) {
@@ -1201,7 +1194,7 @@ void SystemdBridge::refreshLocale()
     m_async.run(
         QStringLiteral("locale"),
         [busType, service, envLang]() {
-            LerpDBus::ScopedConnection scoped(busType, "lerp-systemd-locale");
+            lerp::core::dbus::ScopedConnection scoped(busType, "lerp-systemd-locale");
             return queryLocaleOnBus(scoped.connection(), service, envLang);
         },
         [this](QVariantMap info) {
@@ -1251,7 +1244,7 @@ void SystemdBridge::refreshUnitStatus(const QString &unit)
     m_async.run(
         QStringLiteral("unitStatus:") + unit,
         [busType, service, unit]() {
-            LerpDBus::ScopedConnection scoped(busType, "lerp-systemd-unit");
+            lerp::core::dbus::ScopedConnection scoped(busType, "lerp-systemd-unit");
             return queryUnitStatusOnBus(scoped.connection(), service, unit);
         },
         [this, unit](QVariantMap status) {
@@ -1392,7 +1385,7 @@ void SystemdBridge::refreshSharing()
     m_async.run(
         QStringLiteral("sharing"),
         [busType, systemdSvc, hostnameSvc, user]() {
-            LerpDBus::ScopedConnection scoped(busType, "lerp-systemd-sharing");
+            lerp::core::dbus::ScopedConnection scoped(busType, "lerp-systemd-sharing");
             return querySharingOnBus(scoped.connection(), systemdSvc, hostnameSvc, user);
         },
         [this](QVariantMap info) {

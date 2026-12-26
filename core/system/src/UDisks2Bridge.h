@@ -1,7 +1,6 @@
 #pragma once
 
 #include "AsyncTask.h"
-#include "KeyedListModel.h"
 
 #include <QDBusMessage>
 #include <QObject>
@@ -9,13 +8,12 @@
 #include <QStringList>
 #include <QVariantList>
 #include <QVariantMap>
-#include <QtQml/qqmlregistration.h>
 
 #include <atomic>
 #include <memory>
 #include <thread>
 
-// LerpSystem.UDisks2Bridge: native QtDBus client for org.freedesktop.UDisks2
+// UDisks2Bridge: native QtDBus client for org.freedesktop.UDisks2
 // plus fast in-process filesystem summary and background directory breakdown.
 // Connects lazily on first UDisks2 query or mutation so idle overhead is zero.
 // LERP_UDISKS_BUS=session selects the session bus for tests;
@@ -23,33 +21,28 @@
 class UDisks2Bridge : public QObject
 {
     Q_OBJECT
-    QML_ELEMENT
-    QML_SINGLETON
-    Q_PROPERTY(bool available READ available CONSTANT)
-    Q_PROPERTY(QAbstractListModel *volumesModel READ volumesModel CONSTANT)
 
 public:
     explicit UDisks2Bridge(QObject *parent = nullptr);
     ~UDisks2Bridge() override;
 
     bool available() const;
-    QAbstractListModel *volumesModel() const { return m_volumesModel; }
 
     // UDisks2 block/volume queries and async mutations
-    Q_INVOKABLE QVariantList volumes();
-    Q_INVOKABLE void refreshVolumes();
-    Q_INVOKABLE void cancelPending();
-    Q_INVOKABLE void mount(const QString &objectPath, const QVariantMap &options = QVariantMap());
-    Q_INVOKABLE void unmount(const QString &objectPath, bool force = false);
-    Q_INVOKABLE void unlock(const QString &objectPath, const QString &passphrase);
-    Q_INVOKABLE void lock(const QString &objectPath);
-    Q_INVOKABLE void eject(const QString &drivePath);
-    Q_INVOKABLE void powerOff(const QString &drivePath);
+    QVariantList volumes();
+    void refreshVolumes();
+    void cancelPending();
+    void mount(const QString &objectPath, const QVariantMap &options = QVariantMap());
+    void unmount(const QString &objectPath, bool force = false);
+    void unlock(const QString &objectPath, const QString &passphrase);
+    void lock(const QString &objectPath);
+    void eject(const QString &drivePath);
+    void powerOff(const QString &drivePath);
 
     // Local storage summary and async directory breakdown
-    Q_INVOKABLE QVariantMap diskSummary() const;
-    Q_INVOKABLE void refreshDiskSummary();
-    Q_INVOKABLE void refreshBreakdown();
+    QVariantMap diskSummary() const;
+    void refreshDiskSummary();
+    void refreshBreakdown();
 
     // Pure parsing and validation helpers exposed for unit testing.
     static bool isValidUDisksObjectPath(const QString &path,
@@ -89,6 +82,5 @@ private:
     std::shared_ptr<std::atomic<bool>> m_breakdownCancel;
     std::thread m_breakdownThread;
 
-    KeyedListModel *m_volumesModel = new KeyedListModel(QStringLiteral("devPath"), this);
-    LerpAsync::Runner m_async{this};
+    lerp::core::async::Runner m_async{this};
 };

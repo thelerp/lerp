@@ -93,7 +93,7 @@ QString formatUDisksError(const QDBusError &err, const QString &fallback)
         || err.name() == QLatin1String("org.freedesktop.UDisks2.Error.NotAuthorized")) {
         return QStringLiteral("Authentication was cancelled.");
     }
-    return LerpDBus::formatError(err, fallback);
+    return lerp::core::dbus::formatError(err, fallback);
 }
 
 QString decodeCStringBytes(const QByteArray &raw)
@@ -107,7 +107,7 @@ QString decodeCStringBytes(const QByteArray &raw)
 
 QByteArray extractByteArray(const QVariant &value)
 {
-    const QVariant unwrapped = LerpDBus::unwrapVariant(value);
+    const QVariant unwrapped = lerp::core::dbus::unwrapVariant(value);
     if (unwrapped.typeId() == QMetaType::QByteArray)
         return unwrapped.toByteArray();
     if (unwrapped.userType() == qMetaTypeId<QDBusArgument>()) {
@@ -126,7 +126,7 @@ QByteArray extractByteArray(const QVariant &value)
 QStringList extractMountPoints(const QVariant &value)
 {
     QStringList out;
-    const QVariant unwrapped = LerpDBus::unwrapVariant(value);
+    const QVariant unwrapped = lerp::core::dbus::unwrapVariant(value);
     if (unwrapped.userType() == qMetaTypeId<QDBusArgument>()) {
         const QDBusArgument arg = unwrapped.value<QDBusArgument>();
         if (arg.currentSignature() == QLatin1String("aay")) {
@@ -162,7 +162,7 @@ QStringList extractMountPoints(const QVariant &value)
 
 QString extractObjectPath(const QVariant &value)
 {
-    const QVariant unwrapped = LerpDBus::unwrapVariant(value);
+    const QVariant unwrapped = lerp::core::dbus::unwrapVariant(value);
     QString path;
     if (unwrapped.userType() == qMetaTypeId<QDBusObjectPath>())
         path = unwrapped.value<QDBusObjectPath>().path();
@@ -176,7 +176,7 @@ QString extractObjectPath(const QVariant &value)
 UDisksManagedObjectsMap demarshalManagedObjects(const QVariant &raw)
 {
     UDisksManagedObjectsMap out;
-    const QVariant unwrapped = LerpDBus::unwrapVariant(raw);
+    const QVariant unwrapped = lerp::core::dbus::unwrapVariant(raw);
     if (unwrapped.userType() == qMetaTypeId<UDisksManagedObjectsMap>()) {
         out = unwrapped.value<UDisksManagedObjectsMap>();
     } else if (unwrapped.userType() == qMetaTypeId<QDBusArgument>()) {
@@ -184,7 +184,7 @@ UDisksManagedObjectsMap demarshalManagedObjects(const QVariant &raw)
     }
     for (auto objIt = out.begin(); objIt != out.end(); ++objIt) {
         for (auto ifaceIt = objIt.value().begin(); ifaceIt != objIt.value().end(); ++ifaceIt) {
-            ifaceIt.value() = LerpDBus::unpackVariantMap(QVariant::fromValue(ifaceIt.value()));
+            ifaceIt.value() = lerp::core::dbus::unpackVariantMap(QVariant::fromValue(ifaceIt.value()));
         }
     }
     return out;
@@ -607,7 +607,7 @@ bool UDisks2Bridge::available() const
 {
     if (!m_availableChecked) {
         m_availableChecked = true;
-        m_available = LerpDBus::isServiceKnown(udisksBus(), udisksServiceName());
+        m_available = lerp::core::dbus::isServiceKnown(udisksBus(), udisksServiceName());
     }
     return m_available;
 }
@@ -652,7 +652,7 @@ void UDisks2Bridge::onPropertiesChanged(const QString &interface,
 
 bool UDisks2Bridge::isValidUDisksObjectPath(const QString &path, const QString &requiredPrefix)
 {
-    if (path.isEmpty() || path.size() > 512 || LerpDBus::hasControlChars(path))
+    if (path.isEmpty() || path.size() > 512 || lerp::core::dbus::hasControlChars(path))
         return false;
     if (!path.startsWith(QLatin1Char('/')) || path.endsWith(QLatin1Char('/')))
         return false;
@@ -749,7 +749,7 @@ QString UDisks2Bridge::resolveXdgUserDir(const QString &key, const QString &fall
             if (!line.startsWith(prefix) || !line.endsWith(QLatin1Char('"')))
                 continue;
             const QString raw = line.mid(prefix.size(), line.size() - prefix.size() - 1);
-            if (raw.isEmpty() || LerpDBus::hasControlChars(raw))
+            if (raw.isEmpty() || lerp::core::dbus::hasControlChars(raw))
                 break;
 
             QString val;
@@ -876,9 +876,7 @@ qint64 UDisks2Bridge::directorySizeBytes(const QString &path,
 QVariantList UDisks2Bridge::volumes()
 {
     ensureSubscribed();
-    const QVariantList out = queryVolumesOnBus(udisksBus(), udisksServiceName());
-    m_volumesModel->update(out);
-    return out;
+    return queryVolumesOnBus(udisksBus(), udisksServiceName());
 }
 
 void UDisks2Bridge::refreshVolumes()
@@ -889,11 +887,10 @@ void UDisks2Bridge::refreshVolumes()
     m_async.run(
         QStringLiteral("volumes"),
         [busType, service]() {
-            LerpDBus::ScopedConnection scoped(busType, "lerp-udisks2-async");
+            lerp::core::dbus::ScopedConnection scoped(busType, "lerp-udisks2-async");
             return queryVolumesOnBus(scoped.connection(), service);
         },
         [this](QVariantList result) {
-            m_volumesModel->update(result);
             emit volumesReady(result);
         });
 }
@@ -916,7 +913,7 @@ void UDisks2Bridge::mount(const QString &objectPath, const QVariantMap &options)
         dbusOpts.insert(QStringLiteral("options"), QStringLiteral("ro"));
 
     ensureSubscribed();
-    LerpDBus::callAsyncInteractive(
+    lerp::core::dbus::callAsyncInteractive(
         this, udisksBus(), udisksServiceName(), objectPath,
         QString::fromLatin1(kUDisksFilesystemInterface), QStringLiteral("Mount"),
         {dbusOpts},
@@ -947,7 +944,7 @@ void UDisks2Bridge::unmount(const QString &objectPath, bool force)
         dbusOpts.insert(QStringLiteral("force"), true);
 
     ensureSubscribed();
-    LerpDBus::callAsyncInteractive(
+    lerp::core::dbus::callAsyncInteractive(
         this, udisksBus(), udisksServiceName(), objectPath,
         QString::fromLatin1(kUDisksFilesystemInterface), QStringLiteral("Unmount"),
         {dbusOpts},
@@ -980,7 +977,7 @@ void UDisks2Bridge::unlock(const QString &objectPath, const QString &passphrase)
     }
 
     ensureSubscribed();
-    LerpDBus::callAsyncInteractive(
+    lerp::core::dbus::callAsyncInteractive(
         this, udisksBus(), udisksServiceName(), objectPath,
         QString::fromLatin1(kUDisksEncryptedInterface), QStringLiteral("Unlock"),
         {passphrase, QVariantMap{}},
@@ -1007,7 +1004,7 @@ void UDisks2Bridge::lock(const QString &objectPath)
     }
 
     ensureSubscribed();
-    LerpDBus::callAsyncInteractive(
+    lerp::core::dbus::callAsyncInteractive(
         this, udisksBus(), udisksServiceName(), objectPath,
         QString::fromLatin1(kUDisksEncryptedInterface), QStringLiteral("Lock"),
         {QVariantMap{}},
@@ -1032,7 +1029,7 @@ void UDisks2Bridge::eject(const QString &drivePath)
     }
 
     ensureSubscribed();
-    LerpDBus::callAsyncInteractive(
+    lerp::core::dbus::callAsyncInteractive(
         this, udisksBus(), udisksServiceName(), drivePath,
         QString::fromLatin1(kUDisksDriveInterface), QStringLiteral("Eject"),
         {QVariantMap{}},
@@ -1057,7 +1054,7 @@ void UDisks2Bridge::powerOff(const QString &drivePath)
     }
 
     ensureSubscribed();
-    LerpDBus::callAsyncInteractive(
+    lerp::core::dbus::callAsyncInteractive(
         this, udisksBus(), udisksServiceName(), drivePath,
         QString::fromLatin1(kUDisksDriveInterface), QStringLiteral("PowerOff"),
         {QVariantMap{}},
@@ -1101,8 +1098,8 @@ void UDisks2Bridge::refreshBreakdown()
     QString homeDir = qEnvironmentVariable("HOME");
     if (homeDir.isEmpty() || !QDir::isAbsolutePath(homeDir))
         homeDir = QDir::homePath();
-    const QString configHome = LerpPosix::xdgDir("XDG_CONFIG_HOME", QStringLiteral(".config"));
-    const QString dataHome = LerpPosix::xdgDir("XDG_DATA_HOME", QStringLiteral(".local/share"));
+    const QString configHome = lerp::core::posix::xdgDir("XDG_CONFIG_HOME", QStringLiteral(".config"));
+    const QString dataHome = lerp::core::posix::xdgDir("XDG_DATA_HOME", QStringLiteral(".local/share"));
 
     UDisks2Bridge *bridge = this;
 
