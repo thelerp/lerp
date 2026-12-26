@@ -17,7 +17,7 @@
 
 #include <sys/stat.h>
 
-// LerpFiles.PathInfo: native file facts for the Dock's pinned files and folders.
+// PathInfo: native file facts for the Dock's pinned files and folders.
 class TestPathInfo : public QObject
 {
     Q_OBJECT

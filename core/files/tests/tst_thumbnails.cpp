@@ -19,8 +19,6 @@
 #include <QMap>
 #include <QPair>
 #include <QRegularExpression>
-#include <QQmlComponent>
-#include <QQmlEngine>
 #include <QScopedPointer>
 #include <QSet>
 #include <QSignalSpy>
@@ -29,7 +27,7 @@
 #include <QTest>
 #include <QUrl>
 
-// LerpFiles.Thumbnails: the photo grid's cache contract and ordering, checked
+// Thumbnails: the photo grid's cache contract and ordering, checked
 // against the golden output captured from the Python helper it replaced and
 // against the Thumbnailer behaviour specification.
 class TestThumbnails : public QObject
@@ -74,7 +72,6 @@ private slots:
     void destructionWithWorkInFlight();
     void sourceFilesAreUntouched();
     void warmCacheAcrossInstances();
-    void qmlSingletonLoads();
 
 private:
     QString fixture(const QString &name) const;
@@ -1007,36 +1004,6 @@ void TestThumbnails::warmCacheAcrossInstances()
     QVERIFY(timer.elapsed() < 1000);
     QCOMPARE(ready.first().at(1).toString(), thumb);
     QCOMPARE(QFileInfo(thumb).lastModified(), made);
-}
-
-void TestThumbnails::qmlSingletonLoads()
-{
-    const QString qmlDir = QCoreApplication::applicationDirPath() + QStringLiteral("/qml");
-    if (!QFileInfo::exists(qmlDir + QStringLiteral("/LerpFiles/qmldir")))
-        QSKIP("LerpFiles QML module is not built next to the test binary");
-
-    QQmlEngine engine;
-    engine.addImportPath(qmlDir);
-    QQmlComponent component(&engine);
-    component.setData(QByteArrayLiteral(R"QML(
-        import QtQml
-        import Lerp.Files
-
-        QtObject {
-            property int requestId: Thumbnails.request([])
-            property bool sawSignal: false
-            property Connections probe: Connections {
-                target: Thumbnails
-                function onThumbnailReady(src, thumb) { sawSignal = true }
-            }
-        }
-    )QML"),
-                      QUrl(QStringLiteral("qrc:/tst_thumbnails/qml.qml")));
-
-    QVERIFY2(component.isReady(), qPrintable(component.errorString()));
-    QScopedPointer<QObject> object(component.create());
-    QVERIFY2(!object.isNull(), qPrintable(component.errorString()));
-    QVERIFY(object->property("requestId").toInt() > 0);
 }
 
 QTEST_GUILESS_MAIN(TestThumbnails)

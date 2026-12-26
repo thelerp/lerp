@@ -15,7 +15,11 @@
 #include <QTemporaryDir>
 #include <QTest>
 
-// LerpFiles.IconCache's on-disk contract: exact PNG size, a sidecar keyed by
+namespace {
+constexpr QLatin1StringView kTestTheme("TestTheme");
+} // namespace
+
+// IconCache's on-disk contract: exact PNG size, a sidecar keyed by
 // the theme index and icon source mtimes, and invalidation when either changes.
 class TestIconCache : public QObject
 {
@@ -51,7 +55,7 @@ void TestIconCache::init()
     m_root = m_home.filePath(QStringLiteral("icons"));
     QVERIFY(QDir().mkpath(m_root));
     QIcon::setThemeSearchPaths({m_root});
-    QIcon::setThemeName(QStringLiteral("LerpTest"));
+    QIcon::setThemeName(QString(kTestTheme));
     QIcon::setFallbackThemeName(QString());
 }
 
@@ -90,10 +94,10 @@ QString TestIconCache::makeTheme(const QString &name, const QString &icon)
 
 void TestIconCache::cachePathsCarryThemePixelsAndName()
 {
-    QCOMPARE(ThemeIconCache::pngPath(QStringLiteral("LerpTest"), 98, QStringLiteral("folder")),
-             ThemeIconCache::cacheRoot() + QStringLiteral("/LerpTest/98/folder.png"));
-    QCOMPARE(ThemeIconCache::metaPath(QStringLiteral("LerpTest"), 98, QStringLiteral("folder")),
-             ThemeIconCache::cacheRoot() + QStringLiteral("/LerpTest/98/folder.json"));
+    QCOMPARE(ThemeIconCache::pngPath(QString(kTestTheme), 98, QStringLiteral("folder")),
+             ThemeIconCache::cacheRoot() + QStringLiteral("/TestTheme/98/folder.png"));
+    QCOMPARE(ThemeIconCache::metaPath(QString(kTestTheme), 98, QStringLiteral("folder")),
+             ThemeIconCache::cacheRoot() + QStringLiteral("/TestTheme/98/folder.json"));
     // A name with a slash cannot escape the cache directory.
     const QString guarded = ThemeIconCache::pngPath(QStringLiteral("T"), 1, QStringLiteral("../x"));
     QVERIFY(!guarded.contains(QStringLiteral("/../")));
@@ -102,25 +106,25 @@ void TestIconCache::cachePathsCarryThemePixelsAndName()
 
 void TestIconCache::rendersExactPixelSizeAndWritesMetadata()
 {
-    const QString svg = makeTheme(QStringLiteral("LerpTest"), QStringLiteral("test-icon"));
+    const QString svg = makeTheme(QString(kTestTheme), QStringLiteral("test-icon"));
     QVERIFY(!svg.isEmpty());
-    const ThemeIconCache::ThemeIndex index(QStringLiteral("LerpTest"));
+    const ThemeIconCache::ThemeIndex index{QString(kTestTheme)};
     QCOMPARE(index.source(QStringLiteral("test-icon")).path, svg);
 
-    const QString png = ThemeIconCache::pngPath(QStringLiteral("LerpTest"), 97, QStringLiteral("test-icon"));
-    const QString meta = ThemeIconCache::metaPath(QStringLiteral("LerpTest"), 97, QStringLiteral("test-icon"));
+    const QString png = ThemeIconCache::pngPath(QString(kTestTheme), 97, QStringLiteral("test-icon"));
+    const QString meta = ThemeIconCache::metaPath(QString(kTestTheme), 97, QStringLiteral("test-icon"));
     QString error;
     QVERIFY2(
-        ThemeIconCache::render(QStringLiteral("LerpTest"), QStringLiteral("test-icon"), 97, png, meta, &error, &index),
+        ThemeIconCache::render(QString(kTestTheme), QStringLiteral("test-icon"), 97, png, meta, &error, &index),
         qPrintable(error));
     QVERIFY(QFileInfo::exists(png));
     QCOMPARE(QImageReader(png).size(), QSize(97, 97));
-    QVERIFY(ThemeIconCache::fresh(png, meta, QStringLiteral("LerpTest"), QStringLiteral("test-icon"), 97));
+    QVERIFY(ThemeIconCache::fresh(png, meta, QString(kTestTheme), QStringLiteral("test-icon"), 97));
 
     QFile file(meta);
     QVERIFY(file.open(QIODevice::ReadOnly));
     const QJsonObject json = QJsonDocument::fromJson(file.readAll()).object();
-    QCOMPARE(json.value(QStringLiteral("theme")).toString(), QStringLiteral("LerpTest"));
+    QCOMPARE(json.value(QStringLiteral("theme")).toString(), QString(kTestTheme));
     QCOMPARE(json.value(QStringLiteral("name")).toString(), QStringLiteral("test-icon"));
     QCOMPARE(json.value(QStringLiteral("px")).toInt(), 97);
     QCOMPARE(json.value(QStringLiteral("source")).toString(), svg);
@@ -128,14 +132,14 @@ void TestIconCache::rendersExactPixelSizeAndWritesMetadata()
 
 void TestIconCache::freshTracksIconAndThemeIndexMtimes()
 {
-    const QString svg = makeTheme(QStringLiteral("LerpTest"), QStringLiteral("fresh-icon"));
+    const QString svg = makeTheme(QString(kTestTheme), QStringLiteral("fresh-icon"));
     QVERIFY(!svg.isEmpty());
-    const ThemeIconCache::ThemeIndex index(QStringLiteral("LerpTest"));
-    const QString png = ThemeIconCache::pngPath(QStringLiteral("LerpTest"), 48, QStringLiteral("fresh-icon"));
-    const QString meta = ThemeIconCache::metaPath(QStringLiteral("LerpTest"), 48, QStringLiteral("fresh-icon"));
-    QVERIFY(ThemeIconCache::render(QStringLiteral("LerpTest"), QStringLiteral("fresh-icon"), 48, png, meta, nullptr,
+    const ThemeIconCache::ThemeIndex index{QString(kTestTheme)};
+    const QString png = ThemeIconCache::pngPath(QString(kTestTheme), 48, QStringLiteral("fresh-icon"));
+    const QString meta = ThemeIconCache::metaPath(QString(kTestTheme), 48, QStringLiteral("fresh-icon"));
+    QVERIFY(ThemeIconCache::render(QString(kTestTheme), QStringLiteral("fresh-icon"), 48, png, meta, nullptr,
                                   &index));
-    QVERIFY(ThemeIconCache::fresh(png, meta, QStringLiteral("LerpTest"), QStringLiteral("fresh-icon"), 48));
+    QVERIFY(ThemeIconCache::fresh(png, meta, QString(kTestTheme), QStringLiteral("fresh-icon"), 48));
 
     // The icon file changed: the old PNG must not be served.
     QFile iconFile(svg);
@@ -144,11 +148,11 @@ void TestIconCache::freshTracksIconAndThemeIndexMtimes()
     QVERIFY(iconFile.flush());
     QVERIFY(iconFile.setFileTime(QFileInfo(svg).lastModified().addSecs(3), QFileDevice::FileModificationTime));
     iconFile.close();
-    QVERIFY(!ThemeIconCache::fresh(png, meta, QStringLiteral("LerpTest"), QStringLiteral("fresh-icon"), 48));
+    QVERIFY(!ThemeIconCache::fresh(png, meta, QString(kTestTheme), QStringLiteral("fresh-icon"), 48));
 
     // Rendering again rewrites the sidecar from the current source mtime.
-    QVERIFY(ThemeIconCache::render(QStringLiteral("LerpTest"), QStringLiteral("fresh-icon"), 48, png, meta));
-    QVERIFY(ThemeIconCache::fresh(png, meta, QStringLiteral("LerpTest"), QStringLiteral("fresh-icon"), 48));
+    QVERIFY(ThemeIconCache::render(QString(kTestTheme), QStringLiteral("fresh-icon"), 48, png, meta));
+    QVERIFY(ThemeIconCache::fresh(png, meta, QString(kTestTheme), QStringLiteral("fresh-icon"), 48));
 
     // A theme index update invalidates the entry even when the icon is unchanged.
     const QString indexPath = m_themeDir + QStringLiteral("/index.theme");
@@ -158,19 +162,19 @@ void TestIconCache::freshTracksIconAndThemeIndexMtimes()
     QVERIFY(indexFile.flush());
     QVERIFY(indexFile.setFileTime(QFileInfo(indexPath).lastModified().addSecs(3), QFileDevice::FileModificationTime));
     indexFile.close();
-    QVERIFY(!ThemeIconCache::fresh(png, meta, QStringLiteral("LerpTest"), QStringLiteral("fresh-icon"), 48));
+    QVERIFY(!ThemeIconCache::fresh(png, meta, QString(kTestTheme), QStringLiteral("fresh-icon"), 48));
 }
 
 void TestIconCache::missingIconLeavesNoCacheEntry()
 {
-    const QString svg = makeTheme(QStringLiteral("LerpTest"), QStringLiteral("known"));
+    const QString svg = makeTheme(QString(kTestTheme), QStringLiteral("known"));
     QVERIFY(!svg.isEmpty());
-    const ThemeIconCache::ThemeIndex index(QStringLiteral("LerpTest"));
-    const QString png = ThemeIconCache::pngPath(QStringLiteral("LerpTest"), 32, QStringLiteral("not-there"));
-    const QString meta = ThemeIconCache::metaPath(QStringLiteral("LerpTest"), 32, QStringLiteral("not-there"));
+    const ThemeIconCache::ThemeIndex index{QString(kTestTheme)};
+    const QString png = ThemeIconCache::pngPath(QString(kTestTheme), 32, QStringLiteral("not-there"));
+    const QString meta = ThemeIconCache::metaPath(QString(kTestTheme), 32, QStringLiteral("not-there"));
     QString error;
     QVERIFY(
-        !ThemeIconCache::render(QStringLiteral("LerpTest"), QStringLiteral("not-there"), 32, png, meta, &error, &index));
+        !ThemeIconCache::render(QString(kTestTheme), QStringLiteral("not-there"), 32, png, meta, &error, &index));
     QVERIFY(!QFileInfo::exists(png));
     QVERIFY(!QFileInfo::exists(meta));
 }
@@ -315,11 +319,11 @@ void TestIconCache::themeIndexHandlesSymlinkCycle()
 
 void TestIconCache::normalizesUnpaddedIconsAndAbsolutePaths()
 {
-    QVERIFY(!makeTheme(QStringLiteral("LerpTest"), QStringLiteral("padded-icon")).isEmpty());
+    QVERIFY(!makeTheme(QString(kTestTheme), QStringLiteral("padded-icon")).isEmpty());
     // Existing 56/64 (87.5%) padded icon stays unshrunk.
-    const QString paddedPng = ThemeIconCache::pngPath(QStringLiteral("LerpTest"), 100, QStringLiteral("padded-icon"));
-    const QString paddedMeta = ThemeIconCache::metaPath(QStringLiteral("LerpTest"), 100, QStringLiteral("padded-icon"));
-    QVERIFY(ThemeIconCache::render(QStringLiteral("LerpTest"), QStringLiteral("padded-icon"), 100, paddedPng, paddedMeta));
+    const QString paddedPng = ThemeIconCache::pngPath(QString(kTestTheme), 100, QStringLiteral("padded-icon"));
+    const QString paddedMeta = ThemeIconCache::metaPath(QString(kTestTheme), 100, QStringLiteral("padded-icon"));
+    QVERIFY(ThemeIconCache::render(QString(kTestTheme), QStringLiteral("padded-icon"), 100, paddedPng, paddedMeta));
     const QImage paddedOut(paddedPng);
     QCOMPARE(paddedOut.size(), QSize(100, 100));
     QCOMPARE(qAlpha(paddedOut.pixel(2, 2)), 0);
@@ -331,12 +335,12 @@ void TestIconCache::normalizesUnpaddedIconsAndAbsolutePaths()
     raw.fill(QColor(15, 23, 42));
     QVERIFY(raw.save(rawPath, "PNG"));
 
-    const QString absPng = ThemeIconCache::pngPath(QStringLiteral("LerpTest"), 100, rawPath);
-    const QString absMeta = ThemeIconCache::metaPath(QStringLiteral("LerpTest"), 100, rawPath);
+    const QString absPng = ThemeIconCache::pngPath(QString(kTestTheme), 100, rawPath);
+    const QString absMeta = ThemeIconCache::metaPath(QString(kTestTheme), 100, rawPath);
     QString error;
-    QVERIFY2(ThemeIconCache::render(QStringLiteral("LerpTest"), rawPath, 100, absPng, absMeta, &error),
+    QVERIFY2(ThemeIconCache::render(QString(kTestTheme), rawPath, 100, absPng, absMeta, &error),
              qPrintable(error));
-    QVERIFY(ThemeIconCache::fresh(absPng, absMeta, QStringLiteral("LerpTest"), rawPath, 100));
+    QVERIFY(ThemeIconCache::fresh(absPng, absMeta, QString(kTestTheme), rawPath, 100));
 
     const QImage absOut(absPng);
     QCOMPARE(absOut.size(), QSize(100, 100));
@@ -358,9 +362,9 @@ void TestIconCache::normalizesOverpaddedIconsAndPreservesTranslucentPlates()
     }
     QVERIFY(overpadded.save(paddedPath, "PNG"));
 
-    const QString outPng = ThemeIconCache::pngPath(QStringLiteral("LerpTest"), 100, paddedPath);
-    const QString outMeta = ThemeIconCache::metaPath(QStringLiteral("LerpTest"), 100, paddedPath);
-    QVERIFY(ThemeIconCache::render(QStringLiteral("LerpTest"), paddedPath, 100, outPng, outMeta));
+    const QString outPng = ThemeIconCache::pngPath(QString(kTestTheme), 100, paddedPath);
+    const QString outMeta = ThemeIconCache::metaPath(QString(kTestTheme), 100, paddedPath);
+    QVERIFY(ThemeIconCache::render(QString(kTestTheme), paddedPath, 100, outPng, outMeta));
     const QImage out(outPng);
     QCOMPARE(out.size(), QSize(100, 100));
     int minX = 100, maxX = -1, minY = 100, maxY = -1;
@@ -388,9 +392,9 @@ void TestIconCache::normalizesOverpaddedIconsAndPreservesTranslucentPlates()
     }
     QVERIFY(glass.save(glassPath, "PNG"));
 
-    const QString glassPng = ThemeIconCache::pngPath(QStringLiteral("LerpTest"), 100, glassPath);
-    const QString glassMeta = ThemeIconCache::metaPath(QStringLiteral("LerpTest"), 100, glassPath);
-    QVERIFY(ThemeIconCache::render(QStringLiteral("LerpTest"), glassPath, 100, glassPng, glassMeta));
+    const QString glassPng = ThemeIconCache::pngPath(QString(kTestTheme), 100, glassPath);
+    const QString glassMeta = ThemeIconCache::metaPath(QString(kTestTheme), 100, glassPath);
+    QVERIFY(ThemeIconCache::render(QString(kTestTheme), glassPath, 100, glassPng, glassMeta));
     const QImage glassOut(glassPng);
     // Outer margin stays transparent, plate stays translucent, and center glyph stays ~48px (not expanded to 88px).
     QCOMPARE(qAlpha(glassOut.pixel(2, 2)), 0);
@@ -400,9 +404,14 @@ void TestIconCache::normalizesOverpaddedIconsAndPreservesTranslucentPlates()
 
 void TestIconCache::rerendersWhenSourceFileMtimeChanges()
 {
-    const QString helper = QCoreApplication::applicationDirPath() + QStringLiteral("/qml/Lerp/Files/lerp-icon-cache");
-    if (!QFileInfo(helper).isExecutable())
-        QSKIP("lerp-icon-cache helper not built alongside test binary");
+    QString helper;
+#ifdef LERP_ICON_CACHE_BIN
+    helper = QString::fromUtf8(LERP_ICON_CACHE_BIN);
+#endif
+    if (helper.isEmpty() || !QFileInfo(helper).isExecutable())
+        helper = QCoreApplication::applicationDirPath() + QStringLiteral("/lerp-icon-cache");
+    QVERIFY2(QFileInfo(helper).isExecutable(),
+             qPrintable(QStringLiteral("lerp-icon-cache helper not found at: %1").arg(helper)));
     qputenv("LERP_ICON_CACHE_BIN", QFile::encodeName(helper));
 
     const QString iconPath = m_home.filePath(QStringLiteral("dynamic.png"));
@@ -411,7 +420,7 @@ void TestIconCache::rerendersWhenSourceFileMtimeChanges()
     QVERIFY(first.save(iconPath, "PNG"));
 
     IconCache cache;
-    cache.setTheme(QStringLiteral("LerpTest"));
+    cache.setTheme(QString(kTestTheme));
     // Cold miss queues the helper and renders the normalized PNG.
     QCOMPARE(cache.url(iconPath, 100), QString());
     QTRY_VERIFY_WITH_TIMEOUT(!cache.url(iconPath, 100).isEmpty(), 5000);
@@ -428,7 +437,7 @@ void TestIconCache::rerendersWhenSourceFileMtimeChanges()
 
     QCOMPARE(cache.url(iconPath, 100), QString());
     QTRY_VERIFY_WITH_TIMEOUT(!cache.url(iconPath, 100).isEmpty(), 5000);
-    const QImage rendered(ThemeIconCache::pngPath(QStringLiteral("LerpTest"), 100, iconPath));
+    const QImage rendered(ThemeIconCache::pngPath(QString(kTestTheme), 100, iconPath));
     QCOMPARE(rendered.size(), QSize(100, 100));
     QCOMPARE(qAlpha(rendered.pixel(2, 2)), 0);
     QVERIFY(qRed(rendered.pixel(50, 50)) > 180);
