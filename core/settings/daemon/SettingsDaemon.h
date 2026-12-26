@@ -37,10 +37,12 @@ public Q_SLOTS:
     QString GetTheme() const;
     QString GetState() const;
     uint SchemaVersion() const;
+    qulonglong Revision() const;
 
 Q_SIGNALS:
     void Changed(const QString &changesJson);
     void SectionChanged(const QString &section, const QString &json);
+    void SectionChangedRev(const QString &section, const QString &json, qulonglong revision);
     void AppearanceChanged(const QVariantMap &delta);
     void MonitorOverrideChanged(const QString &section, const QString &screen,
                                 const QString &key, const QString &valueJson);
@@ -165,6 +167,7 @@ private:
     QTimer m_toolkitSyncDebounce;
     QTimer m_toolkitSyncTimeout;
     QProcess *m_toolkitSyncProc = nullptr;
+    QByteArray m_pendingToolkitPayload;
     bool m_toolkitSyncDirty = false;
 };
 

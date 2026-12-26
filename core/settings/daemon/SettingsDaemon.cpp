@@ -157,7 +157,7 @@ bool writeTokenFile0600(const QString &tokenPath, const QByteArray &token, QStri
 
 } // namespace
 
-// ---------------- SettingsReadOnlyAdaptor ----------------
+// SettingsReadOnlyAdaptor
 
 SettingsReadOnlyAdaptor::SettingsReadOnlyAdaptor(SettingsDaemon *daemon)
     : QDBusAbstractAdaptor(daemon)
@@ -206,7 +206,12 @@ uint SettingsReadOnlyAdaptor::SchemaVersion() const
     return static_cast<uint>(m_daemon->store()->schemaVersion());
 }
 
-// ---------------- SettingsAdminAdaptor / SettingsAdminPeer ----------------
+qulonglong SettingsReadOnlyAdaptor::Revision() const
+{
+    return static_cast<qulonglong>(m_daemon->store()->revision());
+}
+
+// SettingsAdminAdaptor / SettingsAdminPeer
 
 SettingsAdminAdaptor::SettingsAdminAdaptor(SettingsAdminPeer *peer)
     : QDBusAbstractAdaptor(peer)
@@ -309,11 +314,16 @@ QString SettingsAdminPeer::authenticate(const QString &token)
     return okReply();
 }
 
+#define LERP_REQUIRE_ADMIN_AUTH() \
+    do { \
+        QString authErr_; \
+        if (!requireAuth(&authErr_)) \
+            return authErr_; \
+    } while (false)
+
 QString SettingsAdminPeer::ping()
 {
-    QString err;
-    if (!requireAuth(&err))
-        return err;
+    LERP_REQUIRE_ADMIN_AUTH();
     return okReply({
         {QStringLiteral("schemaVersion"), m_daemon->store()->schemaVersion()},
         {QStringLiteral("writeBlocked"), m_daemon->store()->writeBlocked()},
@@ -322,9 +332,7 @@ QString SettingsAdminPeer::ping()
 
 QString SettingsAdminPeer::set(const QString &section, const QString &key, const QString &valueJson)
 {
-    QString authErr;
-    if (!requireAuth(&authErr))
-        return authErr;
+    LERP_REQUIRE_ADMIN_AUTH();
     bool ok = false;
     const QVariant val = decodeJsonValue(valueJson, &ok);
     if (!ok)
@@ -333,14 +341,15 @@ QString SettingsAdminPeer::set(const QString &section, const QString &key, const
     QJsonObject applied;
     if (!m_daemon->store()->set(section, key, val, &err, &applied))
         return errReply(err);
-    return okReply({{QStringLiteral("applied"), applied}});
+    return okReply({
+        {QStringLiteral("applied"), applied},
+        {QStringLiteral("revision"), static_cast<qint64>(m_daemon->store()->revision())},
+    });
 }
 
 QString SettingsAdminPeer::patch(const QString &section, const QString &valuesJson)
 {
-    QString authErr;
-    if (!requireAuth(&authErr))
-        return authErr;
+    LERP_REQUIRE_ADMIN_AUTH();
     bool ok = false;
     const QJsonObject obj = decodeJsonObject(valuesJson, &ok);
     if (!ok)
@@ -349,14 +358,15 @@ QString SettingsAdminPeer::patch(const QString &section, const QString &valuesJs
     QJsonObject applied;
     if (!m_daemon->store()->patch(section, obj.toVariantMap(), &err, &applied))
         return errReply(err);
-    return okReply({{QStringLiteral("applied"), applied}});
+    return okReply({
+        {QStringLiteral("applied"), applied},
+        {QStringLiteral("revision"), static_cast<qint64>(m_daemon->store()->revision())},
+    });
 }
 
 QString SettingsAdminPeer::patchBatch(const QString &patchesJson)
 {
-    QString authErr;
-    if (!requireAuth(&authErr))
-        return authErr;
+    LERP_REQUIRE_ADMIN_AUTH();
     bool ok = false;
     const QJsonObject obj = decodeJsonObject(patchesJson, &ok);
     if (!ok)
@@ -365,24 +375,27 @@ QString SettingsAdminPeer::patchBatch(const QString &patchesJson)
     QJsonObject applied;
     if (!m_daemon->store()->patchBatch(obj.toVariantMap(), &err, &applied))
         return errReply(err);
-    return okReply({{QStringLiteral("applied"), applied}});
+    return okReply({
+        {QStringLiteral("applied"), applied},
+        {QStringLiteral("revision"), static_cast<qint64>(m_daemon->store()->revision())},
+    });
 }
 
 QString SettingsAdminPeer::reset(const QString &section, const QString &key)
 {
-    QString authErr;
-    if (!requireAuth(&authErr))
-        return authErr;
+    LERP_REQUIRE_ADMIN_AUTH();
     QString err;
-    return m_daemon->store()->reset(section, key, &err) ? okReply() : errReply(err);
+    if (!m_daemon->store()->reset(section, key, &err))
+        return errReply(err);
+    return okReply({
+        {QStringLiteral("revision"), static_cast<qint64>(m_daemon->store()->revision())},
+    });
 }
 
 QString SettingsAdminPeer::setForScreen(const QString &section, const QString &screenName,
                                         const QString &key, const QString &valueJson)
 {
-    QString authErr;
-    if (!requireAuth(&authErr))
-        return authErr;
+    LERP_REQUIRE_ADMIN_AUTH();
     bool ok = false;
     const QVariant val = decodeJsonValue(valueJson, &ok);
     if (!ok)
@@ -396,9 +409,7 @@ QString SettingsAdminPeer::setForScreen(const QString &section, const QString &s
 
 QString SettingsAdminPeer::patchState(const QString &patchJson)
 {
-    QString authErr;
-    if (!requireAuth(&authErr))
-        return authErr;
+    LERP_REQUIRE_ADMIN_AUTH();
     bool ok = false;
     const QJsonObject obj = decodeJsonObject(patchJson, &ok);
     if (!ok)
@@ -409,18 +420,14 @@ QString SettingsAdminPeer::patchState(const QString &patchJson)
 
 QString SettingsAdminPeer::removeStateKey(const QString &key)
 {
-    QString authErr;
-    if (!requireAuth(&authErr))
-        return authErr;
+    LERP_REQUIRE_ADMIN_AUTH();
     QString err;
     return m_daemon->store()->removeStateKey(key, &err) ? okReply() : errReply(err);
 }
 
 QString SettingsAdminPeer::syncGreeterAsync(const QDBusMessage &message)
 {
-    QString authErr;
-    if (!requireAuth(&authErr))
-        return authErr;
+    LERP_REQUIRE_ADMIN_AUTH();
 
     QDBusConnection sysBus = QDBusConnection::systemBus();
     if (!sysBus.isConnected())
@@ -451,7 +458,9 @@ QString SettingsAdminPeer::syncGreeterAsync(const QDBusMessage &message)
     return {};
 }
 
-// ---------------- SettingsDaemon ----------------
+#undef LERP_REQUIRE_ADMIN_AUTH
+
+// SettingsDaemon
 
 SettingsDaemon::SettingsDaemon(QObject *parent)
     : QObject(parent)
@@ -489,42 +498,22 @@ bool SettingsDaemon::start(QString *errorOut)
 {
     m_shuttingDown = false;
 
-    // 1) Claim exclusive RO session D-Bus service FIRST (fatal on conflict).
-    const bool useDBus = !m_dbusServiceName.isEmpty()
-        && m_dbusServiceName != QLatin1String("none")
-        && m_dbusServiceName != QLatin1String("0");
-    if (useDBus) {
-        QDBusConnection bus = QDBusConnection::sessionBus();
-        if (!bus.isConnected()) {
-            if (errorOut)
-                *errorOut = QStringLiteral("cannot connect to session D-Bus");
-            return false;
+    auto rollbackAdmin = [this]() {
+        m_hyprBridge.stop();
+        m_store.disconnect(this);
+        if (m_adminServer) {
+            delete m_adminServer;
+            m_adminServer = nullptr;
+            ::unlink(QFile::encodeName(m_adminBusPath).constData());
         }
-        m_dbusAdaptor = new SettingsReadOnlyAdaptor(this);
-        if (!bus.registerObject(QString::fromLatin1(kDBusPath), this,
-                                QDBusConnection::ExportAdaptors)) {
-            if (errorOut)
-                *errorOut = QStringLiteral("cannot register D-Bus object %1")
-                                .arg(QString::fromLatin1(kDBusPath));
-            delete m_dbusAdaptor;
-            m_dbusAdaptor = nullptr;
-            return false;
+        if (!m_adminTokenPath.isEmpty() && !m_adminToken.isEmpty()) {
+            ::unlink(QFile::encodeName(m_adminTokenPath).constData());
+            m_adminToken.clear();
         }
-        m_dbusObjectRegistered = true;
-        if (!bus.registerService(m_dbusServiceName)) {
-            if (errorOut)
-                *errorOut = QStringLiteral("cannot claim D-Bus name %1 (another daemon is active)")
-                                .arg(m_dbusServiceName);
-            bus.unregisterObject(QString::fromLatin1(kDBusPath));
-            m_dbusObjectRegistered = false;
-            delete m_dbusAdaptor;
-            m_dbusAdaptor = nullptr;
-            return false;
+        if (m_lockFd >= 0) {
+            ::close(m_lockFd);
+            m_lockFd = -1;
         }
-        m_dbusRegistered = true;
-    }
-
-    auto rollbackDBus = [this]() {
         if (m_dbusRegistered || m_dbusObjectRegistered) {
             QDBusConnection bus = QDBusConnection::sessionBus();
             if (m_dbusRegistered)
@@ -533,17 +522,17 @@ bool SettingsDaemon::start(QString *errorOut)
                 bus.unregisterObject(QString::fromLatin1(kDBusPath));
             m_dbusRegistered = false;
             m_dbusObjectRegistered = false;
-            delete m_dbusAdaptor;
-            m_dbusAdaptor = nullptr;
         }
+        delete m_dbusAdaptor;
+        m_dbusAdaptor = nullptr;
     };
 
-    // 2) Prepare 0700 admin bus directory + exclusive flock BEFORE binding QDBusServer.
+    // 1) Prepare 0700 admin bus directory + exclusive flock BEFORE binding QDBusServer
+    //    or publishing the session D-Bus service name.
     const QString dirPath = QFileInfo(m_adminBusPath).absolutePath();
     if (!QDir().mkpath(dirPath)) {
         if (errorOut)
             *errorOut = QStringLiteral("cannot create %1").arg(dirPath);
-        rollbackDBus();
         return false;
     }
     const QByteArray dirEnc = QFile::encodeName(dirPath);
@@ -552,7 +541,6 @@ bool SettingsDaemon::start(QString *errorOut)
         || dirSt.st_uid != ::geteuid() || ::chmod(dirEnc.constData(), 0700) != 0) {
         if (errorOut)
             *errorOut = QStringLiteral("untrusted or non-chmoddable admin bus dir %1").arg(dirPath);
-        rollbackDBus();
         return false;
     }
 
@@ -565,38 +553,31 @@ bool SettingsDaemon::start(QString *errorOut)
             ::close(m_lockFd);
             m_lockFd = -1;
         }
-        rollbackDBus();
         return false;
     }
 
-    // Generate per-session 256-bit admin capability token (0600 inside 0700 dir).
+    // 2) Generate per-session 256-bit admin capability token (0600 inside 0700 dir).
     m_adminToken = generateRandomHexToken();
     if (!writeTokenFile0600(m_adminTokenPath, m_adminToken, errorOut)) {
-        ::close(m_lockFd);
-        m_lockFd = -1;
-        rollbackDBus();
+        rollbackAdmin();
         return false;
     }
 
+    // 3) Start authenticated peer QDBusServer before advertising on session D-Bus.
     ::unlink(QFile::encodeName(m_adminBusPath).constData());
     m_adminServer = new QDBusServer(QStringLiteral("unix:path=") + m_adminBusPath, this);
     if (!m_adminServer->isConnected()) {
         if (errorOut)
             *errorOut = QStringLiteral("QDBusServer failed on %1: %2")
                             .arg(m_adminBusPath, m_adminServer->lastError().message());
-        delete m_adminServer;
-        m_adminServer = nullptr;
-        ::unlink(QFile::encodeName(m_adminTokenPath).constData());
-        ::close(m_lockFd);
-        m_lockFd = -1;
-        rollbackDBus();
+        rollbackAdmin();
         return false;
     }
     (void)::chmod(QFile::encodeName(m_adminBusPath).constData(), 0600);
     connect(m_adminServer, &QDBusServer::newConnection,
             this, &SettingsDaemon::onNewAdminConnection);
 
-    // 3) Only the elected owner loads config.json / state.json and writes cache/theme.json.
+    // 4) Load config.json / state.json and write cache/theme.json before clients can connect.
     m_store.initialize();
 
     connect(&m_store, &ConfigStore::valuesChanged, this, &SettingsDaemon::onValuesChanged);
@@ -630,6 +611,38 @@ bool SettingsDaemon::start(QString *errorOut)
             m_toolkitSyncProc->kill();
         }
     });
+
+    // 5) Only claim the public RO session D-Bus service name once state and admin bus are ready.
+    const bool useDBus = !m_dbusServiceName.isEmpty()
+        && m_dbusServiceName != QLatin1String("none")
+        && m_dbusServiceName != QLatin1String("0");
+    if (useDBus) {
+        QDBusConnection bus = QDBusConnection::sessionBus();
+        if (!bus.isConnected()) {
+            if (errorOut)
+                *errorOut = QStringLiteral("cannot connect to session D-Bus");
+            rollbackAdmin();
+            return false;
+        }
+        m_dbusAdaptor = new SettingsReadOnlyAdaptor(this);
+        if (!bus.registerObject(QString::fromLatin1(kDBusPath), this,
+                                QDBusConnection::ExportAdaptors)) {
+            if (errorOut)
+                *errorOut = QStringLiteral("cannot register D-Bus object %1")
+                                .arg(QString::fromLatin1(kDBusPath));
+            rollbackAdmin();
+            return false;
+        }
+        m_dbusObjectRegistered = true;
+        if (!bus.registerService(m_dbusServiceName)) {
+            if (errorOut)
+                *errorOut = QStringLiteral("cannot claim D-Bus name %1 (another daemon is active)")
+                                .arg(m_dbusServiceName);
+            rollbackAdmin();
+            return false;
+        }
+        m_dbusRegistered = true;
+    }
 
     m_hyprBridge.start();
     return true;
@@ -720,11 +733,16 @@ void SettingsDaemon::onValuesChanged(const QList<ConfigStore::ChangeEntry> &chan
         touched.insert(c.section);
     }
 
-    emit m_dbusAdaptor->Changed(compactJson(arr));
+    // Emit SectionChangedRev BEFORE SectionChanged and Changed so revision-aware
+    // consumers establish revision tracking before legacy SectionChanged arrives
+    // and always have full, fresh section snapshots before Changed runs.
+    const qulonglong rev = static_cast<qulonglong>(m_store.revision());
     for (const QString &sec : touched) {
-        emit m_dbusAdaptor->SectionChanged(
-            sec, compactJson(QJsonObject::fromVariantMap(m_store.section(sec))));
+        const QString secJson = compactJson(QJsonObject::fromVariantMap(m_store.section(sec)));
+        emit m_dbusAdaptor->SectionChangedRev(sec, secJson, rev);
+        emit m_dbusAdaptor->SectionChanged(sec, secJson);
     }
+    emit m_dbusAdaptor->Changed(compactJson(arr));
 }
 
 void SettingsDaemon::onAppearanceChanged(const QVariantMap &delta)
@@ -822,27 +840,39 @@ void SettingsDaemon::runToolkitSync()
     m_toolkitSyncDirty = false;
     if (!m_toolkitSyncProc) {
         m_toolkitSyncProc = new QProcess(this);
+        connect(m_toolkitSyncProc, &QProcess::started, this, [this]() {
+            if (!m_toolkitSyncProc)
+                return;
+            if (!m_pendingToolkitPayload.isEmpty()) {
+                m_toolkitSyncProc->write(m_pendingToolkitPayload);
+                m_pendingToolkitPayload.clear();
+            }
+            m_toolkitSyncProc->closeWriteChannel();
+            m_toolkitSyncTimeout.start();
+        });
+        connect(m_toolkitSyncProc, &QProcess::errorOccurred, this,
+                [this](QProcess::ProcessError err) {
+                    m_toolkitSyncTimeout.stop();
+                    m_pendingToolkitPayload.clear();
+                    qCWarning(lcSettingsDaemon) << "lerp-sync-toolkits process error:" << err;
+                    if (m_toolkitSyncDirty)
+                        m_toolkitSyncDebounce.start();
+                });
         connect(m_toolkitSyncProc,
                 qOverload<int, QProcess::ExitStatus>(&QProcess::finished),
                 this, [this](int, QProcess::ExitStatus) {
                     m_toolkitSyncTimeout.stop();
+                    m_pendingToolkitPayload.clear();
                     if (m_toolkitSyncDirty)
                         m_toolkitSyncDebounce.start();
                 });
     }
 
-    const QByteArray payload =
+    m_pendingToolkitPayload =
         QJsonDocument(QJsonObject::fromVariantMap(m_store.themeSnapshot()))
             .toJson(QJsonDocument::Compact);
 
     m_toolkitSyncProc->start(bin, {QStringLiteral("--stdin")});
-    if (m_toolkitSyncProc->waitForStarted(200)) {
-        m_toolkitSyncProc->write(payload);
-        m_toolkitSyncProc->closeWriteChannel();
-        m_toolkitSyncTimeout.start();
-    } else {
-        qCWarning(lcSettingsDaemon) << "failed to launch" << bin;
-    }
 }
 
 } // namespace SettingsCore
