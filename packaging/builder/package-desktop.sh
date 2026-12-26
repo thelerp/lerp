@@ -12,11 +12,9 @@ trap 'rm -rf "$STAGE"' EXIT
 
 mkdir -p "$STAGE"/{config/quickshell,config/fontconfig/conf.d,config/hypr/conf.d,share/lerp/qml,share/lerp/themes,share/lerp/lib,share/applications,share/icons/default,bin}
 
-# Core QML + helpers (in-tree under lerp/core)
+# Core helpers (in-tree under lerp/core)
 CORE_SRC="$LERP_REPO/core"
-[ -d "$CORE_SRC/qml/Lerp/Core" ] || CORE_SRC="$ROOT/core"
-mkdir -p "$STAGE/share/lerp/qml/Lerp"
-cp -a "$CORE_SRC/qml/Lerp/Core" "$STAGE/share/lerp/qml/Lerp/Core"
+[ -d "$CORE_SRC/settings/schema" ] || CORE_SRC="$ROOT/core"
 cp -a "$CORE_SRC/bin/." "$STAGE/bin/"
 
 # Opt-in greetd greeter backend + installer (in-tree under lerp/greeter)

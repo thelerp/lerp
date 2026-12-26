@@ -61,7 +61,6 @@ for req in \
     "$RT/plugins/imageformats/libqsvg.so" \
     "$CONFIG_HOME/quickshell/Lerp/liquidglass.frag.qsb" \
     "$CONFIG_HOME/quickshell/Lerp/DockGlassPanel.qml" \
-    "$DATA_HOME/lerp/qml/Lerp/Core/AppearanceService.qml" \
     "$DATA_HOME/icons/MacOS-Like-Light/index.theme" \
     "$DATA_HOME/icons/MacOS-Like-Dark/index.theme"; do
     if [ ! -e "$req" ]; then

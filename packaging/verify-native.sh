@@ -274,7 +274,6 @@ for ureq in \
     /home/testuser2/.local/share/lerp/qml/Lerp/Plugins/qmldir \
     /home/testuser2/.local/share/lerp/qml/Lerp/System/qmldir \
     /home/testuser2/.local/share/lerp/qml/Lerp/SettingsBackend/qmldir \
-    /home/testuser2/.local/share/lerp/qml/Lerp/Core/qmldir \
     /home/testuser2/.local/state/lerp/synced-version; do
     [ -e "$ureq" ] || { printf 'ERROR: testuser2 missing provisioned file: %s\n' "$ureq" >&2; exit 1; }
 done

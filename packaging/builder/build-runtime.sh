@@ -103,7 +103,7 @@ if [ "${SKIP_SETTINGSCORE:-0}" != 1 ]; then
     cmake_configure_once "$CORE_SRC/settings-core" "$WORK/settings-core-build" \
         -DCMAKE_CXX_FLAGS="$ARCH_FLAGS" \
         -DSETTINGSCORE_BUILD_TESTS=OFF \
-        -DSETTINGSCORE_SCHEMA_DIR="$CORE_SRC/qml/Lerp/Core/settings/schema"
+        -DSETTINGSCORE_SCHEMA_DIR="$CORE_SRC/settings/schema"
     cmake --build "$WORK/settings-core-build" -j"$JOBS"
     rm -f "$PREFIX/lib"/libsettingscore*.so* "$PREFIX/lib"/liblerpfiles*.so* \
           "$PREFIX/lib"/liblerpplugins*.so* "$PREFIX/lib"/liblerpsystem*.so* \

@@ -32,7 +32,7 @@ ASSETS_EXT_PINS = (
 
 RUNTIME_LERP_PATHS = (
     "core/settings-core",
-    "core/qml/Lerp/Core/settings/schema",
+    "core/settings/schema",
     "tools",
     "packaging/builder/Dockerfile.base",
     "packaging/builder/Dockerfile.deps",
