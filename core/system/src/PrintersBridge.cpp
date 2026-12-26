@@ -47,9 +47,9 @@ QString userHomeDir()
     const QString envHome = qEnvironmentVariable("HOME").trimmed();
     if (!envHome.isEmpty()) {
         if (envHome.contains(QChar::Null)
-            || LerpDBus::hasControlChars(envHome)
+            || lerp::core::dbus::hasControlChars(envHome)
             || !QDir::isAbsolutePath(envHome)
-            || LerpPosix::hasParentTraversalSegment(envHome)) {
+            || lerp::core::posix::hasParentTraversalSegment(envHome)) {
             return {};
         }
         return QDir::cleanPath(envHome);
@@ -191,7 +191,7 @@ UserLpoptions readUserLpoptions(const QString &lpoptionsPath)
     if (lpoptionsPath.isEmpty())
         return out;
 
-    const auto raw = LerpPosix::readFileBoundedNoFollow(lpoptionsPath, kMaxLpoptionsBytes);
+    const auto raw = lerp::core::posix::readFileBoundedNoFollow(lpoptionsPath, kMaxLpoptionsBytes);
     if (!raw)
         return out;
 
@@ -222,7 +222,7 @@ UserLpoptions readUserLpoptions(const QString &lpoptionsPath)
 
 bool isValidMediaOptionValue(const QString &value)
 {
-    if (value.isEmpty() || LerpDBus::hasControlChars(value))
+    if (value.isEmpty() || lerp::core::dbus::hasControlChars(value))
         return false;
     for (const QChar ch : value) {
         if (ch.isSpace())
@@ -233,7 +233,7 @@ bool isValidMediaOptionValue(const QString &value)
 
 QString paperSizeConfigPath()
 {
-    return LerpPosix::xdgDir("XDG_CONFIG_HOME", QStringLiteral(".config"))
+    return lerp::core::posix::xdgDir("XDG_CONFIG_HOME", QStringLiteral(".config"))
         + QStringLiteral("/lerp/paper-size");
 }
 
@@ -246,7 +246,7 @@ bool isCanonicalPaperSize(const QString &s)
 
 QString readUserPaperSizeFile(const QString &paperSizePath)
 {
-    const auto raw = LerpPosix::readFileBoundedNoFollow(paperSizePath, 256);
+    const auto raw = lerp::core::posix::readFileBoundedNoFollow(paperSizePath, 256);
     if (!raw)
         return {};
     const QString text = QString::fromUtf8(*raw).trimmed();
@@ -332,38 +332,38 @@ static const CupsApi &cupsApi()
         CupsApi a;
         // Process-lifetime lazy dlopen handle: never dlclose() so worker threads
         // cannot race with library teardown.
-        void *handle = LerpDlopen::openFirst({"libcups.so.2", "libcups.so"});
+        void *handle = lerp::core::dlopen::openFirst({"libcups.so.2", "libcups.so"});
         if (!handle) {
             const char *err = ::dlerror();
             qCInfo(lcPrintersBridge) << "libcups not available:" << (err ? err : "unknown error");
             return a;
         }
 
-        const bool ok = LerpDlopen::resolveSym(handle, "httpConnect2", a.httpConnect2)
-            && LerpDlopen::resolveSym(handle, "httpClose", a.httpClose)
-            && LerpDlopen::resolveSym(handle, "httpSetTimeout", a.httpSetTimeout)
-            && LerpDlopen::resolveSym(handle, "cupsServer", a.cupsServer)
-            && LerpDlopen::resolveSym(handle, "ippPort", a.ippPort)
-            && LerpDlopen::resolveSym(handle, "cupsEncryption", a.cupsEncryption)
-            && LerpDlopen::resolveSym(handle, "cupsDoRequest", a.cupsDoRequest)
-            && LerpDlopen::resolveSym(handle, "cupsLastError", a.cupsLastError)
-            && LerpDlopen::resolveSym(handle, "cupsLastErrorString", a.cupsLastErrorString)
-            && LerpDlopen::resolveSym(handle, "cupsUser", a.cupsUser)
-            && LerpDlopen::resolveSym(handle, "cupsSetPasswordCB2", a.cupsSetPasswordCB2)
-            && LerpDlopen::resolveSym(handle, "ippNewRequest", a.ippNewRequest)
-            && LerpDlopen::resolveSym(handle, "ippDelete", a.ippDelete)
-            && LerpDlopen::resolveSym(handle, "ippAddString", a.ippAddString)
-            && LerpDlopen::resolveSym(handle, "ippAddStrings", a.ippAddStrings)
-            && LerpDlopen::resolveSym(handle, "ippAddBoolean", a.ippAddBoolean)
-            && LerpDlopen::resolveSym(handle, "ippGetStatusCode", a.ippGetStatusCode)
-            && LerpDlopen::resolveSym(handle, "ippErrorString", a.ippErrorString)
-            && LerpDlopen::resolveSym(handle, "ippFindAttribute", a.ippFindAttribute)
-            && LerpDlopen::resolveSym(handle, "ippFirstAttribute", a.ippFirstAttribute)
-            && LerpDlopen::resolveSym(handle, "ippNextAttribute", a.ippNextAttribute)
-            && LerpDlopen::resolveSym(handle, "ippGetGroupTag", a.ippGetGroupTag)
-            && LerpDlopen::resolveSym(handle, "ippGetName", a.ippGetName)
-            && LerpDlopen::resolveSym(handle, "ippGetString", a.ippGetString)
-            && LerpDlopen::resolveSym(handle, "ippGetInteger", a.ippGetInteger);
+        const bool ok = lerp::core::dlopen::resolveSym(handle, "httpConnect2", a.httpConnect2)
+            && lerp::core::dlopen::resolveSym(handle, "httpClose", a.httpClose)
+            && lerp::core::dlopen::resolveSym(handle, "httpSetTimeout", a.httpSetTimeout)
+            && lerp::core::dlopen::resolveSym(handle, "cupsServer", a.cupsServer)
+            && lerp::core::dlopen::resolveSym(handle, "ippPort", a.ippPort)
+            && lerp::core::dlopen::resolveSym(handle, "cupsEncryption", a.cupsEncryption)
+            && lerp::core::dlopen::resolveSym(handle, "cupsDoRequest", a.cupsDoRequest)
+            && lerp::core::dlopen::resolveSym(handle, "cupsLastError", a.cupsLastError)
+            && lerp::core::dlopen::resolveSym(handle, "cupsLastErrorString", a.cupsLastErrorString)
+            && lerp::core::dlopen::resolveSym(handle, "cupsUser", a.cupsUser)
+            && lerp::core::dlopen::resolveSym(handle, "cupsSetPasswordCB2", a.cupsSetPasswordCB2)
+            && lerp::core::dlopen::resolveSym(handle, "ippNewRequest", a.ippNewRequest)
+            && lerp::core::dlopen::resolveSym(handle, "ippDelete", a.ippDelete)
+            && lerp::core::dlopen::resolveSym(handle, "ippAddString", a.ippAddString)
+            && lerp::core::dlopen::resolveSym(handle, "ippAddStrings", a.ippAddStrings)
+            && lerp::core::dlopen::resolveSym(handle, "ippAddBoolean", a.ippAddBoolean)
+            && lerp::core::dlopen::resolveSym(handle, "ippGetStatusCode", a.ippGetStatusCode)
+            && lerp::core::dlopen::resolveSym(handle, "ippErrorString", a.ippErrorString)
+            && lerp::core::dlopen::resolveSym(handle, "ippFindAttribute", a.ippFindAttribute)
+            && lerp::core::dlopen::resolveSym(handle, "ippFirstAttribute", a.ippFirstAttribute)
+            && lerp::core::dlopen::resolveSym(handle, "ippNextAttribute", a.ippNextAttribute)
+            && lerp::core::dlopen::resolveSym(handle, "ippGetGroupTag", a.ippGetGroupTag)
+            && lerp::core::dlopen::resolveSym(handle, "ippGetName", a.ippGetName)
+            && lerp::core::dlopen::resolveSym(handle, "ippGetString", a.ippGetString)
+            && lerp::core::dlopen::resolveSym(handle, "ippGetInteger", a.ippGetInteger);
 
         if (!ok) {
             qCWarning(lcPrintersBridge) << "libcups missing required symbols; disabling CUPS support";
@@ -599,16 +599,16 @@ static const SaneApi &saneApi()
         SaneApi a;
         // Process-lifetime lazy dlopen handle: never dlclose() so worker threads
         // cannot race with library teardown.
-        void *handle = LerpDlopen::openFirst({"libsane.so.1", "libsane.so"});
+        void *handle = lerp::core::dlopen::openFirst({"libsane.so.1", "libsane.so"});
         if (!handle) {
             const char *err = ::dlerror();
             qCInfo(lcPrintersBridge) << "libsane not available:" << (err ? err : "unknown error");
             return a;
         }
 
-        const bool ok = LerpDlopen::resolveSym(handle, "sane_init", a.sane_init)
-            && LerpDlopen::resolveSym(handle, "sane_get_devices", a.sane_get_devices)
-            && LerpDlopen::resolveSym(handle, "sane_exit", a.sane_exit);
+        const bool ok = lerp::core::dlopen::resolveSym(handle, "sane_init", a.sane_init)
+            && lerp::core::dlopen::resolveSym(handle, "sane_get_devices", a.sane_get_devices)
+            && lerp::core::dlopen::resolveSym(handle, "sane_exit", a.sane_exit);
 
         if (!ok) {
             qCWarning(lcPrintersBridge) << "libsane missing required symbols; disabling SANE support";
@@ -1138,7 +1138,7 @@ void PrintersBridge::refreshScanners()
 QString PrintersBridge::normalizePaperSize(const QString &raw)
 {
     const QString trimmed = raw.trimmed();
-    if (trimmed.isEmpty() || LerpDBus::hasControlChars(trimmed))
+    if (trimmed.isEmpty() || lerp::core::dbus::hasControlChars(trimmed))
         return {};
 
     const QString lower = trimmed.toLower();
@@ -1230,7 +1230,7 @@ bool PrintersBridge::updateUserLpoptions(const QString &defaultQueue,
 
     QByteArray existingRaw;
     if (existed) {
-        const auto data = LerpPosix::readFileBoundedNoFollow(lpoptionsPath, kMaxLpoptionsBytes, true);
+        const auto data = lerp::core::posix::readFileBoundedNoFollow(lpoptionsPath, kMaxLpoptionsBytes, true);
         if (!data) {
             if (errorOut)
                 *errorOut = QStringLiteral("Could not read existing lpoptions file.");
@@ -1292,7 +1292,7 @@ bool PrintersBridge::updateUserLpoptions(const QString &defaultQueue,
     }
 
     const QByteArray payload = (lines.join(QLatin1Char('\n')) + QLatin1Char('\n')).toUtf8();
-    if (!LerpPosix::writeAtomicFile(
+    if (!lerp::core::posix::writeAtomicFile(
             lpoptionsPath, payload, 0700,
             QFileDevice::ReadOwner | QFileDevice::WriteOwner)) {
         if (errorOut)
@@ -1310,9 +1310,7 @@ QString PrintersBridge::detectPaperSize()
 
 QVariantMap PrintersBridge::status()
 {
-    const QVariantMap result = queryCupsStatus(userLpoptionsPath(), paperSizeConfigPath());
-    m_queuesModel->update(result.value(QStringLiteral("queues")).toList());
-    return result;
+    return queryCupsStatus(userLpoptionsPath(), paperSizeConfigPath());
 }
 
 void PrintersBridge::refreshStatus()
@@ -1325,7 +1323,6 @@ void PrintersBridge::refreshStatus()
             return queryCupsStatus(lpoptionsPath, paperSizePath);
         },
         [this](QVariantMap info) {
-            m_queuesModel->update(info.value(QStringLiteral("queues")).toList());
             emit statusReady(info);
         });
 }
@@ -1357,7 +1354,7 @@ void PrintersBridge::setPaperSize(const QString &size)
     }
 
     const QByteArray payload = (size + QLatin1Char('\n')).toUtf8();
-    if (!LerpPosix::writeAtomicFile(
+    if (!lerp::core::posix::writeAtomicFile(
             paperSizeConfigPath(), payload, 0700,
             QFileDevice::ReadOwner | QFileDevice::WriteOwner)) {
         emit operationFinished(QStringLiteral("setPaperSize"), false,

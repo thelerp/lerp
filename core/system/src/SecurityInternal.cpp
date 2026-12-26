@@ -56,7 +56,7 @@ std::optional<QVariant> callBlocking(const QDBusConnection &bus,
 
 QString extractObjectPath(const QVariant &raw)
 {
-    const QVariant unwrapped = LerpDBus::unwrapVariant(raw);
+    const QVariant unwrapped = lerp::core::dbus::unwrapVariant(raw);
     QString path;
     if (unwrapped.userType() == qMetaTypeId<QDBusObjectPath>())
         path = unwrapped.value<QDBusObjectPath>().path();
@@ -79,7 +79,7 @@ bool isSystemdUnitActive(const QDBusConnection &bus, const QString &unit)
     if (unitPath.isEmpty())
         return false;
 
-    const auto stateProp = LerpDBus::getProperty(
+    const auto stateProp = lerp::core::dbus::getProperty(
         bus, QString::fromLatin1(kSystemdService), unitPath,
         QString::fromLatin1(kSystemdUnitInterface), QStringLiteral("ActiveState"),
         kQueryTimeoutMs);
@@ -101,14 +101,14 @@ void callInteractive(
     const std::function<void(const QDBusMessage &reply)> &onSuccess,
     const std::function<void(const QDBusError &err, const QString &formatted)> &onError)
 {
-    LerpDBus::callAsyncInteractive(
+    lerp::core::dbus::callAsyncInteractive(
         owner, securitySystemBus(), service, path, interface, method, args,
         [onSuccess](const QDBusMessage &reply) {
             if (onSuccess)
                 onSuccess(reply);
         },
         [op, fallbackError, onError](const QDBusError &dbusErr) {
-            const QString formatted = LerpDBus::formatError(dbusErr, fallbackError);
+            const QString formatted = lerp::core::dbus::formatError(dbusErr, fallbackError);
             qCInfo(lcSecurityBridge) << op << "failed:" << formatted;
             if (onError)
                 onError(dbusErr, formatted);

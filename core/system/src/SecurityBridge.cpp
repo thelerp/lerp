@@ -97,7 +97,7 @@ QString currentUserName()
 QStringList extractObjectPathList(const QVariant &raw)
 {
     QStringList out;
-    const QVariant unwrapped = LerpDBus::unwrapVariant(raw);
+    const QVariant unwrapped = lerp::core::dbus::unwrapVariant(raw);
     if (unwrapped.userType() == qMetaTypeId<QList<QDBusObjectPath>>()) {
         for (const QDBusObjectPath &p : unwrapped.value<QList<QDBusObjectPath>>()) {
             if (!p.path().isEmpty())
@@ -126,7 +126,7 @@ QStringList extractObjectPathList(const QVariant &raw)
 
 QByteArray extractByteArray(const QVariant &value)
 {
-    const QVariant unwrapped = LerpDBus::unwrapVariant(value);
+    const QVariant unwrapped = lerp::core::dbus::unwrapVariant(value);
     if (unwrapped.typeId() == QMetaType::QByteArray)
         return unwrapped.toByteArray();
     if (unwrapped.userType() == qMetaTypeId<QDBusArgument>()) {
@@ -154,7 +154,7 @@ QString decodeCStringBytes(const QByteArray &raw)
 SecurityPermissionMap demarshalPermissionMap(const QVariant &raw)
 {
     SecurityPermissionMap out;
-    const QVariant unwrapped = LerpDBus::unwrapVariant(raw);
+    const QVariant unwrapped = lerp::core::dbus::unwrapVariant(raw);
     if (unwrapped.userType() == qMetaTypeId<SecurityPermissionMap>())
         return unwrapped.value<SecurityPermissionMap>();
     if (unwrapped.userType() == qMetaTypeId<QDBusArgument>()) {
@@ -178,7 +178,7 @@ SecurityPermissionMap demarshalPermissionMap(const QVariant &raw)
         const QVariantMap map = unwrapped.toMap();
         for (auto it = map.cbegin(); it != map.cend(); ++it) {
             if (!it.key().isEmpty())
-                out.insert(it.key(), LerpDBus::variantToStringList(it.value()));
+                out.insert(it.key(), lerp::core::dbus::variantToStringList(it.value()));
         }
     }
     return out;
@@ -188,7 +188,7 @@ SecurityManagedObjectsMap demarshalManagedObjects(const QVariant &raw)
 {
     ensureMetaTypesRegistered();
     SecurityManagedObjectsMap out;
-    const QVariant unwrapped = LerpDBus::unwrapVariant(raw);
+    const QVariant unwrapped = lerp::core::dbus::unwrapVariant(raw);
     if (unwrapped.userType() == qMetaTypeId<SecurityManagedObjectsMap>()) {
         out = unwrapped.value<SecurityManagedObjectsMap>();
     } else if (unwrapped.userType() == qMetaTypeId<QDBusArgument>()) {
@@ -196,7 +196,7 @@ SecurityManagedObjectsMap demarshalManagedObjects(const QVariant &raw)
     }
     for (auto objIt = out.begin(); objIt != out.end(); ++objIt) {
         for (auto ifaceIt = objIt.value().begin(); ifaceIt != objIt.value().end(); ++ifaceIt) {
-            ifaceIt.value() = LerpDBus::unpackVariantMap(QVariant::fromValue(ifaceIt.value()));
+            ifaceIt.value() = lerp::core::dbus::unpackVariantMap(QVariant::fromValue(ifaceIt.value()));
         }
     }
     return out;
@@ -296,7 +296,7 @@ bool scanPamDirFd(int dirFd, int depth)
 
         if (S_ISDIR(st.st_mode)) {
             if (depth < kMaxPamScanDepth) {
-                const int subFd = LerpPosix::openDirNoFollow(fd, name);
+                const int subFd = lerp::core::posix::openDirNoFollow(fd, name);
                 if (subFd >= 0 && scanPamDirFd(subFd, depth + 1)) {
                     found = true;
                     break;
@@ -353,7 +353,7 @@ QVariantMap queryPrivacyInfo(const QDBusConnection &sessionBus,
         const QString svc = permissionStoreServiceName();
         const QString path = QString::fromLatin1(kPermissionStorePath);
         const QString iface = QString::fromLatin1(kPermissionStoreInterface);
-        portalAvailable = LerpDBus::isServiceKnown(sessionBus, svc, kBusCheckTimeoutMs);
+        portalAvailable = lerp::core::dbus::isServiceKnown(sessionBus, svc, kBusCheckTimeoutMs);
         if (portalAvailable) {
             static const QStringList kTables = {
                 QStringLiteral("location"),
@@ -370,7 +370,7 @@ QVariantMap queryPrivacyInfo(const QDBusConnection &sessionBus,
                 if (!listReply)
                     continue;
 
-                const QStringList ids = LerpDBus::variantToStringList(*listReply);
+                const QStringList ids = lerp::core::dbus::variantToStringList(*listReply);
                 // The documents table can hold thousands of per-file grants; cap synchronous lookups.
                 const qsizetype limit = (table == QLatin1String("documents"))
                     ? std::min<qsizetype>(ids.size(), kMaxDocumentPortalLookups)
@@ -475,14 +475,14 @@ QVariantMap queryFingerprintInfo(const QDBusConnection &bus,
                     passwdStatus = QStringLiteral("set");
             };
 
-            if (const auto props = LerpDBus::getAllProperties(
+            if (const auto props = lerp::core::dbus::getAllProperties(
                     bus, acctSvc, userPath, userIface, kQueryTimeoutMs)) {
                 resolveStatus(props->value(QStringLiteral("Locked")).toBool(),
                               props->value(QStringLiteral("PasswordMode")).toInt());
             } else {
-                const auto lockedOpt = LerpDBus::getProperty(
+                const auto lockedOpt = lerp::core::dbus::getProperty(
                     bus, acctSvc, userPath, userIface, QStringLiteral("Locked"), kQueryTimeoutMs);
-                const auto modeOpt = LerpDBus::getProperty(
+                const auto modeOpt = lerp::core::dbus::getProperty(
                     bus, acctSvc, userPath, userIface, QStringLiteral("PasswordMode"), kQueryTimeoutMs);
                 if (lockedOpt || modeOpt)
                     resolveStatus(lockedOpt && lockedOpt->toBool(), modeOpt ? modeOpt->toInt() : 0);
@@ -498,7 +498,7 @@ QVariantMap queryFingerprintInfo(const QDBusConnection &bus,
     QStringList fingers;
 
     const QString fprintSvc = QString::fromLatin1(kFprintService);
-    if (LerpDBus::isServiceKnown(bus, fprintSvc, kBusCheckTimeoutMs)) {
+    if (lerp::core::dbus::isServiceKnown(bus, fprintSvc, kBusCheckTimeoutMs)) {
         installed = true;
         if (const auto devReply = callBlocking(
                 bus, fprintSvc, QString::fromLatin1(kFprintManagerPath),
@@ -509,7 +509,7 @@ QVariantMap queryFingerprintInfo(const QDBusConnection &bus,
                 const QString deviceIface = QString::fromLatin1(kFprintDeviceInterface);
                 hasReader = true;
 
-                if (const auto nameProp = LerpDBus::getProperty(
+                if (const auto nameProp = lerp::core::dbus::getProperty(
                         bus, fprintSvc, devicePath, deviceIface, QStringLiteral("name"),
                         kQueryTimeoutMs)) {
                     reader = nameProp->toString();
@@ -518,7 +518,7 @@ QVariantMap queryFingerprintInfo(const QDBusConnection &bus,
                 if (const auto listReply = callBlocking(
                         bus, fprintSvc, devicePath, deviceIface,
                         QStringLiteral("ListEnrolledFingers"), {userName})) {
-                    for (const QString &f : LerpDBus::variantToStringList(*listReply)) {
+                    for (const QString &f : lerp::core::dbus::variantToStringList(*listReply)) {
                         const QString trimmed = f.trimmed();
                         if (!trimmed.isEmpty())
                             fingers.append(trimmed);
@@ -619,13 +619,13 @@ void SecurityBridge::refreshPrivacy()
     m_async.run(
         QStringLiteral("privacy"),
         [sysBusType, etcRoot, efiVarsRoot, pathDirs]() {
-            LerpDBus::ScopedConnection scopedSession(QDBusConnection::SessionBus, "lerp-sec-priv-sess");
+            lerp::core::dbus::ScopedConnection scopedSession(QDBusConnection::SessionBus, "lerp-sec-priv-sess");
             if (sysBusType == QDBusConnection::SessionBus) {
                 return queryPrivacyInfo(
                     scopedSession.connection(), scopedSession.connection(),
                     etcRoot, efiVarsRoot, pathDirs);
             }
-            LerpDBus::ScopedConnection scopedSys(sysBusType, "lerp-sec-priv-sys");
+            lerp::core::dbus::ScopedConnection scopedSys(sysBusType, "lerp-sec-priv-sys");
             return queryPrivacyInfo(
                 scopedSession.connection(), scopedSys.connection(),
                 etcRoot, efiVarsRoot, pathDirs);
@@ -640,8 +640,8 @@ void SecurityBridge::revokePortalPermission(const QString &table,
     ensureEventsSubscribed();
     const QString op = QStringLiteral("revokePortalPermission");
     if (table.isEmpty() || permId.isEmpty() || appId.isEmpty()
-        || LerpDBus::hasControlChars(table) || LerpDBus::hasControlChars(permId)
-        || LerpDBus::hasControlChars(appId)) {
+        || lerp::core::dbus::hasControlChars(table) || lerp::core::dbus::hasControlChars(permId)
+        || lerp::core::dbus::hasControlChars(appId)) {
         emit operationFinished(op, false, QStringLiteral("Invalid permission parameters."));
         return;
     }
@@ -665,7 +665,7 @@ void SecurityBridge::revokePortalPermission(const QString &table,
                 w->deleteLater();
                 const QDBusMessage reply = w->reply();
                 if (reply.type() != QDBusMessage::ReplyMessage) {
-                    const QString err = LerpDBus::formatError(
+                    const QString err = lerp::core::dbus::formatError(
                         QDBusError(reply), QStringLiteral("Could not revoke permission."));
                     qCInfo(lcSecurityBridge) << op << "failed:" << err;
                     emit operationFinished(op, false, err);
@@ -695,7 +695,7 @@ void SecurityBridge::refreshFingerprint()
     m_async.run(
         QStringLiteral("fingerprint"),
         [busType, pamDir, userName, pathDirs]() {
-            LerpDBus::ScopedConnection scoped(busType, "lerp-sec-fp");
+            lerp::core::dbus::ScopedConnection scoped(busType, "lerp-sec-fp");
             return queryFingerprintInfo(scoped.connection(), pamDir, userName, pathDirs);
         },
         [this](QVariantMap info) { emit fingerprintReady(info); });
@@ -705,7 +705,7 @@ void SecurityBridge::deleteFingerprints(const QString &user)
 {
     const QString op = QStringLiteral("deleteFingerprints");
     const QString targetUser = user.trimmed().isEmpty() ? currentUserName() : user.trimmed();
-    if (LerpDBus::hasControlChars(user) || LerpDBus::hasControlChars(targetUser)) {
+    if (lerp::core::dbus::hasControlChars(user) || lerp::core::dbus::hasControlChars(targetUser)) {
         emit operationFinished(op, false, QStringLiteral("Invalid user name."));
         return;
     }
@@ -727,7 +727,7 @@ void SecurityBridge::deleteFingerprints(const QString &user)
                 w->deleteLater();
                 const QDBusMessage reply = w->reply();
                 if (reply.type() != QDBusMessage::ReplyMessage || reply.arguments().isEmpty()) {
-                    const QString err = LerpDBus::formatError(
+                    const QString err = lerp::core::dbus::formatError(
                         QDBusError(reply), QStringLiteral("Could not access fingerprint reader."));
                     qCInfo(lcSecurityBridge) << op << "GetDevices failed:" << err;
                     emit operationFinished(op, false, err);

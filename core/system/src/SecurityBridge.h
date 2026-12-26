@@ -9,11 +9,10 @@
 #include <QStringList>
 #include <QVariantList>
 #include <QVariantMap>
-#include <QtQml/qqmlregistration.h>
 
 #include <functional>
 
-// LerpSystem.SecurityBridge: native D-Bus and POSIX bridge for desktop portal
+// SecurityBridge: native D-Bus and POSIX bridge for desktop portal
 // permissions, LUKS encryption detection, UEFI Secure Boot state and fprintd
 // fingerprint management.
 // LERP_SECURITY_BUS=session routes system-bus queries to the session bus for tests.
@@ -22,28 +21,26 @@
 class SecurityBridge : public QObject
 {
     Q_OBJECT
-    QML_ELEMENT
-    QML_SINGLETON
 
 public:
     explicit SecurityBridge(QObject *parent = nullptr);
     ~SecurityBridge() override;
 
-    Q_INVOKABLE void subscribe();
+    void subscribe();
 
     // Privacy & security facts
-    Q_INVOKABLE QVariantMap privacyInfo() const;
-    Q_INVOKABLE void refreshPrivacy();
-    Q_INVOKABLE void revokePortalPermission(const QString &table,
+    QVariantMap privacyInfo() const;
+    void refreshPrivacy();
+    void revokePortalPermission(const QString &table,
                                             const QString &permId,
                                             const QString &appId);
 
     // Password, PAM, and fingerprint reader state
-    Q_INVOKABLE QVariantMap fingerprintInfo() const;
-    Q_INVOKABLE void refreshFingerprint();
-    Q_INVOKABLE void deleteFingerprints(const QString &user = QString());
+    QVariantMap fingerprintInfo() const;
+    void refreshFingerprint();
+    void deleteFingerprints(const QString &user = QString());
 
-    Q_INVOKABLE void cancelPending();
+    void cancelPending();
 
     // Pure parsing and scanning helpers exposed for unit tests.
     static QString parseSecureBootBytes(const QByteArray &data);
@@ -63,6 +60,6 @@ private slots:
 private:
     void ensureEventsSubscribed();
 
-    LerpAsync::Runner m_async{this};
+    lerp::core::async::Runner m_async{this};
     bool m_eventsSubscribed = false;
 };

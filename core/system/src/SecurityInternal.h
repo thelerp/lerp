@@ -1,7 +1,7 @@
 #pragma once
 
 // Shared internal D-Bus helpers for SecurityBridge and FirewallBridge.
-// Not a QML module API.
+// Internal helper; not part of the public C++ API.
 
 #include <QDBusConnection>
 #include <QDBusError>

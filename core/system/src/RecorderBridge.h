@@ -8,11 +8,10 @@
 #include <QString>
 #include <QStringList>
 #include <QVariantMap>
-#include <QtQml/qqmlregistration.h>
 
 #include <sys/types.h>
 
-// LerpSystem.RecorderBridge: screen-recording controller backed by
+// RecorderBridge: screen-recording controller backed by
 // gpu-screen-recorder or wf-recorder. Performs Linux getxattr capability
 // inspection, in-process libavcodec encoder probing, /proc + pidfd orphan and
 // stop management, PR_SET_PDEATHSIG child supervision, and async D-Bus
@@ -20,10 +19,6 @@
 class RecorderBridge : public QObject
 {
     Q_OBJECT
-    QML_ELEMENT
-    QML_SINGLETON
-
-    Q_PROPERTY(bool running READ running NOTIFY runningChanged)
 
 public:
     explicit RecorderBridge(QObject *parent = nullptr);
@@ -31,15 +26,15 @@ public:
 
     bool running() const;
 
-    Q_INVOKABLE bool hasCapSysAdmin(const QString &binaryPath) const;
-    Q_INVOKABLE QVariantMap probeBestEncoder(bool forceSoftware = false);
-    Q_INVOKABLE int cleanupOrphans();
-    Q_INVOKABLE bool stopRecording();
-    Q_INVOKABLE bool startRecording(const QString &targetPath,
+    bool hasCapSysAdmin(const QString &binaryPath) const;
+    QVariantMap probeBestEncoder(bool forceSoftware = false);
+    int cleanupOrphans();
+    bool stopRecording();
+    bool startRecording(const QString &targetPath,
                                     const QStringList &outputs,
                                     bool audio,
                                     bool allOutputs);
-    Q_INVOKABLE void sendNotification(const QString &title, const QString &body) const;
+    void sendNotification(const QString &title, const QString &body) const;
 
     // Pure parsing and validation helpers exposed for unit testing.
     static bool parseVfsCapHasSysAdmin(const QByteArray &raw);

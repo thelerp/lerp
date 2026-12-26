@@ -24,24 +24,24 @@
 
 using namespace SecurityInternal;
 
-namespace LerpPolkitDBus {
+namespace {
 
-struct Subject
+struct PolkitSubject
 {
     QString kind;
     QVariantMap details;
 };
 
-using StringMap = QMap<QString, QString>;
+using PolkitStringMap = QMap<QString, QString>;
 
-struct AuthResult
+struct PolkitAuthResult
 {
     bool isAuthorized = false;
     bool isChallenge = false;
-    StringMap details;
+    PolkitStringMap details;
 };
 
-QDBusArgument &operator<<(QDBusArgument &arg, const Subject &subject)
+QDBusArgument &operator<<(QDBusArgument &arg, const PolkitSubject &subject)
 {
     arg.beginStructure();
     arg << subject.kind << subject.details;
@@ -49,7 +49,7 @@ QDBusArgument &operator<<(QDBusArgument &arg, const Subject &subject)
     return arg;
 }
 
-const QDBusArgument &operator>>(const QDBusArgument &arg, Subject &subject)
+const QDBusArgument &operator>>(const QDBusArgument &arg, PolkitSubject &subject)
 {
     arg.beginStructure();
     arg >> subject.kind >> subject.details;
@@ -57,7 +57,7 @@ const QDBusArgument &operator>>(const QDBusArgument &arg, Subject &subject)
     return arg;
 }
 
-QDBusArgument &operator<<(QDBusArgument &arg, const AuthResult &result)
+QDBusArgument &operator<<(QDBusArgument &arg, const PolkitAuthResult &result)
 {
     arg.beginStructure();
     arg << result.isAuthorized << result.isChallenge << result.details;
@@ -65,7 +65,7 @@ QDBusArgument &operator<<(QDBusArgument &arg, const AuthResult &result)
     return arg;
 }
 
-const QDBusArgument &operator>>(const QDBusArgument &arg, AuthResult &result)
+const QDBusArgument &operator>>(const QDBusArgument &arg, PolkitAuthResult &result)
 {
     arg.beginStructure();
     arg >> result.isAuthorized >> result.isChallenge >> result.details;
@@ -73,11 +73,11 @@ const QDBusArgument &operator>>(const QDBusArgument &arg, AuthResult &result)
     return arg;
 }
 
-} // namespace LerpPolkitDBus
+} // namespace
 
-Q_DECLARE_METATYPE(LerpPolkitDBus::Subject)
-Q_DECLARE_METATYPE(LerpPolkitDBus::StringMap)
-Q_DECLARE_METATYPE(LerpPolkitDBus::AuthResult)
+Q_DECLARE_METATYPE(PolkitSubject)
+Q_DECLARE_METATYPE(PolkitStringMap)
+Q_DECLARE_METATYPE(PolkitAuthResult)
 
 namespace {
 
@@ -119,9 +119,9 @@ void ensurePolkitMetaTypes()
 {
     static std::once_flag once;
     std::call_once(once, []() {
-        qDBusRegisterMetaType<LerpPolkitDBus::Subject>();
-        qDBusRegisterMetaType<LerpPolkitDBus::StringMap>();
-        qDBusRegisterMetaType<LerpPolkitDBus::AuthResult>();
+        qDBusRegisterMetaType<PolkitSubject>();
+        qDBusRegisterMetaType<PolkitStringMap>();
+        qDBusRegisterMetaType<PolkitAuthResult>();
     });
 }
 
@@ -172,7 +172,7 @@ bool isPolkitActionAuthorized(const QDBusConnection &bus, const QString &actionI
 
     ensurePolkitMetaTypes();
 
-    const LerpPolkitDBus::Subject subject{
+    const PolkitSubject subject{
         QStringLiteral("system-bus-name"),
         QVariantMap{{QStringLiteral("name"), sender}},
     };
@@ -182,7 +182,7 @@ bool isPolkitActionAuthorized(const QDBusConnection &bus, const QString &actionI
         QStringLiteral("CheckAuthorization"));
     msg << QVariant::fromValue(subject)
         << actionId
-        << QVariant::fromValue(LerpPolkitDBus::StringMap{})
+        << QVariant::fromValue(PolkitStringMap{})
         << static_cast<quint32>(0)
         << QString();
 
@@ -191,11 +191,11 @@ bool isPolkitActionAuthorized(const QDBusConnection &bus, const QString &actionI
         return false;
 
     const QVariant first = reply.arguments().constFirst();
-    LerpPolkitDBus::AuthResult res;
+    PolkitAuthResult res;
     if (first.canConvert<QDBusArgument>()) {
         first.value<QDBusArgument>() >> res;
-    } else if (first.canConvert<LerpPolkitDBus::AuthResult>()) {
-        res = first.value<LerpPolkitDBus::AuthResult>();
+    } else if (first.canConvert<PolkitAuthResult>()) {
+        res = first.value<PolkitAuthResult>();
     } else {
         return false;
     }
@@ -222,7 +222,7 @@ QVariantMap queryFirewallStatus(const QDBusConnection &bus,
     const QString beforeRulesPath = etcRoot + QStringLiteral("/ufw/before.rules");
 
     const QString fwdSvc = firewallDServiceName();
-    const bool hasFirewalld = LerpDBus::isServiceKnown(bus, fwdSvc, kBusCheckTimeoutMs)
+    const bool hasFirewalld = lerp::core::dbus::isServiceKnown(bus, fwdSvc, kBusCheckTimeoutMs)
         || !QStandardPaths::findExecutable(QStringLiteral("firewall-cmd"), pathDirs).isEmpty();
     const bool hasUfw = QFileInfo::exists(ufwConfPath)
         || !QStandardPaths::findExecutable(QStringLiteral("ufw"), pathDirs).isEmpty();
@@ -276,7 +276,7 @@ QVariantMap queryFirewallStatus(const QDBusConnection &bus,
                 && loggingLevel.compare(QLatin1String("off"), Qt::CaseInsensitive) != 0;
         }
     } else if (backend == QLatin1String("ufw")) {
-        if (const auto confBytes = LerpPosix::readFileBoundedNoFollow(ufwConfPath, kMaxConfigFileBytes)) {
+        if (const auto confBytes = lerp::core::posix::readFileBoundedNoFollow(ufwConfPath, kMaxConfigFileBytes)) {
             const QVariantMap parsed = FirewallBridge::parseUfwConf(QString::fromUtf8(*confBytes));
             active = parsed.value(QStringLiteral("enabled")).toBool();
             loggingLevel = parsed.value(QStringLiteral("logLevel")).toString();
@@ -285,10 +285,10 @@ QVariantMap queryFirewallStatus(const QDBusConnection &bus,
             active = isSystemdUnitActive(bus, QStringLiteral("ufw.service"));
         }
 
-        const auto defaultBytes = LerpPosix::readFileBoundedNoFollow(defaultUfwPath, kMaxConfigFileBytes);
+        const auto defaultBytes = lerp::core::posix::readFileBoundedNoFollow(defaultUfwPath, kMaxConfigFileBytes);
         blockAll = defaultBytes ? FirewallBridge::parseDefaultUfw(QString::fromUtf8(*defaultBytes)) : true;
 
-        const auto rulesBytes = LerpPosix::readFileBoundedNoFollow(beforeRulesPath, kMaxConfigFileBytes);
+        const auto rulesBytes = lerp::core::posix::readFileBoundedNoFollow(beforeRulesPath, kMaxConfigFileBytes);
         stealth = rulesBytes ? FirewallBridge::parseUfwBeforeRules(QString::fromUtf8(*rulesBytes)) : false;
     }
 
@@ -535,7 +535,7 @@ void FirewallBridge::refreshFirewall()
     m_async.run(
         QStringLiteral("firewall"),
         [busType, etcRoot, pathDirs]() {
-            LerpDBus::ScopedConnection scoped(busType, "lerp-sec-fw");
+            lerp::core::dbus::ScopedConnection scoped(busType, "lerp-sec-fw");
             return queryFirewallStatus(scoped.connection(), etcRoot, pathDirs);
         },
         [this](QVariantMap info) { emit firewallReady(info); });
@@ -582,7 +582,7 @@ void FirewallBridge::runPkexec(const QStringList &args,
                     return;
                 }
 
-                const QString err = LerpDBus::formatPkexecError(exitCode, stderrText, fallbackError);
+                const QString err = lerp::core::dbus::formatPkexecError(exitCode, stderrText, fallbackError);
                 qCInfo(lcSecurityBridge) << op << "pkexec failed:" << exitCode << err;
                 emit operationFinished(op, false, err);
             });
@@ -688,7 +688,7 @@ void FirewallBridge::setFirewallEnabled(const QString &backend, bool enabled)
                 emit operationFinished(op, true, QString());
             },
             [this, enabled, op, fallback](const QDBusError &err, const QString &formatted) {
-                if (LerpDBus::isServiceUnavailable(err)) {
+                if (lerp::core::dbus::isServiceUnavailable(err)) {
                     if (enabled) {
                         runPkexec({QStringLiteral("/bin/sh"), QStringLiteral("-c"),
                                    QStringLiteral("ufw --force enable && (systemctl enable --now ufw 2>/dev/null || true)")},
@@ -812,7 +812,7 @@ void FirewallBridge::setFirewallOptions(const QString &backend,
             },
             [this, blockAll, stealth, logging, op, fallback](
                 const QDBusError &err, const QString &formatted) {
-                if (LerpDBus::isServiceUnavailable(err)) {
+                if (lerp::core::dbus::isServiceUnavailable(err)) {
                     static const QString kUfwOptionsScript = QStringLiteral(
                         "set -e\n"
                         "if [ \"$1\" = \"1\" ]; then ufw default deny incoming; else ufw default allow incoming; fi\n"

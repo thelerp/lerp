@@ -29,6 +29,27 @@
 #include <unistd.h>
 
 #ifdef LERP_HAVE_AVCODEC
+// libstdc++'s C++20+ <math.h> wrapper injects `using std::lerp;` into the global
+// namespace, colliding with `namespace lerp`. `<libavutil/common.h>` includes `<math.h>`
+// solely for standard math functions; pull in `<cmath>` and expose the ones it uses.
+#include <cmath>
+#if defined(__GLIBCXX__) && !defined(_GLIBCXX_MATH_H)
+#define _GLIBCXX_MATH_H 1
+using std::ceil;
+using std::exp;
+using std::fabs;
+using std::floor;
+using std::isfinite;
+using std::isinf;
+using std::isnan;
+using std::ldexp;
+using std::log;
+using std::log2;
+using std::pow;
+using std::round;
+using std::sqrt;
+using std::trunc;
+#endif
 #include <dlfcn.h>
 extern "C" {
 #include <libavcodec/avcodec.h>
@@ -105,7 +126,7 @@ QString readProcComm(pid_t pid)
         return {};
     const QString path = QStringLiteral("/proc/") + QString::number(static_cast<qint64>(pid))
         + QStringLiteral("/comm");
-    auto raw = LerpPosix::readFileBoundedNoFollow(path, 128);
+    auto raw = lerp::core::posix::readFileBoundedNoFollow(path, 128);
     if (!raw || raw->isEmpty())
         return {};
     while (!raw->isEmpty() && (raw->endsWith('\n') || raw->endsWith('\r')))
@@ -115,11 +136,11 @@ QString readProcComm(pid_t pid)
 
 bool signalIfRecorder(pid_t pid)
 {
-    if (!LerpPosix::procDirOwnedByEffectiveUid(pid)
+    if (!lerp::core::posix::procDirOwnedByEffectiveUid(pid)
         || !RecorderBridge::isRecorderComm(readProcComm(pid))) {
         return false;
     }
-    return LerpPosix::sendSignalViaPidfd(pid, SIGINT, [pid]() {
+    return lerp::core::posix::sendSignalViaPidfd(pid, SIGINT, [pid]() {
         return RecorderBridge::isRecorderComm(readProcComm(pid));
     });
 }
@@ -146,7 +167,7 @@ bool parsePositivePid(const char *str, pid_t *out)
 QList<pid_t> parsePidFile(const QString &pidFile)
 {
     QList<pid_t> pids;
-    const auto raw = LerpPosix::readFileBoundedNoFollow(pidFile, 4096);
+    const auto raw = lerp::core::posix::readFileBoundedNoFollow(pidFile, 4096);
     if (!raw || raw->isEmpty())
         return pids;
 
@@ -167,22 +188,22 @@ QString resolveRuntimeDir()
     const QString xdg = qEnvironmentVariable("XDG_RUNTIME_DIR").trimmed();
     if (!xdg.isEmpty()
         && QDir::isAbsolutePath(xdg)
-        && !LerpPosix::hasParentTraversalSegment(xdg)
-        && !LerpDBus::hasControlChars(xdg)
+        && !lerp::core::posix::hasParentTraversalSegment(xdg)
+        && !lerp::core::dbus::hasControlChars(xdg)
         && !xdg.contains(QChar::Null)) {
         const QString cleaned = QDir::cleanPath(xdg);
         if (!QFileInfo::exists(cleaned))
-            LerpPosix::ensureOwnedDir(cleaned, 0700);
+            lerp::core::posix::ensureOwnedDir(cleaned, 0700);
         return cleaned;
     }
 
-    QString cacheHome = LerpPosix::xdgDir("XDG_CACHE_HOME", QStringLiteral(".cache"));
-    if (LerpPosix::hasParentTraversalSegment(cacheHome)
-        || LerpDBus::hasControlChars(cacheHome)) {
+    QString cacheHome = lerp::core::posix::xdgDir("XDG_CACHE_HOME", QStringLiteral(".cache"));
+    if (lerp::core::posix::hasParentTraversalSegment(cacheHome)
+        || lerp::core::dbus::hasControlChars(cacheHome)) {
         cacheHome = QDir::cleanPath(QDir::homePath() + QStringLiteral("/.cache"));
     }
     const QString fallback = QDir::cleanPath(cacheHome + QStringLiteral("/lerp/runtime"));
-    LerpPosix::ensureOwnedDir(fallback, 0700);
+    lerp::core::posix::ensureOwnedDir(fallback, 0700);
     return fallback;
 }
 
@@ -190,8 +211,8 @@ bool ensureWritableParentDir(const QString &parentDir, QString *errorOut)
 {
     if (parentDir.isEmpty()
         || !QDir::isAbsolutePath(parentDir)
-        || LerpPosix::hasParentTraversalSegment(parentDir)
-        || LerpDBus::hasControlChars(parentDir)
+        || lerp::core::posix::hasParentTraversalSegment(parentDir)
+        || lerp::core::dbus::hasControlChars(parentDir)
         || parentDir.contains(QChar::Null)) {
         if (errorOut)
             *errorOut = QStringLiteral("Invalid recording folder: ") + parentDir;
@@ -239,7 +260,7 @@ bool ensureWritableParentDir(const QString &parentDir, QString *errorOut)
 bool isValidOutputName(const QString &out)
 {
     if (out.isEmpty()
-        || LerpDBus::hasControlChars(out)
+        || lerp::core::dbus::hasControlChars(out)
         || out.contains(QChar::Null)
         || out.contains(QLatin1Char('/'))
         || out == QLatin1String(".")
@@ -405,14 +426,14 @@ private:
     AvCodecApi()
     {
         // Lazy process-lifetime dlopen avoids hard-linking to a specific FFmpeg SONAME.
-        void *codecHandle = LerpDlopen::openFirst({
+        void *codecHandle = lerp::core::dlopen::openFirst({
             "libavcodec.so.63", "libavcodec.so.62", "libavcodec.so.61",
             "libavcodec.so.60", "libavcodec.so.59", "libavcodec.so",
         });
         if (!codecHandle)
             return;
 
-        void *utilHandle = LerpDlopen::openFirst({
+        void *utilHandle = lerp::core::dlopen::openFirst({
             "libavutil.so.61", "libavutil.so.60", "libavutil.so.59",
             "libavutil.so.58", "libavutil.so.57", "libavutil.so",
         });
@@ -421,15 +442,15 @@ private:
             return;
         }
 
-        const bool ok = LerpDlopen::resolveSym(codecHandle, "avcodec_find_encoder_by_name", findEncoderByName)
-            && LerpDlopen::resolveSym(codecHandle, "avcodec_alloc_context3", allocContext3)
-            && LerpDlopen::resolveSym(codecHandle, "avcodec_open2", open2)
-            && LerpDlopen::resolveSym(codecHandle, "avcodec_free_context", freeContext)
-            && LerpDlopen::resolveSym(utilHandle, "av_hwdevice_ctx_create", hwdeviceCtxCreate)
-            && LerpDlopen::resolveSym(utilHandle, "av_buffer_unref", bufferUnref)
-            && LerpDlopen::resolveSym(utilHandle, "av_log_set_level", logSetLevel);
+        const bool ok = lerp::core::dlopen::resolveSym(codecHandle, "avcodec_find_encoder_by_name", findEncoderByName)
+            && lerp::core::dlopen::resolveSym(codecHandle, "avcodec_alloc_context3", allocContext3)
+            && lerp::core::dlopen::resolveSym(codecHandle, "avcodec_open2", open2)
+            && lerp::core::dlopen::resolveSym(codecHandle, "avcodec_free_context", freeContext)
+            && lerp::core::dlopen::resolveSym(utilHandle, "av_hwdevice_ctx_create", hwdeviceCtxCreate)
+            && lerp::core::dlopen::resolveSym(utilHandle, "av_buffer_unref", bufferUnref)
+            && lerp::core::dlopen::resolveSym(utilHandle, "av_log_set_level", logSetLevel);
 
-        LerpDlopen::resolveSym(utilHandle, "av_log_get_level", logGetLevel);
+        lerp::core::dlopen::resolveSym(utilHandle, "av_log_get_level", logGetLevel);
 
         if (!ok) {
             findEncoderByName = nullptr;
@@ -545,7 +566,7 @@ RecorderBridge::~RecorderBridge()
             hadActive = true;
             const qint64 rawPid = proc->processId();
             if (rawPid > 1 && rawPid <= static_cast<qint64>(std::numeric_limits<pid_t>::max()))
-                LerpPosix::sendSignalViaPidfd(static_cast<pid_t>(rawPid), SIGINT);
+                lerp::core::posix::sendSignalViaPidfd(static_cast<pid_t>(rawPid), SIGINT);
             if (!proc->waitForFinished(1500)) {
                 proc->terminate();
                 if (!proc->waitForFinished(500)) {
@@ -593,8 +614,8 @@ bool RecorderBridge::isValidTargetPath(const QString &targetPath)
 {
     if (targetPath.isEmpty()
         || !QDir::isAbsolutePath(targetPath)
-        || LerpPosix::hasParentTraversalSegment(targetPath)
-        || LerpDBus::hasControlChars(targetPath)
+        || lerp::core::posix::hasParentTraversalSegment(targetPath)
+        || lerp::core::dbus::hasControlChars(targetPath)
         || targetPath.contains(QChar::Null)) {
         return false;
     }
@@ -649,7 +670,7 @@ pid_t RecorderBridge::parseProcStatPpid(const QByteArray &statContent)
 bool RecorderBridge::hasCapSysAdmin(const QString &binaryPath) const
 {
     if (binaryPath.isEmpty()
-        || LerpDBus::hasControlChars(binaryPath)
+        || lerp::core::dbus::hasControlChars(binaryPath)
         || binaryPath.contains(QChar::Null)) {
         return false;
     }
@@ -794,7 +815,7 @@ int RecorderBridge::cleanupOrphans()
             continue;
         if (pid <= 1 || pid == selfPid)
             continue;
-        if (!LerpPosix::procDirOwnedByEffectiveUid(pid))
+        if (!lerp::core::posix::procDirOwnedByEffectiveUid(pid))
             continue;
 
         const QString comm = readProcComm(pid);
@@ -803,7 +824,7 @@ int RecorderBridge::cleanupOrphans()
 
         const QString statPath = QStringLiteral("/proc/")
             + QString::number(static_cast<qint64>(pid)) + QStringLiteral("/stat");
-        const auto statRaw = LerpPosix::readFileBoundedNoFollow(statPath, 4096);
+        const auto statRaw = lerp::core::posix::readFileBoundedNoFollow(statPath, 4096);
         if (!statRaw || statRaw->isEmpty())
             continue;
 
@@ -820,7 +841,7 @@ int RecorderBridge::cleanupOrphans()
         if (!isOrphan)
             continue;
 
-        if (LerpPosix::sendSignalViaPidfd(pid, SIGINT, [pid]() {
+        if (lerp::core::posix::sendSignalViaPidfd(pid, SIGINT, [pid]() {
                 return RecorderBridge::isRecorderComm(readProcComm(pid));
             })) {
             ++signaled;
@@ -844,7 +865,7 @@ bool RecorderBridge::stopRecording()
             continue;
         const pid_t pid = static_cast<pid_t>(rawPid);
         attempted.insert(pid);
-        if (LerpPosix::sendSignalViaPidfd(pid, SIGINT))
+        if (lerp::core::posix::sendSignalViaPidfd(pid, SIGINT))
             sent = true;
     }
 
@@ -881,7 +902,7 @@ bool RecorderBridge::stopRecording()
 
 void RecorderBridge::sendNotification(const QString &title, const QString &body) const
 {
-    LerpDBus::sendDesktopNotification(title, body);
+    lerp::core::dbus::sendDesktopNotification(title, body);
 }
 
 void RecorderBridge::ensureGsrFlags(const QString &gsrBin)
@@ -918,7 +939,7 @@ void RecorderBridge::stopStalePidfileProcesses(const QString &pidFile) const
         while (waitedMs < kStaleStopWaitTotalMs) {
             bool anyAlive = false;
             for (const pid_t pid : std::as_const(signaled)) {
-                if (LerpPosix::procDirOwnedByEffectiveUid(pid)
+                if (lerp::core::posix::procDirOwnedByEffectiveUid(pid)
                     && isRecorderComm(readProcComm(pid))) {
                     anyAlive = true;
                     break;
