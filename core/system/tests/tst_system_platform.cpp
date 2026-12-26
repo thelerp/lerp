@@ -129,7 +129,7 @@ void TestSystem::systemInfoHelpersAndReadOnlyQueries()
         QStringLiteral("mem"),           QStringLiteral("disk"),
         QStringLiteral("diskused"),      QStringLiteral("disksub"),
         QStringLiteral("kernel"),        QStringLiteral("hyprland"),
-        QStringLiteral("quickshell"),    QStringLiteral("osname"),
+        QStringLiteral("shell"),         QStringLiteral("osname"),
         QStringLiteral("osver"),         QStringLiteral("pretty"),
         QStringLiteral("logo"),          QStringLiteral("osid"),
         QStringLiteral("home"),          QStringLiteral("uptimeSeconds"),
@@ -141,20 +141,11 @@ void TestSystem::systemInfoHelpersAndReadOnlyQueries()
     QVERIFY(!about.value(QStringLiteral("hostname")).toString().isEmpty());
     QVERIFY(about.value(QStringLiteral("uptimeSeconds")).toLongLong() >= 0);
 
-    const QVariantMap sound = audioBridge.soundInfo();
-    QVERIFY(sound.contains(QStringLiteral("player")));
-    QVERIFY(sound.contains(QStringLiteral("pulseAvailable")));
-    QVERIFY(sound.contains(QStringLiteral("pactl")));
-    QVERIFY(sound.contains(QStringLiteral("balance")));
-    QVERIFY(sound.contains(QStringLiteral("sounds")));
-    QVERIFY(!sound.value(QStringLiteral("player")).toString().isEmpty());
-    QCOMPARE(sound.value(QStringLiteral("pulseAvailable")).typeId(), QMetaType::Bool);
-    QCOMPARE(sound.value(QStringLiteral("pactl")).toString(),
-             sound.value(QStringLiteral("pulseAvailable")).toBool() ? QStringLiteral("1")
-                                                                    : QStringLiteral("0"));
-    const double balance = sound.value(QStringLiteral("balance")).toDouble();
-    QVERIFY(balance >= -1.0 && balance <= 1.0);
-    QCOMPARE(sound.value(QStringLiteral("sounds")).typeId(), QMetaType::QVariantList);
+    const lerp::core::AudioStateInfo sound = audioBridge.soundState();
+    QVERIFY(!sound.player.isEmpty());
+    QVERIFY(sound.balance >= -1.0 && sound.balance <= 1.0);
+    QVERIFY(sound.volume >= 0.0 && sound.volume <= 1.5);
+    QVERIFY(sound.sourceVolume >= 0.0 && sound.sourceVolume <= 1.5);
 
     const QVariantMap audioA11y = audioBridge.audioA11yStatus();
     QVERIFY(audioA11y.contains(QStringLiteral("audio")));
@@ -495,33 +486,13 @@ void TestSystem::networkBridgeHelpersAndReadOnlyQueries()
     QVERIFY(!ok);
 
     NetworkBridge bridge;
-    const QVariantMap wifi = bridge.wifiState();
-    const QStringList wifiKeys = {
-        QStringLiteral("available"),        QStringLiteral("enabled"),
-        QStringLiteral("hardwareEnabled"),  QStringLiteral("device"),
-        QStringLiteral("devicePath"),       QStringLiteral("mac"),
-        QStringLiteral("permMac"),          QStringLiteral("autoconnect"),
-        QStringLiteral("active"),           QStringLiteral("ssid"),
-        QStringLiteral("activeConnection"), QStringLiteral("activeUuid"),
-        QStringLiteral("state"),            QStringLiteral("bitrate"),
-        QStringLiteral("signal"),
-    };
-    for (const QString &key : wifiKeys)
-        QVERIFY2(wifi.contains(key), qPrintable(key));
-    QCOMPARE(wifi.value(QStringLiteral("available")).typeId(), QMetaType::Bool);
-    QCOMPARE(wifi.value(QStringLiteral("enabled")).typeId(), QMetaType::Bool);
+    const lerp::core::WifiStateInfo wifi = bridge.wifiStateTyped();
+    QCOMPARE(wifi.autoconnect, wifi.available ? wifi.autoconnect : true);
 
-    const QVariantList services = bridge.services();
-    for (const QVariant &entry : services) {
-        const QVariantMap m = entry.toMap();
-        QVERIFY(m.contains(QStringLiteral("name")));
-        QVERIFY(m.contains(QStringLiteral("con")));
-        QVERIFY(m.contains(QStringLiteral("uuid")));
-        QVERIFY(m.contains(QStringLiteral("type")));
-        QVERIFY(m.contains(QStringLiteral("state")));
-        QVERIFY(m.contains(QStringLiteral("active")));
-        QVERIFY(m.contains(QStringLiteral("autoconnect")));
-        QVERIFY(m.contains(QStringLiteral("virtual")));
+    const QVector<lerp::core::NetworkServiceInfo> services = bridge.servicesTyped();
+    for (const lerp::core::NetworkServiceInfo &svc : services) {
+        QCOMPARE(svc.con, svc.name);
+        QVERIFY(!svc.state.isEmpty());
     }
 
     const QVariantList vpns = bridge.vpnList();
@@ -536,11 +507,8 @@ void TestSystem::networkBridgeHelpersAndReadOnlyQueries()
     }
 
     BluetoothBridge btBridge;
-    const QVariantMap bt = btBridge.btInfo(QStringLiteral("00:00:00:00:00:00"));
-    QVERIFY(bt.contains(QStringLiteral("available")));
-    QVERIFY(bt.contains(QStringLiteral("found")));
-    QCOMPARE(bt.value(QStringLiteral("available")).typeId(), QMetaType::Bool);
-    QCOMPARE(bt.value(QStringLiteral("found")).toBool(), false);
+    const lerp::core::BluetoothDeviceInfo bt = btBridge.btDeviceInfo(QStringLiteral("00:00:00:00:00:00"));
+    QCOMPARE(bt.found, false);
 }
 
 void TestSystem::securityValidatorsAndRejectionGuards()
@@ -715,9 +683,9 @@ void TestSystem::securityValidatorsAndRejectionGuards()
     QVERIFY(!accountsOpSpy.at(0).at(2).toString().isEmpty());
 
     // NetworkBridge validators
-    QVERIFY(LerpDBus::isValidMac(QStringLiteral("AA:BB:CC:DD:EE:FF")));
-    QVERIFY(!LerpDBus::isValidMac(QStringLiteral("AA:BB")));
-    QVERIFY(!LerpDBus::isValidMac(QStringLiteral("ZZ:00:00:00:00:00")));
+    QVERIFY(lerp::core::dbus::isValidMac(QStringLiteral("AA:BB:CC:DD:EE:FF")));
+    QVERIFY(!lerp::core::dbus::isValidMac(QStringLiteral("AA:BB")));
+    QVERIFY(!lerp::core::dbus::isValidMac(QStringLiteral("ZZ:00:00:00:00:00")));
 
     QVERIFY(NetworkBridge::isValidIfname(QStringLiteral("eth0")));
     QVERIFY(NetworkBridge::isValidIfname(QStringLiteral("wlan0.10")));

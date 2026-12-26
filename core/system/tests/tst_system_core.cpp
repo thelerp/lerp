@@ -37,7 +37,6 @@ private slots:
     void hyprlandRequestAsync();
     void processInfoRssKiB();
     void capsLockOffscreenAndMask();
-    void backdropShapeOffscreenAndProperties();
     void networkHelpersIpv4AndRfkill();
     void portalDialogsParsingAndDbus();
     void gsettingsBridgeHelpersAndStatus();
@@ -1008,57 +1007,6 @@ void TestSystem::capsLockOffscreenAndMask()
         QVERIFY(!caps.isAvailable());
         QVERIFY(!caps.isActive());
     }
-}
-
-void TestSystem::backdropShapeOffscreenAndProperties()
-{
-    BackdropShape shape;
-    if (QGuiApplication::platformName() == QLatin1String("offscreen"))
-        QVERIFY(!shape.isAvailable());
-
-    QVERIFY(shape.active());
-    QCOMPARE(shape.radius(), 0.0);
-
-    QSignalSpy activeSpy(&shape, &BackdropShape::activeChanged);
-    QSignalSpy radiusSpy(&shape, &BackdropShape::radiusChanged);
-
-    shape.setActive(false);
-    QVERIFY(!shape.active());
-    QCOMPARE(activeSpy.count(), 1);
-    shape.setActive(false);
-    QCOMPARE(activeSpy.count(), 1);
-
-    shape.setRadius(-5.0);
-    QCOMPARE(shape.radius(), 0.0);
-    QCOMPARE(radiusSpy.count(), 0);
-
-    shape.setRadius(18.5);
-    QCOMPARE(shape.radius(), 18.5);
-    QCOMPARE(radiusSpy.count(), 1);
-    shape.setRadius(18.5);
-    QCOMPARE(radiusSpy.count(), 1);
-
-    QSignalSpy variantSpy(&shape, &BackdropShape::variantChanged);
-    QSignalSpy strengthSpy(&shape, &BackdropShape::strengthChanged);
-    QCOMPARE(shape.variant(), QStringLiteral("default"));
-    QCOMPARE(shape.strength(), 1.0);
-
-    shape.setVariant(QStringLiteral("frost"));
-    QCOMPARE(shape.variant(), QStringLiteral("frost"));
-    QCOMPARE(variantSpy.count(), 1);
-    shape.setVariant(QStringLiteral("frost"));
-    QCOMPARE(variantSpy.count(), 1);
-
-    shape.setStrength(1.5);
-    QCOMPARE(shape.strength(), 1.0);
-    QCOMPARE(strengthSpy.count(), 0);
-
-    shape.setStrength(0.4);
-    QCOMPARE(shape.strength(), 0.4);
-    QCOMPARE(strengthSpy.count(), 1);
-    shape.setStrength(-0.2);
-    QCOMPARE(shape.strength(), 0.0);
-    QCOMPARE(strengthSpy.count(), 2);
 }
 
 void TestSystem::networkHelpersIpv4AndRfkill()

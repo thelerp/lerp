@@ -1539,15 +1539,15 @@ void TestSystem::powerBridgeHelpersAndMockDBus()
 
     PowerBridge bridge;
 
-    // powerProfileStatus()
-    const QVariantMap status = bridge.powerProfileStatus();
-    QCOMPARE(status.value(QStringLiteral("available")).toBool(), true);
-    QCOMPARE(status.value(QStringLiteral("activeProfile")).toString(), QStringLiteral("balanced"));
-    QCOMPARE(status.value(QStringLiteral("profiles")).toStringList(),
+    // powerProfileInfo()
+    const lerp::core::PowerProfileInfo status = bridge.powerProfileInfo();
+    QCOMPARE(status.available, true);
+    QCOMPARE(status.activeProfile, QStringLiteral("balanced"));
+    QCOMPARE(status.profiles,
              QStringList({QStringLiteral("power-saver"),
                           QStringLiteral("balanced"),
                           QStringLiteral("performance")}));
-    QCOMPARE(status.value(QStringLiteral("error")).toString(), QString());
+    QCOMPARE(status.error, QString());
 
     // setPowerProfile() invalid rejected synchronously
     QSignalSpy opSpy(&bridge, &PowerBridge::operationFinished);
@@ -1582,23 +1582,22 @@ void TestSystem::powerBridgeHelpersAndMockDBus()
     // invoked via org.freedesktop.DBus.Properties.Set; verify when populated (Qt 6.5+).
     if (lastCalledFromDBus)
         QCOMPARE(lastPolkit, true);
-    QCOMPARE(bridge.powerProfileStatus().value(QStringLiteral("activeProfile")).toString(),
+    QCOMPARE(bridge.powerProfileInfo().activeProfile,
              QStringLiteral("power-saver"));
 
-    // batteryInfo() demarshals UPower.Device.GetHistory a(udu) sorted ascending by ts
-    const QVariantMap bat = bridge.batteryInfo();
-    QCOMPARE(bat.value(QStringLiteral("present")).toBool(), true);
-    const QVariantList hist = bat.value(QStringLiteral("history")).toList();
-    QCOMPARE(hist.size(), 3);
-    QCOMPARE(hist.at(0).toMap().value(QStringLiteral("ts")).toUInt(), 100U);
-    QCOMPARE(hist.at(0).toMap().value(QStringLiteral("pct")).toDouble(), 91.0);
-    QCOMPARE(hist.at(0).toMap().value(QStringLiteral("state")).toUInt(), 2U);
-    QCOMPARE(hist.at(1).toMap().value(QStringLiteral("ts")).toUInt(), 200U);
-    QCOMPARE(hist.at(1).toMap().value(QStringLiteral("pct")).toDouble(), 86.25);
-    QCOMPARE(hist.at(1).toMap().value(QStringLiteral("state")).toUInt(), 1U);
-    QCOMPARE(hist.at(2).toMap().value(QStringLiteral("ts")).toUInt(), 300U);
-    QCOMPARE(hist.at(2).toMap().value(QStringLiteral("pct")).toDouble(), 82.5);
-    QCOMPARE(hist.at(2).toMap().value(QStringLiteral("state")).toUInt(), 2U);
+    // batteryState() demarshals UPower.Device.GetHistory a(udu) sorted ascending by ts
+    const lerp::core::BatteryInfo bat = bridge.batteryState();
+    QCOMPARE(bat.present, true);
+    QCOMPARE(bat.history.size(), 3);
+    QCOMPARE(bat.history.at(0).ts, 100U);
+    QCOMPARE(bat.history.at(0).pct, 91.0);
+    QCOMPARE(bat.history.at(0).state, 2U);
+    QCOMPARE(bat.history.at(1).ts, 200U);
+    QCOMPARE(bat.history.at(1).pct, 86.25);
+    QCOMPARE(bat.history.at(1).state, 1U);
+    QCOMPARE(bat.history.at(2).ts, 300U);
+    QCOMPARE(bat.history.at(2).pct, 82.5);
+    QCOMPARE(bat.history.at(2).state, 2U);
 
     int histCalls = 0;
     QString histType;
@@ -1609,11 +1608,11 @@ void TestSystem::powerBridgeHelpersAndMockDBus()
     QCOMPARE(histCalls, 1);
     QCOMPARE(histType, QStringLiteral("charge"));
 
-    // batteryInfo() exposes UPower.Device ChargeThreshold properties
-    QCOMPARE(bat.value(QStringLiteral("chargeThresholdSupported")).toBool(), true);
-    QCOMPARE(bat.value(QStringLiteral("chargeThresholdEnabled")).toBool(), false);
-    QCOMPARE(bat.value(QStringLiteral("chargeStartThreshold")).toInt(), 75);
-    QCOMPARE(bat.value(QStringLiteral("chargeEndThreshold")).toInt(), 80);
+    // batteryState() exposes UPower.Device ChargeThreshold properties
+    QCOMPARE(bat.chargeThresholdSupported, true);
+    QCOMPARE(bat.chargeThresholdEnabled, false);
+    QCOMPARE(bat.chargeStartThreshold, 75);
+    QCOMPARE(bat.chargeEndThreshold, 80);
 
     // setChargeThreshold(30) rejects out-of-range percentage synchronously
     QSignalSpy batSpy(&bridge, &PowerBridge::batteryChanged);
@@ -1646,7 +1645,7 @@ void TestSystem::powerBridgeHelpersAndMockDBus()
     QCOMPARE(enableCalls, 1);
     QCOMPARE(lastEnable, true);
     QCOMPARE(lastEnablePolkit, true);
-    QCOMPARE(bridge.batteryInfo().value(QStringLiteral("chargeThresholdEnabled")).toBool(), true);
+    QCOMPARE(bridge.batteryState().chargeThresholdEnabled, true);
 
     // setChargeThreshold(100) invokes EnableChargeThreshold(false) with interactive auth
     opSpy.clear();
@@ -1666,7 +1665,7 @@ void TestSystem::powerBridgeHelpersAndMockDBus()
     QCOMPARE(enableCalls, 2);
     QCOMPARE(lastEnable, false);
     QCOMPARE(lastEnablePolkit, true);
-    QCOMPARE(bridge.batteryInfo().value(QStringLiteral("chargeThresholdEnabled")).toBool(), false);
+    QCOMPARE(bridge.batteryState().chargeThresholdEnabled, false);
 }
 
 class MockFirewallDMainAdaptor : public QDBusAbstractAdaptor

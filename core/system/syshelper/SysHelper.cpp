@@ -31,7 +31,7 @@
 
 Q_LOGGING_CATEGORY(lcSysHelper, "lerp.syshelper", QtInfoMsg)
 
-namespace LerpSysHelperDetail {
+namespace detail {
 
 struct PolkitSubject
 {
@@ -78,10 +78,10 @@ const QDBusArgument &operator>>(const QDBusArgument &arg, PolkitAuthorizationRes
     return arg;
 }
 
-} // namespace LerpSysHelperDetail
+} // namespace detail
 
-Q_DECLARE_METATYPE(LerpSysHelperDetail::PolkitSubject)
-Q_DECLARE_METATYPE(LerpSysHelperDetail::PolkitAuthorizationResult)
+Q_DECLARE_METATYPE(detail::PolkitSubject)
+Q_DECLARE_METATYPE(detail::PolkitAuthorizationResult)
 
 namespace {
 
@@ -99,8 +99,8 @@ void ensurePolkitMetaTypesRegistered()
     static std::once_flag once;
     std::call_once(once, []() {
         qDBusRegisterMetaType<QMap<QString, QString>>();
-        qDBusRegisterMetaType<LerpSysHelperDetail::PolkitSubject>();
-        qDBusRegisterMetaType<LerpSysHelperDetail::PolkitAuthorizationResult>();
+        qDBusRegisterMetaType<detail::PolkitSubject>();
+        qDBusRegisterMetaType<detail::PolkitAuthorizationResult>();
     });
 }
 
@@ -494,7 +494,7 @@ bool SysHelper::checkPolkitAuth(const QString &actionId)
     if (callerService.isEmpty() || !kUniqueBusNameRe.match(callerService).hasMatch())
         return deny();
 
-    LerpSysHelperDetail::PolkitSubject subject;
+    detail::PolkitSubject subject;
     subject.kind = QStringLiteral("system-bus-name");
     subject.details.insert(QStringLiteral("name"), callerService);
 
@@ -518,10 +518,10 @@ bool SysHelper::checkPolkitAuth(const QString &actionId)
         return deny();
     }
 
-    LerpSysHelperDetail::PolkitAuthorizationResult result;
+    detail::PolkitAuthorizationResult result;
     const QVariant first = reply.arguments().constFirst();
-    if (first.userType() == qMetaTypeId<LerpSysHelperDetail::PolkitAuthorizationResult>()) {
-        result = first.value<LerpSysHelperDetail::PolkitAuthorizationResult>();
+    if (first.userType() == qMetaTypeId<detail::PolkitAuthorizationResult>()) {
+        result = first.value<detail::PolkitAuthorizationResult>();
     } else if (first.userType() == qMetaTypeId<QDBusArgument>()) {
         const QDBusArgument arg = first.value<QDBusArgument>();
         if (arg.currentType() != QDBusArgument::StructureType)

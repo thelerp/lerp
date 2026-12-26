@@ -11,7 +11,7 @@
 #include <QTemporaryDir>
 #include <QTest>
 
-// LerpPlugins.PluginScanner: the discovery contract the shell's plugin host was
+// PluginScanner: the discovery contract the shell's plugin host was
 // built on, checked against the Python helper it replaced.
 class TestPluginScanner : public QObject
 {

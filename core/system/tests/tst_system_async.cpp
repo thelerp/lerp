@@ -5,150 +5,9 @@ class TestSystem : public QObject
     Q_OBJECT
 
 private slots:
-    void keyedListModelSurgicalDiff();
     void asyncRunnerGenerationCancellation();
     void asyncRefreshAndReactiveModels();
 };
-
-void TestSystem::keyedListModelSurgicalDiff()
-{
-    KeyedListModel model(QStringLiteral("id"));
-    QCOMPARE(model.rowCount(), 0);
-    QCOMPARE(model.property("count").toInt(), 0);
-    QCOMPARE(model.roleNames().value(KeyedListModel::EntryRole), QByteArrayLiteral("modelData"));
-    QCOMPARE(model.roleNames().value(KeyedListModel::KeyRole), QByteArrayLiteral("itemKey"));
-
-    QSignalSpy insertedSpy(&model, &QAbstractItemModel::rowsInserted);
-    QSignalSpy removedSpy(&model, &QAbstractItemModel::rowsRemoved);
-    QSignalSpy movedSpy(&model, &QAbstractItemModel::rowsMoved);
-    QSignalSpy dataSpy(&model, &QAbstractItemModel::dataChanged);
-    QSignalSpy resetSpy(&model, &QAbstractItemModel::modelReset);
-    QSignalSpy countSpy(&model, &KeyedListModel::countChanged);
-
-    auto clearSpies = [&]() {
-        insertedSpy.clear();
-        removedSpy.clear();
-        movedSpy.clear();
-        dataSpy.clear();
-        resetSpy.clear();
-        countSpy.clear();
-    };
-
-    auto makeItem = [](const QString &id, const QString &label, int val) -> QVariantMap {
-        return QVariantMap{
-            {QStringLiteral("id"), id},
-            {QStringLiteral("label"), label},
-            {QStringLiteral("val"), val},
-        };
-    };
-
-    const QVariantMap itemA = makeItem(QStringLiteral("a"), QStringLiteral("Alpha"), 1);
-    const QVariantMap itemB = makeItem(QStringLiteral("b"), QStringLiteral("Beta"), 2);
-    const QVariantMap itemC = makeItem(QStringLiteral("c"), QStringLiteral("Gamma"), 3);
-
-    // 1. Initial populate [a, b, c]
-    model.update(QVariantList{itemA, itemB, itemC});
-    QCOMPARE(model.rowCount(), 3);
-    QCOMPARE(model.property("count").toInt(), 3);
-    QCOMPARE(insertedSpy.count(), 3);
-    QCOMPARE(insertedSpy.at(0).at(1).toInt(), 0);
-    QCOMPARE(insertedSpy.at(0).at(2).toInt(), 0);
-    QCOMPARE(insertedSpy.at(1).at(1).toInt(), 1);
-    QCOMPARE(insertedSpy.at(1).at(2).toInt(), 1);
-    QCOMPARE(insertedSpy.at(2).at(1).toInt(), 2);
-    QCOMPARE(insertedSpy.at(2).at(2).toInt(), 2);
-    QCOMPARE(removedSpy.count(), 0);
-    QCOMPARE(movedSpy.count(), 0);
-    QCOMPARE(dataSpy.count(), 0);
-    QCOMPARE(resetSpy.count(), 0);
-    QCOMPARE(countSpy.count(), 1);
-
-    QCOMPARE(model.get(0), itemA);
-    QCOMPARE(model.get(1), itemB);
-    QCOMPARE(model.get(2), itemC);
-    QCOMPARE(model.get(-1), QVariantMap());
-    QCOMPARE(model.get(3), QVariantMap());
-    QCOMPARE(model.data(model.index(0), KeyedListModel::EntryRole).toMap(), itemA);
-    QCOMPARE(model.data(model.index(1), Qt::DisplayRole).toMap(), itemB);
-    QCOMPARE(model.data(model.index(2), KeyedListModel::KeyRole).toString(), QStringLiteral("c"));
-    QVERIFY(!model.data(model.index(3), KeyedListModel::EntryRole).isValid());
-    QCOMPARE(model.toVariantList(), (QVariantList{itemA, itemB, itemC}));
-
-    // 2. In-place update on b only -> dataChanged ONLY for row 1
-    clearSpies();
-    const QVariantMap itemB2 = makeItem(QStringLiteral("b"), QStringLiteral("Beta-Updated"), 20);
-    model.update(QVariantList{itemA, itemB2, itemC});
-    QCOMPARE(dataSpy.count(), 1);
-    QCOMPARE(dataSpy.at(0).at(0).value<QModelIndex>().row(), 1);
-    QCOMPARE(dataSpy.at(0).at(1).value<QModelIndex>().row(), 1);
-    QCOMPARE(dataSpy.at(0).at(2).value<QList<int>>(), QList<int>{KeyedListModel::EntryRole});
-    QCOMPARE(insertedSpy.count(), 0);
-    QCOMPARE(removedSpy.count(), 0);
-    QCOMPARE(movedSpy.count(), 0);
-    QCOMPARE(resetSpy.count(), 0);
-    QCOMPARE(countSpy.count(), 0);
-    QCOMPARE(model.get(1), itemB2);
-
-    // 3. Reorder [c, a, b2] -> rowsMoved emitted, zero inserts/removes/resets
-    clearSpies();
-    model.update(QVariantList{itemC, itemA, itemB2});
-    QCOMPARE(movedSpy.count(), 1);
-    QCOMPARE(movedSpy.at(0).at(1).toInt(), 2);
-    QCOMPARE(movedSpy.at(0).at(2).toInt(), 2);
-    QCOMPARE(movedSpy.at(0).at(4).toInt(), 0);
-    QCOMPARE(insertedSpy.count(), 0);
-    QCOMPARE(removedSpy.count(), 0);
-    QCOMPARE(dataSpy.count(), 0);
-    QCOMPARE(resetSpy.count(), 0);
-    QCOMPARE(countSpy.count(), 0);
-    QCOMPARE(model.get(0), itemC);
-    QCOMPARE(model.get(1), itemA);
-    QCOMPARE(model.get(2), itemB2);
-
-    // 4. Mixed remove (a) + insert (d) + update (b2 -> b3): [c, d, b3]
-    clearSpies();
-    const QVariantMap itemD = makeItem(QStringLiteral("d"), QStringLiteral("Delta"), 4);
-    const QVariantMap itemB3 = makeItem(QStringLiteral("b"), QStringLiteral("Beta-Final"), 200);
-    model.update(QVariantList{itemC, itemD, itemB3});
-    QCOMPARE(model.rowCount(), 3);
-    QCOMPARE(removedSpy.count(), 1);
-    QCOMPARE(removedSpy.at(0).at(1).toInt(), 1);
-    QCOMPARE(removedSpy.at(0).at(2).toInt(), 1);
-    QCOMPARE(insertedSpy.count(), 1);
-    QCOMPARE(insertedSpy.at(0).at(1).toInt(), 1);
-    QCOMPARE(insertedSpy.at(0).at(2).toInt(), 1);
-    QCOMPARE(dataSpy.count(), 1);
-    QCOMPARE(dataSpy.at(0).at(0).value<QModelIndex>().row(), 2);
-    QCOMPARE(dataSpy.at(0).at(1).value<QModelIndex>().row(), 2);
-    QCOMPARE(movedSpy.count(), 0);
-    QCOMPARE(resetSpy.count(), 0);
-    QCOMPARE(countSpy.count(), 0);
-    QCOMPARE(model.get(0), itemC);
-    QCOMPARE(model.get(1), itemD);
-    QCOMPARE(model.get(2), itemB3);
-
-    // 5. No-op update with identical list -> zero signals emitted
-    clearSpies();
-    model.update(QVariantList{itemC, itemD, itemB3});
-    QCOMPARE(insertedSpy.count(), 0);
-    QCOMPARE(removedSpy.count(), 0);
-    QCOMPARE(movedSpy.count(), 0);
-    QCOMPARE(dataSpy.count(), 0);
-    QCOMPARE(resetSpy.count(), 0);
-    QCOMPARE(countSpy.count(), 0);
-
-    // 6. Clear to empty [] -> rowsRemoved (0..2), count == 0, modelReset == 0
-    clearSpies();
-    model.update(QVariantList{});
-    QCOMPARE(model.rowCount(), 0);
-    QCOMPARE(model.property("count").toInt(), 0);
-    QCOMPARE(removedSpy.count(), 3);
-    QCOMPARE(insertedSpy.count(), 0);
-    QCOMPARE(movedSpy.count(), 0);
-    QCOMPARE(dataSpy.count(), 0);
-    QCOMPARE(resetSpy.count(), 0);
-    QCOMPARE(countSpy.count(), 1);
-}
 
 void TestSystem::asyncRunnerGenerationCancellation()
 {
@@ -223,7 +82,7 @@ void TestSystem::asyncRunnerGenerationCancellation()
     // 1. Single task runs off-thread and delivers callback on owner's thread
     {
         QObject owner;
-        LerpAsync::Runner runner(&owner);
+        lerp::core::async::Runner runner(&owner);
 
         bool done = false;
         int value = 0;
@@ -252,7 +111,7 @@ void TestSystem::asyncRunnerGenerationCancellation()
     // 2. Superseding task on same slot drops slow stale result
     {
         QObject owner;
-        LerpAsync::Runner runner(&owner);
+        lerp::core::async::Runner runner(&owner);
 
         auto slowGate = std::make_shared<Gate>();
         QList<int> received;
@@ -287,7 +146,7 @@ void TestSystem::asyncRunnerGenerationCancellation()
     // 3. cancel("slot") and cancelAll() drop in-flight callbacks cleanly
     {
         QObject owner;
-        LerpAsync::Runner runner(&owner);
+        lerp::core::async::Runner runner(&owner);
 
         auto gateA = std::make_shared<Gate>();
         int callbackA = 0;
@@ -346,7 +205,7 @@ void TestSystem::asyncRunnerGenerationCancellation()
     {
         struct AsyncOwner : QObject
         {
-            LerpAsync::Runner runner{this};
+            lerp::core::async::Runner runner{this};
         };
 
         auto gateD = std::make_shared<Gate>();
@@ -474,13 +333,13 @@ void TestSystem::asyncRefreshAndReactiveModels()
         PowerBridge bridge;
         const QThread *batThread = nullptr;
         const QThread *profThread = nullptr;
-        connect(&bridge, &PowerBridge::batteryReady, this,
-                [&](const QVariantMap &) { batThread = QThread::currentThread(); });
-        connect(&bridge, &PowerBridge::powerProfileReady, this,
-                [&](const QVariantMap &) { profThread = QThread::currentThread(); });
+        connect(&bridge, &PowerBridge::batteryStateReady, this,
+                [&](const lerp::core::BatteryInfo &) { batThread = QThread::currentThread(); });
+        connect(&bridge, &PowerBridge::powerProfileInfoReady, this,
+                [&](const lerp::core::PowerProfileInfo &) { profThread = QThread::currentThread(); });
 
-        QSignalSpy batSpy(&bridge, &PowerBridge::batteryReady);
-        QSignalSpy profSpy(&bridge, &PowerBridge::powerProfileReady);
+        QSignalSpy batSpy(&bridge, &PowerBridge::batteryStateReady);
+        QSignalSpy profSpy(&bridge, &PowerBridge::powerProfileInfoReady);
 
         bridge.refreshBattery();
         bridge.refreshPowerProfile();
@@ -489,17 +348,13 @@ void TestSystem::asyncRefreshAndReactiveModels()
         QTRY_COMPARE_WITH_TIMEOUT(profSpy.count(), 1, 5000);
         QCOMPARE(batThread, guiThread);
         QCOMPARE(profThread, guiThread);
-        QVERIFY(batSpy.at(0).at(0).toMap().contains(QStringLiteral("present")));
-        QVERIFY(profSpy.at(0).at(0).toMap().contains(QStringLiteral("available")));
 
         bridge.cancelPending();
     }
 
-    // 3. PrintersBridge async refresh + queuesModel
+    // 3. PrintersBridge async refresh
     {
         PrintersBridge bridge;
-        auto *queuesModel = qobject_cast<KeyedListModel *>(bridge.queuesModel());
-        QVERIFY(queuesModel != nullptr);
 
         const QThread *statusThread = nullptr;
         connect(&bridge, &PrintersBridge::statusReady, this,
@@ -511,16 +366,13 @@ void TestSystem::asyncRefreshAndReactiveModels()
         QCOMPARE(statusThread, guiThread);
         const QVariantMap st = statusSpy.at(0).at(0).toMap();
         QVERIFY(st.contains(QStringLiteral("queues")));
-        QCOMPARE(queuesModel->rowCount(), st.value(QStringLiteral("queues")).toList().size());
 
         bridge.cancelPending();
     }
 
-    // 4. AccountsBridge async refresh + usersModel
+    // 4. AccountsBridge async refresh
     {
         AccountsBridge bridge;
-        auto *usersModel = qobject_cast<KeyedListModel *>(bridge.usersModel());
-        QVERIFY(usersModel != nullptr);
 
         const QThread *usersThread = nullptr;
         connect(&bridge, &AccountsBridge::usersReady, this,
@@ -534,10 +386,6 @@ void TestSystem::asyncRefreshAndReactiveModels()
         QVERIFY(info.contains(QStringLiteral("users")));
         const QVariantList users = info.value(QStringLiteral("users")).toList();
         QCOMPARE(users.size(), 2);
-        QCOMPARE(usersModel->rowCount(), users.size());
-        QCOMPARE(usersModel->toVariantList(), users);
-        QCOMPARE(usersModel->data(usersModel->index(0), KeyedListModel::KeyRole).toString(),
-                 users.at(0).toMap().value(QStringLiteral("uid")).toString());
 
         bridge.cancelPending();
     }
@@ -608,11 +456,9 @@ void TestSystem::asyncRefreshAndReactiveModels()
         QCOMPARE(cancelUnitSpy.count(), 0);
     }
 
-    // 6. UDisks2Bridge async refreshes (volumes + diskSummary) + volumesModel
+    // 6. UDisks2Bridge async refreshes (volumes + diskSummary)
     {
         UDisks2Bridge bridge;
-        auto *volumesModel = qobject_cast<KeyedListModel *>(bridge.volumesModel());
-        QVERIFY(volumesModel != nullptr);
 
         const QThread *volThread = nullptr;
         const QThread *diskThread = nullptr;
@@ -629,7 +475,6 @@ void TestSystem::asyncRefreshAndReactiveModels()
         QTRY_COMPARE_WITH_TIMEOUT(diskSpy.count(), 1, 5000);
         QCOMPARE(volThread, guiThread);
         QCOMPARE(diskThread, guiThread);
-        QCOMPARE(volumesModel->rowCount(), volSpy.at(0).at(0).toList().size());
         const QVariantMap disk = diskSpy.at(0).at(0).toMap();
         QCOMPARE(disk.value(QStringLiteral("mount")).toString(), QStringLiteral("/"));
         QVERIFY(disk.contains(QStringLiteral("total")));
@@ -646,16 +491,10 @@ void TestSystem::asyncRefreshAndReactiveModels()
         QCOMPARE(cancelDiskSpy.count(), 0);
     }
 
-    // 7. NetworkBridge async refreshes + wifiModel / servicesModel / vpnModel
+    // 7. NetworkBridge async refreshes
     {
         NetworkBridge bridge;
         BluetoothBridge btBridge;
-        auto *wifiModel = qobject_cast<KeyedListModel *>(bridge.wifiModel());
-        auto *servicesModel = qobject_cast<KeyedListModel *>(bridge.servicesModel());
-        auto *vpnModel = qobject_cast<KeyedListModel *>(bridge.vpnModel());
-        QVERIFY(wifiModel != nullptr);
-        QVERIFY(servicesModel != nullptr);
-        QVERIFY(vpnModel != nullptr);
 
         const QThread *wsThread = nullptr;
         const QThread *advThread = nullptr;
@@ -665,31 +504,31 @@ void TestSystem::asyncRefreshAndReactiveModels()
         const QThread *vdThread = nullptr;
         const QThread *apThread = nullptr;
         const QThread *btThread = nullptr;
-        connect(&bridge, &NetworkBridge::wifiStateReady, this,
-                [&](const QVariantMap &) { wsThread = QThread::currentThread(); });
+        connect(&bridge, &NetworkBridge::wifiStateInfoReady, this,
+                [&](const lerp::core::WifiStateInfo &) { wsThread = QThread::currentThread(); });
         connect(&bridge, &NetworkBridge::wifiAdvancedReady, this,
                 [&](const QVariantMap &) { advThread = QThread::currentThread(); });
         connect(&bridge, &NetworkBridge::wifiDetailsReady, this,
                 [&](const QString &, const QVariantMap &) { wdThread = QThread::currentThread(); });
-        connect(&bridge, &NetworkBridge::servicesReady, this,
-                [&](const QVariantList &) { svcThread = QThread::currentThread(); });
+        connect(&bridge, &NetworkBridge::servicesInfoReady, this,
+                [&](const QVector<lerp::core::NetworkServiceInfo> &) { svcThread = QThread::currentThread(); });
         connect(&bridge, &NetworkBridge::vpnListReady, this,
                 [&](const QVariantList &) { vpnThread = QThread::currentThread(); });
         connect(&bridge, &NetworkBridge::vpnDetailsReady, this,
                 [&](const QString &, const QVariantMap &) { vdThread = QThread::currentThread(); });
-        connect(&bridge, &NetworkBridge::wifiAccessPointsReady, this,
-                [&](const QVariantList &) { apThread = QThread::currentThread(); });
-        connect(&btBridge, &BluetoothBridge::btInfoReady, this,
-                [&](const QString &, const QVariantMap &) { btThread = QThread::currentThread(); });
+        connect(&bridge, &NetworkBridge::wifiAccessPointsInfoReady, this,
+                [&](const QVector<lerp::core::WifiAccessPointInfo> &) { apThread = QThread::currentThread(); });
+        connect(&btBridge, &BluetoothBridge::btDeviceInfoReady, this,
+                [&](const QString &, const lerp::core::BluetoothDeviceInfo &) { btThread = QThread::currentThread(); });
 
-        QSignalSpy wsSpy(&bridge, &NetworkBridge::wifiStateReady);
+        QSignalSpy wsSpy(&bridge, &NetworkBridge::wifiStateInfoReady);
         QSignalSpy advSpy(&bridge, &NetworkBridge::wifiAdvancedReady);
         QSignalSpy wdSpy(&bridge, &NetworkBridge::wifiDetailsReady);
-        QSignalSpy svcSpy(&bridge, &NetworkBridge::servicesReady);
+        QSignalSpy svcSpy(&bridge, &NetworkBridge::servicesInfoReady);
         QSignalSpy vpnSpy(&bridge, &NetworkBridge::vpnListReady);
         QSignalSpy vdSpy(&bridge, &NetworkBridge::vpnDetailsReady);
-        QSignalSpy apSpy(&bridge, &NetworkBridge::wifiAccessPointsReady);
-        QSignalSpy btSpy(&btBridge, &BluetoothBridge::btInfoReady);
+        QSignalSpy apSpy(&bridge, &NetworkBridge::wifiAccessPointsInfoReady);
+        QSignalSpy btSpy(&btBridge, &BluetoothBridge::btDeviceInfoReady);
 
         bridge.refreshWifiState();
         bridge.refreshWifiAdvanced();
@@ -722,9 +561,6 @@ void TestSystem::asyncRefreshAndReactiveModels()
         QCOMPARE(vdSpy.at(0).at(0).toString(), QStringLiteral("CorpVPN"));
         QCOMPARE(btSpy.at(0).at(0).toString(), QStringLiteral("AA:BB:CC:DD:EE:FF"));
         QVERIFY(advSpy.at(0).at(0).toMap().contains(QStringLiteral("available")));
-        QCOMPARE(wifiModel->rowCount(), apSpy.at(0).at(0).toList().size());
-        QCOMPARE(servicesModel->rowCount(), svcSpy.at(0).at(0).toList().size());
-        QCOMPARE(vpnModel->rowCount(), vpnSpy.at(0).at(0).toList().size());
 
         bridge.cancelPending();
 
@@ -733,7 +569,7 @@ void TestSystem::asyncRefreshAndReactiveModels()
         QSignalSpy cancelAdvSpy(&cancelBridge, &NetworkBridge::wifiAdvancedReady);
         QSignalSpy cancelWdSpy(&cancelBridge, &NetworkBridge::wifiDetailsReady);
         QSignalSpy cancelVdSpy(&cancelBridge, &NetworkBridge::vpnDetailsReady);
-        QSignalSpy cancelBtSpy(&cancelBtBridge, &BluetoothBridge::btInfoReady);
+        QSignalSpy cancelBtSpy(&cancelBtBridge, &BluetoothBridge::btDeviceInfoReady);
         cancelBridge.refreshWifiAdvanced();
         cancelBridge.refreshWifiDetails(QStringLiteral("ActiveNet"));
         cancelBridge.refreshVpnDetails(QStringLiteral("CorpVPN"));
@@ -748,7 +584,7 @@ void TestSystem::asyncRefreshAndReactiveModels()
         QCOMPARE(cancelBtSpy.count(), 0);
     }
 
-    // 8. ClipboardBridge::entriesModel stays surgically in sync on load, remove, prune, and wipe
+    // 8. ClipboardBridge history load, remove, prune, and wipe
     {
         QTemporaryDir clipDir;
         QVERIFY(clipDir.isValid());
@@ -783,59 +619,14 @@ void TestSystem::asyncRefreshAndReactiveModels()
 
         ClipboardBridge clip;
         auto stopClip = qScopeGuard([&]() { clip.stop(); });
-        auto *model = qobject_cast<KeyedListModel *>(clip.entriesModel());
-        QVERIFY(model != nullptr);
-        QCOMPARE(model->rowCount(), 0);
-
-        QSignalSpy insertedSpy(model, &QAbstractItemModel::rowsInserted);
-        QSignalSpy removedSpy(model, &QAbstractItemModel::rowsRemoved);
-        QSignalSpy resetSpy(model, &QAbstractItemModel::modelReset);
-
-        auto verifyInSync = [&]() {
-            const QVariantList list = clip.entries();
-            QCOMPARE(model->rowCount(), list.size());
-            QCOMPARE(model->toVariantList(), list);
-            for (int i = 0; i < list.size(); ++i) {
-                const QVariantMap item = list.at(i).toMap();
-                QCOMPARE(model->get(i), item);
-                QCOMPARE(model->data(model->index(i), KeyedListModel::KeyRole).toString(),
-                         item.value(QStringLiteral("id")).toString());
-            }
-        };
-
         clip.start(clipDir.path());
-        verifyInSync();
-        QCOMPARE(model->rowCount(), 3);
-        QCOMPARE(insertedSpy.count(), 3);
-        QCOMPARE(resetSpy.count(), 0);
-
-        // Remove middle item (id 2) -> surgical single-row removal
-        insertedSpy.clear();
-        removedSpy.clear();
+        QCOMPARE(clip.entries().size(), 3);
         QVERIFY(clip.removeEntry(2));
-        verifyInSync();
-        QCOMPARE(model->rowCount(), 2);
-        QCOMPARE(removedSpy.count(), 1);
-        QCOMPARE(removedSpy.at(0).at(1).toInt(), 1);
-        QCOMPARE(removedSpy.at(0).at(2).toInt(), 1);
-        QCOMPARE(insertedSpy.count(), 0);
-        QCOMPARE(resetSpy.count(), 0);
-
-        // Prune via setMaxEntries(1) -> surgical single-row removal of oldest entry
-        removedSpy.clear();
+        QCOMPARE(clip.entries().size(), 2);
         clip.setMaxEntries(1);
-        verifyInSync();
-        QCOMPARE(model->rowCount(), 1);
-        QCOMPARE(removedSpy.count(), 1);
-        QCOMPARE(resetSpy.count(), 0);
-
-        // Wipe -> surgical removal to empty
-        removedSpy.clear();
+        QCOMPARE(clip.entries().size(), 1);
         clip.wipe();
-        verifyInSync();
-        QCOMPARE(model->rowCount(), 0);
-        QCOMPARE(removedSpy.count(), 1);
-        QCOMPARE(resetSpy.count(), 0);
+        QCOMPARE(clip.entries().size(), 0);
     }
 
     // 9. Mock D-Bus services: reactive usersModel / servicesModel / vpnModel + detail/unit/timezone async queries
@@ -1088,20 +879,13 @@ void TestSystem::asyncRefreshAndReactiveModels()
             QMetaObject::invokeMethod(server.accounts, std::move(fn), Qt::BlockingQueuedConnection);
         };
 
-        // AccountsBridge::usersModel() stays in sync with usersInfo()["users"] and refreshUsers()
+        // AccountsBridge::usersInfo() and refreshUsers()
         {
             AccountsBridge accountsBridge;
-            auto *usersModel = qobject_cast<KeyedListModel *>(accountsBridge.usersModel());
-            QVERIFY(usersModel != nullptr);
-
             const QVariantMap syncInfo = accountsBridge.usersInfo();
             QCOMPARE(syncInfo.value(QStringLiteral("accountsServiceAvailable")).toBool(), true);
             const QVariantList syncUsers = syncInfo.value(QStringLiteral("users")).toList();
             QCOMPARE(syncUsers.size(), 2);
-            QCOMPARE(usersModel->rowCount(), 2);
-            QCOMPARE(usersModel->toVariantList(), syncUsers);
-            QCOMPARE(usersModel->data(usersModel->index(0), KeyedListModel::KeyRole).toString(),
-                     syncUsers.at(0).toMap().value(QStringLiteral("uid")).toString());
 
             mutateServer([&]() {
                 server.accounts->cachedUsers = {
@@ -1115,35 +899,21 @@ void TestSystem::asyncRefreshAndReactiveModels()
             const QVariantList updatedUsers =
                 usersReadySpy.at(0).at(0).toMap().value(QStringLiteral("users")).toList();
             QCOMPARE(updatedUsers.size(), 1);
-            QCOMPARE(usersModel->rowCount(), 1);
-            QCOMPARE(usersModel->toVariantList(), updatedUsers);
-            QCOMPARE(usersModel->get(0).value(QStringLiteral("user")).toString(),
+            QCOMPARE(updatedUsers.at(0).toMap().value(QStringLiteral("user")).toString(),
                      QStringLiteral("alice"));
         }
 
-        // NetworkBridge::servicesModel() & vpnModel() + wifiAdvanced / wifiDetails / vpnDetails
-        // BluetoothBridge::btInfo() against the same mock BlueZ service.
+        // NetworkBridge typed queries + wifiAdvanced / wifiDetails / vpnDetails
+        // BluetoothBridge::btDeviceInfo() against the same mock BlueZ service.
         {
             NetworkBridge netBridge;
             BluetoothBridge btBridge;
-            auto *servicesModel = qobject_cast<KeyedListModel *>(netBridge.servicesModel());
-            auto *vpnModel = qobject_cast<KeyedListModel *>(netBridge.vpnModel());
-            QVERIFY(servicesModel != nullptr);
-            QVERIFY(vpnModel != nullptr);
 
-            const QVariantList syncServices = netBridge.services();
+            const QVector<lerp::core::NetworkServiceInfo> syncServices = netBridge.servicesTyped();
             QCOMPARE(syncServices.size(), 2);
-            QCOMPARE(servicesModel->rowCount(), 2);
-            QCOMPARE(servicesModel->toVariantList(), syncServices);
-            QCOMPARE(servicesModel->data(servicesModel->index(0), KeyedListModel::KeyRole).toString(),
-                     syncServices.at(0).toMap().value(QStringLiteral("uuid")).toString());
 
             const QVariantList syncVpns = netBridge.vpnList();
             QCOMPARE(syncVpns.size(), 2);
-            QCOMPARE(vpnModel->rowCount(), 2);
-            QCOMPARE(vpnModel->toVariantList(), syncVpns);
-            QCOMPARE(vpnModel->data(vpnModel->index(0), KeyedListModel::KeyRole).toString(),
-                     syncVpns.at(0).toMap().value(QStringLiteral("uuid")).toString());
 
             mutateServer([&]() {
                 server.nmSettings->connections = {
@@ -1152,12 +922,12 @@ void TestSystem::asyncRefreshAndReactiveModels()
                 };
             });
 
-            QSignalSpy svcReadySpy(&netBridge, &NetworkBridge::servicesReady);
+            QSignalSpy svcReadySpy(&netBridge, &NetworkBridge::servicesInfoReady);
             QSignalSpy vpnReadySpy(&netBridge, &NetworkBridge::vpnListReady);
             QSignalSpy advReadySpy(&netBridge, &NetworkBridge::wifiAdvancedReady);
             QSignalSpy wdReadySpy(&netBridge, &NetworkBridge::wifiDetailsReady);
             QSignalSpy vdReadySpy(&netBridge, &NetworkBridge::vpnDetailsReady);
-            QSignalSpy btReadySpy(&btBridge, &BluetoothBridge::btInfoReady);
+            QSignalSpy btReadySpy(&btBridge, &BluetoothBridge::btDeviceInfoReady);
 
             netBridge.refreshServices();
             netBridge.refreshVpnList();
@@ -1173,14 +943,14 @@ void TestSystem::asyncRefreshAndReactiveModels()
             QTRY_COMPARE_WITH_TIMEOUT(vdReadySpy.count(), 1, 5000);
             QTRY_COMPARE_WITH_TIMEOUT(btReadySpy.count(), 1, 5000);
 
-            QCOMPARE(servicesModel->rowCount(), 1);
-            QCOMPARE(servicesModel->toVariantList(), svcReadySpy.at(0).at(0).toList());
-            QCOMPARE(servicesModel->get(0).value(QStringLiteral("name")).toString(),
-                     QStringLiteral("Wired"));
+            const auto updatedServices =
+                svcReadySpy.at(0).at(0).value<QVector<lerp::core::NetworkServiceInfo>>();
+            QCOMPARE(updatedServices.size(), 1);
+            QCOMPARE(updatedServices.at(0).name, QStringLiteral("Wired"));
 
-            QCOMPARE(vpnModel->rowCount(), 1);
-            QCOMPARE(vpnModel->toVariantList(), vpnReadySpy.at(0).at(0).toList());
-            QCOMPARE(vpnModel->get(0).value(QStringLiteral("name")).toString(),
+            const QVariantList updatedVpns = vpnReadySpy.at(0).at(0).toList();
+            QCOMPARE(updatedVpns.size(), 1);
+            QCOMPARE(updatedVpns.at(0).toMap().value(QStringLiteral("name")).toString(),
                      QStringLiteral("CorpVPN"));
 
             QCOMPARE(advReadySpy.at(0).at(0).toMap().value(QStringLiteral("available")).toBool(), true);
@@ -1189,11 +959,11 @@ void TestSystem::asyncRefreshAndReactiveModels()
             QCOMPARE(vpnDet.value(QStringLiteral("available")).toBool(), true);
             QCOMPARE(vpnDet.value(QStringLiteral("found")).toBool(), true);
             QCOMPARE(vpnDet.value(QStringLiteral("name")).toString(), QStringLiteral("CorpVPN"));
-            const QVariantMap btDet = btReadySpy.at(0).at(1).toMap();
-            QCOMPARE(btDet.value(QStringLiteral("available")).toBool(), true);
-            QCOMPARE(btDet.value(QStringLiteral("found")).toBool(), true);
-            QCOMPARE(btDet.value(QStringLiteral("name")).toString(), QStringLiteral("MockHeadphones"));
-            QCOMPARE(btDet.value(QStringLiteral("battery")).toInt(), 85);
+            const auto btDet = btReadySpy.at(0).at(1).value<lerp::core::BluetoothDeviceInfo>();
+            QCOMPARE(btDet.available, true);
+            QCOMPARE(btDet.found, true);
+            QCOMPARE(btDet.name, QStringLiteral("MockHeadphones"));
+            QCOMPARE(btDet.battery, 85);
         }
 
         // SystemdBridge::refreshUnitStatus() & refreshTimezones() against mock systemd1 / timedate1
@@ -1233,15 +1003,15 @@ void TestSystem::asyncRefreshAndReactiveModels()
         const QThread *xkbThread = nullptr;
         connect(&info, &SystemInfo::aboutInfoReady, this,
                 [&](const QVariantMap &) { aboutThread = QThread::currentThread(); });
-        connect(&audioInfo, &AudioBridge::soundInfoReady, this,
-                [&](const QVariantMap &) { soundThread = QThread::currentThread(); });
+        connect(&audioInfo, &AudioBridge::soundStateReady, this,
+                [&](const lerp::core::AudioStateInfo &) { soundThread = QThread::currentThread(); });
         connect(&audioInfo, &AudioBridge::audioA11yStatusReady, this,
                 [&](const QVariantMap &) { a11yThread = QThread::currentThread(); });
         connect(&info, &SystemInfo::xkbLayoutsReady, this,
                 [&](const QVariantList &) { xkbThread = QThread::currentThread(); });
 
         QSignalSpy aboutSpy(&info, &SystemInfo::aboutInfoReady);
-        QSignalSpy soundSpy(&audioInfo, &AudioBridge::soundInfoReady);
+        QSignalSpy soundSpy(&audioInfo, &AudioBridge::soundStateReady);
         QSignalSpy a11ySpy(&audioInfo, &AudioBridge::audioA11yStatusReady);
         QSignalSpy xkbSpy(&info, &SystemInfo::xkbLayoutsReady);
 
@@ -1260,7 +1030,7 @@ void TestSystem::asyncRefreshAndReactiveModels()
         QCOMPARE(a11yThread, guiThread);
         QCOMPARE(xkbThread, guiThread);
         QVERIFY(aboutSpy.at(0).at(0).toMap().contains(QStringLiteral("osname")));
-        QVERIFY(soundSpy.at(0).at(0).toMap().contains(QStringLiteral("pulseAvailable")));
+        QVERIFY(!soundSpy.at(0).at(0).value<lerp::core::AudioStateInfo>().player.isEmpty());
         QVERIFY(a11ySpy.at(0).at(0).toMap().contains(QStringLiteral("audioAvailable")));
         QVERIFY(!xkbSpy.at(0).at(0).toList().isEmpty());
 
@@ -1270,7 +1040,7 @@ void TestSystem::asyncRefreshAndReactiveModels()
         SystemInfo cancelInfo;
         AudioBridge cancelAudio;
         QSignalSpy cancelAbout(&cancelInfo, &SystemInfo::aboutInfoReady);
-        QSignalSpy cancelSound(&cancelAudio, &AudioBridge::soundInfoReady);
+        QSignalSpy cancelSound(&cancelAudio, &AudioBridge::soundStateReady);
         QSignalSpy cancelA11y(&cancelAudio, &AudioBridge::audioA11yStatusReady);
         QSignalSpy cancelXkb(&cancelInfo, &SystemInfo::xkbLayoutsReady);
         cancelInfo.refreshAboutInfo();

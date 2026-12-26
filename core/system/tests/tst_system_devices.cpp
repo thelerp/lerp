@@ -292,51 +292,51 @@ void TestSystem::networkBridgeWifiMockDBus()
     ScopedEnvVar envNmSvc("LERP_NM_SERVICE", nmSvc.toUtf8());
 
     NetworkBridge bridge;
-    const QVariantList aps = bridge.wifiAccessPoints();
+    const QVector<lerp::core::WifiAccessPointInfo> aps = bridge.wifiAccessPointsTyped();
     QCOMPARE(aps.size(), 6);
 
-    const QVariantMap first = aps.at(0).toMap();
-    QCOMPARE(first.value(QStringLiteral("ssid")).toString(), QStringLiteral("ActiveNet"));
-    QCOMPARE(first.value(QStringLiteral("active")).toBool(), true);
-    QCOMPARE(first.value(QStringLiteral("known")).toBool(), true);
-    QCOMPARE(first.value(QStringLiteral("signal")).toInt(), 55);
+    const lerp::core::WifiAccessPointInfo &first = aps.at(0);
+    QCOMPARE(first.ssid, QStringLiteral("ActiveNet"));
+    QCOMPARE(first.active, true);
+    QCOMPARE(first.known, true);
+    QCOMPARE(first.signal, 55);
 
-    const QVariantMap second = aps.at(1).toMap();
-    QCOMPARE(second.value(QStringLiteral("ssid")).toString(), QStringLiteral("TestNet"));
-    QCOMPARE(second.value(QStringLiteral("active")).toBool(), false);
-    QCOMPARE(second.value(QStringLiteral("known")).toBool(), false);
-    QCOMPARE(second.value(QStringLiteral("signal")).toInt(), 88);
-    QCOMPARE(second.value(QStringLiteral("bssid")).toString(), QStringLiteral("22:22:22:22:22:02"));
-    QCOMPARE(second.value(QStringLiteral("apPath")).toString(), ap3Path);
-    QCOMPARE(second.value(QStringLiteral("security")).toString(), QStringLiteral("WPA3 Personal"));
-    QCOMPARE(second.value(QStringLiteral("secure")).toBool(), true);
-    QCOMPARE(second.value(QStringLiteral("owe")).toBool(), false);
-    QCOMPARE(second.value(QStringLiteral("frequency")).toInt(), 5200);
+    const lerp::core::WifiAccessPointInfo &second = aps.at(1);
+    QCOMPARE(second.ssid, QStringLiteral("TestNet"));
+    QCOMPARE(second.active, false);
+    QCOMPARE(second.known, false);
+    QCOMPARE(second.signal, 88);
+    QCOMPARE(second.bssid, QStringLiteral("22:22:22:22:22:02"));
+    QCOMPARE(second.apPath, ap3Path);
+    QCOMPARE(second.security, QStringLiteral("WPA3 Personal"));
+    QCOMPARE(second.secure, true);
+    QCOMPARE(second.owe, false);
+    QCOMPARE(second.frequency, 5200);
 
-    const QVariantMap third = aps.at(2).toMap();
-    QCOMPARE(third.value(QStringLiteral("ssid")).toString(), QStringLiteral("OpenCafe"));
-    QCOMPARE(third.value(QStringLiteral("signal")).toInt(), 70);
-    QCOMPARE(third.value(QStringLiteral("security")).toString(), QStringLiteral("Open"));
-    QCOMPARE(third.value(QStringLiteral("secure")).toBool(), false);
-    QCOMPARE(third.value(QStringLiteral("owe")).toBool(), false);
+    const lerp::core::WifiAccessPointInfo &third = aps.at(2);
+    QCOMPARE(third.ssid, QStringLiteral("OpenCafe"));
+    QCOMPARE(third.signal, 70);
+    QCOMPARE(third.security, QStringLiteral("Open"));
+    QCOMPARE(third.secure, false);
+    QCOMPARE(third.owe, false);
 
-    const QVariantMap fourth = aps.at(3).toMap();
-    QCOMPARE(fourth.value(QStringLiteral("ssid")).toString(), QStringLiteral("PskOffice"));
-    QCOMPARE(fourth.value(QStringLiteral("security")).toString(), QStringLiteral("WPA2 Personal"));
-    QCOMPARE(fourth.value(QStringLiteral("secure")).toBool(), true);
-    QCOMPARE(fourth.value(QStringLiteral("owe")).toBool(), false);
+    const lerp::core::WifiAccessPointInfo &fourth = aps.at(3);
+    QCOMPARE(fourth.ssid, QStringLiteral("PskOffice"));
+    QCOMPARE(fourth.security, QStringLiteral("WPA2 Personal"));
+    QCOMPARE(fourth.secure, true);
+    QCOMPARE(fourth.owe, false);
 
-    const QVariantMap fifth = aps.at(4).toMap();
-    QCOMPARE(fifth.value(QStringLiteral("ssid")).toString(), QStringLiteral("OweGuest"));
-    QCOMPARE(fifth.value(QStringLiteral("security")).toString(), QStringLiteral("OWE"));
-    QCOMPARE(fifth.value(QStringLiteral("secure")).toBool(), false);
-    QCOMPARE(fifth.value(QStringLiteral("owe")).toBool(), true);
+    const lerp::core::WifiAccessPointInfo &fifth = aps.at(4);
+    QCOMPARE(fifth.ssid, QStringLiteral("OweGuest"));
+    QCOMPARE(fifth.security, QStringLiteral("OWE"));
+    QCOMPARE(fifth.secure, false);
+    QCOMPARE(fifth.owe, true);
 
-    const QVariantMap sixth = aps.at(5).toMap();
-    QCOMPARE(sixth.value(QStringLiteral("ssid")).toString(), QStringLiteral("Corp8021X"));
-    QCOMPARE(sixth.value(QStringLiteral("security")).toString(), QStringLiteral("WPA Enterprise"));
-    QCOMPARE(sixth.value(QStringLiteral("secure")).toBool(), true);
-    QCOMPARE(sixth.value(QStringLiteral("owe")).toBool(), false);
+    const lerp::core::WifiAccessPointInfo &sixth = aps.at(5);
+    QCOMPARE(sixth.ssid, QStringLiteral("Corp8021X"));
+    QCOMPARE(sixth.security, QStringLiteral("WPA Enterprise"));
+    QCOMPARE(sixth.secure, true);
+    QCOMPARE(sixth.owe, false);
 
     QSignalSpy opSpy(&bridge, &NetworkBridge::operationFinished);
 
@@ -1344,12 +1344,12 @@ void TestSystem::a11yBridgeHelpersStateAndHyprSocket()
 
 void TestSystem::a11yShaderDefaultAssetsDirOrder()
 {
-    const QString rel = QStringLiteral("qml/Lerp/Core/assets");
+    const QString rel = QStringLiteral("assets");
     QTemporaryDir root;
     QVERIFY(root.isValid());
     const QString override = root.filePath(QStringLiteral("override"));
     const QString desktop = root.filePath(QStringLiteral("desktop/share/lerp/") + rel);
-    const QString runtime = root.filePath(QStringLiteral("runtime/") + rel);
+    const QString runtime = root.filePath(QStringLiteral("runtime/share/lerp/") + rel);
     const QString userData = root.filePath(QStringLiteral("data"));
     const QString userAssets = userData + QStringLiteral("/lerp/") + rel;
     QVERIFY(QDir().mkpath(override));
