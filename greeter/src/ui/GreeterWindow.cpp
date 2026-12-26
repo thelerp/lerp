@@ -387,9 +387,8 @@ void GreeterWindow::buildUi() {
   m_topStatus = ui::HStack()
                     .align(FlexAlign::Center)
                     .spacing(T::Space::Xs)
-                    .padding(T::Space::Xs, T::Space::Sm)
+                    .padding(T::Space::Xxs, T::Space::Xs)
                     .radius(T::Radius::Pill)
-                    .glass(GlassStyle::Subtle)
                     .visible(m_isPrimary)
                     .z(10.0)
                     .children(
@@ -401,7 +400,6 @@ void GreeterWindow::buildUi() {
                         ui::Box().padding(T::Space::None, T::Space::Xs).children(ui::Child(m_netGlyph)),
                         ui::Child(m_powerBtn))
                     .mount(m_chromeLayer);
-  m_topStatus->setGlassBackdrop(m_backdrop);
 
   // 6. Top-Center Hero Clock & Date Block
   m_clockContainer = new QQuickItem(m_chromeLayer);
@@ -409,28 +407,23 @@ void GreeterWindow::buildUi() {
   m_clockContainer->setTransformOrigin(QQuickItem::Top);
 
   m_dateShadow = ui::Text(m_ctrl->dateText)
-                     .font(T::Type::Metric, QFont::Medium)
-                     .color(QColor(0, 0, 0, 72))
+                     .font(T::Type::Metric, QFont::DemiBold)
+                     .color(QColor(0, 0, 0, 68))
                      .align(TextAlign::Center)
                      .mount(m_clockContainer);
   m_dateLabel = ui::Text(m_ctrl->dateText)
-                    .font(T::Type::Metric, QFont::Medium)
-                    .color(heroWhite(0.94))
+                    .font(T::Type::Metric, QFont::DemiBold)
+                    .color(heroWhite(0.92))
                     .align(TextAlign::Center)
                     .mount(m_clockContainer);
 
-  m_timeShadow = ui::Text(m_ctrl->nowText)
-                     .font(112, QFont::DemiBold)
-                     .letterSpacing(-2.5)
-                     .color(QColor(0, 0, 0, 70))
-                     .align(TextAlign::Center)
-                     .mount(m_clockContainer);
-  m_timeLabel = ui::Text(m_ctrl->nowText)
-                    .font(112, QFont::DemiBold)
-                    .letterSpacing(-2.5)
-                    .color(heroWhite(0.96))
-                    .align(TextAlign::Center)
-                    .mount(m_clockContainer);
+  m_glassClock = new GlassClockItem(m_clockContainer);
+  m_glassClock->setBackdropItem(m_backdrop);
+  m_glassClock->setText(m_ctrl->nowText.peek());
+  m_glassClock->setFontWeight(QFont::Bold);
+  m_glassClock->setBevel(4.8);
+  m_glassClock->setLightDirection(QPointF(-0.6, -0.8));
+  m_glassClock->setShadowOpacity(0.24, 0.12);
 
   auto hasBannerSig = computed(this, [b = m_ctrl->bannerMessage]() { return !b.get().isEmpty(); });
   m_bannerLabel = ui::Text(m_ctrl->bannerMessage)
@@ -821,7 +814,14 @@ void GreeterWindow::buildUi() {
       syncChromeAlpha();
     }
   }, false);
-  m_ctrl->nowText.observe(this, [this](const QString&) { layoutScene(); }, false);
+  m_ctrl->nowText.observe(this, [this](const QString& txt) {
+    if (m_glassClock) m_glassClock->setText(txt);
+    layoutScene();
+  });
+  m_ctrl->clockCfg.observe(this, [this](const ClockConfig&) {
+    syncThemeVisuals();
+    layoutScene();
+  });
   m_ctrl->dateText.observe(this, [this](const QString&) { layoutScene(); }, false);
   m_ctrl->kbShortCode.observe(this, [this](const QString&) { layoutScene(); }, false);
   m_ctrl->hostname.observe(this, [this](const QString&) {
@@ -862,10 +862,13 @@ void GreeterWindow::loadWallpaper(const QString& path) {
     m_loadedWallpaperPath = clean;
     m_loadedWallpaperDark = dark;
     m_backdrop->setImage(img, /*mipmap=*/true);
+    if (m_glassClock) m_glassClock->setBackdropImage(img);
   } else {
     m_loadedWallpaperPath.clear();
     m_loadedWallpaperDark = dark;
-    m_backdrop->setImage(makeFallbackWallpaper(dark), /*mipmap=*/true);
+    const QImage fallback = makeFallbackWallpaper(dark);
+    m_backdrop->setImage(fallback, /*mipmap=*/true);
+    if (m_glassClock) m_glassClock->setBackdropImage(fallback);
   }
 }
 
@@ -973,9 +976,27 @@ void GreeterWindow::syncThemeVisuals() {
       if (m_backdrop) capsule->setGlassBackdrop(m_backdrop);
     }
   };
-  styleTopCapsule(m_topStatus);
+  if (m_topStatus) {
+    if (hc) {
+      m_topStatus->setGlass(GlassStyle::None);
+      m_topStatus->setBackground(ColorRole::PopoverBg, T::Radius::Pill);
+      m_topStatus->setBorder(ColorRole::BorderStrong, T::Border::Hairline);
+    } else {
+      m_topStatus->setGlass(GlassStyle::None);
+      m_topStatus->setBackground(ColorRole::Transparent, T::Radius::Pill);
+      m_topStatus->setBorder(ColorRole::Transparent, 0.0);
+    }
+  }
   styleTopCapsule(m_previewPill);
   styleTopCapsule(m_bannerPill);
+
+  if (m_glassClock) {
+    const ClockConfig cfg = m_ctrl->clockCfg.peek();
+    const bool useGlass = !hc && (cfg.material.compare(QStringLiteral("solid"), Qt::CaseInsensitive) != 0);
+    m_glassClock->setGlassMode(useGlass);
+    m_glassClock->setIntensity(cfg.intensity);
+    m_glassClock->setTint(Qt::white);
+  }
 
   if (m_themeBtn) {
     m_themeBtn->setIcon(dark ? IconId::Sun : IconId::Moon);
@@ -1075,6 +1096,9 @@ void GreeterWindow::syncChromeAlpha() {
   if (m_clockContainer) {
     m_clockContainer->setScale(1.0 - 0.03 * m_leaveProgress);
   }
+  if (m_glassClock) {
+    m_glassClock->update();
+  }
   if (m_loginCluster) {
     m_loginCluster->setScale(1.0 - 0.03 * m_leaveProgress);
   }
@@ -1119,44 +1143,46 @@ void GreeterWindow::layoutScene() {
   }
 
   // Hero clock block
-  if (m_clockContainer && m_dateLabel && m_timeLabel) {
+  if (m_clockContainer && m_dateLabel && m_glassClock) {
     const int cfgSize = m_ctrl ? m_ctrl->clockCfg.peek().size : 138;
     const int timePx = static_cast<int>(std::round(
-        std::clamp(cfgSize * u * (large ? 1.06 : 1.0), 64.0, std::min(h * 0.175, w * 0.24))));
-    m_timeLabel->setFontSize(timePx);
-    if (m_timeShadow) m_timeShadow->setFontSize(timePx);
+        std::clamp(cfgSize * u * (large ? 1.06 : 1.0), 64.0, std::min(h * 0.185, w * 0.25))));
+    m_glassClock->setScaleUnit(u);
+    m_glassClock->setFontPixelSize(timePx);
+    m_glassClock->setLetterSpacing(-2.2 * u);
+    m_glassClock->setShadowOffsetY(8.0 * u);
 
     const qreal clockW = std::min(w - T::Space::Hero * 2.0, 720.0);
-    const qreal dateH = std::max(28.0, m_dateLabel->implicitHeight());
-    const qreal timeH = std::max(static_cast<qreal>(timePx) * 1.05, m_timeLabel->implicitHeight());
-    const qreal timeY = dateH - 2.0;
+    const qreal dateH = std::max(26.0, m_dateLabel->implicitHeight());
+    const qreal visualTimeH = std::max(static_cast<qreal>(timePx) * 0.72, m_glassClock->visualHeight());
+    const qreal dateGap = 10.0 * u;
+    const qreal timeVisualY = dateH + dateGap;
 
     m_dateLabel->setSize(QSizeF(clockW, dateH));
     m_dateLabel->setPosition(QPointF(0.0, 0.0));
     if (m_dateShadow) {
       m_dateShadow->setSize(QSizeF(clockW, dateH));
-      m_dateShadow->setPosition(QPointF(0.0, 2.0));
+      m_dateShadow->setPosition(QPointF(0.0, 1.5));
     }
 
-    m_timeLabel->setSize(QSizeF(clockW, timeH));
-    m_timeLabel->setPosition(QPointF(0.0, timeY));
-    if (m_timeShadow) {
-      m_timeShadow->setSize(QSizeF(clockW, timeH));
-      m_timeShadow->setPosition(QPointF(0.0, timeY + 4.0));
-    }
+    const qreal gcW = m_glassClock->width();
+    const qreal gcX = std::round((clockW - gcW) * 0.5);
+    const qreal gcY = std::round(timeVisualY - m_glassClock->padTop());
+    m_glassClock->setPosition(QPointF(gcX, gcY));
 
-    qreal totalH = timeY + timeH;
+    qreal totalH = timeVisualY + visualTimeH;
     if (m_bannerPill && m_bannerPill->isVisible()) {
       const QSizeF bsz = m_bannerPill->fitContentNow();
       m_bannerPill->setSize(bsz);
-      m_bannerPill->setPosition(QPointF((clockW - bsz.width()) * 0.5, totalH + T::Space::Sm));
-      totalH += T::Space::Sm + bsz.height();
+      m_bannerPill->setPosition(QPointF((clockW - bsz.width()) * 0.5, totalH + T::Space::Md));
+      totalH += T::Space::Md + bsz.height();
     }
 
-    const qreal baseTopY = std::clamp(h * 0.085, 48.0, 118.0);
+    const qreal baseTopY = std::clamp(h * 0.082, 46.0, 114.0);
     const qreal animY = baseTopY * (0.64 + 0.36 * m_enterProgress) - 22.0 * m_leaveProgress;
     m_clockContainer->setSize(QSizeF(clockW, totalH));
     m_clockContainer->setPosition(QPointF((w - clockW) * 0.5, std::round(animY)));
+    m_glassClock->update();
   }
 
   // OSK Panel

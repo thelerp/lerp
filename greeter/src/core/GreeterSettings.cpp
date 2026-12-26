@@ -63,7 +63,7 @@ ClockConfig parseClockConfig(const QJsonObject& obj) {
     if (!m.isEmpty()) cfg.material = m;
   }
   if (obj.contains(QStringLiteral("intensity")) && obj.value(QStringLiteral("intensity")).isDouble()) {
-    cfg.intensity = std::clamp(obj.value(QStringLiteral("intensity")).toDouble(0.72), 0.0, 1.0);
+    cfg.intensity = std::clamp(obj.value(QStringLiteral("intensity")).toDouble(0.46), 0.0, 1.0);
   }
   if (obj.contains(QStringLiteral("shortDate")) && obj.value(QStringLiteral("shortDate")).isBool()) {
     cfg.shortDate = obj.value(QStringLiteral("shortDate")).toBool(true);

@@ -16,6 +16,39 @@ endif()
 find_package(Qt6 REQUIRED COMPONENTS Core Gui Quick Network DBus Test)
 find_package(LerpKit REQUIRED)
 
+find_program(QT6_QSB qsb
+  HINTS
+    "${QT6_INSTALL_PREFIX}/bin"
+    "${QT6_INSTALL_PREFIX}/lib/qt6/bin"
+    /usr/lib/qt6/bin
+    /usr/lib64/qt6/bin
+    /usr/libexec/qt6
+  REQUIRED
+)
+
+set(GEN_SHADER_DIR "${CMAKE_CURRENT_BINARY_DIR}/generated/shaders")
+file(MAKE_DIRECTORY "${GEN_SHADER_DIR}")
+set(GREETER_QSB_FILES "")
+foreach(_sh IN ITEMS glass_text)
+  set(_v_in  "${CMAKE_CURRENT_SOURCE_DIR}/src/shaders/${_sh}.vert")
+  set(_f_in  "${CMAKE_CURRENT_SOURCE_DIR}/src/shaders/${_sh}.frag")
+  set(_v_out "${GEN_SHADER_DIR}/${_sh}.vert.qsb")
+  set(_f_out "${GEN_SHADER_DIR}/${_sh}.frag.qsb")
+  add_custom_command(
+    OUTPUT "${_v_out}"
+    COMMAND "${QT6_QSB}" --glsl "150,300 es" --hlsl 50 --msl 12 --batchable -o "${_v_out}" "${_v_in}"
+    DEPENDS "${_v_in}"
+    COMMENT "qsb: compiling ${_sh}.vert -> ${_sh}.vert.qsb"
+  )
+  add_custom_command(
+    OUTPUT "${_f_out}"
+    COMMAND "${QT6_QSB}" --glsl "150,300 es" --hlsl 50 --msl 12 -o "${_f_out}" "${_f_in}"
+    DEPENDS "${_f_in}"
+    COMMENT "qsb: compiling ${_sh}.frag -> ${_sh}.frag.qsb"
+  )
+  list(APPEND GREETER_QSB_FILES "${_v_out}" "${_f_out}")
+endforeach()
+
 add_library(lerp-greeter-core STATIC
   src/core/GreeterState.hpp
   src/core/GreeterState.cpp
@@ -37,6 +70,8 @@ lerp_apply_hardening(lerp-greeter-core)
 add_executable(lerp-greeter
   src/core/GreeterController.hpp
   src/core/GreeterController.cpp
+  src/ui/GlassClockItem.hpp
+  src/ui/GlassClockItem.cpp
   src/ui/GreeterMenus.hpp
   src/ui/GreeterMenus.cpp
   src/ui/GreeterOsk.hpp
@@ -44,6 +79,11 @@ add_executable(lerp-greeter
   src/ui/GreeterWindow.hpp
   src/ui/GreeterWindow.cpp
   src/ui/main.cpp
+)
+qt_add_resources(lerp-greeter "greeter_shaders"
+  PREFIX "/greeter/shaders"
+  BASE "${GEN_SHADER_DIR}"
+  FILES ${GREETER_QSB_FILES}
 )
 target_include_directories(lerp-greeter PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/src")
 target_link_libraries(lerp-greeter PRIVATE

@@ -13,7 +13,7 @@ namespace lerp::greeter {
 struct ClockConfig {
   int size = 138;
   QString material = QStringLiteral("glass");
-  double intensity = 0.72;
+  double intensity = 0.46;
   bool shortDate = true;
   bool hasCustom = false;
 

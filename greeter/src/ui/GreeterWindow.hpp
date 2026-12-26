@@ -1,6 +1,7 @@
 #pragma once
 
 #include "core/GreeterController.hpp"
+#include "ui/GlassClockItem.hpp"
 #include "ui/GreeterMenus.hpp"
 #include "ui/GreeterOsk.hpp"
 
@@ -102,8 +103,7 @@ private:
   QQuickItem* m_clockContainer = nullptr;
   lerp::kit::Label* m_dateShadow = nullptr;
   lerp::kit::Label* m_dateLabel = nullptr;
-  lerp::kit::Label* m_timeShadow = nullptr;
-  lerp::kit::Label* m_timeLabel = nullptr;
+  GlassClockItem* m_glassClock = nullptr;
   lerp::kit::FlexItem* m_bannerPill = nullptr;
   lerp::kit::Label* m_bannerLabel = nullptr;
 
