@@ -61,7 +61,7 @@ QString readAdminToken(const QString &busPath, QString *errorOut)
 
 } // namespace
 
-// ---------------- SettingsReader ----------------
+// SettingsReader
 
 SettingsReader::SettingsReader(QObject *parent)
     : QObject(parent)
@@ -99,6 +99,8 @@ void SettingsReader::start()
                 this, SLOT(onDBusAppearanceChanged(QVariantMap)));
     bus.connect(svc, path, iface, QStringLiteral("Changed"),
                 this, SLOT(onDBusChanged(QString)));
+    bus.connect(svc, path, iface, QStringLiteral("SectionChangedRev"),
+                this, SLOT(onDBusSectionChangedRev(QString,QString,qulonglong)));
     bus.connect(svc, path, iface, QStringLiteral("SectionChanged"),
                 this, SLOT(onDBusSectionChanged(QString,QString)));
     bus.connect(svc, path, iface, QStringLiteral("MonitorOverrideChanged"),
@@ -117,6 +119,7 @@ void SettingsReader::start()
                 if (newOwner.isEmpty()) {
                     if (m_daemonAvailable) {
                         m_daemonAvailable = false;
+                        m_hasRevisions = false;
                         m_sectionCache.clear();
                         emit daemonAvailabilityChanged(false);
                     }
@@ -124,6 +127,7 @@ void SettingsReader::start()
                 }
                 if (newOwner != oldOwner) {
                     m_daemonAvailable = true;
+                    m_hasRevisions = false;
                     m_sectionCache.clear();
                     emit daemonAvailabilityChanged(true);
                     hydrateThemeAsync();
@@ -295,6 +299,27 @@ QJsonObject SettingsReader::getState(bool *okOut) const
     return doc.object();
 }
 
+quint64 SettingsReader::revision(bool *okOut) const
+{
+    if (okOut)
+        *okOut = false;
+    const QString svc = resolvedServiceName();
+    if (svc.isEmpty())
+        return 0;
+    QDBusConnection bus = QDBusConnection::sessionBus();
+    if (!bus.isConnected())
+        return 0;
+    QDBusMessage msg = QDBusMessage::createMethodCall(
+        svc, QString::fromLatin1(kObjectPath),
+        QString::fromLatin1(kInterfaceName), QStringLiteral("Revision"));
+    const QDBusMessage reply = bus.call(msg, QDBus::Block, 1500);
+    if (reply.type() != QDBusMessage::ReplyMessage || reply.arguments().isEmpty())
+        return 0;
+    if (okOut)
+        *okOut = true;
+    return reply.arguments().at(0).toULongLong();
+}
+
 void SettingsReader::onDBusAppearanceChanged(const QVariantMap &delta)
 {
     for (auto it = delta.cbegin(); it != delta.cend(); ++it)
@@ -319,14 +344,30 @@ void SettingsReader::onDBusChanged(const QString &changesJson)
     }
 }
 
+void SettingsReader::onDBusSectionChangedRev(const QString &section, const QString &json,
+                                             qulonglong revision)
+{
+    m_hasRevisions = true;
+    const QJsonDocument doc = QJsonDocument::fromJson(json.toUtf8());
+    if (!doc.isObject())
+        return;
+    const QVariantMap vals = doc.object().toVariantMap();
+    m_sectionCache.insert(section, vals);
+    emit sectionChangedRev(section, vals, static_cast<quint64>(revision));
+    emit sectionChanged(section, vals);
+}
+
 void SettingsReader::onDBusSectionChanged(const QString &section, const QString &json)
 {
+    if (m_hasRevisions)
+        return;
     const QJsonDocument doc = QJsonDocument::fromJson(json.toUtf8());
     if (!doc.isObject())
         return;
     const QVariantMap vals = doc.object().toVariantMap();
     m_sectionCache.insert(section, vals);
     emit sectionChanged(section, vals);
+    emit sectionChangedRev(section, vals, 0);
 }
 
 void SettingsReader::onDBusMonitorOverrideChanged(const QString &section, const QString &screen,
@@ -348,7 +389,7 @@ void SettingsReader::onDBusStateChanged(const QString &stateJson)
         emit stateChanged(doc.object());
 }
 
-// ---------------- SettingsAdminClient ----------------
+// SettingsAdminClient
 
 SettingsAdminClient::SettingsAdminClient(QObject *parent)
     : SettingsReader(parent)
@@ -467,18 +508,23 @@ bool SettingsAdminClient::ping(QJsonObject *resultOut, QString *errorOut)
 
 bool SettingsAdminClient::set(const QString &section, const QString &key,
                               const QVariant &value, QString *errorOut,
-                              QJsonObject *appliedOut)
+                              QJsonObject *appliedOut, quint64 *revisionOut)
 {
     QJsonObject res;
     if (!callAdmin(QStringLiteral("Set"), {section, key, encodeJsonValue(value)}, &res, errorOut))
         return false;
     if (appliedOut)
         *appliedOut = res.value(QStringLiteral("applied")).toObject();
+    if (revisionOut) {
+        const qint64 rev = res.value(QStringLiteral("revision")).toInteger(0);
+        *revisionOut = rev > 0 ? static_cast<quint64>(rev) : 0;
+    }
     return true;
 }
 
 bool SettingsAdminClient::patch(const QString &section, const QVariantMap &values,
-                                QString *errorOut, QJsonObject *appliedOut)
+                                QString *errorOut, QJsonObject *appliedOut,
+                                quint64 *revisionOut)
 {
     QJsonObject res;
     if (!callAdmin(QStringLiteral("Patch"),
@@ -488,11 +534,16 @@ bool SettingsAdminClient::patch(const QString &section, const QVariantMap &value
     }
     if (appliedOut)
         *appliedOut = res.value(QStringLiteral("applied")).toObject();
+    if (revisionOut) {
+        const qint64 rev = res.value(QStringLiteral("revision")).toInteger(0);
+        *revisionOut = rev > 0 ? static_cast<quint64>(rev) : 0;
+    }
     return true;
 }
 
 bool SettingsAdminClient::patchBatch(const QVariantMap &sectionPatches,
-                                     QString *errorOut, QJsonObject *appliedOut)
+                                     QString *errorOut, QJsonObject *appliedOut,
+                                     quint64 *revisionOut)
 {
     QJsonObject res;
     if (!callAdmin(QStringLiteral("PatchBatch"),
@@ -502,12 +553,24 @@ bool SettingsAdminClient::patchBatch(const QVariantMap &sectionPatches,
     }
     if (appliedOut)
         *appliedOut = res.value(QStringLiteral("applied")).toObject();
+    if (revisionOut) {
+        const qint64 rev = res.value(QStringLiteral("revision")).toInteger(0);
+        *revisionOut = rev > 0 ? static_cast<quint64>(rev) : 0;
+    }
     return true;
 }
 
-bool SettingsAdminClient::reset(const QString &section, const QString &key, QString *errorOut)
+bool SettingsAdminClient::reset(const QString &section, const QString &key,
+                                QString *errorOut, quint64 *revisionOut)
 {
-    return callAdmin(QStringLiteral("Reset"), {section, key}, nullptr, errorOut);
+    QJsonObject res;
+    if (!callAdmin(QStringLiteral("Reset"), {section, key}, &res, errorOut))
+        return false;
+    if (revisionOut) {
+        const qint64 rev = res.value(QStringLiteral("revision")).toInteger(0);
+        *revisionOut = rev > 0 ? static_cast<quint64>(rev) : 0;
+    }
+    return true;
 }
 
 bool SettingsAdminClient::setForScreen(const QString &section, const QString &screenName,

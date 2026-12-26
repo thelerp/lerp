@@ -38,11 +38,13 @@ public:
     QJsonObject getAll(bool *okOut = nullptr) const;
     QVariantMap getEffective(const QString &section, const QString &screen) const;
     QJsonObject getState(bool *okOut = nullptr) const;
+    quint64 revision(bool *okOut = nullptr) const;
 
 signals:
     void daemonAvailabilityChanged(bool available);
     void appearanceChanged(const QVariantMap &delta);
     void sectionChanged(const QString &section, const QVariantMap &values);
+    void sectionChangedRev(const QString &section, const QVariantMap &values, quint64 revision);
     void keyChanged(const QString &section, const QString &key, const QVariant &value);
     void monitorOverrideChanged(const QString &section, const QString &screen,
                                 const QString &key, const QVariant &value);
@@ -53,6 +55,7 @@ protected slots:
     void onDBusAppearanceChanged(const QVariantMap &delta);
     void onDBusChanged(const QString &changesJson);
     void onDBusSectionChanged(const QString &section, const QString &json);
+    void onDBusSectionChangedRev(const QString &section, const QString &json, qulonglong revision);
     void onDBusMonitorOverrideChanged(const QString &section, const QString &screen,
                                       const QString &key, const QString &valueJson);
     void onDBusDomainReset(const QString &section);
@@ -68,6 +71,7 @@ private:
     QVariantMap m_appearance;
     mutable QHash<QString, QVariantMap> m_sectionCache;
     bool m_daemonAvailable = false;
+    bool m_hasRevisions = false;
     bool m_started = false;
 };
 
@@ -87,12 +91,16 @@ public:
 
     bool ping(QJsonObject *resultOut = nullptr, QString *errorOut = nullptr);
     bool set(const QString &section, const QString &key, const QVariant &value,
-             QString *errorOut = nullptr, QJsonObject *appliedOut = nullptr);
+             QString *errorOut = nullptr, QJsonObject *appliedOut = nullptr,
+             quint64 *revisionOut = nullptr);
     bool patch(const QString &section, const QVariantMap &values,
-               QString *errorOut = nullptr, QJsonObject *appliedOut = nullptr);
+               QString *errorOut = nullptr, QJsonObject *appliedOut = nullptr,
+               quint64 *revisionOut = nullptr);
     bool patchBatch(const QVariantMap &sectionPatches,
-                    QString *errorOut = nullptr, QJsonObject *appliedOut = nullptr);
-    bool reset(const QString &section, const QString &key = {}, QString *errorOut = nullptr);
+                    QString *errorOut = nullptr, QJsonObject *appliedOut = nullptr,
+                    quint64 *revisionOut = nullptr);
+    bool reset(const QString &section, const QString &key = {}, QString *errorOut = nullptr,
+               quint64 *revisionOut = nullptr);
     bool setForScreen(const QString &section, const QString &screenName,
                       const QString &key, const QVariant &value,
                       QString *errorOut = nullptr, QVariant *coercedOut = nullptr);
