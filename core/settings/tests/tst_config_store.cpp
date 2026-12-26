@@ -32,15 +32,22 @@ public:
     int count = 0;
     QString lastSection;
     int lastBarHeight = -1;
+    QStringList signalOrder;
 
 public slots:
     void onSectionChanged(const QString &section, const QString &json)
     {
+        signalOrder.append(QStringLiteral("SectionChanged"));
         ++count;
         lastSection = section;
         const QJsonObject obj = QJsonDocument::fromJson(json.toUtf8()).object();
         if (obj.contains(QStringLiteral("barHeight")))
             lastBarHeight = obj.value(QStringLiteral("barHeight")).toInt(-1);
+    }
+
+    void onChanged(const QString &)
+    {
+        signalOrder.append(QStringLiteral("Changed"));
     }
 };
 
@@ -53,6 +60,7 @@ private slots:
     void parseErrorRecoveryFutureVersionAndExternalDeletion();
     void preWriteFreshnessUnknownSectionsAndSymlinkRefusal();
     void patchBatchIsAtomicAndHonestOnStateWriteFailure();
+    void patchBatchAliasCanonicalizationAndEphemeralValidation();
     void monitorOverridesStayScopedAndVersionGuarded();
     void daemonPeerAuthTokenShutdownAndCliRoundtrip();
     void twoClientIsolatedSessionBusReactiveUpdate();
@@ -333,6 +341,57 @@ void TestConfigStore::patchBatchIsAtomicAndHonestOnStateWriteFailure()
     QVERIFY(sawBar);
 }
 
+void TestConfigStore::patchBatchAliasCanonicalizationAndEphemeralValidation()
+{
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    ConfigStore store(dir.path() + QStringLiteral("/cfg"),
+                      dir.path() + QStringLiteral("/state"),
+                      dir.path() + QStringLiteral("/cache"));
+    store.initialize();
+
+    QSignalSpy valSpy(&store, &ConfigStore::valuesChanged);
+    QString err;
+    QJsonObject applied;
+    // Both `appearance` and stale `bar` mirror in the same batch:
+    // canonical `appearance` (false) MUST win over stale `bar` (true).
+    QVERIFY2(store.patchBatch(
+                 {
+                     {QStringLiteral("appearance"), QVariantMap{{QStringLiteral("darkMode"), false}}},
+                     {QStringLiteral("bar"), QVariantMap{{QStringLiteral("darkMode"), true}}},
+                 },
+                 &err, &applied),
+             qPrintable(err));
+    QCOMPARE(store.get(QStringLiteral("appearance"), QStringLiteral("darkMode")).toBool(), false);
+    QCOMPARE(store.get(QStringLiteral("bar"), QStringLiteral("darkMode")).toBool(), false);
+    QCOMPARE(applied.value(QStringLiteral("appearance")).toObject().value(QStringLiteral("darkMode")).toBool(), false);
+    QCOMPARE(applied.value(QStringLiteral("bar")).toObject().value(QStringLiteral("darkMode")).toBool(), false);
+
+    // Ephemeral keys are schema-validated on write (rejects non-string element in emojiRecent).
+    QVERIFY(!store.set(QStringLiteral("spotlight"), QStringLiteral("emojiRecent"),
+                       QVariantList{QStringLiteral("ok"), 123}, &err));
+    QVERIFY(!store.patchState(
+        QJsonObject{{QStringLiteral("emojiRecent"), QJsonArray{QStringLiteral("ok"), 123}}},
+        &err));
+    QVERIFY2(store.set(QStringLiteral("spotlight"), QStringLiteral("emojiRecent"),
+                       QVariantList{QStringLiteral("😀")}, &err),
+             qPrintable(err));
+
+    // Ephemeral keys are also schema-validated when loaded from state.json.
+    {
+        QFile sf(store.statePath());
+        QVERIFY(sf.open(QIODevice::WriteOnly | QIODevice::Truncate));
+        sf.write("{\"_version\":1,\"emojiRecent\":[\"ok\",123],\"customState\":\"keep\"}\n");
+    }
+    ConfigStore reloaded(dir.path() + QStringLiteral("/cfg"),
+                         dir.path() + QStringLiteral("/state"),
+                         dir.path() + QStringLiteral("/cache"));
+    reloaded.initialize();
+    QVERIFY(!reloaded.state().contains(QStringLiteral("emojiRecent")));
+    QCOMPARE(reloaded.state().value(QStringLiteral("customState")).toString(),
+             QStringLiteral("keep"));
+}
+
 void TestConfigStore::monitorOverridesStayScopedAndVersionGuarded()
 {
     QTemporaryDir dir;
@@ -533,6 +592,10 @@ void TestConfigStore::twoClientIsolatedSessionBusReactiveUpdate()
         svcName, QStringLiteral("/org/lerp/Settings"), QStringLiteral("org.lerp.Settings"),
         QStringLiteral("SectionChanged"), &receiver,
         SLOT(onSectionChanged(QString,QString))));
+    QVERIFY(isoBus.connect(
+        svcName, QStringLiteral("/org/lerp/Settings"), QStringLiteral("org.lerp.Settings"),
+        QStringLiteral("Changed"), &receiver,
+        SLOT(onChanged(QString))));
 
     // Spawn Client A (`lerp-config-ctl`) to write barHeight=999 (must be clamped by schema to 48)
     // and verify both cross-process SectionChanged delivery and GetSection canonical value.
@@ -544,7 +607,9 @@ void TestConfigStore::twoClientIsolatedSessionBusReactiveUpdate()
     QVERIFY(ctl.waitForFinished(3000));
     QCOMPARE(ctl.exitCode(), 0);
 
-    QTRY_VERIFY_WITH_TIMEOUT(receiver.count > 0, 2000);
+    QTRY_VERIFY_WITH_TIMEOUT(receiver.signalOrder.size() >= 2, 2000);
+    QCOMPARE(receiver.signalOrder.at(0), QStringLiteral("SectionChanged"));
+    QCOMPARE(receiver.signalOrder.at(1), QStringLiteral("Changed"));
     QCOMPARE(receiver.lastSection, QStringLiteral("bar"));
     QCOMPARE(receiver.lastBarHeight, 48);
 

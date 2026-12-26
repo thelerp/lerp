@@ -11,8 +11,8 @@
 #include <QTemporaryDir>
 #include <QVariant>
 
-// A temporary XDG_CONFIG_HOME for one test. SettingsStore reads the variable
-// when it is constructed, so construct the fixture first.
+// A temporary XDG_CONFIG_HOME for one test. TypedSettings / ConfigStore reads
+// the variable when it is constructed, so construct the fixture first.
 class StoreFixture
 {
 public:
