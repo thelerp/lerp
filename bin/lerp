@@ -18,7 +18,6 @@ fi
 BIN_DIR=$(CDPATH='' cd -- "$(dirname -- "$SELF")" && pwd)
 REPO_ROOT=$(CDPATH='' cd -- "$BIN_DIR/.." 2>/dev/null && pwd || true)
 
-SHELL_NAME=${LERP_NAME:-Lerp}
 CONFIG_HOME=${XDG_CONFIG_HOME:-${HOME:?HOME is not set}/.config}
 DATA_HOME=${XDG_DATA_HOME:-$HOME/.local/share}
 STATE_HOME=${XDG_STATE_HOME:-$HOME/.local/state}
@@ -90,26 +89,37 @@ try_lerp_up() {
     fi
 }
 
-need_shell() {
-    command -v qs >/dev/null 2>&1 || die "qs (Quickshell) is not installed"
-    qs -c "$SHELL_NAME" ipc show >/dev/null 2>&1 || die "$SHELL_NAME is not running; start it with lerp-start"
+find_shell_ctl() {
+    if [ -n "${LERP_SHELL_CTL:-}" ] && [ -x "$LERP_SHELL_CTL" ]; then
+        printf '%s' "$LERP_SHELL_CTL"
+        return 0
+    fi
+    find_helper lerp-shell-ctl 2>/dev/null
 }
 
-qs_ipc() {
-    need_shell
-    qs -c "$SHELL_NAME" ipc call "$@"
+shell_running() {
+    _ctl=$(find_shell_ctl 2>/dev/null) || return 1
+    "$_ctl" ping >/dev/null 2>&1
+}
+
+shell_ipc() {
+    _ctl=$(find_shell_ctl 2>/dev/null) || die "lerp-shell-ctl is not installed" 127
+    "$_ctl" "$@"
+}
+
+need_shell() {
+    if shell_running; then
+        return 0
+    fi
+    if find_shell_ctl >/dev/null 2>&1; then
+        die "lerp-shell is not running; start it with 'lerp shell start' (or 'systemctl --user start lerp-shell.service')"
+    fi
+    die "lerp-shell-ctl is not installed" 127
 }
 
 lerp_version() {
     if [ -n "$REPO_ROOT" ] && [ -f "$REPO_ROOT/manifest.toml" ]; then
         ver=$(lerp_toml_get "$REPO_ROOT/manifest.toml" version project 2>/dev/null || true)
-        if [ -n "$ver" ]; then
-            printf '%s\n' "$ver"
-            return 0
-        fi
-    fi
-    if [ -f "$CONFIG_HOME/quickshell/Lerp/VERSION" ]; then
-        ver=$(head -n 1 "$CONFIG_HOME/quickshell/Lerp/VERSION" | tr -d '[:space:]')
         if [ -n "$ver" ]; then
             printf '%s\n' "$ver"
             return 0
@@ -126,17 +136,17 @@ Unified CLI for the Lerp desktop.
 
 Core commands:
   config       Read, write, export and apply declarative desktop settings
-  shell        Inspect or switch the active Quickshell presentation
+  shell        Inspect, control, or restart lerp-shell
   theme        Switch colour scheme, dark/light/auto mode, or accent colour
   wallpaper    Manage still, video and light/dark pair wallpapers
   capture      Capture screenshots, screen OCR, pixel colors, or QR codes
   screenshot   Alias for `lerp capture` (region, window, screen)
-  record       Toggle screen recording
+  record       Control screen recording (toggle, start, stop, status)
   bar          Inspect or reorder menu-bar status icons
   settings     Open or toggle the standalone Settings app
-  reload       Safely reload Hyprland while keeping the shell healthy
+  reload       Safely reload Hyprland and restart lerp-shell
   profile      Switch shell profile (full|lite)
-  plugin       Manage Lerp plugins (add, enable, place, look, doctor, ...)
+  plugin       Manage lerp-shell plugins (list, info, enable, disable, reload, ...)
   hook         Run desktop event hooks (theme-changed, wallpaper-changed, ...)
   doctor       Run a read-only health report for the Lerp session
 
@@ -160,26 +170,40 @@ EOF
 
 usage_config() {
     cat <<'EOF'
-Usage: lerp config <subcommand> [args...]
+Usage: lerp config [--json|--pretty|--raw] <subcommand> [args...]
 
-  get <section> <key>          Read a live value from the running store
-  set <section> <key> <value>  Write a value through the running store IPC
-  reset <section>              Reset a section to defaults
+  sections                     List all configuration sections
+  schema [section]             Key roster (no arg) or rich section schema
+  defaults <section>           Canonical defaults JSON for a section
+  diff [section]               Show only keys differing from defaults
+  get <sec> [key] | <sec.key>  Read a section or single live value
+  set <sec> <key> <value>      Write a typed value through lerp-settingsd
+  set <sec.key> <value>        Write a typed value (dotted shorthand)
+  patch <sec> <json>           Atomically patch keys in one section
+  patch-batch <json>           Atomically patch multiple sections
+  reset <sec> [key] | <sec.key>  Reset a section or key to defaults
   list [section]               Print embedded schema defaults
-  schema                       Print the top-level section/key roster
+  export [file]                Export merged live config JSON to stdout or file
+  apply <file> [--dry-run]     Apply a declarative JSON config via lerp-config-ctl
+  import <file> [--dry-run]    Alias for apply
+  ping                         Ping lerp-settingsd over the admin peer bus
   open [page]                  Open Settings at an optional page
-  export [file]                Export live config.json to stdout or file
-  apply <file> [--dry-run]     Apply a declarative JSON config via lerp-config
 EOF
 }
 
 usage_shell() {
     cat <<'EOF'
-Usage: lerp shell [status|list|use <id> [--no-restart]]
+Usage: lerp shell <subcommand> [args...]
 
-  status                  Show the currently active shell (default)
-  list                    List installed shells
-  use <id> [--no-restart] Switch the active shell
+  status              Show running lerp-shell status (default)
+  ping                Ping the running lerp-shell IPC socket
+  restart             Restart lerp-shell cleanly
+  start               Start lerp-shell.service via systemd
+  stop                Stop lerp-shell.service via systemd
+  logs [-n N] [-f]    Show or follow lerp-shell logs
+  targets             List registered lerp-shell IPC targets
+  metrics             Show lerp-shell window and memory metrics
+  ctl [args...]       Run an arbitrary lerp-shell-ctl command
 EOF
 }
 
@@ -236,9 +260,9 @@ EOF
 
 usage_record() {
     cat <<'EOF'
-Usage: lerp record [toggle]
+Usage: lerp record [toggle|start|stop|status]
 
-Toggle screen recording via the running shell.
+Control screen recording via the running lerp-shell (default: toggle).
 EOF
 }
 
@@ -272,8 +296,11 @@ cmd_config_export() {
         shift
     done
 
-    if command -v qs >/dev/null 2>&1 && qs -c "$SHELL_NAME" ipc show >/dev/null 2>&1; then
-        qs -c "$SHELL_NAME" ipc call config flush >/dev/null 2>&1 || true
+    if ctl_bin=$(find_helper lerp-config-ctl 2>/dev/null); then
+        if [ -z "$out_file" ]; then
+            exec "$ctl_bin" export
+        fi
+        exec "$ctl_bin" export "$out_file"
     fi
 
     cfg_file=$CONFIG_HOME/lerp/config.json
@@ -291,111 +318,48 @@ cmd_config_export() {
     mv -f "$tmp_out" "$out_file"
 }
 
-emit_config_pairs() {
-    file=$1
-    command -v jq >/dev/null 2>&1 || die "config apply requires jq"
-    jq -er '
-        if type != "object" then error("expected top-level JSON object") else . end
-        | to_entries | sort_by(.key)[]
-        | select((.key | startswith("_") | not) and (.value | type == "object"))
-        | .key as $s
-        | .value | to_entries | sort_by(.key)[]
-        | select(.value != null)
-        | ($s + "\t" + .key + "\t" + (
-            if (.value | type) == "string" then .value
-            elif (.value | type) == "object" or (.value | type) == "array" then (.value | tojson)
-            else (.value | tostring)
-            end
-          ))
-    ' "$file"
-}
-
-build_config_batch() {
-    file=$1
-    command -v jq >/dev/null 2>&1 || die "config apply requires jq"
-    jq -cer '
-        if type != "object" then error("expected top-level JSON object") else . end
-        | with_entries(
-            select((.key | startswith("_") | not) and (.value | type == "object"))
-            | .value |= with_entries(select(.value != null))
-            | select((.value | length) > 0)
-          )
-        | [([.[][]] | length), .]
-        | "\(.[0])\t\(.[1] | tojson)"
-    ' "$file"
-}
-
 cmd_config_apply() {
-    dry_run=0
-    in_file=''
-    while [ $# -gt 0 ]; do
-        case "$1" in
-            --dry-run|-n) dry_run=1 ;;
-            -h|--help) usage_config; return 0 ;;
-            -*) die "config apply: unknown option: $1" 2 ;;
-            *)
-                [ -z "$in_file" ] || die "config apply: unexpected argument: $1" 2
-                in_file=$1
-                ;;
-        esac
-        shift
-    done
-
-    [ -n "$in_file" ] || { usage_config >&2; exit 2; }
-    [ -f "$in_file" ] && [ -r "$in_file" ] || die "config apply: cannot read file: $in_file"
-
-    if [ "$dry_run" = 1 ]; then
-        rows_file=$(mktemp "${TMPDIR:-/tmp}/lerp-apply.XXXXXX")
-        trap 'rm -f "$rows_file"' EXIT HUP INT TERM
-        emit_config_pairs "$in_file" >"$rows_file" || die "config apply: failed to parse $in_file"
-
-        tab=$(printf '\t')
-        count=0
-        while IFS= read -r row; do
-            [ -n "$row" ] || continue
-            section=${row%%"$tab"*}
-            rest=${row#*"$tab"}
-            key=${rest%%"$tab"*}
-            val=${rest#*"$tab"}
-            printf 'dry-run: set %s.%s = %s\n' "$section" "$key" "$val"
-            count=$((count + 1))
-        done <"$rows_file"
-
-        rm -f "$rows_file"
-        trap - EXIT HUP INT TERM
-        printf 'dry-run: %d setting(s) would be applied\n' "$count"
-        return 0
-    fi
-
-    batch_row=$(build_config_batch "$in_file") || die "config apply: failed to parse $in_file"
-    tab=$(printf '\t')
-    count=${batch_row%%"$tab"*}
-    batch_json=${batch_row#*"$tab"}
-
-    if [ "$count" -gt 0 ]; then
-        cfg_bin=$(find_helper lerp-config) || die "'lerp-config' not found on PATH or in $BIN_DIR" 127
-        "$cfg_bin" patch-batch "$batch_json"
-    fi
-
-    if command -v qs >/dev/null 2>&1 && qs -c "$SHELL_NAME" ipc show >/dev/null 2>&1; then
-        qs -c "$SHELL_NAME" ipc call config flush >/dev/null 2>&1 || true
-    fi
-    printf 'applied %d setting(s)\n' "$count"
+    cfg_bin=$(find_helper lerp-config) || die "'lerp-config' not found on PATH or in $BIN_DIR" 127
+    "$cfg_bin" import "$@"
 }
 
 cmd_config() {
+    opts=''
+    while [ $# -gt 0 ]; do
+        case "$1" in
+            --json|--pretty|--raw)
+                opts="$opts $1"
+                shift
+                ;;
+            -h|--help)
+                usage_config
+                return 0
+                ;;
+            *)
+                break
+                ;;
+        esac
+    done
     [ $# -ge 1 ] || { usage_config >&2; exit 2; }
     sub=$1
     shift
     case "$sub" in
-        get|set|patch-batch|patchBatch|reset|list|schema|open)
-            delegate lerp-config "$sub" "$@"
+        sections|schema|defaults|diff|get|set|patch|patch-batch|patchBatch|reset|list|ping|sync-greeter)
+            # shellcheck disable=SC2086
+            delegate lerp-config-ctl $opts "$sub" "$@"
             ;;
         export)
+            if [ -n "$opts" ]; then
+                # shellcheck disable=SC2086
+                delegate lerp-config-ctl $opts export "$@"
+            fi
             cmd_config_export "$@"
             ;;
-        apply)
+        apply|import)
             cmd_config_apply "$@"
+            ;;
+        open)
+            delegate lerp-config open "$@"
             ;;
         -h|--help|help)
             usage_config
@@ -414,14 +378,33 @@ cmd_shell() {
     [ $# -gt 0 ] && shift
     case "$sub" in
         status|--status)
-            delegate lerp-shell-select --status "$@"
+            shell_ipc status "$@"
             ;;
-        list|--list)
-            delegate lerp-shell-select --list "$@"
+        ping)
+            shell_ipc ping "$@"
             ;;
-        use)
-            [ $# -ge 1 ] || { usage_shell >&2; exit 2; }
-            delegate lerp-shell-select "$@"
+        restart)
+            shell_ipc restart "$@"
+            ;;
+        start)
+            command -v systemctl >/dev/null 2>&1 || die "shell start: systemctl not found"
+            systemctl --user start lerp-shell.service "$@"
+            ;;
+        stop)
+            command -v systemctl >/dev/null 2>&1 || die "shell stop: systemctl not found"
+            systemctl --user stop lerp-shell.service "$@"
+            ;;
+        logs)
+            shell_ipc logs "$@"
+            ;;
+        targets)
+            shell_ipc targets "$@"
+            ;;
+        metrics)
+            shell_ipc metrics "$@"
+            ;;
+        ctl)
+            shell_ipc "$@"
             ;;
         -h|--help|help)
             usage_shell
@@ -453,12 +436,12 @@ apply_theme_appearance() {
     mode=$1
     cfg_bin=$(find_helper lerp-config) || die "'lerp-config' not found on PATH or in $BIN_DIR" 127
     case "$mode" in
-        dark) "$cfg_bin" patch-batch '{"bar":{"appearanceMode":"dark","darkMode":true}}' ;;
-        light) "$cfg_bin" patch-batch '{"bar":{"appearanceMode":"light","darkMode":false}}' ;;
-        *) "$cfg_bin" patch-batch "{\"bar\":{\"appearanceMode\":\"$mode\"}}" ;;
+        dark) "$cfg_bin" patch-batch '{"appearance":{"appearanceMode":"dark","darkMode":true}}' ;;
+        light) "$cfg_bin" patch-batch '{"appearance":{"appearanceMode":"light","darkMode":false}}' ;;
+        *) "$cfg_bin" patch-batch "{\"appearance\":{\"appearanceMode\":\"$mode\"}}" ;;
     esac
-    if command -v qs >/dev/null 2>&1 && qs -c "$SHELL_NAME" ipc show >/dev/null 2>&1; then
-        qs -c "$SHELL_NAME" ipc call appearance set "$mode" >/dev/null 2>&1 || true
+    if shell_running; then
+        shell_ipc appearance set "$mode" >/dev/null 2>&1 || true
     fi
     printf 'theme: appearance=%s\n' "$mode"
 }
@@ -466,7 +449,7 @@ apply_theme_appearance() {
 apply_theme_accent() {
     hex=$1
     cfg_bin=$(find_helper lerp-config) || die "'lerp-config' not found on PATH or in $BIN_DIR" 127
-    "$cfg_bin" set bar accent "$hex"
+    "$cfg_bin" set appearance accent "$hex"
     printf 'theme: accent=%s\n' "$hex"
 }
 
@@ -825,10 +808,17 @@ resolve_path() {
 
 resolve_wallpaper_dir() {
     dir=${1:-}
-    if [ -z "$dir" ] && command -v qs >/dev/null 2>&1 && qs -c "$SHELL_NAME" ipc show >/dev/null 2>&1; then
-        ipc_val=$(qs -c "$SHELL_NAME" ipc call config get bar wallpaperDir 2>/dev/null) || ipc_val=''
+    if [ -z "$dir" ] && shell_running; then
+        ipc_val=$(shell_ipc config get bar wallpaperDir 2>/dev/null) || ipc_val=''
         case "$ipc_val" in
-            ""|"Not ready"*|"Target not found"*|"Function not found"*) ipc_val='' ;;
+            '{'*)
+                if command -v jq >/dev/null 2>&1; then
+                    ipc_val=$(printf '%s\n' "$ipc_val" | jq -r '.value // .result // empty' 2>/dev/null || true)
+                else
+                    ipc_val=''
+                fi
+                ;;
+            ""|"unknown command"*|"ERR "*) ipc_val='' ;;
         esac
         dir=$ipc_val
     fi
@@ -863,13 +853,15 @@ cmd_wallpaper() {
         set)
             [ $# -eq 1 ] || { usage_wallpaper >&2; exit 2; }
             p=$(resolve_path "$1")
-            qs_ipc wallpapers set "$p"
+            need_shell
+            shell_ipc wallpaper set "$p"
             ;;
         pair)
             [ $# -eq 2 ] || { usage_wallpaper >&2; exit 2; }
             lp=$(resolve_path "$1")
             dp=$(resolve_path "$2")
-            qs_ipc wallpapers setPair "$lp" "$dp"
+            need_shell
+            shell_ipc wallpaper setPair "$lp" "$dp"
             ;;
         appearance)
             [ $# -eq 1 ] || { usage_wallpaper >&2; exit 2; }
@@ -877,14 +869,16 @@ cmd_wallpaper() {
                 auto|light|dark|dynamic) ;;
                 *) die "wallpaper appearance: invalid mode '$1' (expected auto|light|dark|dynamic)" 2 ;;
             esac
-            qs_ipc wallpapers appearance "$1"
+            need_shell
+            shell_ipc wallpaper appearance "$1"
             ;;
         list)
             cmd_wallpaper_list "$@"
             ;;
         refresh|toggle|open|close)
             [ $# -eq 0 ] || { usage_wallpaper >&2; exit 2; }
-            qs_ipc wallpapers "$sub"
+            need_shell
+            shell_ipc wallpaper "$sub"
             ;;
         -h|--help|help)
             usage_wallpaper
@@ -898,13 +892,36 @@ cmd_wallpaper() {
 }
 
 
+bar_cfg_get() {
+    key=$1
+    if shell_running; then
+        if val=$(shell_ipc config get bar "$key" 2>/dev/null); then
+            printf '%s\n' "$val"
+            return 0
+        fi
+    fi
+    cfg_bin=$(find_helper lerp-config) || die "'lerp-config' not found on PATH or in $BIN_DIR" 127
+    "$cfg_bin" get bar "$key"
+}
+
+bar_cfg_patch() {
+    patch_json=$1
+    if shell_running; then
+        if shell_ipc config patch bar "$patch_json" >/dev/null 2>&1; then
+            return 0
+        fi
+    fi
+    cfg_bin=$(find_helper lerp-config) || die "'lerp-config' not found on PATH or in $BIN_DIR" 127
+    "$cfg_bin" patch-batch "{\"bar\":$patch_json}" >/dev/null
+}
+
 cmd_bar() {
     sub=${1:-order}
     [ $# -gt 0 ] && shift
     case "$sub" in
         order)
             if [ $# -eq 0 ]; then
-                qs_ipc config getJson bar barRightOrder
+                bar_cfg_get barRightOrder
             else
                 json="["
                 first=1
@@ -918,19 +935,23 @@ cmd_bar() {
                     first=0
                 done
                 json="$json]"
-                qs_ipc config patch bar "{\"barRightOrder\":$json}" >/dev/null
+                bar_cfg_patch "{\"barRightOrder\":$json}"
             fi
             ;;
         reset-order)
-            qs_ipc config patch bar '{"barRightOrder":["tray","rightBeginPlugins","bluetooth","volume","keyboard","ime","recording","battery","wifi","search","controlCenter","rightPlugins","privacy"]}' >/dev/null
+            bar_cfg_patch '{"barRightOrder":["tray","rightBeginPlugins","bluetooth","volume","keyboard","ime","recording","battery","wifi","search","controlCenter","rightPlugins","privacy"]}'
             ;;
         tray)
-            raw=$(qs_ipc tray list)
+            need_shell
+            raw=$(shell_ipc tray list)
             if command -v jq >/dev/null 2>&1; then
                 printf '%s\n' "$raw" | jq -r '
-                    if type == "string" then fromjson else . end
-                    | if length == 0 then "No tray icons active."
-                      else .[] | "\(.key)\t\(.title)\t\(if .hidden then "hidden" else "shown" end)\(if .present then "" else " (not running)" end)"
+                    (if type == "string" then fromjson else . end)
+                    | (if type == "object" and has("items") then .items
+                       elif type == "object" and has("result") then .result
+                       else . end)
+                    | if (type != "array") or (length == 0) then "No tray icons active."
+                      else .[] | "\(.key // .id)\t\(.title // "")\t\(if .hidden == true then "hidden" else "shown" end)\(if .present == false then " (not running)" else "" end)"
                       end
                 '
             else
@@ -939,18 +960,18 @@ cmd_bar() {
             ;;
         tray-order)
             if [ $# -eq 0 ]; then
-                qs_ipc config getJson bar barTrayOrder
+                bar_cfg_get barTrayOrder
             else
                 command -v jq >/dev/null 2>&1 || die "bar tray-order requires jq"
                 json=$(printf '%s\n' "$@" | jq -R 'ascii_downcase | gsub("^\\s+|\\s+$"; "")' | jq -cs 'reduce .[] as $x ([]; if ($x | length) > 0 and (index($x) | not) then . + [$x] else . end)')
-                qs_ipc config patch bar "{\"barTrayOrder\":$json}" >/dev/null
+                bar_cfg_patch "{\"barTrayOrder\":$json}"
             fi
             ;;
         tray-hide|tray-show)
             [ $# -ge 1 ] || die "bar $sub: missing tray key" 2
             command -v jq >/dev/null 2>&1 || die "bar $sub requires jq"
             target=$(printf '%s' "$1" | tr '[:upper:]' '[:lower:]')
-            cur=$(qs_ipc config getJson bar barTrayHidden 2>/dev/null || printf '[]')
+            cur=$(bar_cfg_get barTrayHidden 2>/dev/null || printf '[]')
             if [ "$sub" = "tray-hide" ]; then
                 next=$(printf '%s\n' "$cur" | jq -c --arg k "$target" '
                     (if type == "string" then (try fromjson catch []) else . end)
@@ -966,10 +987,10 @@ cmd_bar() {
                     | map(select(. != $k))
                 ')
             fi
-            qs_ipc config patch bar "{\"barTrayHidden\":$next}" >/dev/null
+            bar_cfg_patch "{\"barTrayHidden\":$next}"
             ;;
         reset-tray)
-            qs_ipc config patch bar '{"barTrayOrder":[],"barTrayHidden":[]}' >/dev/null
+            bar_cfg_patch '{"barTrayOrder":[],"barTrayHidden":[]}'
             ;;
         -h|--help|help)
             printf 'Usage: lerp bar <order [keys...] | reset-order | tray | tray-order [keys...] | tray-hide <key> | tray-show <key> | reset-tray>\n'
@@ -988,14 +1009,9 @@ cmd_record() {
     action=${1:-toggle}
     [ $# -le 1 ] || { usage_record >&2; exit 2; }
     case "$action" in
-        toggle)
+        toggle|start|stop|status)
             need_shell
-            ipc_list=$(qs -c "$SHELL_NAME" ipc show 2>/dev/null || true)
-            if printf '%s\n' "$ipc_list" | grep -q 'target record$'; then
-                qs -c "$SHELL_NAME" ipc call record toggle
-            else
-                qs -c "$SHELL_NAME" ipc call bar record
-            fi
+            shell_ipc record "$action"
             ;;
         -h|--help|help)
             usage_record
@@ -1061,34 +1077,56 @@ cmd_doctor() {
     printf 'lerp doctor: using built-in session check\n' >&2
     issues=0
 
+    shell_live=0
     printf '== shell ==\n'
-    if sel_bin=$(find_helper lerp-shell-select 2>/dev/null); then
-        "$sel_bin" --status | sed 's/^/  /'
+    if _ctl=$(find_shell_ctl 2>/dev/null); then
+        if "$_ctl" ping >/dev/null 2>&1; then
+            shell_live=1
+            _status=$("$_ctl" status 2>/dev/null || true)
+            if [ -n "$_status" ]; then
+                printf '%s\n' "$_status" | sed 's/^/  /'
+            else
+                _metrics=$("$_ctl" metrics 2>/dev/null || true)
+                if [ -n "$_metrics" ]; then
+                    printf '  lerp-shell: running (%s)\n' "$_metrics"
+                else
+                    printf '  lerp-shell: running\n'
+                fi
+            fi
+        else
+            printf '  lerp-shell: installed (not running)\n'
+            issues=$((issues + 1))
+        fi
     else
-        printf '  lerp-shell-select not found\n'
+        printf '  lerp-shell-ctl: not installed\n'
+        issues=$((issues + 1))
+    fi
+
+    printf '== services ==\n'
+    if command -v systemctl >/dev/null 2>&1; then
+        for _svc in lerp-shell.service lerpkit-pool.service; do
+            _state=$(systemctl --user is-active "$_svc" 2>/dev/null || true)
+            [ -n "$_state" ] || _state=unknown
+            printf '  %-28s %s\n' "${_svc}:" "$_state"
+            if [ "$_state" = "failed" ]; then
+                issues=$((issues + 1))
+            fi
+        done
+    else
+        printf '  systemctl: not available\n'
     fi
 
     printf '== runtime ==\n'
-    if command -v qs >/dev/null 2>&1; then
-        if qs -c "$SHELL_NAME" ipc show >/dev/null 2>&1; then
-            printf '  quickshell: running (%s)\n' "$SHELL_NAME"
-        else
-            printf '  quickshell: installed (not running)\n'
-        fi
-    else
-        printf '  quickshell: not installed\n'
-    fi
-
     hypr_live=0
     if command -v hyprctl >/dev/null 2>&1; then
         if hyprctl version >/dev/null 2>&1; then
             hypr_live=1
-            printf '  hyprland:   running\n'
+            printf '  %-28s running\n' 'hyprland:'
         else
-            printf '  hyprland:   installed (IPC not reachable)\n'
+            printf '  %-28s installed (IPC not reachable)\n' 'hyprland:'
         fi
     else
-        printf '  hyprland:   not installed\n'
+        printf '  %-28s not installed\n' 'hyprland:'
     fi
 
     for portal in xdg-desktop-portal xdg-desktop-portal-hyprland lerp-portal-globalshortcuts; do
@@ -1106,25 +1144,50 @@ cmd_doctor() {
         fi
     done
 
-    printf '== symlinks ==\n'
-    broken=0
-    for check_dir in "$CONFIG_HOME/quickshell" "$DATA_HOME/lerp/qml"; do
-        [ -d "$check_dir" ] || continue
-        for entry in "$check_dir"/*; do
-            [ -L "$entry" ] || continue
-            if [ ! -e "$entry" ]; then
-                printf '  broken: %s -> %s\n' "$entry" "$(readlink -- "$entry" 2>/dev/null || true)"
-                broken=$((broken + 1))
-                issues=$((issues + 1))
+    printf '== plugins ==\n'
+    if [ "$shell_live" = 1 ]; then
+        _plist=$("$_ctl" plugins list 2>/dev/null || true)
+        if [ -n "$_plist" ] && command -v jq >/dev/null 2>&1; then
+            _psummary=$(printf '%s\n' "$_plist" | jq -r '
+                (if type == "string" then (try fromjson catch []) else . end)
+                | (if type == "object" and has("plugins") then .plugins
+                   elif type == "object" and has("result") then .result
+                   else . end)
+                | if type == "array" then
+                    ([.[] | select(.enabled == true)] | length) as $en
+                    | ([.[] | select(.unhealthy == true or ((.error // "") != ""))] | length) as $err
+                    | "\(length)\t\($en)\t\($err)"
+                  else empty end
+            ' 2>/dev/null || true)
+            if [ -n "$_psummary" ]; then
+                _tab=$(printf '\t')
+                _ptotal=${_psummary%%"$_tab"*}
+                _prest=${_psummary#*"$_tab"}
+                _penabled=${_prest%%"$_tab"*}
+                _perrored=${_prest#*"$_tab"}
+                printf '  total=%s enabled=%s errored=%s\n' "$_ptotal" "$_penabled" "$_perrored"
+                if [ "${_perrored:-0}" -gt 0 ] 2>/dev/null; then
+                    printf '%s\n' "$_plist" | jq -r '
+                        (if type == "string" then (try fromjson catch []) else . end)
+                        | (if type == "object" and has("plugins") then .plugins
+                           elif type == "object" and has("result") then .result
+                           else . end)
+                        | .[]
+                        | select(.unhealthy == true or ((.error // "") != ""))
+                        | "  error: \(.id): \(.error // "unhealthy")"
+                    ' 2>/dev/null || true
+                    issues=$((issues + _perrored))
+                fi
+            else
+                printf '%s\n' "$_plist" | sed 's/^/  /'
             fi
-        done
-    done
-    if [ "$broken" = 0 ]; then
-        printf '  ok (no broken shell or QML symlinks)\n'
-    fi
-
-    if plugin_bin=$(find_helper lerp-plugin 2>/dev/null); then
-        run_doctor_tool plugins "$plugin_bin" doctor
+        elif [ -n "$_plist" ]; then
+            printf '%s\n' "$_plist" | sed 's/^/  /'
+        else
+            printf '  unable to query plugins\n'
+        fi
+    else
+        printf '  skipped (lerp-shell is not running)\n'
     fi
 
     if win_bin=$(find_helper lerp-window-doctor 2>/dev/null); then
@@ -1197,7 +1260,7 @@ case "$cmd" in
         delegate lerp-profile "$@"
         ;;
     plugins|plugin)
-        delegate lerp-plugin "$@"
+        shell_ipc plugins "$@"
         ;;
     hook|hooks)
         delegate lerp-hook "$@"

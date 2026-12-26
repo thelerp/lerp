@@ -1,6 +1,8 @@
 #!/bin/sh
-# Read and write the Lerp configuration store through lerp-settingsd (`lerp-config-ctl`).
+# Read and write the Lerp configuration store directly through lerp-settingsd (`lerp-config-ctl`).
 set -eu
+
+SELF_DIR=$(CDPATH='' cd -- "$(dirname -- "$0")" && pwd)
 
 _bin_home=${XDG_BIN_HOME:-${HOME:-}/.local/bin}
 if [ -n "${HOME:-}" ]; then
@@ -10,97 +12,198 @@ if [ -n "${HOME:-}" ]; then
     esac
 fi
 
+find_bin() {
+    name=$1
+    _found=$(command -v "$name" 2>/dev/null || true)
+    if [ -n "$_found" ] && [ -x "$_found" ]; then
+        printf '%s' "$_found"
+        return 0
+    fi
+    if [ -x "$SELF_DIR/$name" ]; then
+        printf '%s' "$SELF_DIR/$name"
+        return 0
+    fi
+    return 1
+}
+
 die() {
     printf '%s\n' "lerp-config: $1" >&2
     exit "${2:-1}"
+}
+
+need_ctl() {
+    CTL=$(find_bin lerp-config-ctl 2>/dev/null) || die "lerp-config-ctl is not installed" 127
 }
 
 usage() {
     cat <<'EOF'
 lerp-config: read and write the Lerp configuration store.
 
-lerp-settingsd owns ~/.config/lerp/config.json.
-This CLI talks directly to lerp-settingsd via lerp-config-ctl (independent of
-Quickshell), keeping schema validation, type coercion, and atomic writes in
-one place.
+Talks directly to lerp-settingsd via lerp-config-ctl (independent of
+lerp-shell). All mutations are schema-validated, type-coerced, persisted
+atomically, and broadcast live to subscribers over D-Bus.
 
-  lerp-config get appearance accent   # live value from the running daemon
-  lerp-config set appearance accent '#FF402C'
-  lerp-config patch-batch '<json>'    # atomically patch multiple sections
-  lerp-config reset dock
-  lerp-config list [section]          # embedded schema defaults
-  lerp-config schema                  # top-level section/key roster
-  lerp-config open [page]
+Global options (before command):
+  --json                              Compact JSON output
+  --pretty                            Indented JSON output
+  --raw                               Raw scalar output
+  -h, --help                          Show this help
+  -v, --version                       Show version
+
+Commands:
+  sections                            List all configuration sections
+  schema [section]                    Key roster or rich section schema
+  defaults <section>                  Canonical defaults JSON for a section
+  diff [section]                      Show only keys differing from defaults
+  get <section> [key] | <sec.key>     Read a section or single live value
+  set <section> <key> <val>           Write a typed value
+  set <sec.key> <val>                 Write a typed value (dotted shorthand)
+  patch <section> <json>              Atomically patch keys in one section
+  patch-batch <json>                  Atomically patch multiple sections
+  reset <section> [key] | <sec.key>   Reset a section or key to defaults
+  list [section]                      Print embedded schema defaults
+  export [file]                       Export merged live config JSON
+  import <file> [--dry-run]           Apply a declarative JSON config file
+  ping                                Ping lerp-settingsd admin peer bus
+  sync-greeter                        Sync greeter configuration
+  open [page]                         Open standalone Lerp Settings
 EOF
 }
 
-need_ctl() {
-    command -v lerp-config-ctl >/dev/null 2>&1 || die "lerp-config-ctl is not installed"
+import_config() {
+    dry_run=0
+    in_file=''
+    while [ $# -gt 0 ]; do
+        case "$1" in
+            --dry-run|-n) dry_run=1 ;;
+            -h|--help) usage; return 0 ;;
+            -*) die "import: unknown option: $1" 2 ;;
+            *)
+                [ -z "$in_file" ] || die "import: unexpected argument: $1" 2
+                in_file=$1
+                ;;
+        esac
+        shift
+    done
+
+    [ -n "$in_file" ] || { usage >&2; exit 2; }
+    [ -f "$in_file" ] && [ -r "$in_file" ] || die "import: cannot read file: $in_file"
+    command -v jq >/dev/null 2>&1 || die "import requires jq"
+
+    if [ "$dry_run" = 1 ]; then
+        rows=$(jq -er '
+            if type != "object" then error("expected top-level JSON object") else . end
+            | to_entries | sort_by(.key)[]
+            | select((.key | startswith("_") | not) and (.value | type == "object"))
+            | .key as $s
+            | .value | to_entries | sort_by(.key)[]
+            | select(.value != null)
+            | ($s + "." + .key + " = " + (
+                if (.value | type) == "string" then .value
+                elif (.value | type) == "object" or (.value | type) == "array" then (.value | tojson)
+                else (.value | tostring)
+                end
+              ))
+        ' "$in_file") || die "import: failed to parse $in_file"
+        count=0
+        if [ -n "$rows" ]; then
+            printf '%s\n' "$rows" | sed 's/^/dry-run: set /'
+            count=$(printf '%s\n' "$rows" | wc -l | tr -d ' ')
+        fi
+        printf 'dry-run: %s setting(s) would be applied\n' "$count"
+        return 0
+    fi
+
+    batch_row=$(jq -cer '
+        if type != "object" then error("expected top-level JSON object") else . end
+        | with_entries(
+            select((.key | startswith("_") | not) and (.value | type == "object"))
+            | .value |= with_entries(select(.value != null))
+            | select((.value | length) > 0)
+          )
+        | [([.[][]] | length), .]
+        | "\(.[0])\t\(.[1] | tojson)"
+    ' "$in_file") || die "import: failed to parse $in_file"
+
+    tab=$(printf '\t')
+    count=${batch_row%%"$tab"*}
+    batch_json=${batch_row#*"$tab"}
+    if [ "$count" -gt 0 ]; then
+        need_ctl
+        "$CTL" patch-batch "$batch_json"
+    fi
+    printf 'applied %s setting(s)\n' "$count"
 }
 
-json_rows() {
-    jq -r 'to_entries | sort_by(.key)[] |
-        "\(.key) = \(.value | if type == "object" or type == "array" then tojson else tostring end)"'
-}
+[ $# -ge 1 ] || { usage >&2; exit 2; }
 
-[ $# -ge 1 ] || { usage; exit 2; }
+opts=''
+while [ $# -gt 0 ]; do
+    case "$1" in
+        --json|--pretty|--raw)
+            opts="$opts $1"
+            shift
+            ;;
+        -h|--help)
+            usage
+            exit 0
+            ;;
+        -v|--version)
+            need_ctl
+            exec "$CTL" --version
+            ;;
+        *)
+            break
+            ;;
+    esac
+done
+
+[ $# -ge 1 ] || { usage >&2; exit 2; }
 
 cmd=$1
 shift
 
+run_ctl() {
+    need_ctl
+    # shellcheck disable=SC2086
+    exec "$CTL" $opts "$@"
+}
+
 case "$cmd" in
-    get)
-        [ $# -eq 2 ] || { usage; exit 2; }
-        need_ctl
-        lerp-config-ctl get "$1" "$2"
+    sections|schema|defaults|diff|get|set|patch|patch-batch|patchBatch|reset|list|ping|sync-greeter|export)
+        run_ctl "$cmd" "$@"
         ;;
-    set)
-        [ $# -ge 3 ] || { usage; exit 2; }
-        section=$1; key=$2; shift 2; value=$*
-        need_ctl
-        lerp-config-ctl set "$section" "$key" "$value"
+    import)
+        import_config "$@"
         ;;
-    patch-batch|patchBatch)
-        [ $# -eq 1 ] || { usage; exit 2; }
-        need_ctl
-        lerp-config-ctl patch-batch "$1"
-        ;;
-    reset)
-        [ $# -eq 1 ] || { usage; exit 2; }
-        need_ctl
-        lerp-config-ctl reset "$1"
-        ;;
-    list)
-        [ $# -le 1 ] || { usage; exit 2; }
-        need_ctl
-        if [ $# -eq 0 ]; then
-            lerp-config-ctl list | jq -r 'to_entries | sort_by(.key)[] | "\(.key):\n" + (.value | to_entries | sort_by(.key)[] | "  \(.key) = \(.value | if type == "object" or type == "array" then tojson else tostring end)")'
-        else
-            lerp-config-ctl list "$1" | json_rows
-        fi
-        ;;
-    schema)
-        [ $# -eq 0 ] || { usage; exit 2; }
-        need_ctl
-        lerp-config-ctl schema | jq -S .
+    flush)
+        # lerp-settingsd persists atomically and broadcasts live changes over D-Bus.
+        [ $# -eq 0 ] || { usage >&2; exit 2; }
         ;;
     open)
-        [ $# -le 1 ] || { usage; exit 2; }
-        if command -v lerp-settings >/dev/null 2>&1; then
+        [ $# -le 1 ] || { usage >&2; exit 2; }
+        if _settings=$(find_bin lerp-settings 2>/dev/null); then
             if [ $# -eq 1 ]; then
-                exec lerp-settings --pane "$1"
+                exec "$_settings" --pane "$1"
             fi
-            exec lerp-settings
+            exec "$_settings"
         fi
-        command -v qs >/dev/null 2>&1 || die "neither lerp-settings nor qs is installed"
-        if [ $# -eq 1 ]; then
-            qs -c Lerp ipc call settings openPage "$1" >/dev/null
-        else
-            qs -c Lerp ipc call settings open >/dev/null
+        if _shell_ctl=$(find_bin lerp-shell-ctl 2>/dev/null) && "$_shell_ctl" ping >/dev/null 2>&1; then
+            if [ $# -eq 1 ]; then
+                "$_shell_ctl" settings open "$1" >/dev/null
+            else
+                "$_shell_ctl" settings open >/dev/null
+            fi
+            exit 0
         fi
+        die "neither lerp-settings nor a running lerp-shell was found"
         ;;
-    -h|--help|help)
+    help)
         usage
+        ;;
+    version)
+        need_ctl
+        exec "$CTL" --version
         ;;
     *)
         die "unknown command: $cmd (try: lerp-config --help)" 2

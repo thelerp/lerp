@@ -15,7 +15,7 @@ cat >"$tmp/config/lerp/config.json" <<'JSON'
 }
 JSON
 
-defaults_file="${LERP_DEFAULTS:-$PWD/core/qml/Lerp/Core/settings/schema/defaults.json}"
+defaults_file="${LERP_DEFAULTS:-$PWD/core/settings/schema/defaults.json}"
 export LERP_DEFAULTS="$defaults_file"
 
 cat >"$tmp/bin/lerp-config-ctl" <<'SH'
