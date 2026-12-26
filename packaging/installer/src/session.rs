@@ -598,13 +598,8 @@ mod tests {
         fs::write(&stub_settingsd, "#!/bin/sh\nexit 0\n").unwrap();
         fs::set_permissions(&stub_settingsd, fs::Permissions::from_mode(0o755)).unwrap();
 
-        install_user_portal_wiring_for_bin_home(
-            &tmp.join("prefix"),
-            &rs_cfg,
-            &rs_data,
-            &local_bin,
-        )
-        .unwrap();
+        install_user_portal_wiring_for_bin_home(&tmp.join("prefix"), &rs_cfg, &rs_data, &local_bin)
+            .unwrap();
         let rs_conf =
             fs::read_to_string(rs_cfg.join("xdg-desktop-portal/hyprland-portals.conf")).unwrap();
         assert_eq!(rs_conf, HYPRLAND_PORTALS_CONF);
@@ -688,9 +683,11 @@ mod tests {
             );
         }
         let expected_exec = stub_settingsd.to_string_lossy();
-        let rs_unit = fs::read_to_string(rs_cfg.join("systemd/user/lerp-settingsd.service")).unwrap();
+        let rs_unit =
+            fs::read_to_string(rs_cfg.join("systemd/user/lerp-settingsd.service")).unwrap();
         assert!(rs_unit.contains(&format!("ExecStart={expected_exec}\n")));
-        let rs_dbus = fs::read_to_string(rs_data.join("dbus-1/services/org.lerp.Settings.service")).unwrap();
+        let rs_dbus =
+            fs::read_to_string(rs_data.join("dbus-1/services/org.lerp.Settings.service")).unwrap();
         assert!(rs_dbus.contains(&format!("Exec={expected_exec}\n")));
 
         let _ = fs::remove_dir_all(&tmp);
