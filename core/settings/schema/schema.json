@@ -68,7 +68,7 @@
           "type": "string"
         },
         "cursorSize": {
-          "type": "number",
+          "type": "integer",
           "min": 16,
           "max": 96
         },
@@ -131,7 +131,7 @@
           "max": 2.5
         },
         "blur": {
-          "type": "number",
+          "type": "integer",
           "min": 0,
           "max": 80
         },
@@ -139,7 +139,7 @@
           "type": "string"
         },
         "windowBlur": {
-          "type": "number",
+          "type": "integer",
           "min": 0,
           "max": 80
         },
@@ -226,7 +226,7 @@
           ]
         },
         "barHeight": {
-          "type": "number",
+          "type": "integer",
           "min": 18,
           "max": 48
         },
@@ -236,9 +236,21 @@
           "max": 1.25
         },
         "cursorSize": {
-          "type": "number",
+          "type": "integer",
           "min": 16,
           "max": 96
+        },
+        "wallpaperFavs": {
+          "type": "array",
+          "items": "string"
+        },
+        "barTrayOrder": {
+          "type": "array",
+          "items": "string"
+        },
+        "barTrayHidden": {
+          "type": "array",
+          "items": "string"
         }
       }
     },
@@ -252,12 +264,12 @@
           "type": "string"
         },
         "kbRepeatRate": {
-          "type": "number",
+          "type": "integer",
           "min": 10,
           "max": 80
         },
         "kbRepeatDelay": {
-          "type": "number",
+          "type": "integer",
           "min": 150,
           "max": 800
         },
@@ -278,7 +290,7 @@
           "type": "bool"
         },
         "tpDragLock": {
-          "type": "number",
+          "type": "integer",
           "min": 0,
           "max": 2
         },
@@ -289,7 +301,7 @@
           "type": "bool"
         },
         "tpSwipeDistance": {
-          "type": "number",
+          "type": "integer",
           "min": 250,
           "max": 1100
         },
@@ -333,17 +345,17 @@
       "globalOnly": true,
       "fields": {
         "idleLockMinutes": {
-          "type": "number",
+          "type": "integer",
           "min": 0,
           "max": 1440
         },
         "idleBlankMinutes": {
-          "type": "number",
+          "type": "integer",
           "min": 0,
           "max": 1440
         },
         "idleSuspendMinutes": {
-          "type": "number",
+          "type": "integer",
           "min": 0,
           "max": 1440
         },
@@ -371,7 +383,7 @@
           ]
         },
         "lockClockWeight": {
-          "type": "number",
+          "type": "integer",
           "min": 100,
           "max": 1000
         },
@@ -403,13 +415,18 @@
     },
     "spotlight": {
       "globalOnly": true,
-      "fields": {}
+      "fields": {
+        "emojiRecent": {
+          "type": "array",
+          "items": "string"
+        }
+      }
     },
     "system": {
       "globalOnly": true,
       "fields": {
         "nightTemp": {
-          "type": "number",
+          "type": "integer",
           "min": 2500,
           "max": 6000
         },
@@ -501,12 +518,12 @@
           ]
         },
         "desktopIconSize": {
-          "type": "number",
+          "type": "integer",
           "min": 32,
           "max": 128
         },
         "iconSize": {
-          "type": "number",
+          "type": "integer",
           "min": 32,
           "max": 128
         },
@@ -516,22 +533,22 @@
           "max": 2.5
         },
         "spacing": {
-          "type": "number",
+          "type": "integer",
           "min": 0,
           "max": 20
         },
         "margin": {
-          "type": "number",
+          "type": "integer",
           "min": 0,
           "max": 40
         },
         "cornerRadius": {
-          "type": "number",
+          "type": "integer",
           "min": 0,
           "max": 32
         },
         "hideDelay": {
-          "type": "number",
+          "type": "integer",
           "min": 0,
           "max": 1500
         },
@@ -539,6 +556,10 @@
           "type": "number",
           "min": 0.1,
           "max": 1
+        },
+        "pinnedFolders": {
+          "type": "array",
+          "items": "string"
         }
       }
     },
@@ -568,72 +589,72 @@
       "globalOnly": true,
       "fields": {
         "space.xs": {
-          "type": "number",
+          "type": "integer",
           "min": 0,
           "max": 128
         },
         "space.sm": {
-          "type": "number",
+          "type": "integer",
           "min": 0,
           "max": 128
         },
         "space.md": {
-          "type": "number",
+          "type": "integer",
           "min": 0,
           "max": 128
         },
         "space.lg": {
-          "type": "number",
+          "type": "integer",
           "min": 0,
           "max": 128
         },
         "space.xl": {
-          "type": "number",
+          "type": "integer",
           "min": 0,
           "max": 128
         },
         "space.xxl": {
-          "type": "number",
+          "type": "integer",
           "min": 0,
           "max": 128
         },
         "radius.sm": {
-          "type": "number",
+          "type": "integer",
           "min": 0,
           "max": 200
         },
         "radius.md": {
-          "type": "number",
+          "type": "integer",
           "min": 0,
           "max": 200
         },
         "radius.lg": {
-          "type": "number",
+          "type": "integer",
           "min": 0,
           "max": 200
         },
         "radius.xl": {
-          "type": "number",
+          "type": "integer",
           "min": 0,
           "max": 200
         },
         "radius.pill": {
-          "type": "number",
+          "type": "integer",
           "min": 0,
           "max": 999
         },
         "motion.fast": {
-          "type": "number",
+          "type": "integer",
           "min": 0,
           "max": 2000
         },
         "motion.base": {
-          "type": "number",
+          "type": "integer",
           "min": 0,
           "max": 2000
         },
         "motion.slow": {
-          "type": "number",
+          "type": "integer",
           "min": 0,
           "max": 2000
         },
@@ -644,37 +665,37 @@
           "type": "string"
         },
         "type.caption": {
-          "type": "number",
+          "type": "integer",
           "min": 6,
           "max": 48
         },
         "type.small": {
-          "type": "number",
+          "type": "integer",
           "min": 6,
           "max": 48
         },
         "type.footnote": {
-          "type": "number",
+          "type": "integer",
           "min": 6,
           "max": 48
         },
         "type.body": {
-          "type": "number",
+          "type": "integer",
           "min": 6,
           "max": 48
         },
         "type.nav": {
-          "type": "number",
+          "type": "integer",
           "min": 6,
           "max": 48
         },
         "type.title": {
-          "type": "number",
+          "type": "integer",
           "min": 6,
           "max": 48
         },
         "type.large": {
-          "type": "number",
+          "type": "integer",
           "min": 6,
           "max": 48
         }
@@ -682,11 +703,33 @@
     },
     "plugins": {
       "globalOnly": true,
-      "fields": {}
+      "fields": {
+        "enabled": {
+          "type": "array",
+          "items": "string"
+        },
+        "disabled": {
+          "type": "array",
+          "items": "string"
+        },
+        "trustedClones": {
+          "type": "array",
+          "items": "string"
+        }
+      }
     },
     "titlebars": {
       "globalOnly": true,
-      "fields": {}
+      "fields": {
+        "hidden": {
+          "type": "array",
+          "items": "string"
+        },
+        "forced": {
+          "type": "array",
+          "items": "string"
+        }
+      }
     }
   }
 }
