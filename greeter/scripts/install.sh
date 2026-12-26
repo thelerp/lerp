@@ -20,9 +20,8 @@ usage() {
 usage: scripts/install.sh [options]
 
   --dry-run            print actions without modifying the filesystem
-  --theme NAME|DIR     greeter UI theme ID under /usr/share/lerp-greeter/themes/
-                       or directory containing shell.qml (default: built-in fallback)
-  --bin-dir DIR        target bin directory for greeter helpers (default: /usr/local/bin)
+  --bin-dir DIR        target bin directory for greeter binaries (default: /usr/local/bin)
+  --greeter-bin PATH   explicit path to built native lerp-greeter binary
   --seamless [USER]    configure greetd [initial_session] for single-user LUKS auto-login
                        (logging out still drops cleanly into the greeter)
   --no-enable          install files and greetd config without enabling greetd.service
@@ -31,6 +30,7 @@ usage: scripts/install.sh [options]
 EOF
 }
 
+GREETER_BIN_OPT=""
 while (($#)); do
     case "$1" in
         --dry-run) DRY_RUN=1 ;;
@@ -38,7 +38,11 @@ while (($#)); do
         --no-enable) NO_ENABLE=1 ;;
         --theme)
             shift
-            THEME_DIR="${1:?missing --theme directory}"
+            THEME_DIR="${1:?missing --theme argument}"
+            ;;
+        --greeter-bin)
+            shift
+            GREETER_BIN_OPT="${1:?missing --greeter-bin path}"
             ;;
         --bin-dir)
             shift
@@ -400,7 +404,7 @@ if ((UNINSTALL)); then
         UNINSTALL_BUNDLED=1
     fi
     run_priv rm -rf "$TARGET_SHARE"
-    run_priv rm -f "$TARGET_BIN/lerp-greeter-session" "$TARGET_BIN/lerp-greeter-run" "$TARGET_BIN/lerp-greeter-sync"
+    run_priv rm -f "$TARGET_BIN/lerp-greeter" "$TARGET_BIN/lerp-greeter-session" "$TARGET_BIN/lerp-greeter-run" "$TARGET_BIN/lerp-greeter-sync"
     if [[ -f "$TARGET_SYSTEMD_UNIT" ]] && grep -q '^# Managed by Lerp greeter' "$TARGET_SYSTEMD_UNIT"; then
         if [[ -z "$ROOT_PREFIX" ]] && command -v systemctl >/dev/null 2>&1; then
             run_priv systemctl disable greetlerp.service 2>/dev/null || true
@@ -442,36 +446,34 @@ EOF
     exit 0
 fi
 
-BACKEND_QML_SRC="$GREETER_ROOT/qml"
 HYPR_SRC="$GREETER_ROOT/config/hyprland.lua"
 SESSION_BIN_SRC="$GREETER_ROOT/bin/lerp-greeter-session"
 RUN_BIN_SRC="$GREETER_ROOT/bin/lerp-greeter-run"
 SYNC_BIN_SRC="$GREETER_ROOT/bin/lerp-greeter-sync"
 DESKTOP_SRC="$LERP_DIR/applications/lerp-session.desktop"
 
-if [[ -n "$THEME_DIR" && ! -d "$THEME_DIR" ]]; then
-    if [[ -r "${ROOT_PREFIX}/usr/share/lerp-greeter/themes/${THEME_DIR}/shell.qml" ]]; then
-        THEME_DIR="${ROOT_PREFIX}/usr/share/lerp-greeter/themes/${THEME_DIR}"
-    elif [[ -r "/usr/share/lerp-greeter/themes/${THEME_DIR}/shell.qml" ]]; then
-        THEME_DIR="/usr/share/lerp-greeter/themes/${THEME_DIR}"
+GREETER_BIN_SRC=""
+for cand in \
+    "${GREETER_BIN_OPT:-}" \
+    "${LERP_GREETER_BIN:-}" \
+    "$GREETER_ROOT/build/lerp-greeter" \
+    "${HOME:-/nonexistent}/.local/bin/lerp-greeter" \
+    /usr/local/bin/lerp-greeter \
+    /usr/bin/lerp-greeter; do
+    if [[ -n "$cand" && -x "$cand" && -f "$cand" ]]; then
+        GREETER_BIN_SRC="$cand"
+        break
     fi
-fi
+done
 
-if [[ -z "$THEME_DIR" ]]; then
-    if [[ -n "$LOOK_DIR" && -r "$LOOK_DIR/greeter/shell.qml" ]]; then
-        THEME_DIR="$LOOK_DIR/greeter"
-    elif [[ -n "$LOOK_DIR" && -r "$LOOK_DIR/config/quickshell/LerpGreeter/shell.qml" ]]; then
-        THEME_DIR="$LOOK_DIR/config/quickshell/LerpGreeter"
-    elif [[ -r "${ROOT_PREFIX}/usr/share/lerp-greeter/themes/default/shell.qml" ]]; then
-        THEME_DIR="${ROOT_PREFIX}/usr/share/lerp-greeter/themes/default"
-    else
-        THEME_DIR="$GREETER_ROOT/qml/fallback"
-    fi
-fi
-
-for req in "$BACKEND_QML_SRC/Lerp/Greeter/qmldir" "$BACKEND_QML_SRC/Lerp/Greeter/GreeterBackend.qml" "$BACKEND_QML_SRC/Lerp/Greeter/discover.sh" "$THEME_DIR/shell.qml" "$HYPR_SRC" "$SESSION_BIN_SRC" "$RUN_BIN_SRC" "$SYNC_BIN_SRC"; do
+for req in "$HYPR_SRC" "$SESSION_BIN_SRC" "$RUN_BIN_SRC" "$SYNC_BIN_SRC"; do
     [[ -r "$req" ]] || { echo "install: missing required source file: $req" >&2; exit 1; }
 done
+
+if [[ -z "$GREETER_BIN_SRC" && -z "$ROOT_PREFIX" && ! "$DRY_RUN" -eq 1 ]]; then
+    echo "install: native lerp-greeter binary not found; build it first with: cmake -S $GREETER_ROOT -B $GREETER_ROOT/build && cmake --build $GREETER_ROOT/build -j" >&2
+    exit 1
+fi
 
 if [[ -z "$ROOT_PREFIX" ]]; then
     _rt_path=""
@@ -480,8 +482,6 @@ if [[ -z "$ROOT_PREFIX" ]]; then
         /usr/libexec/lerp \
         /usr/lib64/hyprlerp/bin \
         /usr/lib/hyprlerp/bin \
-        /usr/lib64/quicklerp/bin \
-        /usr/lib/quicklerp/bin \
         /usr/lib64/greetlerp/bin \
         /usr/lib/greetlerp/bin \
         /opt/lerp/current/bin; do
@@ -491,12 +491,12 @@ if [[ -z "$ROOT_PREFIX" ]]; then
     done
     PATH="${_rt_path:+$_rt_path:}/usr/local/sbin:/usr/local/bin:/usr/sbin:/sbin:$PATH"
     missing=()
-    for cmd in greetd qs Hyprland jq; do
+    for cmd in greetd Hyprland jq; do
         command -v "$cmd" >/dev/null 2>&1 || missing+=("$cmd")
     done
     if ((${#missing[@]} > 0)); then
         echo "install: missing required commands: ${missing[*]}" >&2
-        echo "Install greetd, jq, and the Lerp runtime (qs + Hyprland) first." >&2
+        echo "Install greetd, jq, and Hyprland first." >&2
         if ((!DRY_RUN)); then
             exit 1
         fi
@@ -518,23 +518,7 @@ ensure_greeter_user
 
 run_priv install -d -m 0755 "$TARGET_SHARE" "$TARGET_BIN" "$TARGET_ETC" "$TARGET_SESSIONS"
 run_priv rm -rf "$TARGET_SHARE"
-run_priv install -d -m 0755 "$TARGET_SHARE/qml" "$TARGET_SHARE/ui"
-copy_tree "$BACKEND_QML_SRC" "$TARGET_SHARE/qml"
-copy_tree "$THEME_DIR" "$TARGET_SHARE/ui"
-SURFACE_KIT_DIR="$(dirname -- "$THEME_DIR")/LerpSurfaceKit"
-SURFACE_DIR="$(dirname -- "$THEME_DIR")/surface"
-if [[ -d "$SURFACE_DIR" && -f "$SURFACE_DIR/qmldir" ]]; then
-    run_priv install -d -m 0755 "$TARGET_SHARE/qml/Look/Surface"
-    copy_tree "$SURFACE_DIR" "$TARGET_SHARE/qml/Look/Surface"
-elif [[ -d "$SURFACE_KIT_DIR" ]]; then
-    if [[ -f "$SURFACE_KIT_DIR/qmldir" ]] && grep -qE '^module[[:space:]]+Look\.Surface([[:space:]]|$)' "$SURFACE_KIT_DIR/qmldir"; then
-        run_priv install -d -m 0755 "$TARGET_SHARE/qml/Look/Surface"
-        copy_tree "$SURFACE_KIT_DIR" "$TARGET_SHARE/qml/Look/Surface"
-    else
-        run_priv install -d -m 0755 "$TARGET_SHARE/qml/LerpSurfaceKit"
-        copy_tree "$SURFACE_KIT_DIR" "$TARGET_SHARE/qml/LerpSurfaceKit"
-    fi
-fi
+run_priv install -d -m 0755 "$TARGET_SHARE"
 run_priv install -m 0644 "$HYPR_SRC" "$TARGET_SHARE/hyprland.lua"
 
 # Install MacOS-Like-Dark cursors into $TARGET_SHARE/icons so the unprivileged greeter
@@ -566,9 +550,11 @@ if [[ -n "$cursor_src" ]]; then
 fi
 
 run_priv chmod -R u=rwX,go=rX "$TARGET_SHARE"
-run_priv chmod 0755 "$TARGET_SHARE/qml/Lerp/Greeter/discover.sh"
 if [[ -z "$ROOT_PREFIX" ]]; then
     run_priv chown -R root:root "$TARGET_SHARE"
+fi
+if [[ -n "$GREETER_BIN_SRC" ]]; then
+    run_priv install -m 0755 "$GREETER_BIN_SRC" "$TARGET_BIN/lerp-greeter"
 fi
 run_priv install -m 0755 "$SESSION_BIN_SRC" "$TARGET_BIN/lerp-greeter-session"
 run_priv install -m 0755 "$RUN_BIN_SRC" "$TARGET_BIN/lerp-greeter-run"
@@ -663,6 +649,7 @@ relabel_selinux \
     "$TARGET_SHARE" \
     "$TARGET_ETC" \
     "$TARGET_GREETD_DIR" \
+    "$TARGET_BIN/lerp-greeter" \
     "$TARGET_BIN/lerp-greeter-session" \
     "$TARGET_BIN/lerp-greeter-run" \
     "$TARGET_BIN/lerp-greeter-sync" \

@@ -1,9 +1,9 @@
 #!/bin/sh
-# Isolation, zero-HOME, qmldir, and qmllint checks for greeter backend + fallback.
+# Pure C++23 LerpKit, zero-QML, isolation, and security checks for lerp-greeter.
 set -eu
 
 ROOT=$(CDPATH='' cd -- "$(dirname -- "$0")/.." && pwd)
-QML_DIR="$ROOT/qml"
+SRC_DIR="$ROOT/src"
 
 fail=0
 err() {
@@ -11,48 +11,45 @@ err() {
     fail=1
 }
 
-[ -f "$QML_DIR/Lerp/Greeter/qmldir" ] || err "missing Lerp/Greeter/qmldir"
-[ -f "$QML_DIR/Lerp/Greeter/GreeterBackend.qml" ] || err "missing GreeterBackend.qml"
-[ -f "$QML_DIR/fallback/shell.qml" ] || err "missing fallback/shell.qml"
+[ -d "$SRC_DIR/core" ] || err "missing src/core"
+[ -d "$SRC_DIR/ui" ] || err "missing src/ui"
+[ -f "$ROOT/CMakeLists.txt" ] || err "missing CMakeLists.txt"
 
-offenders=$(grep -rnE '^[[:space:]]*\.?import[[:space:]]+(LerpCore|UI|SettingsCore|LerpSystem|LerpMedia|LerpFiles|LerpPlugins|LerpSurface)\b|^[[:space:]]*\.?import[[:space:]]+["'\'']\.\./' "$QML_DIR" --include='*.qml' --include='*.js' || true)
-if [ -n "$offenders" ]; then
-    err "greeter backend imports forbidden modules:\n$offenders"
+qml_files=$(find "$ROOT" -maxdepth 4 -name '*.qml' -not -path "$ROOT/build/*" || true)
+if [ -n "$qml_files" ]; then
+    err "found obsolete QML files:\n$qml_files"
 fi
 
-home_refs=$(grep -rnE 'Quickshell\.env\(["'\'']HOME["'\'']\)|/home/' "$QML_DIR" --include='*.qml' --include='*.js' || true)
-if [ -n "$home_refs" ]; then
-    err "greeter references HOME or /home:\n$home_refs"
+forbidden_cpp=$(grep -rnE 'QQmlEngine|Qt6::Svg|QtQuick/private|using[[:space:]]+namespace[[:space:]]+lerp::kit::ui\b' "$SRC_DIR" "$ROOT/CMakeLists.txt" || true)
+if [ -n "$forbidden_cpp" ]; then
+    err "forbidden QML/SVG/private/namespace usage found:\n$forbidden_cpp"
 fi
 
-keyword_refs=$(grep -rnE 'hyprctl[[:space:]].*keyword\b|keyword[[:space:]]+(cursor|input):' "$QML_DIR" --include='*.qml' --include='*.js' || true)
+keyword_refs=$(grep -rnE 'hyprctl[[:space:]].*keyword\b|keyword[[:space:]]+(cursor|input):' "$SRC_DIR" "$ROOT/config" "$ROOT/bin" || true)
 if [ -n "$keyword_refs" ]; then
     err "greeter uses removed hyprctl keyword IPC instead of hyprctl eval:\n$keyword_refs"
 fi
 
-grep -q 'backend\.customUserMode' "$QML_DIR/fallback/shell.qml" || err "fallback/shell.qml missing customUserMode username input"
-grep -q 'backend\.setCustomUsername' "$QML_DIR/fallback/shell.qml" || err "fallback/shell.qml missing setCustomUsername binding"
-grep -q 'backend\.enterCustomUserMode' "$QML_DIR/fallback/shell.qml" || err "fallback/shell.qml missing enterCustomUserMode control"
-grep -q 'backend\.selectUserByIndex' "$QML_DIR/fallback/shell.qml" || err "fallback/shell.qml missing selectUserByIndex control"
-grep -q 'backend\.selectSession' "$QML_DIR/fallback/shell.qml" || err "fallback/shell.qml missing selectSession control"
+# Live discovery (everything outside GreeterDiscovery.cpp preview helper) must never read $HOME or /home/.
+home_refs=$(grep -rnE 'QDir::homePath|"/home/' "$SRC_DIR" --exclude='GreeterDiscovery.cpp' || true)
+if [ -n "$home_refs" ]; then
+    err "non-preview greeter source references HOME or /home:\n$home_refs"
+fi
 
-QMLLINT=""
-for c in /usr/lib/qt6/bin/qmllint /usr/lib64/qt6/bin/qmllint qmllint; do
-    if command -v "$c" >/dev/null 2>&1 || [ -x "$c" ]; then
-        QMLLINT=$c
-        break
+# Verify built binary has zero direct QML linkage and zero unresolved symbols.
+BIN="$ROOT/build/lerp-greeter"
+if [ -x "$BIN" ]; then
+    if command -v readelf >/dev/null 2>&1; then
+        qml_needed=$(readelf -d "$BIN" | grep -i 'NEEDED.*qml' || true)
+        if [ -n "$qml_needed" ]; then
+            err "lerp-greeter directly links QML:\n$qml_needed"
+        fi
     fi
-done
-if [ -n "$QMLLINT" ]; then
-    tmp=$(mktemp -d "${TMPDIR:-/tmp}/lerp-greeter-lint.XXXXXX")
-    trap 'rm -rf "$tmp"' EXIT INT TERM
-    out="$tmp/out"
-    "$QMLLINT" -I "$QML_DIR" \
-        "$QML_DIR/Lerp/Greeter/GreeterBackend.qml" \
-        "$QML_DIR/fallback/shell.qml" >"$out" 2>&1 || true
-    if grep -Eq '^Error|error:' "$out"; then
-        cat "$out" >&2
-        err "qmllint reported errors in greeter backend"
+    if command -v ldd >/dev/null 2>&1; then
+        bad_syms=$(ldd -r "$BIN" 2>&1 | grep -iE 'undefined symbol|not found' || true)
+        if [ -n "$bad_syms" ]; then
+            err "lerp-greeter has unresolved symbols:\n$bad_syms"
+        fi
     fi
 fi
 

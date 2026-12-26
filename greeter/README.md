@@ -1,28 +1,38 @@
 # greeter
 
-Wayland [`greetlerp`](https://github.com/thelerp/greetlerp) / `greetd` greeter backend for [Lerp](https://github.com/thelerp/lerp). Pairs with a visual frontend like [`mac/greeter`](https://github.com/thelerp/mac), or falls back to a minimal built-in UI.
+Pure C++23 [LerpKit](../../lerpkit) Wayland [`greetlerp`](https://github.com/thelerp/greetlerp) / `greetd` greeter for [Lerp](https://github.com/thelerp/lerp) — zero QML, zero V4 JS, GPU-accelerated Liquid Glass.
 
 | Path | Contents |
 | --- | --- |
-| `qml/Lerp/Greeter/` | `LerpGreeterBackend` QML module (`GreeterBackend.qml`, `GreeterState.js`, `SessionDiscovery.js`, `UserDiscovery.js`, `GreeterSettings.js`, `discover.sh`) |
-| `qml/fallback/` | Minimal fallback UI when no theme is installed |
+| `src/core/` | Headless `lerp-greeter-core` static library (`GreeterState`, `GreetdClient`, `GreeterDiscovery`, `GreeterSettings`, `GreeterController`) |
+| `src/ui/` | Native C++23 LerpKit frontend (`GreeterWindow`, `GreeterMenus`, `GreeterOsk`, `main`) |
 | `config/hyprland.lua` | Locked-down Hyprland config run under the `greeter` user |
 | `bin/` | `lerp-greeter-session`, `lerp-greeter-run` (crash fallback runner), `lerp-greeter-sync` (appearance sync) |
-| `scripts/install.sh` | System installer (`--theme DIR`, `--seamless`, `--dry-run`, `--uninstall`), also configures `pam_gnome_keyring` in `/etc/pam.d/greetd` |
-| `tests/` | Offline backend, lint, sync, and staging installer tests (`tests/run.sh`) |
+| `scripts/install.sh` | System installer (`--seamless`, `--dry-run`, `--uninstall`), configures `pam_gnome_keyring` in `/etc/pam.d/greetd` |
+| `tests/` | CTest headless core suite (`tst_greeter_core`) + offline hardening, sync, and staging installer tests (`tests/run.sh`) |
+
+## Build & Install Locally
+
+```sh
+cmake -S . -B build -DCMAKE_BUILD_TYPE=RelWithDebInfo
+cmake --build build -j$(nproc)
+ctest --test-dir build --output-on-failure
+cmake --install build --prefix "$HOME/.local"
+```
 
 ## Preview
 
-Preview without touching `/etc/greetd`:
+Preview safely in a 1280×800 desktop window with mock authentication (empty password or `demo` succeeds; any other input triggers error shake) without touching `/etc/greetd`:
 
 ```sh
-QML_IMPORT_PATH=$PWD/qml:$PWD/../../mac LERP_GREETER_DEBUG=1 LERP_GREETER_PREVIEW=1 \
-  qs -p ../../mac/greeter
+lerp-greeter --preview
 ```
 
-## Install
+Additional preview flags: `--light`, `--dark`, `--menu <power|kb|a11y|session>`, `--osk`, `--clock 09:41`, and `--screenshot <path.png>`.
 
-Needs `greetd`, `quickshell` (`>= 0.3.2`), `hyprland`, and `jq`. Picks up `../../mac/greeter` automatically (or pass `--theme DIR`):
+## System Install
+
+Needs `greetd`, `Hyprland`, and `jq`:
 
 ```sh
 ./scripts/install.sh --dry-run
