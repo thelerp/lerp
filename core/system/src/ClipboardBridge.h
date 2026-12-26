@@ -1,28 +1,18 @@
 #pragma once
 
-#include "KeyedListModel.h"
-
 #include <QObject>
 #include <QString>
 #include <QStringList>
 #include <QVariantList>
 #include <QVariantMap>
-#include <QtQml/qqmlregistration.h>
 
 #include <memory>
 
-// LerpSystem.ClipboardBridge: native Wayland data-control clipboard history,
+// ClipboardBridge: native Wayland data-control clipboard history,
 // selection server, and local emoji/font helpers.
 class ClipboardBridge : public QObject
 {
     Q_OBJECT
-    QML_ELEMENT
-    QML_SINGLETON
-
-    Q_PROPERTY(bool available READ available NOTIFY availableChanged)
-    Q_PROPERTY(bool active READ active NOTIFY activeChanged)
-    Q_PROPERTY(int count READ count NOTIFY entriesChanged)
-    Q_PROPERTY(QAbstractListModel *entriesModel READ entriesModel CONSTANT)
 
 public:
     explicit ClipboardBridge(QObject *parent = nullptr);
@@ -31,19 +21,18 @@ public:
     bool available() const { return m_available; }
     bool active() const { return m_active; }
     int count() const;
-    QAbstractListModel *entriesModel() const { return m_entriesModel; }
 
-    Q_INVOKABLE void start(const QString &cacheDir = QString());
-    Q_INVOKABLE void stop();
-    Q_INVOKABLE void setMaxEntries(int limit);
-    Q_INVOKABLE QVariantList entries() const;
-    Q_INVOKABLE bool copyText(const QString &text);
-    Q_INVOKABLE bool copyEntry(qint64 id);
-    Q_INVOKABLE QString materializeText(qint64 id) const;
-    Q_INVOKABLE bool removeEntry(qint64 id);
-    Q_INVOKABLE void wipe();
-    Q_INVOKABLE QVariantMap emojiFontInfo() const;
-    Q_INVOKABLE QVariantList loadEmojiData(const QString &path = QString()) const;
+    void start(const QString &cacheDir = QString());
+    void stop();
+    void setMaxEntries(int limit);
+    QVariantList entries() const;
+    bool copyText(const QString &text);
+    bool copyEntry(qint64 id);
+    QString materializeText(qint64 id) const;
+    bool removeEntry(qint64 id);
+    void wipe();
+    QVariantMap emojiFontInfo() const;
+    QVariantList loadEmojiData(const QString &path = QString()) const;
 
     static bool shouldIgnoreMimeTypes(const QStringList &mimeTypes);
     static QString makeTextPreview(const QString &text);
@@ -69,7 +58,6 @@ private:
                                const QByteArray &data, bool initialSelection);
 
     std::unique_ptr<Impl> d;
-    KeyedListModel *m_entriesModel = new KeyedListModel(QStringLiteral("id"), this);
     QString m_cacheDir;
     int m_maxEntries = 50;
     qint64 m_nextId = 0;
