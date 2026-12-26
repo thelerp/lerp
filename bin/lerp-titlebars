@@ -20,7 +20,7 @@ if [ -f "$cfg_file" ]; then
         if parsed=$(jq -r '
             [
                 (if .appearance.trafficLights == "flat" then "1" else "0" end),
-                (if .bar.darkMode == false then "rgba(f5f5f5ff)" else "rgba(1c1c1cff)" end)
+                (if (if .appearance.darkMode != null then .appearance.darkMode else .bar.darkMode end) == false then "rgba(f5f5f5ff)" else "rgba(1c1c1cff)" end)
             ] | @tsv
         ' "$cfg_file" 2>/dev/null); then
             tab=$(printf '\t')

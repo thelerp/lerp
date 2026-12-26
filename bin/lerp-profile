@@ -1,38 +1,28 @@
 #!/bin/sh
-# Switch the shell bar profile via IPC and restart the shell.
-set -u
+# Switch the lerp-shell bar profile via lerp-shell-ctl and restart the shell.
+set -eu
 
 case "${1:-}" in
   full|lite) mode=$1 ;;
-  *)
+  -h|--help)
     printf '%s\n' 'usage: lerp-profile full|lite'
+    exit 0
+    ;;
+  *)
+    printf '%s\n' 'usage: lerp-profile full|lite' >&2
     exit 2
     ;;
 esac
 
-qs_path=$(command -v qs 2>/dev/null) || qs_path=
-if [ -z "$qs_path" ] || [ ! -x "$qs_path" ]; then
-  printf '%s\n' 'lerp-profile: qs (Quickshell) is not installed' >&2
-  exit 1
-fi
-
-if ! qs -c Lerp ipc show >/dev/null 2>&1; then
-  printf '%s\n' 'lerp-profile: Lerp is not running; start it with lerp-start' >&2
-  exit 1
-fi
-
-set_result=$(qs -c Lerp ipc call config set bar profile "$mode") || exit 1
-if [ "$set_result" = false ]; then
-  printf 'lerp-profile: the shell rejected profile=%s\n' "$mode" >&2
-  exit 1
-fi
-
-qs -c Lerp ipc call config flush >/dev/null || exit $?
-printf 'profile: %s\n' "$mode"
-
-name=${LERP_NAME:-Lerp}
 bin_home=${XDG_BIN_HOME:-${HOME:-}/.local/bin}
 data_home=${XDG_DATA_HOME:-${HOME:-}/.local/share}
+
+if [ -n "${HOME:-}" ]; then
+  case ":${PATH:-}:" in
+    *":$bin_home:"*) ;;
+    *) PATH="$bin_home:${PATH:-/usr/local/bin:/usr/bin:/bin}"; export PATH ;;
+  esac
+fi
 
 case "$0" in
     */*) _self_dir=$(CDPATH='' cd -- "${0%/*}" && pwd) ;;
@@ -52,4 +42,81 @@ for _c in \
     fi
 done
 
-lerp_restart_shell "$name" "$bin_home" || exit 1
+find_shell_ctl() {
+  if [ -n "${LERP_SHELL_CTL:-}" ] && [ -x "$LERP_SHELL_CTL" ]; then
+    printf '%s' "$LERP_SHELL_CTL"
+    return 0
+  fi
+  _found=$(command -v lerp-shell-ctl 2>/dev/null || true)
+  if [ -n "$_found" ] && [ -x "$_found" ]; then
+    printf '%s' "$_found"
+    return 0
+  fi
+  if [ -x "$_self_dir/lerp-shell-ctl" ]; then
+    printf '%s' "$_self_dir/lerp-shell-ctl"
+    return 0
+  fi
+  return 1
+}
+
+restart_shell() {
+  _ctl=$1
+  if "$_ctl" restart >/dev/null 2>&1; then
+    return 0
+  fi
+  if command -v systemctl >/dev/null 2>&1 && systemctl --user is-active --quiet lerp-shell.service 2>/dev/null; then
+    systemctl --user restart lerp-shell.service
+    return $?
+  fi
+
+  "$_ctl" quit >/dev/null 2>&1 || :
+  _waits=0
+  while "$_ctl" ping >/dev/null 2>&1 && [ "$_waits" -lt 30 ]; do
+    sleep 0.1
+    _waits=$((_waits + 1))
+  done
+
+  _shell_bin=$(command -v lerp-shell 2>/dev/null || true)
+  if [ -z "$_shell_bin" ] && [ -x "$bin_home/lerp-shell" ]; then
+    _shell_bin=$bin_home/lerp-shell
+  fi
+  if [ -n "$_shell_bin" ] && [ -x "$_shell_bin" ]; then
+    if command -v lerp_start_detached >/dev/null 2>&1; then
+      lerp_start_detached "$_shell_bin"
+    else
+      nohup "$_shell_bin" </dev/null >/dev/null 2>&1 &
+    fi
+    return 0
+  fi
+
+  printf '%s\n' 'lerp-profile: could not restart lerp-shell (binary not found)' >&2
+  return 1
+}
+
+ctl=$(find_shell_ctl 2>/dev/null || true)
+if [ -z "$ctl" ]; then
+  printf '%s\n' 'lerp-profile: lerp-shell-ctl is not installed' >&2
+  exit 1
+fi
+
+if ! "$ctl" ping >/dev/null 2>&1; then
+  printf '%s\n' "lerp-profile: lerp-shell is not running; start it with 'lerp shell start' (or 'systemctl --user start lerp-shell.service')" >&2
+  exit 1
+fi
+
+set_result=$("$ctl" config set bar profile "$mode") || {
+  printf 'lerp-profile: failed to set bar.profile=%s\n' "$mode" >&2
+  exit 1
+}
+if [ "$set_result" = false ]; then
+  printf 'lerp-profile: lerp-shell rejected profile=%s\n' "$mode" >&2
+  exit 1
+fi
+
+"$ctl" config flush >/dev/null || {
+  printf '%s\n' 'lerp-profile: failed to flush shell configuration' >&2
+  exit 1
+}
+
+printf 'profile: %s\n' "$mode"
+restart_shell "$ctl" || exit 1

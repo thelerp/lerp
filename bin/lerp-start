@@ -412,8 +412,7 @@ find_recovery_qml() {
         "${LERP_RUNTIME_PREFIX:+$LERP_RUNTIME_PREFIX/qml/Lerp/RecoveryShell.qml}" \
         "/usr/lib/lerp/qml/Lerp/RecoveryShell.qml" \
         "/usr/share/lerp/qml/Lerp/RecoveryShell.qml" \
-        "/opt/lerp/current/qml/Lerp/RecoveryShell.qml" \
-        "$(CDPATH='' cd -- "$_self_dir/.." 2>/dev/null && pwd)/core/qml/Lerp/RecoveryShell.qml"; do
+        "/opt/lerp/current/qml/Lerp/RecoveryShell.qml"; do
         if [ -n "$_rq" ] && [ -r "$_rq" ]; then
             printf '%s\n' "$_rq"
             return 0

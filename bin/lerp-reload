@@ -1,36 +1,40 @@
 #!/bin/sh
-# Stop the Lerp shell, reload Hyprland, and start the shell again.
-# A bare hyprctl reload while the shell runs can break its Wayland connection.
+# Safely reload Hyprland and restart lerp-shell cleanly.
 set -eu
 
 usage() {
-    echo "usage: lerp-reload [--dry-run] [--full] [--no-cover]" >&2
+    echo "usage: lerp-reload [--dry-run] [--full]" >&2
     exit 2
 }
 
 dry_run=0
 full=0
-use_cover=1
 for arg in "$@"; do
     case $arg in
         --dry-run) dry_run=1 ;;
         --full) full=1 ;;
-        --no-cover) use_cover=0 ;;
+        --no-cover) ;; # accepted as a no-op for backward compatibility
+        -h|--help)
+            echo "usage: lerp-reload [--dry-run] [--full]"
+            exit 0
+            ;;
         *) usage ;;
     esac
 done
 
-name=${LERP_NAME:-Lerp}
 config_home=${XDG_CONFIG_HOME:-$HOME/.config}
 state_dir=${XDG_STATE_HOME:-$HOME/.local/state}/lerp
 log=$state_dir/reload.log
 bin_home=${XDG_BIN_HOME:-$HOME/.local/bin}
 data_home=${XDG_DATA_HOME:-$HOME/.local/share}
 reload_failed=0
-cover_pid=""
-cover_dir=""
-cover_ready=""
-cover_trigger=""
+
+if [ -n "${HOME:-}" ]; then
+    case ":${PATH:-}:" in
+        *":$bin_home:"*) ;;
+        *) PATH="$bin_home:${PATH:-/usr/local/bin:/usr/bin:/bin}"; export PATH ;;
+    esac
+fi
 
 case "$0" in
     */*) _self_dir=$(CDPATH='' cd -- "${0%/*}" && pwd) ;;
@@ -67,43 +71,28 @@ if [ "$dry_run" = 1 ]; then
     if [ "$full" = 1 ]; then
         action='hyprctl reload'
     fi
-    say "lerp-reload: would stop the $name shell, run $action, and start it again"
+    say "lerp-reload: would run $action, refresh titlebars, and restart lerp-shell"
     exit 0
 fi
 
 uid=$(id -u)
-shell_re="(^|/)(qs|quickshell)( .*)? (-c|--config) $name( |\$)"
-supervisor_re='(^|/)lerp-start( |$)'
 
-match_pids() {
-    lerp_match_pids "$uid" "$1"
+find_tool() {
+    if [ -x "$bin_home/$1" ]; then
+        printf '%s\n' "$bin_home/$1"
+    elif [ -x "$_self_dir/$1" ]; then
+        printf '%s\n' "$_self_dir/$1"
+    else
+        command -v "$1" 2>/dev/null || return 1
+    fi
 }
 
-wait_pids_gone() {
-    lerp_wait_pids_gone "$uid" "$1" "$2"
-}
-
-stop_matching() {
-    re=$1
-    label=$2
-    pids=$(match_pids "$re")
-    [ -n "$pids" ] || return 0
-
-    say "lerp-reload: stopping the $label"
-    for pid in $pids; do
-        kill -TERM "$pid" 2>/dev/null || :
-    done
-    if wait_pids_gone "$re" 30; then
+find_shell_ctl() {
+    if [ -n "${LERP_SHELL_CTL:-}" ] && [ -x "$LERP_SHELL_CTL" ]; then
+        printf '%s\n' "$LERP_SHELL_CTL"
         return 0
     fi
-
-    pids=$(match_pids "$re")
-    [ -n "$pids" ] || return 0
-    say "lerp-reload: $label did not stop; killing it"
-    for pid in $pids; do
-        kill -KILL "$pid" 2>/dev/null || :
-    done
-    wait_pids_gone "$re" 10
+    find_tool lerp-shell-ctl
 }
 
 # Fall back to a live Hyprland socket if the inherited signature is stale.
@@ -128,151 +117,92 @@ reload_hyprland() {
         say "lerp-reload: reloading Hyprland (config only)"
         hyprctl reload config-only >/dev/null 2>&1 && return 0
     fi
-    say "lerp-reload: Hyprland reload failed; restarting the shell"
+    say "lerp-reload: Hyprland reload failed; restarting lerp-shell"
     reload_failed=1
 }
 
-start_cover() {
-    [ "$use_cover" = 1 ] || return 0
-    command -v qs >/dev/null 2>&1 || return 0
-    cover_qml=""
-    for cand in \
-        "$config_home/quickshell/$name/RestartCover.qml" \
-        "$config_home/quickshell/Mac/RestartCover.qml"; do
-        if [ -r "$cand" ]; then
-            cover_qml=$cand
-            break
-        fi
-    done
-    [ -n "$cover_qml" ] || return 0
-    if [ -n "${XDG_RUNTIME_DIR:-}" ]; then
-        rt=$XDG_RUNTIME_DIR
-    else
-        rt="${XDG_CACHE_HOME:-$HOME/.cache}/lerp/runtime"
-        mkdir -p "$rt" 2>/dev/null || return 0
-        chmod 700 "$rt" 2>/dev/null || :
-    fi
-    cover_dir=$(mktemp -d "$rt/lerp-cover.XXXXXX" 2>/dev/null) || return 0
-    chmod 700 "$cover_dir" 2>/dev/null || :
-    cover_ready="$cover_dir/ready"
-    cover_trigger="$cover_dir/reveal"
-    LERP_COVER_READY="$cover_ready" LERP_COVER_TRIGGER="$cover_trigger" \
-        qs -p "$cover_qml" >/dev/null 2>&1 &
-    cover_pid=$!
-    waits=0
-    while [ ! -s "$cover_ready" ] && [ "$waits" -lt 15 ]; do
-        kill -0 "$cover_pid" 2>/dev/null || break
-        sleep 0.1
-        waits=$((waits + 1))
-    done
-}
-
-reveal_cover() {
-    if [ -n "$cover_trigger" ]; then
-        printf 'go\n' >"$cover_trigger" 2>/dev/null || :
-    fi
-    if [ -n "$cover_pid" ]; then
-        waits=0
-        while kill -0 "$cover_pid" 2>/dev/null && [ "$waits" -lt 10 ]; do
-            sleep 0.1
-            waits=$((waits + 1))
-        done
-    fi
-    [ -n "$cover_dir" ] && rm -rf "$cover_dir" 2>/dev/null || :
-}
-
-find_tool() {
-    if [ -f "$bin_home/$1" ]; then
-        printf '%s\n' "$bin_home/$1"
-    else
-        command -v "$1" 2>/dev/null || return 1
-    fi
-}
-
 systemd_shell_managed() {
-    [ "$name" = "Lerp" ] || return 1
     command -v lerp_systemd_user_active >/dev/null 2>&1 || return 1
     lerp_systemd_user_active || return 1
-    [ -f "$config_home/systemd/user/lerp-shell.service" ] || return 1
+    [ -f "$config_home/systemd/user/lerp-shell.service" ] || \
+        systemctl --user cat lerp-shell.service >/dev/null 2>&1 || return 1
     return 0
 }
 
-launch_shell() {
-    trap - EXIT
+wait_for_shell_ping() {
+    _ctl=$1
+    _max=${2:-50}
+    [ -n "$_ctl" ] || return 0
+    _waits=0
+    while [ "$_waits" -lt "$_max" ]; do
+        if "$_ctl" ping >/dev/null 2>&1; then
+            return 0
+        fi
+        sleep 0.1
+        _waits=$((_waits + 1))
+    done
+    return 1
+}
+
+restart_shell() {
+    ctl=$(find_shell_ctl 2>/dev/null || true)
+
+    if [ -n "$ctl" ] && "$ctl" restart >/dev/null 2>&1; then
+        say "lerp-reload: restarted lerp-shell via lerp-shell-ctl"
+        wait_for_shell_ping "$ctl" 50 || \
+            say "lerp-reload: warning: lerp-shell did not answer ping within 5s"
+        return 0
+    fi
+
     if systemd_shell_managed; then
+        say "lerp-reload: restarting lerp-shell.service"
         rt=${XDG_RUNTIME_DIR:-/run/user/$uid}
         rm -f "$rt/lerp-shell-crash-state" 2>/dev/null || :
         systemctl --user reset-failed lerp-shell.service 2>/dev/null || :
-        systemctl --user start lerp-shell.service >/dev/null 2>&1 || {
-            say "lerp-reload: lerp-shell.service failed to start"
-            reveal_cover
+        systemctl --user restart lerp-shell.service >/dev/null 2>&1 || {
+            say "lerp-reload: lerp-shell.service failed to restart"
             return 1
         }
-        sleep 0.25
-        reveal_cover
+        wait_for_shell_ping "$ctl" 50 || \
+            say "lerp-reload: warning: lerp-shell did not answer ping within 5s"
         return 0
     fi
-    launcher=$(find_tool lerp-start || true)
-    if [ -z "$launcher" ] || [ ! -f "$launcher" ]; then
-        say "lerp-reload: shell launcher not found: $bin_home/lerp-start"
-        reveal_cover
+
+    if [ -n "$ctl" ] && "$ctl" ping >/dev/null 2>&1; then
+        say "lerp-reload: stopping running lerp-shell"
+        "$ctl" quit >/dev/null 2>&1 || :
+        _waits=0
+        while "$ctl" ping >/dev/null 2>&1 && [ "$_waits" -lt 30 ]; do
+            sleep 0.1
+            _waits=$((_waits + 1))
+        done
+    fi
+
+    shell_bin=$(find_tool lerp-shell 2>/dev/null || true)
+    if [ -z "$shell_bin" ]; then
+        say "lerp-reload: lerp-shell binary not found"
         return 1
     fi
-    lerp_start_detached sh "$launcher" "$name"
-    waits=0
-    while [ "$waits" -lt 35 ]; do
-        if command -v qs >/dev/null 2>&1 && qs -c "$name" ipc show >/dev/null 2>&1; then
-            sleep 0.25
-            break
-        fi
-        sleep 0.1
-        waits=$((waits + 1))
-    done
-    reveal_cover
-}
 
-relaunch_on_exit() {
-    rc=$?
-    trap - EXIT
-    if systemd_shell_managed; then
-        launch_shell || :
-        exit "$rc"
-    fi
-    launcher=$(find_tool lerp-start || true)
-    if [ -n "$launcher" ] && [ -f "$launcher" ]; then
-        launch_shell || :
+    say "lerp-reload: starting lerp-shell"
+    if command -v lerp_start_detached >/dev/null 2>&1; then
+        lerp_start_detached "$shell_bin"
     else
-        reveal_cover
+        nohup "$shell_bin" </dev/null >/dev/null 2>&1 &
     fi
-    exit "$rc"
+    wait_for_shell_ping "$ctl" 50 || \
+        say "lerp-reload: warning: lerp-shell did not answer ping within 5s"
 }
 
 ensure_hyprland_ipc
-start_cover
-trap relaunch_on_exit EXIT
-if systemd_shell_managed; then
-    say "lerp-reload: stopping lerp-shell.service"
-    systemctl --user stop lerp-shell.service >/dev/null 2>&1 || :
-fi
-# Stop any legacy supervisor/shell processes too so nothing races the reload.
-stop_matching "$supervisor_re" supervisor ||
-    say "lerp-reload: supervisor is still running; continuing"
-if ! stop_matching "$shell_re" shell; then
-    say "lerp-reload: shell is still running; reload cancelled"
-    if [ -n "$(match_pids "$shell_re")" ]; then
-        say "lerp-reload: warning: supervisor was stopped while shell remained running; run lerp-start after qs exits"
-        trap - EXIT
-        reveal_cover
-    fi
-    exit 1
-fi
 reload_hyprland
-titlebars_bin=$(find_tool lerp-titlebars || true)
+
+titlebars_bin=$(find_tool lerp-titlebars 2>/dev/null || true)
 if [ -n "$titlebars_bin" ] && [ -f "$titlebars_bin" ]; then
     sh "$titlebars_bin" >/dev/null 2>&1 || :
 fi
-sleep 0.5
-launch_shell
+
+restart_shell || exit 1
 
 if [ "$reload_failed" = 1 ]; then
     exit 1
