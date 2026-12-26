@@ -138,7 +138,7 @@ QVariantList fetchUPowerHistory(const QDBusConnection &bus, const QString &batte
         return {};
 
     std::vector<HistoryEntry> entries;
-    const QVariant raw = LerpDBus::unwrapVariant(reply.arguments().constFirst());
+    const QVariant raw = lerp::core::dbus::unwrapVariant(reply.arguments().constFirst());
     if (raw.userType() == qMetaTypeId<QDBusArgument>()) {
         const QDBusArgument arg = raw.value<QDBusArgument>();
         if (arg.currentType() == QDBusArgument::ArrayType) {
@@ -187,7 +187,7 @@ ChargeThresholdProps fetchUPowerChargeThreshold(const QDBusConnection &bus,
     if (batteryName.isEmpty())
         return out;
 
-    const auto propsOpt = LerpDBus::getAllProperties(
+    const auto propsOpt = lerp::core::dbus::getAllProperties(
         bus, QString::fromLatin1(kUPowerService), upowerBatteryPath(batteryName),
         QString::fromLatin1(kUPowerDeviceInterface), kDevicePropsTimeoutMs);
     if (!propsOpt)
@@ -213,7 +213,7 @@ ChargeThresholdProps fetchUPowerChargeThreshold(const QDBusConnection &bus,
 QStringList extractProfileNames(const QVariant &raw)
 {
     QStringList out;
-    const QVariant unwrapped = LerpDBus::unwrapVariant(raw);
+    const QVariant unwrapped = lerp::core::dbus::unwrapVariant(raw);
 
     auto appendProfile = [&out](const QString &name) {
         const QString trimmed = name.trimmed();
@@ -242,7 +242,7 @@ QStringList extractProfileNames(const QVariant &raw)
         }
     } else if (unwrapped.typeId() == QMetaType::QVariantList) {
         for (const QVariant &item : unwrapped.toList()) {
-            const QVariantMap map = LerpDBus::unpackVariantMap(item);
+            const QVariantMap map = lerp::core::dbus::unpackVariantMap(item);
             appendProfile(map.value(QStringLiteral("Profile")).toString());
         }
     }
@@ -263,7 +263,7 @@ bool queryProfileEndpoint(const QDBusConnection &bus, const ProfileEndpoint &ep,
 
     const QDBusMessage reply = bus.call(getAll, QDBus::Block, kQueryTimeoutMs);
     if (reply.type() == QDBusMessage::ReplyMessage && !reply.arguments().isEmpty()) {
-        *propsOut = LerpDBus::unpackVariantMap(reply.arguments().constFirst());
+        *propsOut = lerp::core::dbus::unpackVariantMap(reply.arguments().constFirst());
         return true;
     }
 
@@ -277,8 +277,8 @@ bool queryProfileEndpoint(const QDBusConnection &bus, const ProfileEndpoint &ep,
         if (activeReply.type() == QDBusMessage::ReplyMessage && !activeReply.arguments().isEmpty()) {
             QVariantMap props;
             props.insert(QStringLiteral("ActiveProfile"),
-                         LerpDBus::unwrapVariant(activeReply.arguments().constFirst()));
-            if (const auto profiles = LerpDBus::getProperty(
+                         lerp::core::dbus::unwrapVariant(activeReply.arguments().constFirst()));
+            if (const auto profiles = lerp::core::dbus::getProperty(
                     bus, service, path, iface, QStringLiteral("Profiles"), kQueryTimeoutMs)) {
                 props.insert(QStringLiteral("Profiles"), *profiles);
             }
@@ -297,7 +297,7 @@ bool queryProfileEndpoint(const QDBusConnection &bus, const ProfileEndpoint &ep,
 
 bool isServiceUnavailableError(const QDBusError &err)
 {
-    if (LerpDBus::isServiceUnavailable(err))
+    if (lerp::core::dbus::isServiceUnavailable(err))
         return true;
     const QString name = err.name();
     return name == QLatin1String("org.freedesktop.DBus.Error.UnknownProperty")
@@ -306,9 +306,9 @@ bool isServiceUnavailableError(const QDBusError &err)
 
 bool isValidChargeLimitPathImpl(const QString &path, bool allowEnvOverride)
 {
-    if (path.isEmpty() || path.contains(QChar::Null) || LerpDBus::hasControlChars(path))
+    if (path.isEmpty() || path.contains(QChar::Null) || lerp::core::dbus::hasControlChars(path))
         return false;
-    if (!QDir::isAbsolutePath(path) || LerpPosix::hasParentTraversalSegment(path))
+    if (!QDir::isAbsolutePath(path) || lerp::core::posix::hasParentTraversalSegment(path))
         return false;
     if (path != QDir::cleanPath(path))
         return false;
@@ -335,9 +335,9 @@ bool isValidChargeLimitPathImpl(const QString &path, bool allowEnvOverride)
         const QString envRoot = qEnvironmentVariable("LERP_POWER_SUPPLY_ROOT").trimmed();
         if (!envRoot.isEmpty()
             && !envRoot.contains(QChar::Null)
-            && !LerpDBus::hasControlChars(envRoot)
+            && !lerp::core::dbus::hasControlChars(envRoot)
             && QDir::isAbsolutePath(envRoot)
-            && !LerpPosix::hasParentTraversalSegment(envRoot)) {
+            && !lerp::core::posix::hasParentTraversalSegment(envRoot)) {
             matched = matchesRoot(QDir::cleanPath(envRoot));
         }
     }
@@ -351,37 +351,33 @@ bool isValidChargeLimitPathImpl(const QString &path, bool allowEnvOverride)
     return S_ISREG(st.st_mode);
 }
 
-QVariantMap queryBatteryInfo(const QDBusConnection &bus, const QString &supplyRoot)
+lerp::core::BatteryInfo queryBatteryState(const QDBusConnection &bus, const QString &supplyRoot)
 {
-    QVariantMap info = PowerBridge::parseSysfsBattery(supplyRoot);
-    if (!info.value(QStringLiteral("present")).toBool())
+    const QVariantMap raw = PowerBridge::parseSysfsBattery(supplyRoot);
+    lerp::core::BatteryInfo info = lerp::core::BatteryInfo::fromVariantMap(raw);
+    if (!info.present)
         return info;
 
-    const QString batName = info.value(QStringLiteral("name")).toString();
-    info.insert(QStringLiteral("history"), fetchUPowerHistory(bus, batName));
+    info.history = lerp::core::BatteryHistoryEntry::fromVariantList(fetchUPowerHistory(bus, info.name));
 
-    const ChargeThresholdProps ct = fetchUPowerChargeThreshold(bus, batName);
-    info.insert(QStringLiteral("chargeThresholdSupported"), ct.supported);
-    info.insert(QStringLiteral("chargeThresholdEnabled"), ct.enabled);
-    info.insert(QStringLiteral("chargeStartThreshold"), ct.startThreshold);
-    info.insert(QStringLiteral("chargeEndThreshold"), ct.endThreshold);
+    const ChargeThresholdProps ct = fetchUPowerChargeThreshold(bus, info.name);
+    info.chargeThresholdSupported = ct.supported;
+    info.chargeThresholdEnabled = ct.enabled;
+    info.chargeStartThreshold = ct.startThreshold;
+    info.chargeEndThreshold = ct.endThreshold;
 
-    const int sysfsLimit = info.value(QStringLiteral("limit"), -1).toInt();
-    if (sysfsLimit < 0 && ct.supported && ct.enabled && ct.endThreshold > 0)
-        info.insert(QStringLiteral("limit"), ct.endThreshold);
+    if (info.limit < 0 && ct.supported && ct.enabled && ct.endThreshold > 0)
+        info.limit = ct.endThreshold;
 
     return info;
 }
 
-QVariantMap queryPowerProfileStatus(const QDBusConnection &bus)
+lerp::core::PowerProfileInfo queryPowerProfileInfo(const QDBusConnection &bus)
 {
     auto unavailable = [](const QString &error) {
-        return QVariantMap{
-            {QStringLiteral("available"), false},
-            {QStringLiteral("activeProfile"), QString()},
-            {QStringLiteral("profiles"), QStringList{}},
-            {QStringLiteral("error"), error},
-        };
+        lerp::core::PowerProfileInfo info;
+        info.error = error;
+        return info;
     };
 
     const QString notAvailableMsg = QStringLiteral("Power profiles are not available on this system.");
@@ -394,19 +390,15 @@ QVariantMap queryPowerProfileStatus(const QDBusConnection &bus)
         && !queryProfileEndpoint(bus, kFallbackEndpoint, &props, &lastErr)) {
         return unavailable(isServiceUnavailableError(lastErr)
                                ? notAvailableMsg
-                               : LerpDBus::formatError(lastErr, notAvailableMsg));
+                               : lerp::core::dbus::formatError(lastErr, notAvailableMsg));
     }
 
-    const QString activeProfile = props.value(QStringLiteral("ActiveProfile")).toString().trimmed();
-    const QStringList profiles = extractProfileNames(props.value(QStringLiteral("Profiles")));
-    const bool available = !activeProfile.isEmpty();
-
-    return QVariantMap{
-        {QStringLiteral("available"), available},
-        {QStringLiteral("activeProfile"), activeProfile},
-        {QStringLiteral("profiles"), profiles},
-        {QStringLiteral("error"), available ? QString() : QStringLiteral("The power profile could not be read.")},
-    };
+    lerp::core::PowerProfileInfo info;
+    info.activeProfile = props.value(QStringLiteral("ActiveProfile")).toString().trimmed();
+    info.profiles = extractProfileNames(props.value(QStringLiteral("Profiles")));
+    info.available = !info.activeProfile.isEmpty();
+    info.error = info.available ? QString() : QStringLiteral("The power profile could not be read.");
+    return info;
 }
 
 } // namespace
@@ -535,10 +527,10 @@ void PowerBridge::subscribe()
     ensureSubscribed();
 }
 
-QVariantMap PowerBridge::batteryInfo()
+lerp::core::BatteryInfo PowerBridge::batteryState()
 {
     ensureSubscribed();
-    return queryBatteryInfo(powerBus(), powerSupplyRoot());
+    return queryBatteryState(powerBus(), powerSupplyRoot());
 }
 
 void PowerBridge::refreshBattery()
@@ -550,10 +542,12 @@ void PowerBridge::refreshBattery()
     m_async.run(
         QStringLiteral("battery"),
         [busType, supplyRoot]() {
-            LerpDBus::ScopedConnection scoped(busType, "lerp-power-bat");
-            return queryBatteryInfo(scoped.connection(), supplyRoot);
+            lerp::core::dbus::ScopedConnection scoped(busType, "lerp-power-bat");
+            return queryBatteryState(scoped.connection(), supplyRoot);
         },
-        [this](QVariantMap info) { emit batteryReady(info); });
+        [this](lerp::core::BatteryInfo info) {
+            emit batteryStateReady(info);
+        });
 }
 
 void PowerBridge::setChargeThreshold(int limitPercent)
@@ -579,7 +573,7 @@ void PowerBridge::setChargeThreshold(int limitPercent)
         && (limitPercent == 100 || (ct.endThreshold > 0 && limitPercent == ct.endThreshold));
     if (canUseUPower) {
         const bool enable = (limitPercent != 100);
-        LerpDBus::callAsyncInteractive(
+        lerp::core::dbus::callAsyncInteractive(
             this, powerBus(), QString::fromLatin1(kUPowerService),
             upowerBatteryPath(batName), QString::fromLatin1(kUPowerDeviceInterface),
             QStringLiteral("EnableChargeThreshold"), {enable},
@@ -588,7 +582,7 @@ void PowerBridge::setChargeThreshold(int limitPercent)
                 emit operationFinished(op, true, QString());
             },
             [this, op](const QDBusError &err) {
-                const QString msgText = LerpDBus::formatError(
+                const QString msgText = lerp::core::dbus::formatError(
                     err, QStringLiteral("Charge limit could not be updated."));
                 qCInfo(lcPowerBridge) << "setChargeThreshold failed:" << msgText;
                 emit operationFinished(op, false, msgText);
@@ -616,7 +610,7 @@ void PowerBridge::setChargeThreshold(int limitPercent)
         return;
     }
 
-    LerpDBus::callAsyncInteractive(
+    lerp::core::dbus::callAsyncInteractive(
         this, powerBus(),
         QString::fromLatin1(kSysHelperService),
         QString::fromLatin1(kSysHelperPath),
@@ -628,11 +622,11 @@ void PowerBridge::setChargeThreshold(int limitPercent)
             emit operationFinished(op, true, QString());
         },
         [this, limitPath, limitPercent, op](const QDBusError &err) {
-            if (LerpDBus::isServiceUnavailable(err)) {
+            if (lerp::core::dbus::isServiceUnavailable(err)) {
                 runPkexecChargeThreshold(limitPath, limitPercent, op);
                 return;
             }
-            const QString msgText = LerpDBus::formatError(
+            const QString msgText = lerp::core::dbus::formatError(
                 err, QStringLiteral("Charge limit could not be updated."));
             qCInfo(lcPowerBridge) << "setChargeThreshold SysHelper failed:" << msgText;
             emit operationFinished(op, false, msgText);
@@ -691,7 +685,7 @@ void PowerBridge::runPkexecChargeThreshold(const QString &limitPath, int limitPe
                     return;
                 }
 
-                const QString err = LerpDBus::formatPkexecError(exitCode, stderrText, fallbackErr);
+                const QString err = lerp::core::dbus::formatPkexecError(exitCode, stderrText, fallbackErr);
                 qCInfo(lcPowerBridge) << "setChargeThreshold pkexec failed:" << exitCode << err;
                 emit operationFinished(op, false, err);
             });
@@ -699,10 +693,10 @@ void PowerBridge::runPkexecChargeThreshold(const QString &limitPath, int limitPe
     proc->start(pkexecPath, QStringList{teePath, QStringLiteral("--"), limitPath});
 }
 
-QVariantMap PowerBridge::powerProfileStatus()
+lerp::core::PowerProfileInfo PowerBridge::powerProfileInfo()
 {
     ensureSubscribed();
-    return queryPowerProfileStatus(powerBus());
+    return queryPowerProfileInfo(powerBus());
 }
 
 void PowerBridge::refreshPowerProfile()
@@ -713,10 +707,12 @@ void PowerBridge::refreshPowerProfile()
     m_async.run(
         QStringLiteral("powerProfile"),
         [busType]() {
-            LerpDBus::ScopedConnection scoped(busType, "lerp-power-prof");
-            return queryPowerProfileStatus(scoped.connection());
+            lerp::core::dbus::ScopedConnection scoped(busType, "lerp-power-prof");
+            return queryPowerProfileInfo(scoped.connection());
         },
-        [this](QVariantMap info) { emit powerProfileReady(info); });
+        [this](lerp::core::PowerProfileInfo info) {
+            emit powerProfileInfoReady(info);
+        });
 }
 
 void PowerBridge::cancelPending()
@@ -739,7 +735,7 @@ void PowerBridge::setPowerProfile(const QString &profile)
 void PowerBridge::sendSetPowerProfile(const QString &profile, bool useFallback)
 {
     const ProfileEndpoint &ep = useFallback ? kFallbackEndpoint : kPrimaryEndpoint;
-    LerpDBus::callAsyncInteractive(
+    lerp::core::dbus::callAsyncInteractive(
         this, powerBus(), QString::fromLatin1(ep.service), QString::fromLatin1(ep.path),
         QString::fromLatin1(kPropsInterface), QStringLiteral("Set"),
         {QString::fromLatin1(ep.interface), QStringLiteral("ActiveProfile"),
@@ -753,7 +749,7 @@ void PowerBridge::sendSetPowerProfile(const QString &profile, bool useFallback)
                 sendSetPowerProfile(profile, true);
                 return;
             }
-            const QString msgText = LerpDBus::formatError(
+            const QString msgText = lerp::core::dbus::formatError(
                 err, QStringLiteral("The power profile could not be changed."));
             qCInfo(lcPowerBridge) << "setPowerProfile failed:" << msgText;
             emit operationFinished(QStringLiteral("setPowerProfile"), false, msgText);

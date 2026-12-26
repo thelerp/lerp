@@ -64,31 +64,24 @@ void ensureMetaTypesRegistered()
     });
 }
 
-QVariantMap queryBtInfoOnBus(const QDBusConnection &conn, const QString &service,
-                             const QString &wantedMac)
+lerp::core::BluetoothDeviceInfo queryBtInfoOnBus(const QDBusConnection &conn, const QString &service,
+                                                 const QString &wantedMac)
 {
     ensureMetaTypesRegistered();
 
-    if (!conn.isConnected()) {
-        return {
-            {QStringLiteral("available"), false},
-            {QStringLiteral("found"), false},
-        };
-    }
+    lerp::core::BluetoothDeviceInfo out;
+    if (!conn.isConnected())
+        return out;
 
     QDBusMessage msg = QDBusMessage::createMethodCall(
         service, QStringLiteral("/"), QString::fromLatin1(kObjectManagerInterface),
         QStringLiteral("GetManagedObjects"));
     const QDBusMessage reply = conn.call(msg, QDBus::Block, kQueryTimeoutMs);
-    if (reply.type() != QDBusMessage::ReplyMessage || reply.arguments().isEmpty()) {
-        return {
-            {QStringLiteral("available"), false},
-            {QStringLiteral("found"), false},
-        };
-    }
+    if (reply.type() != QDBusMessage::ReplyMessage || reply.arguments().isEmpty())
+        return out;
 
     BluezManagedObjects objects;
-    const QVariant unwrapped = LerpDBus::unwrapVariant(reply.arguments().at(0));
+    const QVariant unwrapped = lerp::core::dbus::unwrapVariant(reply.arguments().at(0));
     if (unwrapped.userType() == qMetaTypeId<BluezManagedObjects>()) {
         objects = unwrapped.value<BluezManagedObjects>();
     } else if (unwrapped.canConvert<QDBusArgument>()) {
@@ -96,49 +89,40 @@ QVariantMap queryBtInfoOnBus(const QDBusConnection &conn, const QString &service
         arg >> objects;
     }
 
+    out.available = true;
     for (auto it = objects.cbegin(); it != objects.cend(); ++it) {
         const QMap<QString, QVariantMap> &ifaces = it.value();
         if (!ifaces.contains(QString::fromLatin1(kBluezDeviceInterface)))
             continue;
         const QVariantMap dev =
-            LerpDBus::unpackVariantMap(ifaces.value(QString::fromLatin1(kBluezDeviceInterface)));
+            lerp::core::dbus::unpackVariantMap(ifaces.value(QString::fromLatin1(kBluezDeviceInterface)));
         const QString addr = dev.value(QStringLiteral("Address")).toString().toUpper();
         if (addr != wantedMac)
             continue;
 
-        int battery = -1;
+        out.found = true;
+        out.mac = dev.value(QStringLiteral("Address")).toString();
+        out.name = dev.value(QStringLiteral("Name")).toString();
+        out.alias = dev.value(QStringLiteral("Alias")).toString();
+        out.paired = dev.value(QStringLiteral("Paired")).toBool();
+        out.trusted = dev.value(QStringLiteral("Trusted")).toBool();
+        out.connected = dev.value(QStringLiteral("Connected")).toBool();
+        out.blocked = dev.value(QStringLiteral("Blocked")).toBool();
+        out.icon = dev.value(QStringLiteral("Icon")).toString();
+        out.modalias = dev.value(QStringLiteral("Modalias")).toString();
         if (ifaces.contains(QString::fromLatin1(kBluezBatteryInterface))) {
             const QVariantMap bat =
-                LerpDBus::unpackVariantMap(ifaces.value(QString::fromLatin1(kBluezBatteryInterface)));
+                lerp::core::dbus::unpackVariantMap(ifaces.value(QString::fromLatin1(kBluezBatteryInterface)));
             if (bat.contains(QStringLiteral("Percentage")))
-                battery = bat.value(QStringLiteral("Percentage")).toInt();
+                out.battery = bat.value(QStringLiteral("Percentage")).toInt();
         }
-        const bool hasRssi = dev.contains(QStringLiteral("RSSI"));
-        const int rssi = hasRssi ? dev.value(QStringLiteral("RSSI")).toInt() : 0;
-
-        return {
-            {QStringLiteral("available"), true},
-            {QStringLiteral("found"), true},
-            {QStringLiteral("mac"), dev.value(QStringLiteral("Address")).toString()},
-            {QStringLiteral("name"), dev.value(QStringLiteral("Name")).toString()},
-            {QStringLiteral("alias"), dev.value(QStringLiteral("Alias")).toString()},
-            {QStringLiteral("paired"), dev.value(QStringLiteral("Paired")).toBool()},
-            {QStringLiteral("trusted"), dev.value(QStringLiteral("Trusted")).toBool()},
-            {QStringLiteral("connected"), dev.value(QStringLiteral("Connected")).toBool()},
-            {QStringLiteral("blocked"), dev.value(QStringLiteral("Blocked")).toBool()},
-            {QStringLiteral("icon"), dev.value(QStringLiteral("Icon")).toString()},
-            {QStringLiteral("modalias"), dev.value(QStringLiteral("Modalias")).toString()},
-            {QStringLiteral("battery"), battery},
-            {QStringLiteral("rssi"), rssi},
-            {QStringLiteral("hasRssi"), hasRssi},
-            {QStringLiteral("path"), it.key().path()},
-        };
+        out.hasRssi = dev.contains(QStringLiteral("RSSI"));
+        out.rssi = out.hasRssi ? dev.value(QStringLiteral("RSSI")).toInt() : 0;
+        out.path = it.key().path();
+        return out;
     }
 
-    return {
-        {QStringLiteral("available"), true},
-        {QStringLiteral("found"), false},
-    };
+    return out;
 }
 
 } // namespace
@@ -208,15 +192,11 @@ void BluetoothBridge::onBluezObjectManagerSignal(const QDBusMessage &)
     emit bluetoothChanged();
 }
 
-QVariantMap BluetoothBridge::btInfo(const QString &mac)
+lerp::core::BluetoothDeviceInfo BluetoothBridge::btDeviceInfo(const QString &mac)
 {
     const QString wanted = mac.trimmed().toUpper();
-    if (!LerpDBus::isValidMac(wanted)) {
-        return {
-            {QStringLiteral("available"), false},
-            {QStringLiteral("found"), false},
-        };
-    }
+    if (!lerp::core::dbus::isValidMac(wanted))
+        return {};
 
     ensureBluezSubscribed();
     return queryBtInfoOnBus(bluezBus(), bluezServiceName(), wanted);
@@ -225,25 +205,21 @@ QVariantMap BluetoothBridge::btInfo(const QString &mac)
 void BluetoothBridge::refreshBtInfo(const QString &mac)
 {
     const QString wanted = mac.trimmed().toUpper();
-    const bool validMac = LerpDBus::isValidMac(wanted);
+    const bool validMac = lerp::core::dbus::isValidMac(wanted);
     if (validMac)
         ensureBluezSubscribed();
     const QDBusConnection::BusType busType = bluezBusType();
     const QString service = bluezServiceName();
     m_async.run(
         QStringLiteral("btInfo"),
-        [busType, service, wanted, validMac]() -> QVariantMap {
-            if (!validMac) {
-                return {
-                    {QStringLiteral("available"), false},
-                    {QStringLiteral("found"), false},
-                };
-            }
-            LerpDBus::ScopedConnection scoped(busType, "lerp-bluez-info");
+        [busType, service, wanted, validMac]() -> lerp::core::BluetoothDeviceInfo {
+            if (!validMac)
+                return {};
+            lerp::core::dbus::ScopedConnection scoped(busType, "lerp-bluez-info");
             return queryBtInfoOnBus(scoped.connection(), service, wanted);
         },
-        [this, mac](QVariantMap info) {
-            emit btInfoReady(mac, info);
+        [this, mac](lerp::core::BluetoothDeviceInfo info) {
+            emit btDeviceInfoReady(mac, info);
         });
 }
 
@@ -251,7 +227,7 @@ void BluetoothBridge::btSetTrusted(const QString &mac, bool trusted)
 {
     const QString op = QStringLiteral("btSetTrusted");
     const QString wanted = mac.trimmed().toUpper();
-    if (!LerpDBus::isValidMac(wanted)) {
+    if (!lerp::core::dbus::isValidMac(wanted)) {
         emit operationFinished(op, false, QStringLiteral("Invalid Bluetooth MAC address."));
         return;
     }
@@ -262,13 +238,13 @@ void BluetoothBridge::btSetTrusted(const QString &mac, bool trusted)
         return;
     }
 
-    const QVariantMap info = btInfo(wanted);
-    if (!info.value(QStringLiteral("available")).toBool()) {
+    const lerp::core::BluetoothDeviceInfo info = btDeviceInfo(wanted);
+    if (!info.available) {
         emit operationFinished(op, false, QStringLiteral("BlueZ service is not available."));
         return;
     }
-    const QString devPath = info.value(QStringLiteral("path")).toString();
-    if (!info.value(QStringLiteral("found")).toBool() || !LerpDBus::isValidObjectPath(devPath)) {
+    const QString devPath = info.path;
+    if (!info.found || !lerp::core::dbus::isValidObjectPath(devPath)) {
         emit operationFinished(op, false,
                                QStringLiteral("Bluetooth device not found: %1").arg(mac));
         return;
@@ -290,7 +266,7 @@ void BluetoothBridge::btSetTrusted(const QString &mac, bool trusted)
                 } else {
                     emit operationFinished(
                         op, false,
-                        LerpDBus::formatError(QDBusError(reply),
+                        lerp::core::dbus::formatError(QDBusError(reply),
                                               QStringLiteral("Could not update device trust state.")));
                 }
             });
