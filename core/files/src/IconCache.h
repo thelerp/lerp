@@ -7,8 +7,6 @@
 #include <QSet>
 #include <QString>
 
-#include <QtQml/qqmlregistration.h>
-
 class QProcess;
 class QTimer;
 
@@ -17,22 +15,17 @@ class QTimer;
 class IconCache : public QObject
 {
     Q_OBJECT
-    QML_ELEMENT
-    QML_SINGLETON
-    Q_PROPERTY(int revision READ revision NOTIFY revisionChanged)
-    Q_PROPERTY(QString theme READ theme NOTIFY themeChanged)
-    Q_PROPERTY(QString cacheDir READ cacheDir NOTIFY themeChanged)
 
 public:
     explicit IconCache(QObject *parent = nullptr);
     ~IconCache() override;
 
-    Q_INVOKABLE QString url(const QString &name, int px);
-    Q_INVOKABLE void setTheme(const QString &theme);
-    Q_INVOKABLE QString setThemeForDark(bool dark);
-    Q_INVOKABLE QString setThemeForStyle(const QString &style, bool dark);
-    Q_INVOKABLE void refresh();
-    Q_INVOKABLE void ensureClearThemes();
+    QString url(const QString &name, int px);
+    void setTheme(const QString &theme);
+    QString setThemeForDark(bool dark);
+    QString setThemeForStyle(const QString &style, bool dark);
+    void refresh();
+    void ensureClearThemes();
     int revision() const { return m_revision; }
     QString theme() const { return m_theme; }
     QString cacheDir() const;

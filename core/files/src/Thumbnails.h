@@ -4,11 +4,9 @@
 #include <QString>
 #include <QStringList>
 
-#include <QtQml/qqmlregistration.h>
-
 #include <memory>
 
-// LerpFiles.Thumbnails: cached 768 px previews for the photo grid and the
+// Thumbnails: cached 768 px previews for the photo grid and the
 // desktop icons.
 //
 //   request(paths) -> id     classify, answer the leading cached run at once,
@@ -23,15 +21,13 @@
 class Thumbnails : public QObject
 {
     Q_OBJECT
-    QML_ELEMENT
-    QML_SINGLETON
 
 public:
     explicit Thumbnails(QObject *parent = nullptr);
     ~Thumbnails() override;
 
-    Q_INVOKABLE int request(const QStringList &paths);
-    Q_INVOKABLE void cancel(int id);
+    int request(const QStringList &paths);
+    void cancel(int id);
 
     static QString cacheDir();
     static QString cacheKey(const QString &path);

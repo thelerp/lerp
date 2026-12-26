@@ -9,7 +9,7 @@
 
 class QProcess;
 
-// Internal freedesktop thumbnail subsystem used by PathInfo. Not a QML type.
+// Internal freedesktop thumbnail subsystem used by PathInfo.
 class ThumbnailService : public QObject
 {
     Q_OBJECT

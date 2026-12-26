@@ -1,4 +1,4 @@
-// Out-of-process themed-icon PNG renderer and Clear theme builder invoked by LerpFiles.IconCache.
+// Out-of-process themed-icon PNG renderer and Clear theme builder invoked by IconCache.
 
 #include "ClearIconBuilder.h"
 #include "ThemeIconCache.h"

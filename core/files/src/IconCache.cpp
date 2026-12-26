@@ -2,10 +2,12 @@
 
 #include "ThemeIconCache.h"
 
+#include <QCoreApplication>
 #include <QDateTime>
 #include <QDir>
 #include <QFileInfo>
 #include <QIcon>
+#include <QLoggingCategory>
 #include <QProcess>
 #include <QStandardPaths>
 #include <QStringList>
@@ -15,6 +17,8 @@
 #include <utility>
 
 namespace {
+
+Q_LOGGING_CATEGORY(lcIconCache, "lerp.files.iconcache")
 
 QString requestKey(const QString &name, int px)
 {
@@ -188,7 +192,7 @@ void IconCache::flush()
 
     if (m_helper.isEmpty()) {
         if (!m_warnedMissingHelper) {
-            qWarning("LerpFiles.IconCache: lerp-icon-cache helper not found; icons stay on image://icon");
+            qCWarning(lcIconCache, "lerp-icon-cache helper not found; icons stay on image://icon");
             m_warnedMissingHelper = true;
         }
         for (const Request &request : std::as_const(m_queue))
@@ -214,7 +218,7 @@ void IconCache::flush()
     connect(process, &QProcess::errorOccurred, this, [this, process](QProcess::ProcessError error) {
         if (error != QProcess::FailedToStart)
             return;
-        qWarning("LerpFiles.IconCache: cannot start %s", qPrintable(m_helper));
+        qCWarning(lcIconCache, "cannot start %s", qPrintable(m_helper));
         if (m_process == process)
             helperFinished();
         process->deleteLater();
@@ -255,27 +259,26 @@ QString IconCache::findHelper()
     if (!fromEnv.isEmpty() && QFileInfo(fromEnv).isExecutable())
         return fromEnv;
 
-    const QStringList importPaths =
-        qEnvironmentVariable("QML_IMPORT_PATH").split(QLatin1Char(':'), Qt::SkipEmptyParts);
-    for (const QString &dir : importPaths) {
-        for (const QString &rel : {
-                 QStringLiteral("/Lerp/Files/lerp-icon-cache"),
-                 QStringLiteral("/LerpFiles/lerp-icon-cache"),
-             }) {
-            const QString candidate = dir + rel;
-            if (QFileInfo(candidate).isExecutable())
-                return candidate;
-        }
+    const QString appDir = QCoreApplication::applicationDirPath();
+    if (!appDir.isEmpty()) {
+        const QString sibling = appDir + QStringLiteral("/lerp-icon-cache");
+        if (QFileInfo(sibling).isExecutable())
+            return sibling;
     }
 
+    const QString fromPath = QStandardPaths::findExecutable(QStringLiteral("lerp-icon-cache"));
+    if (!fromPath.isEmpty())
+        return fromPath;
+
     const QString dataHome = QStandardPaths::writableLocation(QStandardPaths::GenericDataLocation);
+    const QString homeBin = QDir::homePath() + QStringLiteral("/.local/bin/lerp-icon-cache");
     for (const QString &candidate : {
-             dataHome + QStringLiteral("/lerp/qml/Lerp/Files/lerp-icon-cache"),
              dataHome + QStringLiteral("/lerp/bin/lerp-icon-cache"),
+             homeBin,
          }) {
         if (QFileInfo(candidate).isExecutable())
             return candidate;
     }
 
-    return QStandardPaths::findExecutable(QStringLiteral("lerp-icon-cache"));
+    return QString();
 }
