@@ -133,7 +133,7 @@ jobs:
                 qt6-declarative-dev qt6-declarative-private-dev \
                 qt6-shadertools-dev qt6-wayland-dev qt6-wayland-private-dev \
                 libgl-dev libegl-dev libxkbcommon-dev \
-                libqt6svg6 qt6-image-formats-plugins
+                libqt6svg6 qt6-svg-plugins qt6-image-formats-plugins
 
               PREFIX=/work/_prefix
               export CMAKE_C_COMPILER_LAUNCHER=ccache
