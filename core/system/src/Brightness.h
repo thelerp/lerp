@@ -4,7 +4,6 @@
 #include <QObject>
 #include <QString>
 #include <QVariantMap>
-#include <QtQml/qqmlregistration.h>
 
 class QFileSystemWatcher;
 class QSocketNotifier;
@@ -14,13 +13,6 @@ class QTimer;
 class Brightness : public QObject
 {
     Q_OBJECT
-    QML_ELEMENT
-    QML_SINGLETON
-
-    Q_PROPERTY(bool available READ available NOTIFY changed)
-    Q_PROPERTY(QString device READ device NOTIFY changed)
-    Q_PROPERTY(int percent READ percent NOTIFY changed)
-    Q_PROPERTY(qreal value READ value NOTIFY changed)
 
 public:
     explicit Brightness(QObject *parent = nullptr);
@@ -31,10 +23,10 @@ public:
     int percent() const;
     qreal value() const;
 
-    Q_INVOKABLE void refresh();
-    Q_INVOKABLE void setBrightness(int percent);
-    Q_INVOKABLE QVariantMap kbdBacklightStatus() const;
-    Q_INVOKABLE void setKbdBacklight(int percent);
+    void refresh();
+    void setBrightness(int percent);
+    QVariantMap kbdBacklightStatus() const;
+    void setKbdBacklight(int percent);
 
     bool isNetlinkActive() const { return m_netlinkFd >= 0; }
     static bool isBacklightUevent(QByteArrayView payload);

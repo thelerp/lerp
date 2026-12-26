@@ -1,20 +1,15 @@
 #pragma once
 
 #include <QObject>
-#include <QtQml/qqmlregistration.h>
 
 struct wl_keyboard;
 struct wl_registry;
 struct wl_seat;
 
-// LerpSystem.CapsLock: tracks the Wayland keyboard Caps Lock modifier without polling.
+// CapsLock: tracks the Wayland keyboard Caps Lock modifier without polling.
 class CapsLock : public QObject
 {
     Q_OBJECT
-    QML_ELEMENT
-    QML_SINGLETON
-    Q_PROPERTY(bool available READ isAvailable NOTIFY availableChanged)
-    Q_PROPERTY(bool active READ isActive NOTIFY activeChanged)
 
 public:
     explicit CapsLock(QObject *parent = nullptr);
