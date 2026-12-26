@@ -114,9 +114,11 @@ Description: Private greetd fork for the Lerp desktop
 Package: lerp-core
 Architecture: amd64
 Depends: ${shlibs:Depends}, ${misc:Depends}
-Description: Core C++/QML libraries and syshelper for the Lerp desktop
- SettingsCore, LerpFiles, LerpPlugins, LerpSystem, LerpSettingsBackend,
- lerp-syshelper, lerp-dev, and shared LerpCore QML modules.
+Description: Core C++23 native libraries, daemons, and syshelper for the Lerp desktop
+ Pure C++23 backend libraries (liblerp-settings-core, liblerp-files-core,
+ liblerp-system-core, liblerp-system-bridges), daemons (lerp-settingsd,
+ lerp-syshelper), and native CLI helpers (lerp-config-ctl, lerp-sync-toolkits,
+ lerp-icon-cache, lerp-dev).
 
 Package: lerp-shell
 Architecture: all

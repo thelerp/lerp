@@ -35,15 +35,14 @@ Lerp is a Wayland desktop engine built on Hyprland (hyprlerp) and Quickshell
 (quicklerp), cleanly separated into engine + SDK + swappable Look packages.
 
 %package core
-Summary:        Lerp C++/QML SDK (Lerp.*) and Polkit system helper
+Summary:        Lerp C++23 core libraries, daemons, and Polkit system helper
 Requires:       polkit
-Requires:       qt6-qtdeclarative
-Requires:       qt6-qtwayland
 
 %description core
-Provides the dotted Lerp.* QML modules (Lerp.Core, Lerp.Settings,
-Lerp.SettingsBackend, Lerp.Files, Lerp.Plugins, Lerp.System) and the
-Polkit-gated org.lerp.SysHelper D-Bus helper (supporting firewalld and ufw).
+Provides the pure C++23 core libraries (liblerp-settings-core, liblerp-files-core,
+liblerp-system-core, liblerp-system-bridges), daemons (lerp-settingsd,
+lerp-syshelper), and native CLI helpers (lerp-config-ctl, lerp-sync-toolkits,
+lerp-icon-cache).
 
 %package greeter
 Summary:        Lerp login greeter backend and fallback UI
@@ -77,12 +76,13 @@ lerp-portal D-Bus portal, and user CLI tools.
 %autosetup -n lerp-%{version}
 
 %build
-cmake -S core/settings-core -B _build/core -G Ninja \
+cmake -S core -B _build/core -G Ninja \
     -DCMAKE_BUILD_TYPE=Release \
     -DCMAKE_INSTALL_PREFIX=%{_prefix} \
     -DCMAKE_INSTALL_LIBDIR=%{_libdir} \
     -DCMAKE_INSTALL_LIBEXECDIR=%{_libexecdir} \
-    -DBUILD_TESTING=OFF
+    -DSETTINGSCORE_INSTALL_SYSHELPER=ON \
+    -DSETTINGSCORE_BUILD_TESTS=OFF
 cmake --build _build/core %{?_smp_mflags}
 
 cmake -S tools/lerp-dev -B _build/tools -G Ninja \
@@ -132,8 +132,16 @@ install -Dm644 packaging/templates/pam/lerp-lock.pam %{buildroot}%{_sysconfdir}/
 
 %files core
 %license LICENSE
-%{_libdir}/lerp/qml/Lerp/
-%{_libexecdir}/lerp/lerp-syshelper
+%{_libdir}/liblerp-settings-core.so*
+%{_libdir}/liblerp-files-core.so*
+%{_libdir}/liblerp-system-core.so*
+%{_libdir}/liblerp-system-bridges.so*
+%{_includedir}/lerp/core
+%{_bindir}/lerp-settingsd
+%{_bindir}/lerp-sync-toolkits
+%{_bindir}/lerp-config-ctl
+%{_bindir}/lerp-icon-cache
+%{_libexecdir}/lerp-syshelper
 %{_datadir}/dbus-1/system-services/org.lerp.SysHelper.service
 %{_datadir}/dbus-1/system.d/org.lerp.SysHelper.conf
 %{_datadir}/polkit-1/actions/org.lerp.syshelper.policy

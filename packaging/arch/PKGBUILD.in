@@ -144,12 +144,11 @@ build() {
         cargo build --release --locked -p greetd -p agreety
     )
 
-    cmake -S "$srcdir/lerp/core/settings-core" -B "$srcdir/build-settings-core" -G Ninja \
+    cmake -S "$srcdir/lerp/core" -B "$srcdir/build-settings-core" -G Ninja \
         -DCMAKE_BUILD_TYPE=Release \
         -DCMAKE_INSTALL_PREFIX=/usr \
         -DCMAKE_INSTALL_LIBDIR=lib \
         -DCMAKE_INSTALL_LIBEXECDIR=lib \
-        -DSETTINGSCORE_QML_INSTALL_DIR=/usr/lib/lerp/qml \
         -DSETTINGSCORE_INSTALL_SYSHELPER=ON \
         -DSETTINGSCORE_BUILD_TESTS=OFF \
         -DSETTINGSCORE_SCHEMA_DIR="$srcdir/lerp/core/settings/schema"
@@ -225,7 +224,7 @@ EOF
 package_lerp-core@SUFFIX@() {
     pkgdesc="@DESC_LERP_CORE@"
     license=('GPL-3.0-or-later')
-    depends=('glibc' "$(_qt6_dep qt6-base)" "$(_qt6_dep qt6-declarative)" 'wayland' 'zlib')
+    depends=('glibc' "$(_qt6_dep qt6-base)" 'wayland' 'zlib')
     provides=('lerp-core')@CONFLICTS_LERP_CORE@
 
     DESTDIR="$pkgdir" cmake --install "$srcdir/build-settings-core"

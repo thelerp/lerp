@@ -95,12 +95,12 @@ if [ "${SKIP_QUICKSHELL:-0}" != 1 ]; then
     cmake --install "$WORK/quickshell-build"
 fi
 
-# 3. core/settings-core QML plugins (in-tree under lerp/core)
+# 3. core pure C++23 native libraries & daemons (in-tree under lerp/core)
 if [ "${SKIP_SETTINGSCORE:-0}" != 1 ]; then
-    step "Building core/settings-core"
+    step "Building lerp/core"
     CORE_SRC="$SRC_ROOT/lerp/core"
-    [ -d "$CORE_SRC/settings-core" ] || CORE_SRC="$SRC_ROOT/core"
-    cmake_configure_once "$CORE_SRC/settings-core" "$WORK/settings-core-build" \
+    [ -f "$CORE_SRC/CMakeLists.txt" ] || CORE_SRC="$SRC_ROOT/core"
+    cmake_configure_once "$CORE_SRC" "$WORK/settings-core-build" \
         -DCMAKE_CXX_FLAGS="$ARCH_FLAGS" \
         -DSETTINGSCORE_BUILD_TESTS=OFF \
         -DSETTINGSCORE_SCHEMA_DIR="$CORE_SRC/settings/schema"
@@ -108,16 +108,11 @@ if [ "${SKIP_SETTINGSCORE:-0}" != 1 ]; then
     rm -f "$PREFIX/lib"/libsettingscore*.so* "$PREFIX/lib"/liblerpfiles*.so* \
           "$PREFIX/lib"/liblerpplugins*.so* "$PREFIX/lib"/liblerpsystem*.so* \
           "$PREFIX/lib"/liblerpsettingsbackend*.so*
-    for mod in Lerp/Settings Lerp/Files Lerp/Plugins Lerp/System; do
-        mkdir -p "$(dirname -- "$PREFIX/qml/$mod")"
-        rm -rf "$PREFIX/qml/$mod"
-        cp -a "$WORK/settings-core-build/qml/$mod" "$PREFIX/qml/$mod"
-    done
     mkdir -p "$PREFIX/lib" "$PREFIX/bin"
-    cp -a "$WORK/settings-core-build"/liblerp-settings-core.so* "$PREFIX/lib/"
-    cp -a "$WORK/settings-core-build"/liblerp-system-core.so* "$PREFIX/lib/"
-    cp -a "$WORK/settings-core-build"/liblerp-system-bridges.so* "$PREFIX/lib/"
-    for bin in lerp-settingsd lerp-sync-toolkits lerp-config-ctl; do
+    for lib in liblerp-settings-core.so liblerp-files-core.so liblerp-system-core.so liblerp-system-bridges.so; do
+        cp -a "$WORK/settings-core-build"/${lib}* "$PREFIX/lib/"
+    done
+    for bin in lerp-settingsd lerp-sync-toolkits lerp-config-ctl lerp-icon-cache; do
         if [ -x "$WORK/settings-core-build/$bin" ]; then
             install -Dm755 "$WORK/settings-core-build/$bin" "$PREFIX/bin/$bin"
         fi

@@ -198,12 +198,13 @@ Lerp greetd login daemon installed into /usr/lib/greetlerp alongside
 greetlerp.service.
 
 %package -n lerp-core
-Summary:        Lerp C++ QML modules, LerpCore services, and native CLI/portal helpers
+Summary:        Lerp pure C++23 core libraries, settings daemon, and native CLI/portal helpers
 License:        GPL-3.0-or-later
 
 %description -n lerp-core
-Core C++ QML plugins under /usr/lib/lerp/qml, LerpCore QML services, and
-lerp-dev / lerp-portal / lerp-syshelper.
+Core C++23 native libraries (liblerp-settings-core, liblerp-files-core,
+liblerp-system-core, liblerp-system-bridges), lerp-settingsd, lerp-icon-cache,
+and lerp-dev / lerp-portal / lerp-syshelper.
 
 %package -n lerp-shell
 Summary:        Lerp Quickshell UI modules and LerpGreeter backend
@@ -273,12 +274,11 @@ cmake --build build-quicklerp %{?_smp_mflags}
     cargo build --release --locked -p greetd -p agreety
 )
 
-cmake -S src-tree/lerp/core/settings-core -B build-settings-core -G Ninja \
+cmake -S src-tree/lerp/core -B build-settings-core -G Ninja \
     -DCMAKE_BUILD_TYPE=Release \
     -DCMAKE_INSTALL_PREFIX=/usr \
     -DCMAKE_INSTALL_LIBDIR=lib \
     -DCMAKE_INSTALL_LIBEXECDIR=libexec \
-    -DSETTINGSCORE_QML_INSTALL_DIR=/usr/lib/lerp/qml \
     -DSETTINGSCORE_INSTALL_SYSHELPER=ON \
     -DSETTINGSCORE_BUILD_TESTS=OFF \
     -DSETTINGSCORE_SCHEMA_DIR="$PWD/src-tree/lerp/core/settings/schema"
@@ -466,13 +466,15 @@ fi
 
 %files -n lerp-core
 %license src-tree/lerp/LICENSE
-/usr/lib/lerp/qml
 /usr/lib/liblerp-settings-core.so*
+/usr/lib/liblerp-files-core.so*
 /usr/lib/liblerp-system-core.so*
 /usr/lib/liblerp-system-bridges.so*
+/usr/include/lerp/core
 /usr/bin/lerp-settingsd
 /usr/bin/lerp-sync-toolkits
 /usr/bin/lerp-config-ctl
+/usr/bin/lerp-icon-cache
 /usr/libexec/lerp
 /usr/libexec/lerp-syshelper
 /usr/share/dbus-1/system.d/org.lerp.SysHelper.conf
@@ -505,7 +507,6 @@ fi
 /usr/bin/lerp-battery
 /usr/bin/lerp-bootstrap
 /usr/bin/lerp-brightness-keyboard
-/usr/bin/lerp-capture
 /usr/bin/lerp-config
 /usr/bin/lerp-dialog
 /usr/bin/lerp-hook

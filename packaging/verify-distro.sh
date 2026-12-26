@@ -49,14 +49,21 @@ unset LD_LIBRARY_PATH || true
 RT="/opt/lerp/current"
 [ -d "$RT/bin" ] || RT="/opt/lerp/current/runtime"
 
+ICON_CACHE_BIN="$RT/bin/lerp-icon-cache"
+[ -x "$ICON_CACHE_BIN" ] || ICON_CACHE_BIN="$RT/qml/Lerp/Files/lerp-icon-cache"
+
 "$RT/bin/Hyprland" --version
 "$RT/bin/qs" --version
 "$RT/bin/lerp-dev" sounds --help >/dev/null
-"$RT/qml/Lerp/Files/lerp-icon-cache" --help >/dev/null
+"$ICON_CACHE_BIN" --help >/dev/null
 
 echo "=== [verify-distro] 4. Verify deployed desktop & icon assets ==="
 for req in \
-    "$RT/qml/Lerp/Files/qt.conf" \
+    "$RT/bin/qt.conf" \
+    "$RT/bin/lerp-settingsd" \
+    "$RT/bin/lerp-config-ctl" \
+    "$RT/lib/liblerp-settings-core.so" \
+    "$RT/lib/liblerp-files-core.so" \
     "$RT/plugins/platforms/libqoffscreen.so" \
     "$RT/plugins/imageformats/libqsvg.so" \
     "$CONFIG_HOME/quickshell/Lerp/liquidglass.frag.qsb" \
@@ -70,7 +77,7 @@ for req in \
 done
 
 echo "=== [verify-distro] 5. Verify native Qt6/QtSvg Clear icon generation ==="
-"$RT/qml/Lerp/Files/lerp-icon-cache" --ensure-clear
+"$ICON_CACHE_BIN" --ensure-clear
 for variant in Light Dark; do
     out_dir="$DATA_HOME/icons/MacOS-Like-Clear-$variant"
     [ -f "$out_dir/index.theme" ] || { echo "ERROR: missing $out_dir/index.theme" >&2; exit 1; }
@@ -83,7 +90,7 @@ for variant in Light Dark; do
     fi
 done
 # Second run exercises the fast fingerprint noop path.
-"$RT/qml/Lerp/Files/lerp-icon-cache" --ensure-clear
+"$ICON_CACHE_BIN" --ensure-clear
 
 echo "=== [verify-distro] 5b. Verify Wayland session entry & greetd greeter ==="
 [ -f /usr/share/wayland-sessions/lerp.desktop ] || { echo "ERROR: missing /usr/share/wayland-sessions/lerp.desktop" >&2; exit 1; }

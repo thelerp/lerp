@@ -5,8 +5,8 @@ usr/bin/lerp-a11y
 usr/bin/lerp-battery
 usr/bin/lerp-bootstrap
 usr/bin/lerp-brightness-keyboard
-usr/bin/lerp-capture
 usr/bin/lerp-config
+usr/bin/lerp-dialog
 usr/bin/lerp-hook
 usr/bin/lerp-ime
 usr/bin/lerp-portal-globalshortcuts

@@ -31,8 +31,12 @@ ASSETS_EXT_PINS = (
 )
 
 RUNTIME_LERP_PATHS = (
+    "core/CMakeLists.txt",
+    "core/common",
+    "core/settings",
+    "core/files",
+    "core/system",
     "core/settings-core",
-    "core/settings/schema",
     "tools",
     "packaging/builder/Dockerfile.base",
     "packaging/builder/Dockerfile.deps",
@@ -62,6 +66,7 @@ NATIVE_LERP_PATHS = (
     "core",
     "greeter",
     "lib",
+    "shell",
     "tools",
     "packaging/arch",
     "packaging/debian",

@@ -182,12 +182,14 @@ for bin in \
     /usr/lib/quicklerp/bin/qs \
     /usr/lib/greetlerp/bin/greetd \
     /usr/lib/greetlerp/bin/agreety \
-    /usr/lib/lerp/qml/Lerp/Settings/libsettingscoreplugin.so \
-    /usr/lib/lerp/qml/Lerp/Files/liblerpfilesplugin.so \
-    /usr/lib/lerp/qml/Lerp/Files/lerp-icon-cache \
-    /usr/lib/lerp/qml/Lerp/Plugins/liblerppluginsplugin.so \
-    /usr/lib/lerp/qml/Lerp/System/liblerpsystemplugin.so \
-    /usr/lib/lerp/qml/Lerp/SettingsBackend/liblerpsettingsbackendplugin.so; do
+    /usr/lib/liblerp-settings-core.so \
+    /usr/lib/liblerp-files-core.so \
+    /usr/lib/liblerp-system-core.so \
+    /usr/lib/liblerp-system-bridges.so \
+    /usr/bin/lerp-settingsd \
+    /usr/bin/lerp-sync-toolkits \
+    /usr/bin/lerp-config-ctl \
+    /usr/bin/lerp-icon-cache; do
     [ -e "$bin" ] || { printf 'ERROR: missing binary/plugin %s\n' "$bin" >&2; exit 1; }
     if ldd "$bin" 2>&1 | grep -q 'not found'; then
         printf 'ERROR: unresolved shared library in %s:\n' "$bin" >&2
@@ -206,7 +208,7 @@ done
 [ -n "$lerp_dev_bin" ] || { printf 'ERROR: lerp-dev missing from /usr/{libexec,lib}/lerp\n' >&2; exit 1; }
 
 echo "=== [verify-native] 2. Verify system Qt6 linkage & private /usr/lib/hyprlerp/lib ==="
-for qt_target in /usr/lib/quicklerp/bin/qs /usr/lib/lerp/qml/Lerp/Settings/libsettingscoreplugin.so; do
+for qt_target in /usr/lib/quicklerp/bin/qs /usr/lib/liblerp-settings-core.so; do
     qt_ldd=$(ldd "$qt_target")
     qt_line=$(printf '%s\n' "$qt_ldd" | awk '/libQt6Core\.so\.6/ {if (!seen) {print $3; seen=1}}')
     case "$qt_line" in
@@ -233,17 +235,14 @@ echo "=== [verify-native] 3. Headless binary & QML import smoke ==="
 /usr/lib/hyprlerp/bin/Hyprland --version
 /usr/lib/quicklerp/bin/qs --version
 /usr/lib/greetlerp/bin/greetd --help >/dev/null
-/usr/lib/lerp/qml/Lerp/Files/lerp-icon-cache --help >/dev/null
+/usr/bin/lerp-icon-cache --help >/dev/null
+/usr/bin/lerp-config-ctl --help >/dev/null
 "$lerp_dev_bin" sounds --help >/dev/null
 
 qml_smoke_dir=$(mktemp -d /tmp/lerp-qml-smoke.XXXXXX)
 cat > "$qml_smoke_dir/shell.qml" <<'EOF'
 import QtQuick
 import Quickshell
-import Lerp.Settings
-import Lerp.Files
-import Lerp.Plugins
-import Lerp.System
 
 Scope {
     Component.onCompleted: {
@@ -269,11 +268,6 @@ su - testuser2 -c '/usr/bin/lerp-user-setup --auto'
 for ureq in \
     /home/testuser2/.config/lerp/hypr/hyprland.lua \
     /home/testuser2/.config/quickshell/Lerp/shell.qml \
-    /home/testuser2/.local/share/lerp/qml/Lerp/Settings/qmldir \
-    /home/testuser2/.local/share/lerp/qml/Lerp/Files/qmldir \
-    /home/testuser2/.local/share/lerp/qml/Lerp/Plugins/qmldir \
-    /home/testuser2/.local/share/lerp/qml/Lerp/System/qmldir \
-    /home/testuser2/.local/share/lerp/qml/Lerp/SettingsBackend/qmldir \
     /home/testuser2/.local/state/lerp/synced-version; do
     [ -e "$ureq" ] || { printf 'ERROR: testuser2 missing provisioned file: %s\n' "$ureq" >&2; exit 1; }
 done
