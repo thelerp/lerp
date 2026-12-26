@@ -35,7 +35,7 @@ if(NOT CMAKE_SCRIPT_MODE_FILE)
     endif()
 endif()
 
-function(_lerp_schema_to_pascal_case input out_var)
+function(_schema_to_pascal_case input out_var)
     string(REGEX REPLACE "[^A-Za-z0-9]+" ";" _parts "${input}")
     set(_result "")
     foreach(_part IN LISTS _parts)
@@ -55,7 +55,7 @@ function(_lerp_schema_to_pascal_case input out_var)
     set(${out_var} "${_result}" PARENT_SCOPE)
 endfunction()
 
-function(_lerp_schema_escape_cpp input out_var)
+function(_schema_escape_cpp input out_var)
     string(REPLACE "\\" "\\\\" _escaped "${input}")
     string(REPLACE "\"" "\\\"" _escaped "${_escaped}")
     set(${out_var} "${_escaped}" PARENT_SCOPE)
@@ -158,15 +158,15 @@ foreach(_sec_name IN LISTS _section_names)
         endif()
     endif()
 
-    _lerp_schema_to_pascal_case("${_sec_name}" _sec_ns)
-    _lerp_schema_escape_cpp("${_sec_name}" _sec_lit)
+    _schema_to_pascal_case("${_sec_name}" _sec_ns)
+    _schema_escape_cpp("${_sec_name}" _sec_lit)
 
     string(APPEND _body "namespace ${_sec_ns} {\n")
     string(APPEND _body "inline constexpr QLatin1StringView Section{\"${_sec_lit}\"};\n")
 
     set(_used_idents "Section")
     foreach(_key IN LISTS _keys)
-        _lerp_schema_to_pascal_case("${_key}" _key_ident)
+        _schema_to_pascal_case("${_key}" _key_ident)
         list(FIND _used_idents "${_key_ident}" _ident_pos)
         if(NOT _ident_pos EQUAL -1)
             set(_suffix 2)
@@ -182,7 +182,7 @@ foreach(_sec_name IN LISTS _section_names)
         endif()
         list(APPEND _used_idents "${_key_ident}")
 
-        _lerp_schema_escape_cpp("${_key}" _key_lit)
+        _schema_escape_cpp("${_key}" _key_lit)
         string(APPEND _body "inline constexpr QLatin1StringView ${_key_ident}{\"${_key_lit}\"};\n")
         math(EXPR _key_count "${_key_count} + 1")
     endforeach()
@@ -196,12 +196,12 @@ set(_header_content
 
 #include <QLatin1StringView>
 
-namespace LerpSchema {
+namespace lerp::core::schema {
 
 inline constexpr int kSectionCount = ${_section_count};
 inline constexpr int kKeyCount = ${_key_count};
 
-${_body}} // namespace LerpSchema
+${_body}} // namespace lerp::core::schema
 ")
 
 get_filename_component(_output_dir "${_output_file}" DIRECTORY)
