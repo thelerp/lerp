@@ -13,7 +13,9 @@
 #include <QVariantList>
 #include <QVariantMap>
 
+#include <algorithm>
 #include <cmath>
+#include <limits>
 
 Q_LOGGING_CATEGORY(lcSchema, "settingscore.schema")
 
@@ -66,8 +68,15 @@ ValueType typeOfValue(const QVariant &value)
     }
 }
 
-ValueType parseType(const QString &name)
+ValueType parseType(const QString &name, bool *isIntegerOut = nullptr)
 {
+    if (isIntegerOut)
+        *isIntegerOut = false;
+    if (name == QLatin1String("integer")) {
+        if (isIntegerOut)
+            *isIntegerOut = true;
+        return ValueType::Number;
+    }
     for (const auto &entry : kTypeNames) {
         if (name == entry.name)
             return entry.type;
@@ -85,20 +94,6 @@ void registerNestedFields(SectionRule &rule, const QString &prefix, const QVaria
         if (it.value().typeId() == QMetaType::QVariantMap)
             registerNestedFields(rule, path, it.value().toMap());
     }
-}
-
-bool glassBool(const QString &key, const QVariant &value, bool *wasBool)
-{
-    const bool valueIsBool = value.typeId() == QMetaType::Bool;
-    if (wasBool)
-        *wasBool = valueIsBool;
-
-    const bool optOut = key == QLatin1String("enabled")
-                        || key == QLatin1String("blurEnabled")
-                        || key == QLatin1String("liveWindows");
-    if (optOut)
-        return !valueIsBool || value.toBool();
-    return valueIsBool && value.toBool();
 }
 
 } // namespace
@@ -149,8 +144,15 @@ Schema::Schema()
             FieldRule &field = rule.fields[fieldIt.key()];
             const QJsonObject fieldSpec = fieldIt.value().toObject();
 
-            if (fieldSpec.contains(QStringLiteral("type")))
-                field.type = parseType(fieldSpec.value(QStringLiteral("type")).toString());
+            if (fieldSpec.contains(QStringLiteral("type"))) {
+                bool isInt = false;
+                field.type = parseType(fieldSpec.value(QStringLiteral("type")).toString(), &isInt);
+                field.isInteger = isInt;
+            }
+            if (fieldSpec.contains(QStringLiteral("items"))
+                && fieldSpec.value(QStringLiteral("items")).isString()) {
+                field.itemType = fieldSpec.value(QStringLiteral("items")).toString();
+            }
 
             if (fieldSpec.contains(QStringLiteral("min"))) {
                 field.hasMin = true;
@@ -200,13 +202,20 @@ QStringList Schema::globalOnlyKeys(const QString &section) const
     return keys;
 }
 
+const FieldRule *Schema::fieldRule(const QString &section, const QString &path) const
+{
+    const SectionRule *rule = sectionRule(section);
+    if (!rule)
+        return nullptr;
+    const auto it = rule->fields.constFind(path);
+    return it == rule->fields.constEnd() ? nullptr : &it.value();
+}
+
 ValueType Schema::typeOf(const QString &section, const QString &path,
                          const QVariant &fallback) const
 {
-    if (const SectionRule *rule = sectionRule(section)) {
-        if (const auto it = rule->fields.constFind(path); it != rule->fields.constEnd())
-            return it->type;
-    }
+    if (const FieldRule *rule = fieldRule(section, path))
+        return rule->type;
     return typeOfValue(fallback);
 }
 
@@ -252,12 +261,6 @@ Schema::Result Schema::coerce(const QString &section, const QString &path,
         return result;
 
     case ValueType::Bool: {
-        if (section == QLatin1String("glass")) {
-            bool rawIsBool = false;
-            result.value = glassBool(path, value, &rawIsBool);
-            result.normalized = !rawIsBool;
-            return result;
-        }
         if (value.typeId() == QMetaType::Bool) {
             result.value = value;
             return result;
@@ -312,6 +315,16 @@ Schema::Result Schema::coerce(const QString &section, const QString &path,
             result.message = QStringLiteral("clamped to %1").arg(number);
         }
 
+        if (rule.isInteger) {
+            const double intMin = static_cast<double>(std::numeric_limits<int>::min());
+            const double intMax = static_cast<double>(std::numeric_limits<int>::max());
+            const double bounded = std::clamp(std::round(number), intMin, intMax);
+            if (bounded != number)
+                result.normalized = true;
+            result.value = QVariant(static_cast<int>(std::llround(bounded)));
+            return result;
+        }
+
         result.value = (isNumber(fallback) && fallback.toDouble() == number)
             ? fallback
             : QVariant(number);
@@ -331,12 +344,38 @@ Schema::Result Schema::coerce(const QString &section, const QString &path,
         return result;
     }
 
-    case ValueType::Array:
+    case ValueType::Array: {
+        if (rule.itemType == QLatin1String("string")) {
+            if (value.typeId() == QMetaType::QStringList) {
+                const QStringList sl = value.toStringList();
+                QVariantList vl;
+                vl.reserve(sl.size());
+                for (const QString &s : sl)
+                    vl.append(s);
+                result.value = vl;
+                return result;
+            }
+            if (value.typeId() != QMetaType::QVariantList)
+                return wrongType();
+            const QVariantList list = value.toList();
+            for (const QVariant &item : list) {
+                if (item.typeId() != QMetaType::QString) {
+                    return fail("config.type",
+                                QStringLiteral("expected string array element, got %1")
+                                    .arg(typeName(typeOfValue(item))));
+                }
+            }
+            result.value = list;
+            return result;
+        }
+        if (value.typeId() != QMetaType::QVariantList)
+            return wrongType();
+        result.value = value;
+        return result;
+    }
+
     case ValueType::Object: {
-        const int expected = rule.type == ValueType::Array
-            ? QMetaType::QVariantList
-            : QMetaType::QVariantMap;
-        if (value.typeId() != expected)
+        if (value.typeId() != QMetaType::QVariantMap)
             return wrongType();
         result.value = value;
         return result;

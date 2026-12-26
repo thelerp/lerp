@@ -19,6 +19,8 @@ enum class ValueType {
 
 struct FieldRule {
     ValueType type = ValueType::Any;
+    bool isInteger = false;
+    QString itemType;
     bool hasMin = false;
     bool hasMax = false;
     double min = 0.0;
@@ -50,6 +52,7 @@ public:
     bool knows(const QString &section, const QString &path) const;
     bool isGlobalOnly(const QString &section, const QString &key) const;
     QStringList globalOnlyKeys(const QString &section) const;
+    const FieldRule *fieldRule(const QString &section, const QString &path) const;
     ValueType typeOf(const QString &section, const QString &path,
                      const QVariant &fallback) const;
 
