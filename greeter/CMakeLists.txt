@@ -29,7 +29,7 @@ find_program(QT6_QSB qsb
 set(GEN_SHADER_DIR "${CMAKE_CURRENT_BINARY_DIR}/generated/shaders")
 file(MAKE_DIRECTORY "${GEN_SHADER_DIR}")
 set(GREETER_QSB_FILES "")
-foreach(_sh IN ITEMS glass_text)
+foreach(_sh IN ITEMS glass_text scrim)
   set(_v_in  "${CMAKE_CURRENT_SOURCE_DIR}/src/shaders/${_sh}.vert")
   set(_f_in  "${CMAKE_CURRENT_SOURCE_DIR}/src/shaders/${_sh}.frag")
   set(_v_out "${GEN_SHADER_DIR}/${_sh}.vert.qsb")

@@ -9,12 +9,17 @@
 #include <QMouseEvent>
 #include <QPainter>
 #include <QPlatformSurfaceEvent>
-#include <QQuickPaintedItem>
 #include <QRadialGradient>
 #include <QResizeEvent>
+#include <QSGGeometry>
+#include <QSGGeometryNode>
+#include <QSGMaterial>
+#include <QSGMaterialShader>
+#include <QSurfaceFormat>
 
 #include <algorithm>
 #include <cmath>
+#include <cstring>
 
 namespace lerp::greeter {
 
@@ -23,13 +28,71 @@ namespace T = lerp::kit::Tokens;
 
 namespace {
 
-// Lightweight painted readability vignette over arbitrary wallpapers.
-class ScrimOverlayItem final : public QQuickPaintedItem {
+struct ScrimUniforms {
+  float topAlpha = 0.28f;
+  float bottomAlpha = 0.36f;
+  float pxW = 1920.0f;
+  float pxH = 1080.0f;
+};
+
+class ScrimMaterialShader final : public QSGMaterialShader {
+public:
+  ScrimMaterialShader() {
+    setShaderFileName(VertexStage, QStringLiteral(":/greeter/shaders/scrim.vert.qsb"));
+    setShaderFileName(FragmentStage, QStringLiteral(":/greeter/shaders/scrim.frag.qsb"));
+  }
+
+  bool updateUniformData(RenderState& state, QSGMaterial* newMaterial, QSGMaterial*) override;
+};
+
+class ScrimMaterial final : public QSGMaterial {
+public:
+  ScrimMaterial() { setFlag(Blending, true); }
+
+  QSGMaterialType* type() const override {
+    static QSGMaterialType t;
+    return &t;
+  }
+
+  QSGMaterialShader* createShader(QSGRendererInterface::RenderMode) const override {
+    return new ScrimMaterialShader();
+  }
+
+  int compare(const QSGMaterial* other) const override {
+    const auto* o = static_cast<const ScrimMaterial*>(other);
+    if (std::memcmp(&uniforms, &o->uniforms, sizeof(uniforms)) == 0) return 0;
+    return this < o ? -1 : 1;
+  }
+
+  ScrimUniforms uniforms;
+};
+
+bool ScrimMaterialShader::updateUniformData(RenderState& state,
+                                            QSGMaterial* newMaterial,
+                                            QSGMaterial*) {
+  auto* buf = state.uniformData();
+  if (!buf || buf->size() < 96) return false;
+  auto* dst = buf->data();
+
+  if (state.isMatrixDirty()) {
+    const QMatrix4x4 m = state.combinedMatrix();
+    std::memcpy(dst, m.constData(), 64);
+  }
+  const auto& u = static_cast<const ScrimMaterial*>(newMaterial)->uniforms;
+  const float tail[8] = {
+      state.opacity(), u.topAlpha, u.bottomAlpha, 0.0f,
+      u.pxW, u.pxH, 0.0f, 0.0f,
+  };
+  std::memcpy(dst + 64, tail, sizeof(tail));
+  return true;
+}
+
+// Pure GPU smoothstep + dithered readability vignette over arbitrary wallpapers.
+class ScrimOverlayItem final : public QQuickItem {
 public:
   explicit ScrimOverlayItem(QQuickItem* parent = nullptr)
-      : QQuickPaintedItem(parent) {
-    setAntialiasing(false);
-    setOpaquePainting(false);
+      : QQuickItem(parent) {
+    setFlag(ItemHasContents, true);
   }
 
   void setParameters(qreal topAlpha, qreal bottomAlpha) {
@@ -42,30 +105,36 @@ public:
     update();
   }
 
-  void paint(QPainter* p) override {
+protected:
+  QSGNode* updatePaintNode(QSGNode* oldNode, UpdatePaintNodeData*) override {
     const QRectF r = boundingRect();
-    if (r.isEmpty()) return;
-
-    if (m_topAlpha > 0.001) {
-      QLinearGradient topGrad(0.0, 0.0, 0.0, r.height() * 0.30);
-      QColor c0(0, 0, 0);
-      c0.setAlphaF(m_topAlpha);
-      QColor c1(0, 0, 0, 0);
-      topGrad.setColorAt(0.0, c0);
-      topGrad.setColorAt(1.0, c1);
-      p->fillRect(QRectF(0.0, 0.0, r.width(), r.height() * 0.30), topGrad);
+    if (r.isEmpty() || (m_topAlpha <= 0.001 && m_bottomAlpha <= 0.001)) {
+      delete oldNode;
+      return nullptr;
     }
 
-    if (m_bottomAlpha > 0.001) {
-      const qreal startY = r.height() * 0.68;
-      QLinearGradient botGrad(0.0, startY, 0.0, r.height());
-      QColor c0(0, 0, 0, 0);
-      QColor c1(0, 0, 0);
-      c1.setAlphaF(m_bottomAlpha);
-      botGrad.setColorAt(0.0, c0);
-      botGrad.setColorAt(1.0, c1);
-      p->fillRect(QRectF(0.0, startY, r.width(), r.height() - startY), botGrad);
+    auto* node = static_cast<QSGGeometryNode*>(oldNode);
+    if (!node) {
+      node = new QSGGeometryNode();
+      auto* geom = new QSGGeometry(QSGGeometry::defaultAttributes_TexturedPoint2D(), 4);
+      geom->setDrawingMode(QSGGeometry::DrawTriangleStrip);
+      node->setGeometry(geom);
+      node->setFlag(QSGNode::OwnsGeometry);
+      node->setMaterial(new ScrimMaterial());
+      node->setFlag(QSGNode::OwnsMaterial);
     }
+
+    QSGGeometry::updateTexturedRectGeometry(node->geometry(), r, QRectF(0.0, 0.0, 1.0, 1.0));
+    node->markDirty(QSGNode::DirtyGeometry);
+
+    const qreal dpr = window() ? window()->effectiveDevicePixelRatio() : 1.0;
+    auto* mat = static_cast<ScrimMaterial*>(node->material());
+    mat->uniforms.topAlpha = static_cast<float>(m_topAlpha);
+    mat->uniforms.bottomAlpha = static_cast<float>(m_bottomAlpha);
+    mat->uniforms.pxW = static_cast<float>(std::max<qreal>(1.0, r.width() * dpr));
+    mat->uniforms.pxH = static_cast<float>(std::max<qreal>(1.0, r.height() * dpr));
+    node->markDirty(QSGNode::DirtyMaterial);
+    return node;
   }
 
 private:
@@ -148,6 +217,12 @@ GreeterWindow::GreeterWindow(GreeterController* controller,
     , m_isPrimary(opts.isPrimary)
     , m_preview(opts.preview)
     , m_screen(opts.targetScreen) {
+  QSurfaceFormat fmt = format();
+  if (fmt.redBufferSize() < 8) fmt.setRedBufferSize(8);
+  if (fmt.greenBufferSize() < 8) fmt.setGreenBufferSize(8);
+  if (fmt.blueBufferSize() < 8) fmt.setBlueBufferSize(8);
+  if (fmt.alphaBufferSize() < 8) fmt.setAlphaBufferSize(8);
+  setFormat(fmt);
   setColor(QColor(0, 0, 0));
 
   if (m_preview) {

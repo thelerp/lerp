@@ -19,6 +19,11 @@
 #include <vector>
 
 int main(int argc, char** argv) {
+  // Configure 8-bit/channel RGBA8888 surface format, PassThrough fractional HiDPI,
+  // and NativeTextRendering before constructing QGuiApplication so Wayland/EGL
+  // never selects a 16-bit RGB565 framebuffer.
+  lerp::kit::configureProcessDefaults();
+
   QGuiApplication app(argc, argv);
   QGuiApplication::setApplicationName(QStringLiteral("lerp-greeter"));
   QGuiApplication::setApplicationVersion(QStringLiteral("1.0.0"));
