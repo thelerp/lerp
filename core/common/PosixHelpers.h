@@ -23,7 +23,7 @@
 #include <sys/types.h>
 #include <unistd.h>
 
-namespace LerpPosix {
+namespace lerp::core::posix {
 
 inline bool hasParentTraversalSegment(const QString &path)
 {
@@ -309,4 +309,4 @@ inline bool startDetachedInAppSlice(const QString &program,
     return proc.startDetached();
 }
 
-} // namespace LerpPosix
+} // namespace lerp::core::posix
