@@ -1,5 +1,7 @@
 #include "HyprSocketBridge.h"
 
+#include "ConfigStore.h"
+
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
@@ -431,8 +433,11 @@ void HyprSocketBridge::onSocket2Readable()
 void HyprSocketBridge::sendDomainDelta(const QString &domain, const QJsonObject &delta,
                                        int coalesceMs)
 {
-    if (domain.isEmpty() || delta.isEmpty())
+    if (!ConfigStore::isValidSafeId(domain) || delta.isEmpty()) {
+        if (!domain.isEmpty() && !ConfigStore::isValidSafeId(domain))
+            qCWarning(lcHyprBridge) << "rejecting unsafe domain identifier:" << domain;
         return;
+    }
 
     QJsonObject merged = m_pendingDeltas.value(domain);
     deepMergeJson(merged, delta);
@@ -559,6 +564,11 @@ void HyprSocketBridge::flushPendingDeltas()
     {
         std::lock_guard<std::mutex> lock(m_workerMutex);
         for (auto it = ready.constBegin(); it != ready.constEnd(); ++it) {
+            if (!ConfigStore::isValidSafeId(it.key())) {
+                qCWarning(lcHyprBridge) << "skipping unsafe domain identifier:" << it.key();
+                m_inFlightDomains.remove(it.key());
+                continue;
+            }
             const QString json = QString::fromUtf8(
                 QJsonDocument(it.value()).toJson(QJsonDocument::Compact));
             const QString quoted = quoteLuaLongBracket(json);
