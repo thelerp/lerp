@@ -9,6 +9,8 @@
 #include <QVariant>
 #include <QVariantMap>
 
+#include <cstdint>
+
 namespace SettingsCore {
 
 // Returns the privileged peer-to-peer QDBusServer socket path:
@@ -67,6 +69,7 @@ public:
     QString monitorOverridePath(const QString &screenName) const;
 
     int schemaVersion() const;
+    std::uint64_t revision() const noexcept { return m_revision; }
     bool writeBlocked() const;
     QString lastError() const;
 
@@ -143,6 +146,7 @@ private:
     QHash<QString, QVariantMap> m_quarantine;
     QJsonObject m_unknownTopLevel;
     QJsonObject m_state;
+    std::uint64_t m_revision = 0;
 };
 
 } // namespace SettingsCore

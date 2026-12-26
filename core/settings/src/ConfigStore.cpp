@@ -516,6 +516,7 @@ void ConfigStore::loadConfigFromDisk(bool initial)
         }
     }
     if (!diff.isEmpty()) {
+        ++m_revision;
         writeThemeCacheAtomic();
         emitDeltas(diff, prevTheme);
     }
@@ -568,10 +569,24 @@ void ConfigStore::loadStateFromDisk(bool initial)
     const int ver = raw.value(QStringLiteral("_version")).toInt(schemaVersion());
     m_stateFileState = (ver > schemaVersion()) ? FileState::Invalid : FileState::Valid;
     m_lastStateBytes = bytes;
-    if (raw != m_state) {
+    QJsonObject sanitized = raw;
+    for (auto it = raw.constBegin(); it != raw.constEnd(); ++it) {
+        const QString sec = ephemeralSectionForStateKey(it.key());
+        if (sec.isEmpty())
+            continue;
+        const QVariant fallback = Defaults::instance().section(sec).value(it.key());
+        const Schema::Result res =
+            Schema::instance().coerce(sec, it.key(), it.value().toVariant(), fallback);
+        if (res.ok)
+            sanitized.insert(it.key(), QJsonValue::fromVariant(res.value));
+        else
+            sanitized.remove(it.key());
+    }
+    if (sanitized != m_state) {
         const QJsonObject prevState = m_state;
-        m_state = raw;
+        m_state = sanitized;
         if (!initial) {
+            ++m_revision;
             emitEphemeralStateDiff(prevState);
             emit stateChanged(m_state);
         }
@@ -740,6 +755,14 @@ bool ConfigStore::validateSectionPatch(const QString &section, const QVariantMap
                     *errorOut = QStringLiteral("state.json is write-blocked due to parse/version error");
                 return false;
             }
+            const QVariant fb = m_state.contains(key) ? m_state.value(key).toVariant()
+                                                      : defs.value(key);
+            const Schema::Result res = Schema::instance().coerce(section, key, it.value(), fb);
+            if (!res.ok) {
+                if (errorOut)
+                    *errorOut = res.message;
+                return false;
+            }
             continue;
         }
         if (m_configFileState == FileState::Invalid) {
@@ -794,20 +817,23 @@ void ConfigStore::applyValidatedSection(const QString &section, const QVariantMa
     for (auto it = values.cbegin(); it != values.cend(); ++it) {
         const QString &key = it.key();
         if (isEphemeralKey(section, key)) {
+            const QVariant fb = m_state.contains(key) ? m_state.value(key).toVariant()
+                                                      : defs.value(key);
+            const Schema::Result res = Schema::instance().coerce(section, key, it.value(), fb);
+            if (!res.ok)
+                continue;
+            const QVariant val = res.value;
             if (appliedSec)
-                appliedSec->insert(key, QJsonValue::fromVariant(it.value()));
+                appliedSec->insert(key, QJsonValue::fromVariant(val));
             if (isHydration)
                 continue;
-            const QVariant prev = m_state.contains(key)
-                                      ? m_state.value(key).toVariant()
-                                      : defs.value(key);
-            if (!variantsEqual(prev, it.value())) {
+            if (!variantsEqual(fb, val)) {
                 m_state.insert(QStringLiteral("_version"), schemaVersion());
-                m_state.insert(key, QJsonValue::fromVariant(it.value()));
+                m_state.insert(key, QJsonValue::fromVariant(val));
                 if (touchedState)
                     *touchedState = true;
                 if (changes)
-                    changes->append({section, key, it.value()});
+                    changes->append({section, key, val});
             }
             continue;
         }
@@ -1029,11 +1055,69 @@ bool ConfigStore::patchBatch(const QVariantMap &sectionPatches,
     QJsonObject appliedAll;
     bool configChanged = false;
     bool stateChangedFlag = false;
-    for (auto it = sectionPatches.cbegin(); it != sectionPatches.cend(); ++it) {
-        QJsonObject appliedSec;
-        applyValidatedSection(it.key(), it.value().toMap(), &changes, &appliedSec,
+
+    // Canonicalize order and drop shadowed `bar` aliases when canonical `appearance`
+    // or `system` keys appear in the same batch so no transient flip-flop is emitted.
+    const QVariantMap appPatch = sectionPatches.value(QStringLiteral("appearance")).toMap();
+    const QVariantMap sysPatch = sectionPatches.value(QStringLiteral("system")).toMap();
+
+    QStringList applyOrder = sectionPatches.keys();
+    if (applyOrder.contains(QStringLiteral("bar"))) {
+        applyOrder.removeOne(QStringLiteral("bar"));
+        applyOrder.prepend(QStringLiteral("bar"));
+    }
+
+    for (const QString &sec : applyOrder) {
+        QVariantMap patchMap = sectionPatches.value(sec).toMap();
+        if (sec == QLatin1String("bar")) {
+            for (auto it = patchMap.begin(); it != patchMap.end(); ) {
+                const bool shadowedByApp =
+                    isVisualMirroredKey(it.key()) && appPatch.contains(it.key());
+                const bool shadowedBySys =
+                    it.key() == QLatin1String("wallpaperCmd") && sysPatch.contains(it.key());
+                if (shadowedByApp || shadowedBySys)
+                    it = patchMap.erase(it);
+                else
+                    ++it;
+            }
+            if (patchMap.isEmpty())
+                continue;
+        }
+        QJsonObject appliedSec = appliedAll.value(sec).toObject();
+        applyValidatedSection(sec, patchMap, &changes, &appliedSec,
                               &configChanged, &stateChangedFlag, false);
-        appliedAll.insert(it.key(), appliedSec);
+        appliedAll.insert(sec, appliedSec);
+
+        // Mirror canonical visual keys and wallpaperCmd into appliedOut for both sides.
+        if (sec == QLatin1String("appearance")) {
+            QJsonObject barApplied = appliedAll.value(QStringLiteral("bar")).toObject();
+            for (auto kt = appliedSec.constBegin(); kt != appliedSec.constEnd(); ++kt) {
+                if (isVisualMirroredKey(kt.key()))
+                    barApplied.insert(kt.key(), kt.value());
+            }
+            if (!barApplied.isEmpty())
+                appliedAll.insert(QStringLiteral("bar"), barApplied);
+        } else if (sec == QLatin1String("system")
+                   && appliedSec.contains(QStringLiteral("wallpaperCmd"))) {
+            QJsonObject barApplied = appliedAll.value(QStringLiteral("bar")).toObject();
+            barApplied.insert(QStringLiteral("wallpaperCmd"),
+                              appliedSec.value(QStringLiteral("wallpaperCmd")));
+            appliedAll.insert(QStringLiteral("bar"), barApplied);
+        } else if (sec == QLatin1String("bar")) {
+            QJsonObject appApplied = appliedAll.value(QStringLiteral("appearance")).toObject();
+            for (auto kt = appliedSec.constBegin(); kt != appliedSec.constEnd(); ++kt) {
+                if (isVisualMirroredKey(kt.key()))
+                    appApplied.insert(kt.key(), kt.value());
+            }
+            if (!appApplied.isEmpty())
+                appliedAll.insert(QStringLiteral("appearance"), appApplied);
+            if (appliedSec.contains(QStringLiteral("wallpaperCmd"))) {
+                QJsonObject sysApplied = appliedAll.value(QStringLiteral("system")).toObject();
+                sysApplied.insert(QStringLiteral("wallpaperCmd"),
+                                  appliedSec.value(QStringLiteral("wallpaperCmd")));
+                appliedAll.insert(QStringLiteral("system"), sysApplied);
+            }
+        }
     }
 
     if (configChanged && !saveConfigAtomic(errorOut)) {
@@ -1046,6 +1130,7 @@ bool ConfigStore::patchBatch(const QVariantMap &sectionPatches,
         if (configChanged) {
             // config.json already committed; keep m_values aligned with disk and notify
             // consumers of the committed config keys so memory and disk never diverge.
+            ++m_revision;
             QList<ChangeEntry> committedConfigChanges;
             for (const ChangeEntry &c : std::as_const(changes)) {
                 if (!isEphemeralKey(c.section, c.key))
@@ -1062,6 +1147,8 @@ bool ConfigStore::patchBatch(const QVariantMap &sectionPatches,
         return false;
     }
 
+    if (configChanged || stateChangedFlag)
+        ++m_revision;
     if (appliedOut)
         *appliedOut = appliedAll;
     if (stateChangedFlag)
@@ -1123,6 +1210,8 @@ bool ConfigStore::reset(const QString &section, const QString &key, QString *err
             m_quarantine.insert(section, backupQuarantine);
         return false;
     }
+    if (configChanged || hadQuarantine)
+        ++m_revision;
     emitDeltas(changes, prevTheme);
     emit domainReset(section);
     return true;
@@ -1189,13 +1278,33 @@ bool ConfigStore::patchState(const QJsonObject &patchObj, QString *errorOut)
             *errorOut = QStringLiteral("state.json is write-blocked");
         return false;
     }
+    QJsonObject validatedPatch;
+    for (auto it = patchObj.constBegin(); it != patchObj.constEnd(); ++it) {
+        const QString sec = ephemeralSectionForStateKey(it.key());
+        if (!sec.isEmpty()) {
+            const QVariant fb = m_state.contains(it.key())
+                                    ? m_state.value(it.key()).toVariant()
+                                    : Defaults::instance().section(sec).value(it.key());
+            const Schema::Result res =
+                Schema::instance().coerce(sec, it.key(), it.value().toVariant(), fb);
+            if (!res.ok) {
+                if (errorOut)
+                    *errorOut = res.message;
+                return false;
+            }
+            validatedPatch.insert(it.key(), QJsonValue::fromVariant(res.value));
+        } else {
+            validatedPatch.insert(it.key(), it.value());
+        }
+    }
     const QJsonObject backup = m_state;
-    for (auto it = patchObj.constBegin(); it != patchObj.constEnd(); ++it)
+    for (auto it = validatedPatch.constBegin(); it != validatedPatch.constEnd(); ++it)
         m_state.insert(it.key(), it.value());
     if (!saveStateAtomic(errorOut)) {
         m_state = backup;
         return false;
     }
+    ++m_revision;
     emitEphemeralStateDiff(backup);
     emit stateChanged(m_state);
     return true;
@@ -1217,6 +1326,7 @@ bool ConfigStore::removeStateKey(const QString &key, QString *errorOut)
         m_state = backup;
         return false;
     }
+    ++m_revision;
     emitEphemeralStateDiff(backup);
     emit stateChanged(m_state);
     return true;
