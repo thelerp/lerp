@@ -4,7 +4,7 @@
 #include <dlfcn.h>
 #include <initializer_list>
 
-namespace LerpDlopen {
+namespace lerp::core::dlopen {
 
 inline void *openFirst(std::initializer_list<const char *> names)
 {
@@ -29,4 +29,4 @@ inline bool resolveSym(void *handle, const char *symbol, Fn &out)
     return true;
 }
 
-} // namespace LerpDlopen
+} // namespace lerp::core::dlopen

@@ -200,13 +200,13 @@ QVariantMap fontInfo()
 QVariantList load(const QString &path)
 {
     if (!path.isEmpty()) {
-        const auto raw = LerpPosix::readFileBounded(path, kMaxEmojiFileBytes, true);
+        const auto raw = lerp::core::posix::readFileBounded(path, kMaxEmojiFileBytes, true);
         if (!raw)
             return {};
         return parseFile(QString::fromUtf8(*raw));
     }
 
-    const QString dataHome = LerpPosix::xdgDir("XDG_DATA_HOME", QStringLiteral(".local/share"));
+    const QString dataHome = lerp::core::posix::xdgDir("XDG_DATA_HOME", QStringLiteral(".local/share"));
     const QStringList testCandidates = {
         QStringLiteral("/usr/share/unicode/emoji/emoji-test.txt"),
         QStringLiteral("/usr/share/unicode/ucd/emoji/emoji-test.txt"),
@@ -217,7 +217,7 @@ QVariantList load(const QString &path)
 
     QByteArray testRaw;
     for (const QString &candidate : testCandidates) {
-        const auto raw = LerpPosix::readFileBounded(candidate, kMaxEmojiFileBytes, true);
+        const auto raw = lerp::core::posix::readFileBounded(candidate, kMaxEmojiFileBytes, true);
         if (raw) {
             testRaw = *raw;
             break;
@@ -239,7 +239,7 @@ QVariantList load(const QString &path)
 
     QString cldrCombined;
     for (const QString &candidate : cldrCandidates) {
-        const auto chunk = LerpPosix::readFileBounded(candidate, kMaxEmojiFileBytes, true);
+        const auto chunk = lerp::core::posix::readFileBounded(candidate, kMaxEmojiFileBytes, true);
         if (chunk) {
             cldrCombined += QString::fromUtf8(*chunk);
             cldrCombined += QLatin1Char('\n');

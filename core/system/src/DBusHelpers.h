@@ -17,7 +17,7 @@
 #include <functional>
 #include <optional>
 
-namespace LerpDBus {
+namespace lerp::core::dbus {
 
 inline bool hasControlChars(const QString &s)
 {
@@ -312,4 +312,4 @@ inline void sendDesktopNotification(const QString &summary,
     bus.asyncCall(msg, timeoutMs);
 }
 
-} // namespace LerpDBus
+} // namespace lerp::core::dbus

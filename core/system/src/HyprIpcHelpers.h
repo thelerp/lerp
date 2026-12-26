@@ -14,7 +14,7 @@
 #include <sys/stat.h>
 #include <unistd.h>
 
-namespace LerpHypr {
+namespace lerp::core::hypr {
 
 constexpr int kDefaultIpcTimeoutMs = 500;
 constexpr qsizetype kMaxIpcReplyBytes = 64 * 1024;
@@ -42,12 +42,12 @@ inline QString resolveSocketPath()
 {
     const QString overridePath = qEnvironmentVariable("LERP_HYPR_SOCKET").trimmed();
     if (!overridePath.isEmpty())
-        return LerpPosix::isOwnedSocketFile(overridePath) ? overridePath : QString();
+        return lerp::core::posix::isOwnedSocketFile(overridePath) ? overridePath : QString();
 
     const QString sig = qEnvironmentVariable("HYPRLAND_INSTANCE_SIGNATURE").trimmed();
     if (sig.isEmpty() || sig.contains(QLatin1Char('/')) || sig.contains(QLatin1Char('\\'))
         || sig == QLatin1String(".") || sig == QLatin1String("..")
-        || LerpDBus::hasControlChars(sig)) {
+        || lerp::core::dbus::hasControlChars(sig)) {
         return {};
     }
 
@@ -55,7 +55,7 @@ inline QString resolveSocketPath()
     if (!runtimeDir.isEmpty() && QDir::isAbsolutePath(runtimeDir)) {
         const QString candidate =
             QDir::cleanPath(runtimeDir) + QStringLiteral("/hypr/") + sig + QStringLiteral("/.socket.sock");
-        if (LerpPosix::isOwnedSocketFile(candidate))
+        if (lerp::core::posix::isOwnedSocketFile(candidate))
             return candidate;
     }
 
@@ -66,7 +66,7 @@ inline QString resolveSocketPath()
         && S_ISDIR(dirSt.st_mode)
         && dirSt.st_uid == ::geteuid()) {
         const QString fallback = tmpDir + QStringLiteral("/.socket.sock");
-        if (LerpPosix::isOwnedSocketFile(fallback))
+        if (lerp::core::posix::isOwnedSocketFile(fallback))
             return fallback;
     }
     return {};
@@ -149,4 +149,4 @@ inline QString luaInvertToggle()
         "hl.config({ decoration = { screen_shader = on and \"\" or (d .. \"/a11y-invert-smart.glsl\") } }) end");
 }
 
-} // namespace LerpHypr
+} // namespace lerp::core::hypr

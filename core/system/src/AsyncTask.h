@@ -11,7 +11,7 @@
 #include <mutex>
 #include <utility>
 
-namespace LerpAsync {
+namespace lerp::core::async {
 
 // Tracks monotonic per-slot generation tokens so superseded or post-destruction
 // background results are dropped automatically before touching GUI-thread state.
@@ -106,4 +106,4 @@ private:
     QHash<QString, std::shared_ptr<std::atomic<quint64>>> m_gens;
 };
 
-} // namespace LerpAsync
+} // namespace lerp::core::async

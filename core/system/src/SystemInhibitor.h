@@ -4,16 +4,12 @@
 #include <QObject>
 #include <QString>
 #include <QStringList>
-#include <QtQml/qqmlregistration.h>
 
-// LerpSystem.SystemInhibitor: logind idle/sleep inhibitor over D-Bus.
+// SystemInhibitor: logind idle/sleep inhibitor over D-Bus.
 // LERP_LOGIND_BUS=session selects the session bus for tests.
 class SystemInhibitor : public QObject
 {
     Q_OBJECT
-    QML_ELEMENT
-    Q_PROPERTY(bool active READ isActive WRITE setActive NOTIFY activeChanged)
-    Q_PROPERTY(QString error READ error NOTIFY errorChanged)
 
 public:
     explicit SystemInhibitor(QObject *parent = nullptr);

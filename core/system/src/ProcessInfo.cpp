@@ -144,5 +144,5 @@ bool ProcessInfo::terminatePid(qint64 pid, bool force) const
         return false;
 
     const int sig = force ? SIGKILL : SIGTERM;
-    return LerpPosix::sendSignalViaPidfd(targetPid, sig);
+    return lerp::core::posix::sendSignalViaPidfd(targetPid, sig);
 }
