@@ -68,6 +68,7 @@ concurrency:
 jobs:
   resolve-meta:
     runs-on: ubuntu-24.04
+    timeout-minutes: 10
     outputs:
       channel: ${{ steps.meta.outputs.channel }}
       tag: ${{ steps.meta.outputs.tag }}
@@ -126,10 +127,32 @@ jobs:
           ref: ${{ needs.resolve-meta.outputs.hyprlerp_ref }}
           path: src/hyprlerp
           persist-credentials: false
-      - name: Verify protocol XML sync (hyprlerp <-> lerp/core)
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: thelerp/lerpkit
+          path: src/lerpkit
+          persist-credentials: false
+      - name: Verify protocol XML wire sync (hyprlerp <-> lerpkit)
         run: |
-          cmp -s src/hyprlerp/protocols/lerp-blur-v1.xml src/lerp/core/settings-core/protocols/lerp-blur-v1.xml \
-            || { echo "ERROR: lerp-blur-v1.xml drifted between hyprlerp and lerp/core" >&2; exit 1; }
+          python3 - src/hyprlerp/protocols/lerp-blur-v1.xml src/lerpkit/protocols/lerp-blur-v1.xml <<'PY'
+          import sys, xml.etree.ElementTree as ET
+
+          def wire_sig(path: str):
+              root = ET.parse(path).getroot()
+              out = []
+              for elem in root.iter():
+                  if elem.tag in ("description", "copyright"):
+                      continue
+                  attrs = tuple(sorted(elem.attrib.items()))
+                  out.append((elem.tag, attrs))
+              return out
+
+          a, b = sys.argv[1], sys.argv[2]
+          if wire_sig(a) != wire_sig(b):
+              print(f"ERROR: lerp-blur-v1.xml wire protocol drifted between {a} and {b}", file=sys.stderr)
+              sys.exit(1)
+          print("lerp-blur-v1.xml wire protocol sync: ok")
+          PY
       - name: Install integration test dependencies
         run: |
           sudo rm -f /etc/apt/sources.list.d/microsoft-prod.list

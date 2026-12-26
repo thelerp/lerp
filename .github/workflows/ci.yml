@@ -11,30 +11,46 @@ permissions:
 
 concurrency:
   group: ci-${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   platform-tests:
     name: Platform Offline Suite (lerp + core + greeter)
     runs-on: ubuntu-24.04
+    timeout-minutes: 20
     steps:
       - name: Checkout lerp
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
 
-      - name: Install Qt6, Wayland, Lua, and shell tools
+      - name: Install Qt6, Wayland, Lua, ccache, and shell tools
         run: |
           sudo rm -f /etc/apt/sources.list.d/microsoft-prod.list
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends \
-            cmake ninja-build g++ pkg-config jq lua5.4 shellcheck \
+            cmake ninja-build g++ ccache pkg-config jq lua5.4 shellcheck \
             zlib1g-dev libwayland-dev libwayland-bin wayland-protocols \
             libglib2.0-dev libpulse-dev \
-            qt6-base-dev qt6-base-private-dev qt6-declarative-dev \
-            qt6-declarative-dev-tools qt6-wayland-dev \
-            libqt6svg6 qt6-image-formats-plugins \
-            qml6-module-qtqml-workerscript qml6-module-qtqml-models qml6-module-qtquick
+            qt6-base-dev qt6-wayland-dev \
+            libqt6svg6 qt6-image-formats-plugins
+
+      - name: Cache ccache
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/ccache
+          key: ccache-platform-${{ runner.os }}-${{ hashFiles('core/**/CMakeLists.txt', 'tools/**/CMakeLists.txt') }}-${{ github.sha }}
+          restore-keys: |
+            ccache-platform-${{ runner.os }}-${{ hashFiles('core/**/CMakeLists.txt', 'tools/**/CMakeLists.txt') }}-
+            ccache-platform-${{ runner.os }}-
+
+      - name: Configure ccache environment
+        run: |
+          mkdir -p "$HOME/.cache/ccache"
+          ccache --set-config=max_size=1G
+          ccache --zero-stats
+          echo "CMAKE_C_COMPILER_LAUNCHER=ccache" >> "$GITHUB_ENV"
+          echo "CMAKE_CXX_COMPILER_LAUNCHER=ccache" >> "$GITHUB_ENV"
 
       - name: Check packaging sync parity
         run: python3 packaging/sync.py --check
@@ -42,12 +58,22 @@ jobs:
       - name: Lint shell scripts
         run: |
           sh -n packaging/install.sh
-          shellcheck -S error packaging/install.sh bin/* core/bin/* greeter/bin/* greeter/scripts/install.sh
+          shellcheck -S error \
+            packaging/install.sh \
+            packaging/verify-distro.sh \
+            packaging/verify-native.sh \
+            bin/* \
+            core/bin/* \
+            core/tests/arch-contract.sh \
+            shell/tests/tst_arch_boundary.sh \
+            shell/tests/tst_no_qml_link.sh \
+            greeter/bin/* \
+            greeter/scripts/install.sh
 
       - name: Run lerp offline suite (lerp-dev, lerp-portal, Lua, manifest, dry-runs)
         run: sh tests/run.sh
 
-      - name: Run core CTest + BackdropShape + arch-contract + QML gate
+      - name: Run core C++23 CTest + arch-contract (settings, files, system)
         working-directory: core
         run: sh tests/run.sh
 
@@ -55,9 +81,96 @@ jobs:
         working-directory: greeter
         run: sh tests/run.sh
 
+      - name: Show ccache stats
+        if: always()
+        run: ccache --show-stats || true
+
+  shell-tests:
+    name: Native Shell Build, CTests & Boundary Gates
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - name: Checkout lerp
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          path: lerp
+          persist-credentials: false
+
+      - name: Checkout lerpkit
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: thelerp/lerpkit
+          path: lerpkit
+          persist-credentials: false
+
+      - name: Cache ccache
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: .ccache
+          key: ccache-shell-u2604-${{ hashFiles('lerp/core/**/CMakeLists.txt', 'lerp/shell/CMakeLists.txt', 'lerpkit/CMakeLists.txt') }}-${{ github.sha }}
+          restore-keys: |
+            ccache-shell-u2604-${{ hashFiles('lerp/core/**/CMakeLists.txt', 'lerp/shell/CMakeLists.txt', 'lerpkit/CMakeLists.txt') }}-
+            ccache-shell-u2604-
+
+      - name: Build core + lerpkit + shell and run shell CTests (Ubuntu 26.04)
+        run: |
+          mkdir -p "$PWD/.ccache"
+          docker run --rm \
+            -v "$PWD:/work" \
+            -e CCACHE_DIR=/work/.ccache \
+            -e CCACHE_MAXSIZE=2G \
+            -e DEBIAN_FRONTEND=noninteractive \
+            -e HOST_UID="$(id -u)" \
+            -e HOST_GID="$(id -g)" \
+            ubuntu:26.04 bash -euo pipefail -c '
+              trap '\''chown -R "$HOST_UID:$HOST_GID" /work/.ccache /work/build-* /work/_prefix 2>/dev/null || true'\'' EXIT
+              apt-get update -qq
+              apt-get install -y --no-install-recommends \
+                cmake ninja-build g++ ccache pkgconf python3 binutils \
+                zlib1g-dev libwayland-dev libwayland-bin wayland-protocols \
+                libglib2.0-dev libpulse-dev \
+                qt6-base-dev qt6-base-dev-tools qt6-base-private-dev \
+                qt6-declarative-dev qt6-declarative-private-dev \
+                qt6-shadertools-dev qt6-wayland-dev qt6-wayland-private-dev \
+                libgl-dev libegl-dev libxkbcommon-dev \
+                libqt6svg6 qt6-image-formats-plugins
+
+              PREFIX=/work/_prefix
+              export CMAKE_C_COMPILER_LAUNCHER=ccache
+              export CMAKE_CXX_COMPILER_LAUNCHER=ccache
+              ccache --zero-stats
+
+              cmake -S /work/lerp/core -B /work/build-core -G Ninja \
+                -DCMAKE_BUILD_TYPE=Release \
+                -DCMAKE_INSTALL_PREFIX="$PREFIX" \
+                -DSETTINGSCORE_BUILD_TESTS=OFF
+              cmake --build /work/build-core -j"$(nproc)"
+              cmake --install /work/build-core
+
+              cmake -S /work/lerpkit -B /work/build-lerpkit -G Ninja \
+                -DCMAKE_BUILD_TYPE=Release \
+                -DCMAKE_INSTALL_PREFIX="$PREFIX" \
+                -DCMAKE_PREFIX_PATH="$PREFIX" \
+                -DLERPKIT_BUILD_TESTS=OFF
+              cmake --build /work/build-lerpkit -j"$(nproc)"
+              cmake --install /work/build-lerpkit
+
+              cmake -S /work/lerp/shell -B /work/build-shell -G Ninja \
+                -DCMAKE_BUILD_TYPE=Release \
+                -DCMAKE_INSTALL_PREFIX="$PREFIX" \
+                -DCMAKE_PREFIX_PATH="$PREFIX" \
+                -DLERP_CORE_PREFIX="$PREFIX" \
+                -DBUILD_TESTING=ON
+              cmake --build /work/build-shell -j"$(nproc)"
+              ctest --test-dir /work/build-shell --output-on-failure
+
+              ccache --show-stats || true
+            '
+
   installer-rust:
     name: lerp-up Rust Test, Clippy & Rustfmt
     runs-on: ubuntu-24.04
+    timeout-minutes: 20
     defaults:
       run:
         working-directory: packaging/installer
@@ -89,6 +202,7 @@ jobs:
   zizmor:
     name: Workflow Security Lint (zizmor)
     runs-on: ubuntu-24.04
+    timeout-minutes: 10
     permissions:
       contents: read
       security-events: write
