@@ -260,7 +260,7 @@ cmake -S src-tree/lerp/core/settings-core -B build-settings-core -G Ninja \
     -DSETTINGSCORE_QML_INSTALL_DIR=/usr/lib/lerp/qml \
     -DSETTINGSCORE_INSTALL_SYSHELPER=ON \
     -DSETTINGSCORE_BUILD_TESTS=OFF \
-    -DSETTINGSCORE_SCHEMA_DIR="$PWD/src-tree/lerp/core/qml/Lerp/Core/settings/schema"
+    -DSETTINGSCORE_SCHEMA_DIR="$PWD/src-tree/lerp/core/settings/schema"
 cmake --build build-settings-core %{?_smp_mflags}
 
 cmake -S src-tree/lerp/tools/lerp-dev -B build-lerp-dev -G Ninja \
@@ -293,8 +293,7 @@ EOF
 
 DESTDIR="%{buildroot}" cmake --install build-settings-core
 DESTDIR="%{buildroot}" cmake --install build-lerp-dev
-install -d %{buildroot}/usr/share/lerp/qml/Lerp %{buildroot}/usr/bin
-cp -a src-tree/lerp/core/qml/Lerp/Core %{buildroot}/usr/share/lerp/qml/Lerp/Core
+install -d %{buildroot}/usr/bin
 for f in src-tree/lerp/core/bin/*; do
     [ -f "$f" ] && install -Dm755 "$f" %{buildroot}/usr/bin/"$(basename -- "$f")"
 done
@@ -424,7 +423,6 @@ fi
 /usr/share/dbus-1/system.d/org.lerp.SysHelper.conf
 /usr/share/dbus-1/system-services/org.lerp.SysHelper.service
 /usr/share/polkit-1/actions/org.lerp.syshelper.policy
-/usr/share/lerp/qml/Lerp/Core
 /usr/bin/lerp-appearance
 /usr/bin/lerp-keybinds
 /usr/bin/lerp-monitor

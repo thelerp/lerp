@@ -152,7 +152,7 @@ build() {
         -DSETTINGSCORE_QML_INSTALL_DIR=/usr/lib/lerp/qml \
         -DSETTINGSCORE_INSTALL_SYSHELPER=ON \
         -DSETTINGSCORE_BUILD_TESTS=OFF \
-        -DSETTINGSCORE_SCHEMA_DIR="$srcdir/lerp/core/qml/Lerp/Core/settings/schema"
+        -DSETTINGSCORE_SCHEMA_DIR="$srcdir/lerp/core/settings/schema"
     cmake --build "$srcdir/build-settings-core"
 
     cmake -S "$srcdir/lerp/tools/lerp-dev" -B "$srcdir/build-lerp-dev" -G Ninja \
@@ -231,8 +231,7 @@ package_lerp-core@SUFFIX@() {
     DESTDIR="$pkgdir" cmake --install "$srcdir/build-settings-core"
     DESTDIR="$pkgdir" cmake --install "$srcdir/build-lerp-dev"
 
-    install -d "$pkgdir/usr/share/lerp/qml/Lerp" "$pkgdir/usr/bin"
-    cp -a "$srcdir/lerp/core/qml/Lerp/Core" "$pkgdir/usr/share/lerp/qml/Lerp/Core"
+    install -d "$pkgdir/usr/bin"
     for f in "$srcdir/lerp/core/bin/"*; do
         [ -f "$f" ] && install -Dm755 "$f" "$pkgdir/usr/bin/$(basename -- "$f")"
     done

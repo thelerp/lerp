@@ -113,9 +113,6 @@ done
 
 install -d %{buildroot}%{_datadir}/lerp
 cp -a config %{buildroot}%{_datadir}/lerp/config
-cp -a core/qml %{buildroot}%{_libdir}/lerp/qml-core || true
-install -d %{buildroot}%{_libdir}/lerp/qml/Lerp/Core
-cp -a core/qml/* %{buildroot}%{_libdir}/lerp/qml/Lerp/Core/
 install -d %{buildroot}%{_libdir}/lerp/qml/Lerp/Greeter
 cp -a greeter/qml/LerpGreeter/* %{buildroot}%{_libdir}/lerp/qml/Lerp/Greeter/ 2>/dev/null || \
     cp -a greeter/qml/* %{buildroot}%{_libdir}/lerp/qml/Lerp/Greeter/
