@@ -191,19 +191,44 @@ tmp = pathlib.Path(sys.argv[2])
 manifest = tomllib.loads((root / "packaging" / "manifest.toml").read_text(encoding="utf-8"))
 
 qml_modules = manifest["qml_modules"]
-for rel in ("packaging/builder/build-runtime.sh", "bin/lerp-user-setup", "uninstall.sh"):
+for rel in ("bin/lerp-user-setup", "uninstall.sh"):
     text = (root / rel).read_text(encoding="utf-8")
     for mod in qml_modules:
         assert mod in text, f"{rel}: missing QML module {mod!r} from packaging/manifest.toml"
 
-core_cmake = root / "core" / "settings-core" / "CMakeLists.txt"
-if not core_cmake.is_file():
-    core_cmake = root.parent / "core" / "settings-core" / "CMakeLists.txt"
-if core_cmake.is_file():
-    cmake_text = core_cmake.read_text(encoding="utf-8")
-    for mod in qml_modules:
-        uri = mod.replace("/", ".")
-        assert f"URI {uri}" in cmake_text, f"{core_cmake}: missing URI {uri!r}"
+core_artifacts = (
+    "liblerp-settings-core.so",
+    "liblerp-files-core.so",
+    "liblerp-system-core.so",
+    "liblerp-system-bridges.so",
+    "lerp-settingsd",
+    "lerp-sync-toolkits",
+    "lerp-config-ctl",
+    "lerp-icon-cache",
+)
+for rel in (
+    "packaging/builder/build-runtime.sh",
+    "packaging/builder/package-runtime.sh",
+    "packaging/fedora/stable/lerp.spec",
+    "packaging/debian/common/lerp-core.install",
+):
+    text = (root / rel).read_text(encoding="utf-8")
+    for art in core_artifacts:
+        assert art in text, f"{rel}: missing native core artifact {art!r}"
+
+actual_bins = sorted(p.name for p in (root / "bin").iterdir() if p.is_file())
+deb_install = (root / "packaging/debian/common/lerp.install").read_text(encoding="utf-8")
+deb_bins = sorted(
+    line.removeprefix("usr/bin/")
+    for line in deb_install.splitlines()
+    if line.startswith("usr/bin/")
+)
+expected_deb_bins = sorted(set(actual_bins) | {"hyprlerp-session"})
+assert deb_bins == expected_deb_bins, (
+    f"packaging/debian/common/lerp.install bin mismatch: "
+    f"missing={sorted(set(expected_deb_bins) - set(deb_bins))}, "
+    f"extra={sorted(set(deb_bins) - set(expected_deb_bins))}"
+)
 
 for rel in ("bin/lerp-user-setup", "packaging/arch/stable/PKGBUILD", "packaging/fedora/stable/lerp.spec"):
     text = (root / rel).read_text(encoding="utf-8")

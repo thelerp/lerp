@@ -81,13 +81,13 @@ jq -e '.bar.accent == "#ff5500"' "$XDG_CONFIG_HOME/lerp/config.json" >/dev/null
 jq -e '.bar.accent == "#34c759" and .bar.barEnabled == false and .dock.iconSize == 64' \
     "$XDG_CONFIG_HOME/lerp/config.json" >/dev/null
 
-"$cli" list dock | grep -q 'iconSize = 52' || {
+"$cli" list dock | jq -e '.iconSize == 52' >/dev/null || {
     echo "list did not print the schema defaults" >&2; exit 1
 }
-if "$cli" list dock | grep -q 'iconSize = 57'; then
+if "$cli" list dock | jq -e '.iconSize == 57' >/dev/null 2>&1; then
     echo "list printed live state instead of schema defaults" >&2; exit 1
 fi
-"$cli" list | grep -q '^appearance:$' || { echo "list missing appearance header" >&2; exit 1; }
+"$cli" list | jq -e 'has("appearance")' >/dev/null || { echo "list missing appearance section" >&2; exit 1; }
 
 "$cli" reset dock
 jq -e 'has("dock") | not' "$XDG_CONFIG_HOME/lerp/config.json" >/dev/null

@@ -112,17 +112,7 @@ optional = [
   "orca",
 ]
 
-# Core (in-tree under lerp/core/)
-
-[[components]]
-id = "lerp-core-qml"
-name = "Lerp.Core shared QML module"
-type = "tree"
-group = "core"
-source = "core/qml/Lerp/Core"
-destination = "@data@/lerp/qml/Lerp/Core"
-backup = true
-description = "Shared Lerp.Core QML services, settings schema, and built-in plugins installed onto QML_IMPORT_PATH."
+# Core (in-tree under lerp/core/) — pure C++23 libraries & daemons (built by settings-core-build)
 
 # Look (mac peer repo)
 
@@ -509,12 +499,12 @@ source = "bin/lerp-share-picker"
 destination = "@bin@/lerp-share-picker"
 mode = "755"
 [[components.entries]]
-source = "bin/lerp-hook"
-destination = "@bin@/lerp-hook"
+source = "bin/lerp-dialog"
+destination = "@bin@/lerp-dialog"
 mode = "755"
 [[components.entries]]
-source = "bin/lerp-capture"
-destination = "@bin@/lerp-capture"
+source = "bin/lerp-hook"
+destination = "@bin@/lerp-hook"
 mode = "755"
 [[components.entries]]
 source = "lib/lerp-common.sh"
@@ -596,12 +586,12 @@ mode = "644"
 
 [[components]]
 id = "settings-core-build"
-name = "Build the Lerp.* native QML plugins"
+name = "Build the LerpCore C++23 libraries and daemons"
 type = "build"
 group = "core"
 source = "core/settings-core"
-command = "sh @core@/settings-core/build.sh --no-tests --prefix @data@/lerp/qml --schema-dir @core@/qml/Lerp/Core/settings/schema"
-description = "Compiles the local C++ QML modules (Lerp.Settings, Lerp.Files, Lerp.Plugins, Lerp.System) and pure C++ settings/system libraries from core/settings-core."
+command = "sh @core@/settings-core/build.sh --no-tests --prefix @home@/.local --schema-dir @core@/settings/schema"
+description = "Compiles the pure C++23 LerpCore shared libraries (settings, files, system), settings daemon, and CLI helpers."
 
 # Reference material (listed, not installed)
 

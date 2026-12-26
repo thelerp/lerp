@@ -252,8 +252,8 @@ HELPERS=(
     lerp-portal-setup
     lerp-shell-select
     lerp-share-picker
+    lerp-dialog
     lerp-hook
-    lerp-capture
 )
 for helper in "${HELPERS[@]}"; do
     if [ -f "$LIVE_BIN/$helper" ]; then

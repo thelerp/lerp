@@ -154,7 +154,8 @@ XDG_BIN_HOME="$TMP/tb-empty-bin" XDG_STATE_HOME="$TMP/tb-state" PATH="$TMP/tb-pa
 grep -qx 'titlebars-from-path' "$TMP/tb-called" || fail "hypr-titlebars did not fall back to PATH lerp-titlebars"
 grep -qx 'reload-from-path' "$TMP/tb-called" || fail "hypr-titlebars did not fall back to PATH lerp-reload"
 
-mkdir -p "$TMP/rl-empty-bin" "$TMP/rl-path-bin" "$TMP/rl-state" "$TMP/rl-cfg"
+mkdir -p "$TMP/rl-empty-bin" "$TMP/rl-path-bin" "$TMP/rl-self" "$TMP/rl-state" "$TMP/rl-cfg"
+cp "$ROOT/bin/lerp-reload" "$TMP/rl-self/lerp-reload"
 cat > "$TMP/rl-path-bin/hyprctl" <<'EOF'
 #!/bin/sh
 exit 0
@@ -163,31 +164,20 @@ cat > "$TMP/rl-path-bin/lerp-titlebars" <<EOF
 #!/bin/sh
 printf 'tb\n' > "$TMP/rl-log"
 EOF
-cat > "$TMP/rl-path-bin/lerp-start" <<EOF
+cat > "$TMP/rl-path-bin/lerp-shell-ctl" <<EOF
 #!/bin/sh
-printf 'start:%s\n' "\$*" >> "$TMP/rl-log"
+printf 'ctl:%s\n' "\$*" >> "$TMP/rl-log"
+exit 0
 EOF
 cat > "$TMP/rl-path-bin/sleep" <<'EOF'
 #!/bin/sh
 exit 0
 EOF
-cat > "$TMP/rl-path-bin/pgrep" <<'EOF'
-#!/bin/sh
-exit 1
-EOF
-cat > "$TMP/rl-path-bin/pkill" <<'EOF'
-#!/bin/sh
-exit 0
-EOF
-cat > "$TMP/rl-path-bin/setsid" <<'EOF'
-#!/bin/sh
-exec "$@"
-EOF
-chmod +x "$TMP/rl-path-bin/"*
+chmod +x "$TMP/rl-path-bin/"* "$TMP/rl-self/lerp-reload"
 XDG_BIN_HOME="$TMP/rl-empty-bin" XDG_STATE_HOME="$TMP/rl-state" XDG_CONFIG_HOME="$TMP/rl-cfg" \
-    PATH="$TMP/rl-path-bin:$PATH" "$ROOT/bin/lerp-reload" --no-cover >/dev/null
+    PATH="$TMP/rl-path-bin:$PATH" "$TMP/rl-self/lerp-reload" --no-cover >/dev/null
 grep -qx 'tb' "$TMP/rl-log" || fail "lerp-reload did not fall back to PATH lerp-titlebars"
-grep -qx 'start:Lerp' "$TMP/rl-log" || fail "lerp-reload did not fall back to PATH lerp-start"
+grep -qx 'ctl:restart' "$TMP/rl-log" || fail "lerp-reload did not fall back to PATH lerp-shell-ctl"
 
 # 5. lerp-portal-setup resolves portal binary via PATH and writes resolved XDG_DATA_HOME/lerp/portals.
 mkdir -p "$TMP/ps-empty-bin" "$TMP/ps-path-bin" "$TMP/ps-cfg" "$TMP/ps-custom-data"
@@ -237,32 +227,7 @@ XDG_STATE_HOME="$TMP/sf-state" LERP_SCALE_FIX_DELAY=0 PATH="$TMP/sf-bin:$PATH" \
 grep -qF 'output = "DP-1", mode = "2560x1440@144", position = "-1920x0", scale = 1.25' "$TMP/sf-eval.log" \
     || fail "lerp-scale-fix did not emit valid monitor eval"
 
-# 7. lerp-capture passes -- before title/body in notify-send.
-mkdir -p "$TMP/cap-bin"
-cat > "$TMP/cap-bin/notify-send" <<EOF
-#!/bin/sh
-printf '%s\n' "\$*" > "$TMP/cap-notify.log"
-EOF
-cat > "$TMP/cap-bin/slurp" <<'EOF'
-#!/bin/sh
-printf '0,0 10x10\n'
-EOF
-cat > "$TMP/cap-bin/grim" <<'EOF'
-#!/bin/sh
-printf 'img\n'
-EOF
-cat > "$TMP/cap-bin/tesseract" <<'EOF'
-#!/bin/sh
-printf '%s\n' '--malicious-flag'
-EOF
-cat > "$TMP/cap-bin/wl-copy" <<'EOF'
-#!/bin/sh
-cat >/dev/null
-EOF
-chmod +x "$TMP/cap-bin/"*
-PATH="$TMP/cap-bin:$PATH" "$ROOT/bin/lerp-capture" ocr >/dev/null
-grep -qx -- '-a Lerp -- Copied text (OCR) --malicious-flag' "$TMP/cap-notify.log" \
-    || fail "lerp-capture notify-send missing -- separator: $(cat "$TMP/cap-notify.log")"
+# 7. (Retired: bin/lerp-capture shell wrapper was replaced by native C++23 lerp-capture app.)
 
 # 8. lerp-hook skips non-executable hooks and runs executable ones.
 mkdir -p "$TMP/hk-cfg/lerp/hooks/theme-changed.d"

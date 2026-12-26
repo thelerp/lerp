@@ -10,16 +10,6 @@
   "components": [
     {
       "backup": true,
-      "description": "Shared Lerp.Core QML services, settings schema, and built-in plugins installed onto QML_IMPORT_PATH.",
-      "destination": "@data@/lerp/qml/Lerp/Core",
-      "group": "core",
-      "id": "lerp-core-qml",
-      "name": "Lerp.Core shared QML module",
-      "source": "core/qml/Lerp/Core",
-      "type": "tree"
-    },
-    {
-      "backup": true,
       "description": "Mac Look desktop shell: menu bar, Dock, desktop, widgets, shaders and UI kit. Linked to @config@/quickshell/Lerp by install.sh and lerp-shell-select.",
       "destination": "@config@/quickshell/Mac",
       "group": "shell",
@@ -463,14 +453,14 @@
           "source": "bin/lerp-share-picker"
         },
         {
+          "destination": "@bin@/lerp-dialog",
+          "mode": "755",
+          "source": "bin/lerp-dialog"
+        },
+        {
           "destination": "@bin@/lerp-hook",
           "mode": "755",
           "source": "bin/lerp-hook"
-        },
-        {
-          "destination": "@bin@/lerp-capture",
-          "mode": "755",
-          "source": "bin/lerp-capture"
         },
         {
           "destination": "@data@/lerp/lib/lerp-common.sh",
@@ -571,11 +561,11 @@
       "type": "files"
     },
     {
-      "command": "sh @core@/settings-core/build.sh --no-tests --prefix @data@/lerp/qml --schema-dir @core@/qml/Lerp/Core/settings/schema",
-      "description": "Compiles the local C++ QML modules (Lerp.Settings, Lerp.Files, Lerp.Plugins, Lerp.System) and pure C++ settings/system libraries from core/settings-core.",
+      "command": "sh @core@/settings-core/build.sh --no-tests --prefix @home@/.local --schema-dir @core@/settings/schema",
+      "description": "Compiles the pure C++23 LerpCore shared libraries (settings, files, system), settings daemon, and CLI helpers.",
       "group": "core",
       "id": "settings-core-build",
-      "name": "Build the Lerp.* native QML plugins",
+      "name": "Build the LerpCore C++23 libraries and daemons",
       "source": "core/settings-core",
       "type": "build"
     },

@@ -74,17 +74,20 @@ done
 core_dir=${LERP_CORE_DIR:-$root/core}
 mac_dir=${LERP_MAC_DIR:-$root/../mac}
 
-# Derived check: every C++ QML module URI in core/settings-core/CMakeLists.txt is documented.
-if [ -f "$core_dir/settings-core/CMakeLists.txt" ]; then
-    qml_modules=$(sed -n 's/^[[:space:]]*URI[[:space:]][[:space:]]*\([A-Za-z0-9_.]*\).*/\1/p' "$core_dir/settings-core/CMakeLists.txt" | sort -u)
-    if [ -z "$qml_modules" ]; then
-        echo "docs-claims: failed to extract QML module URIs from $core_dir/settings-core/CMakeLists.txt" >&2
-        failed=1
-    fi
-    for m in $qml_modules; do
-        require_in "$m" docs/architecture.md "C++ QML module"
-        require_in "$m" "$core_dir/README.md" "C++ QML module"
-        require_in "$m" "$core_dir/settings-core/README.md" "C++ QML module"
+# Derived check: every pure C++23 core library and daemon target is documented in core docs.
+if [ -f "$core_dir/CMakeLists.txt" ]; then
+    for artifact in \
+        liblerp-settings-core.so \
+        liblerp-files-core.so \
+        liblerp-system-core.so \
+        liblerp-system-bridges.so \
+        lerp-settingsd \
+        lerp-config-ctl \
+        lerp-sync-toolkits \
+        lerp-icon-cache \
+        lerp-syshelper; do
+        require_in "$artifact" "$core_dir/README.md" "core native artifact"
+        require_in "$artifact" "$core_dir/settings-core/README.md" "core native artifact"
     done
 fi
 

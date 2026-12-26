@@ -1,6 +1,6 @@
 #!/bin/sh
-# Offline test suite for the unified bin/lerp CLI, shell.toml discovery,
-# declarative config export/apply, wallpaper pair listing, and completions.
+# Offline test suite for the unified bin/lerp CLI, declarative config
+# export/apply, wallpaper pair listing, theme packs, doctor, and completions.
 set -eu
 
 ROOT=$(CDPATH='' cd -- "$(dirname -- "$0")/.." && pwd)
@@ -23,46 +23,63 @@ if command -v fish >/dev/null 2>&1; then
 fi
 
 # Isolated XDG + stub PATH (never touches real HOME or live session).
-mkdir -p "$TMP/home" "$TMP/config/lerp" "$TMP/config/quickshell" "$TMP/data" "$TMP/state" "$TMP/bin"
+mkdir -p "$TMP/home" "$TMP/config/lerp" "$TMP/data" "$TMP/state" "$TMP/bin"
 
-cat >"$TMP/bin/pgrep" <<'SH'
+cat >"$TMP/bin/lerp-config-ctl" <<'SH'
 #!/bin/sh
-[ "${FAKE_QS_RUNNING:-0}" = 1 ]
-SH
-cat >"$TMP/bin/pkill" <<'SH'
-#!/bin/sh
-printf '%s\n' "$*" >>"${PKILL_LOG:?}"
-SH
-cat >"$TMP/bin/lerp-config" <<'SH'
-#!/bin/sh
-printf '%s\n' "$*" >>"${CONFIG_LOG:?}"
-SH
-cat >"$TMP/bin/qs" <<'SH'
-#!/bin/sh
-if [ "${FAKE_QS_IPC:-0}" != 1 ]; then
-    exit 1
-fi
-if [ "$1" = "-c" ] && [ "$3" = "ipc" ] && [ "$4" = "show" ]; then
-    printf 'target config\ntarget appearance\ntarget wallpapers\ntarget screenshot\ntarget bar\n'
+if [ "${1:-}" = "export" ]; then
+    cfg="${XDG_CONFIG_HOME}/lerp/config.json"
+    if [ $# -ge 2 ]; then
+        jq -S . "$cfg" >"$2"
+    else
+        jq -S . "$cfg"
+    fi
     exit 0
 fi
-printf '%s\n' "$*" >>"${QS_LOG:?}"
+printf '%s\n' "$*" >>"${CONFIG_LOG:?}"
+SH
+cat >"$TMP/bin/lerp-shell-ctl" <<'SH'
+#!/bin/sh
+if [ "${FAKE_SHELL_LIVE:-0}" != 1 ]; then
+    exit 1
+fi
+if [ "${1:-}" = "ping" ]; then
+    printf 'pong\n'
+    exit 0
+fi
+if [ "${1:-}" = "status" ]; then
+    printf 'lerp-shell: running\n'
+    exit 0
+fi
+if [ "${1:-}" = "plugins" ] && [ "${2:-}" = "list" ]; then
+    printf '[]\n'
+    exit 0
+fi
+if [ "${1:-}" = "config" ] && [ "${2:-}" = "get" ]; then
+    exit 1
+fi
+printf '%s\n' "$*" >>"${SHELL_LOG:?}"
+SH
+cat >"$TMP/bin/lerp-capture" <<'SH'
+#!/bin/sh
+printf '%s\n' "$*" >>"${CAPTURE_LOG:?}"
 SH
 cat >"$TMP/bin/lerp-settings" <<'SH'
 #!/bin/sh
 printf '%s\n' "$*" >>"${SETTINGS_LOG:?}"
 SH
-chmod +x "$TMP/bin/pgrep" "$TMP/bin/pkill" "$TMP/bin/lerp-config" "$TMP/bin/qs" "$TMP/bin/lerp-settings"
+chmod +x "$TMP/bin/lerp-config-ctl" "$TMP/bin/lerp-shell-ctl" "$TMP/bin/lerp-capture" "$TMP/bin/lerp-settings"
 
 export HOME="$TMP/home"
 export XDG_CONFIG_HOME="$TMP/config"
 export XDG_DATA_HOME="$TMP/data"
 export XDG_STATE_HOME="$TMP/state"
+export XDG_BIN_HOME="$TMP/bin"
 export PATH="$TMP/bin:$ROOT/bin:/usr/local/bin:/usr/bin:/bin"
-unset HYPRLAND_INSTANCE_SIGNATURE WAYLAND_DISPLAY || true
-export PKILL_LOG="$TMP/pkill.log"
+unset HYPRLAND_INSTANCE_SIGNATURE WAYLAND_DISPLAY LERP_SHELL_CTL || true
 export CONFIG_LOG="$TMP/config.log"
-export QS_LOG="$TMP/qs.log"
+export SHELL_LOG="$TMP/shell.log"
+export CAPTURE_LOG="$TMP/capture.log"
 export SETTINGS_LOG="$TMP/settings.log"
 
 # 2. --help, version, unknown command exit code 2.
@@ -96,8 +113,8 @@ printf '%s\n' "$export_out" | grep -q '"accent": "#0a84ff"' || fail 'config expo
 [ -s "$TMP/exported.json" ] || fail 'config export to file did not write'
 grep -q '"iconSize": 57' "$TMP/exported.json" || fail 'config export file missing iconSize'
 
-# Dry-run apply must not invoke lerp-config or modify config.json.
-rm -f "$CONFIG_LOG" "$QS_LOG"
+# Dry-run apply must not invoke lerp-config-ctl or modify config.json.
+rm -f "$CONFIG_LOG" "$SHELL_LOG"
 dry_out=$("$CLI" config apply "$TMP/exported.json" --dry-run)
 printf '%s\n' "$dry_out" | grep -q 'dry-run: set bar.accent = #0a84ff' || fail 'dry-run missing bar.accent'
 printf '%s\n' "$dry_out" | grep -q 'dry-run: set bar.darkMode = true' || fail 'dry-run missing bar.darkMode'
@@ -105,80 +122,46 @@ printf '%s\n' "$dry_out" | grep -q 'dry-run: set dock.iconSize = 57' || fail 'dr
 if printf '%s\n' "$dry_out" | grep -q '_version'; then
     fail 'dry-run attempted to apply _version metadata key'
 fi
-[ ! -e "$CONFIG_LOG" ] || fail 'dry-run called lerp-config'
+[ ! -e "$CONFIG_LOG" ] || fail 'dry-run called lerp-config-ctl'
 
-# Real apply sends one lerp-config patch-batch call and flushes once when qs is live.
+# Real apply sends one lerp-config-ctl patch-batch call without editing config.json directly.
 before_hash=$(cksum "$XDG_CONFIG_HOME/lerp/config.json")
-FAKE_QS_IPC=1 "$CLI" config apply "$TMP/exported.json" >"$TMP/apply.out"
+FAKE_SHELL_LIVE=1 "$CLI" config apply "$TMP/exported.json" >"$TMP/apply.out"
 after_hash=$(cksum "$XDG_CONFIG_HOME/lerp/config.json")
 [ "$before_hash" = "$after_hash" ] || fail 'config apply modified config.json directly'
-[ "$(wc -l <"$CONFIG_LOG" | tr -d ' ')" -eq 1 ] || fail "apply should make 1 lerp-config call, got: $(cat "$CONFIG_LOG")"
+[ "$(wc -l <"$CONFIG_LOG" | tr -d ' ')" -eq 1 ] || fail "apply should make 1 lerp-config-ctl call, got: $(cat "$CONFIG_LOG")"
 grep -q '^patch-batch ' "$CONFIG_LOG" || fail "apply did not use patch-batch: $(cat "$CONFIG_LOG")"
 batch_payload=$(sed -n '1s/^patch-batch //p' "$CONFIG_LOG")
 printf '%s\n' "$batch_payload" | jq -e '
     .bar.accent == "#0a84ff" and .bar.barHeight == 28 and .bar.darkMode == true
     and .dock.iconSize == 57 and (has("_version") | not)
 ' >/dev/null || fail "apply patch-batch payload mismatch: $batch_payload"
-grep -q 'ipc call config flush' "$QS_LOG" || fail 'apply did not flush live store'
-[ "$(grep -c 'ipc call config flush' "$QS_LOG")" -eq 1 ] || fail 'apply flushed more than once'
 
-# 4. shell list / status / use with shell.toml discovery.
-QS="$XDG_CONFIG_HOME/quickshell"
-mkdir -p "$QS/Mac/ui" "$QS/LerpShell/kit"
-: >"$QS/Mac/shell.qml"
-: >"$QS/Mac/ui/qmldir"
-cat >"$QS/Mac/shell.toml" <<'TOML'
-id = "mac"
-name = "Mac"
-ui = "ui"
-TOML
-
-: >"$QS/LerpShell/shell.qml"
-: >"$QS/LerpShell/kit/qmldir"
-cat >"$QS/LerpShell/shell.toml" <<'TOML'
-id = "shell"
-name = "Lerp Shell"
-ui = "kit"
-TOML
-
-"$CLI" shell use mac >/dev/null
-[ "$(readlink "$QS/Lerp")" = "Mac" ] || fail 'shell use mac did not link Mac'
-[ "$(readlink "$XDG_DATA_HOME/lerp/qml/UI")" = "$QS/Lerp/ui" ] || fail 'shell use mac UI link wrong'
-"$CLI" shell status | grep -q 'active: mac' || fail 'shell status did not report mac'
-
-list_out=$("$CLI" shell list)
-printf '%s\n' "$list_out" | grep -q '^\* mac .*Mac' || fail 'shell list missing active mac'
-printf '%s\n' "$list_out" | grep -q '^  shell .*Lerp Shell' || fail 'shell list missing shell'
-
-# Switch to LerpShell with custom ui path and --no-restart.
-rm -f "$PKILL_LOG"
-FAKE_QS_RUNNING=1 "$CLI" shell use shell --no-restart >/dev/null
-[ "$(readlink "$QS/Lerp")" = "LerpShell" ] || fail 'shell use shell did not link LerpShell'
-[ "$(readlink "$XDG_DATA_HOME/lerp/qml/UI")" = "$QS/Lerp/kit" ] || fail 'shell use shell custom UI link wrong'
-[ ! -e "$PKILL_LOG" ] || fail '--no-restart still ran pkill'
-
-# Switch back to Mac by shell.toml id.
-"$CLI" shell use mac >/dev/null
-[ "$(readlink "$QS/Lerp")" = "Mac" ] || fail 'shell use mac failed'
+# 4. shell subcommands delegate cleanly to lerp-shell-ctl.
+rm -f "$SHELL_LOG"
+FAKE_SHELL_LIVE=1 "$CLI" shell status | grep -q 'lerp-shell: running' || fail 'shell status mismatch'
+FAKE_SHELL_LIVE=1 "$CLI" shell ping | grep -q 'pong' || fail 'shell ping mismatch'
+FAKE_SHELL_LIVE=1 "$CLI" shell restart >/dev/null
+grep -qx 'restart' "$SHELL_LOG" || fail 'shell restart did not invoke lerp-shell-ctl restart'
 
 # 5. theme accent validation & appearance modes.
-rm -f "$CONFIG_LOG" "$QS_LOG"
+rm -f "$CONFIG_LOG" "$SHELL_LOG"
 for bad in red '#123' '#1234567' '0a84ff' '#zzzzzz'; do
     rc=0
     "$CLI" theme accent "$bad" >/dev/null 2>&1 || rc=$?
     [ "$rc" -eq 2 ] || fail "theme accent accepted invalid hex '$bad' (rc=$rc)"
 done
-[ ! -e "$CONFIG_LOG" ] || fail 'invalid accent still invoked lerp-config'
+[ ! -e "$CONFIG_LOG" ] || fail 'invalid accent still invoked lerp-config-ctl'
 
 "$CLI" theme accent '#0a84ff' >/dev/null
-grep -q '^set bar accent #0a84ff$' "$CONFIG_LOG" || fail 'theme accent did not call lerp-config'
+grep -qx 'set appearance accent #0a84ff' "$CONFIG_LOG" || fail "theme accent mismatch: $(cat "$CONFIG_LOG")"
 
-rm -f "$CONFIG_LOG" "$QS_LOG"
-FAKE_QS_IPC=1 "$CLI" theme dark >/dev/null
-[ "$(wc -l <"$CONFIG_LOG" | tr -d ' ')" -eq 1 ] || fail "theme dark should make 1 lerp-config call, got: $(cat "$CONFIG_LOG")"
-grep -qx 'patch-batch {"bar":{"appearanceMode":"dark","darkMode":true}}' "$CONFIG_LOG" \
+rm -f "$CONFIG_LOG" "$SHELL_LOG"
+FAKE_SHELL_LIVE=1 "$CLI" theme dark >/dev/null
+[ "$(wc -l <"$CONFIG_LOG" | tr -d ' ')" -eq 1 ] || fail "theme dark should make 1 lerp-config-ctl call, got: $(cat "$CONFIG_LOG")"
+grep -qx 'patch-batch {"appearance":{"appearanceMode":"dark","darkMode":true}}' "$CONFIG_LOG" \
     || fail "theme dark patch-batch mismatch: $(cat "$CONFIG_LOG")"
-grep -q 'ipc call appearance set dark' "$QS_LOG" || fail 'theme dark did not notify appearance IPC'
+grep -qx 'appearance set dark' "$SHELL_LOG" || fail 'theme dark did not notify shell appearance IPC'
 
 # 6. wallpaper list: detects Light/Dark pair, Day/Night pair, and single files.
 WP="$HOME/Pictures/Wallpapers"
@@ -199,15 +182,15 @@ printf '%s\n' "$wp_out" | grep -q '^file .*Forest .*Forest\.webp$' \
 [ "$(printf '%s\n' "$wp_out" | wc -l)" -eq 3 ] || fail 'wallpaper list duplicated pair entries'
 
 # 7. screenshot, record, settings delegation.
-rm -f "$QS_LOG" "$SETTINGS_LOG"
-FAKE_QS_IPC=1 "$CLI" screenshot >/dev/null
-grep -q 'ipc call screenshot region$' "$QS_LOG" || fail 'screenshot default mode was not region'
-FAKE_QS_IPC=1 "$CLI" screenshot window >/dev/null
-grep -q 'ipc call screenshot window$' "$QS_LOG" || fail 'screenshot window failed'
-FAKE_QS_IPC=1 "$CLI" record >/dev/null
-grep -q 'ipc call bar record$' "$QS_LOG" || fail 'record toggle IPC call mismatch'
+rm -f "$SHELL_LOG" "$CAPTURE_LOG" "$SETTINGS_LOG"
+"$CLI" screenshot region >/dev/null
+grep -qx 'region' "$CAPTURE_LOG" || fail 'screenshot region did not delegate to lerp-capture'
+"$CLI" screenshot window >/dev/null
+grep -qx 'window' "$CAPTURE_LOG" || fail 'screenshot window failed'
+FAKE_SHELL_LIVE=1 "$CLI" record >/dev/null
+grep -qx 'record toggle' "$SHELL_LOG" || fail 'record toggle IPC call mismatch'
 "$CLI" settings wallpaper >/dev/null
-grep -q '^--pane wallpaper$' "$SETTINGS_LOG" || fail 'settings <page> did not map to --pane'
+grep -qx -- '--pane wallpaper' "$SETTINGS_LOG" || fail 'settings <page> did not map to --pane'
 
 # 8. theme pack list / apply (--dry-run and live stub apply).
 "$CLI" theme --help | grep -q 'pack list' || fail 'theme --help missing pack list'
@@ -267,8 +250,8 @@ if printf '%s\n' "$pack_list" | grep -q 'not-a-pack\|\.hidden'; then
     fail 'theme pack list included invalid or hidden directories'
 fi
 
-# Dry-run apply by name (no qs running, must not touch lerp-config or qs).
-rm -f "$CONFIG_LOG" "$QS_LOG"
+# Dry-run apply by name (no shell running, must not touch lerp-config-ctl or lerp-shell-ctl).
+rm -f "$CONFIG_LOG" "$SHELL_LOG"
 dry_pack=$("$CLI" theme pack apply nord-dusk --dry-run)
 printf '%s\n' "$dry_pack" | grep -q "dry-run: theme pack 'Nord Dusk'" || fail 'dry-run pack header missing'
 printf '%s\n' "$dry_pack" | grep -q '^dry-run: theme dark$' || fail 'dry-run pack missing appearance'
@@ -278,8 +261,8 @@ printf '%s\n' "$dry_pack" | grep -q '^dry-run: set dock.iconSize = 52$' || fail 
 printf '%s\n' "$dry_pack" | grep -q '^dry-run: wallpaper pair .*fjord-light\.png .*fjord-dark\.png$' \
     || fail 'dry-run pack missing wallpaper pair'
 printf '%s\n' "$dry_pack" | grep -q '^dry-run: no changes applied$' || fail 'dry-run pack missing footer'
-[ ! -e "$CONFIG_LOG" ] || fail 'theme pack --dry-run invoked lerp-config'
-[ ! -e "$QS_LOG" ] || fail 'theme pack --dry-run invoked qs'
+[ ! -e "$CONFIG_LOG" ] || fail 'theme pack --dry-run invoked lerp-config-ctl'
+[ ! -e "$SHELL_LOG" ] || fail 'theme pack --dry-run invoked lerp-shell-ctl'
 
 # Dry-run apply by explicit directory path with single wallpaper.
 EXT_PACK="$TMP/custom-pack"
@@ -290,27 +273,26 @@ printf '%s\n' "$dry_ext" | grep -q '^dry-run: wallpaper set .*solo\.webp$' \
     || fail 'dry-run explicit dir pack missing single wallpaper set'
 
 # Live stub apply (with pair wallpaper + config.json + theme.toml).
-rm -f "$CONFIG_LOG" "$QS_LOG"
-FAKE_QS_IPC=1 "$CLI" theme pack apply nord-dusk >"$TMP/pack-apply.out"
-grep -qx 'patch-batch {"bar":{"appearanceMode":"dark","darkMode":true}}' "$CONFIG_LOG" \
+rm -f "$CONFIG_LOG" "$SHELL_LOG"
+FAKE_SHELL_LIVE=1 "$CLI" theme pack apply nord-dusk >"$TMP/pack-apply.out"
+grep -qx 'patch-batch {"appearance":{"appearanceMode":"dark","darkMode":true}}' "$CONFIG_LOG" \
     || fail 'pack apply did not set appearance via patch-batch'
-grep -q '^set bar accent #88c0d0$' "$CONFIG_LOG" || fail 'pack apply did not set accent'
+grep -qx 'set appearance accent #88c0d0' "$CONFIG_LOG" || fail 'pack apply did not set accent'
 pack_cfg=$(grep '^patch-batch ' "$CONFIG_LOG" | tail -n 1 | sed 's/^patch-batch //')
 printf '%s\n' "$pack_cfg" | jq -e '.bar.barHeight == 30 and .dock.iconSize == 52' >/dev/null \
     || fail "pack apply config.json patch-batch mismatch: $pack_cfg"
-grep -q 'ipc call appearance set dark$' "$QS_LOG" || fail 'pack apply did not call appearance IPC'
-grep -q 'ipc call config flush$' "$QS_LOG" || fail 'pack apply did not flush config IPC'
-grep -q 'ipc call wallpapers setPair .*fjord-light\.png .*fjord-dark\.png$' "$QS_LOG" \
-    || fail 'pack apply did not call wallpapers setPair'
+grep -qx 'appearance set dark' "$SHELL_LOG" || fail 'pack apply did not call appearance IPC'
+grep -q '^wallpaper setPair .*fjord-light\.png .*fjord-dark\.png$' "$SHELL_LOG" \
+    || fail 'pack apply did not call wallpaper setPair'
 grep -q "theme pack: applied 'Nord Dusk'" "$TMP/pack-apply.out" || fail 'pack apply summary missing'
 
 # Live stub apply for data pack with single wallpaper.
-rm -f "$CONFIG_LOG" "$QS_LOG"
-FAKE_QS_IPC=1 "$CLI" theme pack apply solar-day >/dev/null
-grep -qx 'patch-batch {"bar":{"appearanceMode":"light","darkMode":false}}' "$CONFIG_LOG" \
+rm -f "$CONFIG_LOG" "$SHELL_LOG"
+FAKE_SHELL_LIVE=1 "$CLI" theme pack apply solar-day >/dev/null
+grep -qx 'patch-batch {"appearance":{"appearanceMode":"light","darkMode":false}}' "$CONFIG_LOG" \
     || fail 'solar-day apply did not set light mode via patch-batch'
-grep -q '^set bar accent #268bd2$' "$CONFIG_LOG" || fail 'solar-day apply did not set accent'
-grep -q 'ipc call wallpapers set .*dune\.jpg$' "$QS_LOG" || fail 'solar-day apply did not set single wallpaper'
+grep -qx 'set appearance accent #268bd2' "$CONFIG_LOG" || fail 'solar-day apply did not set accent'
+grep -q '^wallpaper set .*dune\.jpg$' "$SHELL_LOG" || fail 'solar-day apply did not set single wallpaper'
 
 # Error handling: missing pack, empty dir, invalid theme.toml values.
 rc=0
@@ -326,11 +308,11 @@ mkdir -p "$BAD_PACK"
 cat >"$BAD_PACK/theme.toml" <<'TOML'
 appearance = "midnight"
 TOML
-rm -f "$CONFIG_LOG" "$QS_LOG"
+rm -f "$CONFIG_LOG" "$SHELL_LOG"
 rc=0
 "$CLI" theme pack apply "$BAD_PACK" >/dev/null 2>&1 || rc=$?
 [ "$rc" -eq 2 ] || fail "invalid appearance in theme.toml exited $rc instead of 2"
-[ ! -e "$CONFIG_LOG" ] || fail 'invalid theme.toml still called lerp-config'
+[ ! -e "$CONFIG_LOG" ] || fail 'invalid theme.toml still called lerp-config-ctl'
 
 cat >"$BAD_PACK/theme.toml" <<'TOML'
 appearance = "dark"
@@ -339,15 +321,14 @@ TOML
 rc=0
 "$CLI" theme pack apply "$BAD_PACK" >/dev/null 2>&1 || rc=$?
 [ "$rc" -eq 2 ] || fail "invalid accent in theme.toml exited $rc instead of 2"
-[ ! -e "$CONFIG_LOG" ] || fail 'invalid accent in theme.toml still called lerp-config'
+[ ! -e "$CONFIG_LOG" ] || fail 'invalid accent in theme.toml still called lerp-config-ctl'
 
-# 9. doctor: healthy vs broken symlink detection.
-"$CLI" doctor | grep -q 'doctor: ok' || fail 'doctor failed on healthy sandbox'
-ln -sfn "$QS/MissingShell" "$QS/Lerp"
-if "$CLI" doctor >"$TMP/doc.out" 2>"$TMP/doc.err"; then
-    fail 'doctor did not flag broken shell symlink'
+# 9. doctor: healthy when lerp-shell is live, non-zero when stopped.
+FAKE_SHELL_LIVE=1 "$CLI" doctor | grep -q 'doctor: ok' || fail 'doctor failed on healthy sandbox'
+if FAKE_SHELL_LIVE=0 "$CLI" doctor >"$TMP/doc.out" 2>"$TMP/doc.err"; then
+    fail 'doctor did not flag stopped lerp-shell'
 fi
-grep -q 'broken:' "$TMP/doc.out" || fail 'doctor output did not report broken symlink'
+grep -q 'lerp-shell: installed (not running)' "$TMP/doc.out" || fail 'doctor output did not report stopped shell'
 
 # 10. lerp-up delegation for update/doctor when ledger.json + lerp-up exist.
 cat >"$TMP/bin/lerp-up" <<'SH'

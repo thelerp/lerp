@@ -18,7 +18,7 @@ fail() {
 }
 
 # 1. Verify POSIX sh wrappers have valid syntax and zero python3 references.
-for script in "$ROOT/bin/lerp-share-picker" "$ROOT/bin/lerp-portal-globalshortcuts" "$ROOT/bin/lerp-capture"; do
+for script in "$ROOT/bin/lerp-share-picker" "$ROOT/bin/lerp-portal-globalshortcuts"; do
     sh -n "$script" || fail "syntax error in $script"
     if grep -q 'python3' "$script"; then
         fail "python3 reference remains in $script"

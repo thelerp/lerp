@@ -1,22 +1,22 @@
 # core
 
-Shared backend for the Lerp desktop, used by [`mac`](https://github.com/thelerp/mac) and [`lerp`](https://github.com/thelerp/lerp).
+Shared pure C++23 backend for the Lerp desktop, used by `lerp-shell`, [`lerp`](https://github.com/thelerp/lerp), and native LerpKit desktop apps.
 
 | Path | Contents |
 | --- | --- |
-| `settings-core/` | C++17/Qt6 QML modules (`Lerp.Settings`, `Lerp.Files`, `Lerp.Plugins`, `Lerp.System`, `Lerp.SettingsBackend`) and `lerp-icon-cache` |
-| `qml/Lerp/Core/` | Shared `Lerp.Core` QML services, plugin host and built-ins, settings schema, helper scripts, `lib/` |
+| `settings/` | `liblerp-settings-core.so`, `lerp-settingsd`, `lerp-config-ctl`, `lerp-sync-toolkits`, and canonical `schema/{defaults,schema}.json` |
+| `files/` | `liblerp-files-core.so` and `lerp-icon-cache` (MIME/icons, thumbnails, desktop entries, trash, Clear icon generator) |
+| `system/` | `liblerp-system-core.so`, `liblerp-system-bridges.so`, and `lerp-syshelper` (Polkit/D-Bus hardware & desktop bridges) |
+| `settings-core/` | Backwards-compatible CMake/build wrapper (`build.sh`, `CMakeLists.txt`) delegating to `core/CMakeLists.txt` |
 | `bin/` | Core CLI helpers (`lerp-appearance`, `lerp-keybinds`, `lerp-monitor`, `lerp-plugin`, `lerp-share`, `lerp-window`, `lerp-workspace`) |
 
 ## Install
 
-Build and install the C++ modules and `Lerp.Core` into `${XDG_DATA_HOME:-$HOME/.local/share}/lerp/qml`:
+Build and install the C++23 libraries, headers, and daemons into `${HOME}/.local`:
 
 ```sh
-sh scripts/install-core.sh
+sh settings-core/build.sh --prefix "$HOME/.local"
 ```
-
-Looks add that directory to `QML_IMPORT_PATH` and import `Lerp.Core` / `Lerp.Settings`.
 
 ## Test
 
