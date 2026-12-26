@@ -934,7 +934,7 @@ bool GSettingsBridge::setOskEnabled(bool on)
             continue;
         }
         const QString pidDir = QStringLiteral("/proc/") + QString::number(pid);
-        LerpPosix::sendSignalViaPidfd(static_cast<pid_t>(pid), SIGTERM, [&]() {
+        lerp::core::posix::sendSignalViaPidfd(static_cast<pid_t>(pid), SIGTERM, [&]() {
             return verifyOskProcess(pidDir, osk);
         });
     }

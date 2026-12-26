@@ -287,7 +287,7 @@ QVariantMap queryUsersInfoOnBus(const QDBusConnection &bus, const QString &svc,
 
             const QString iconsDir = QStringLiteral("/var/lib/AccountsService/icons");
             for (const QDBusObjectPath &objPath : userPaths) {
-                const auto propsOpt = LerpDBus::getAllProperties(
+                const auto propsOpt = lerp::core::dbus::getAllProperties(
                     bus, svc, objPath.path(), QString::fromLatin1(kAccountsUserInterface),
                     kQueryTimeoutMs);
                 if (!propsOpt)
@@ -442,7 +442,7 @@ bool AccountsBridge::isValidUsername(const QString &username)
 
 bool AccountsBridge::isValidFullName(const QString &fullName)
 {
-    if (fullName.size() > 128 || LerpDBus::hasControlChars(fullName))
+    if (fullName.size() > 128 || lerp::core::dbus::hasControlChars(fullName))
         return false;
     for (const QChar ch : fullName) {
         if (ch == QLatin1Char(':') || ch == QLatin1Char(',') || ch == QLatin1Char('='))
@@ -467,7 +467,7 @@ bool AccountsBridge::validateIconPath(const QString &iconPath,
     if (trimmed.isEmpty())
         return fail(QStringLiteral("Icon path cannot be empty."));
 
-    if (LerpDBus::hasControlChars(trimmed))
+    if (lerp::core::dbus::hasControlChars(trimmed))
         return fail(QStringLiteral("Icon path contains invalid control characters."));
 
     const QString canonical = QFileInfo(trimmed).canonicalFilePath();
@@ -681,10 +681,8 @@ QVariantMap AccountsBridge::usersInfo()
     const qint64 selfEuid = static_cast<qint64>(::geteuid());
     const QString selfUser = currentUserName(selfUid);
 
-    const QVariantMap info = queryUsersInfoOnBus(
+    return queryUsersInfoOnBus(
         accountsBus(), accountsService(), etcRootPath(), selfUid, selfEuid, selfUser);
-    m_usersModel->update(info.value(QStringLiteral("users")).toList());
-    return info;
 }
 
 void AccountsBridge::refreshUsers()
@@ -700,12 +698,11 @@ void AccountsBridge::refreshUsers()
     m_async.run(
         QStringLiteral("users"),
         [busType, svc, etcRoot, selfUid, selfEuid, selfUser]() {
-            LerpDBus::ScopedConnection scoped(busType, "lerp-accounts-async");
+            lerp::core::dbus::ScopedConnection scoped(busType, "lerp-accounts-async");
             return queryUsersInfoOnBus(scoped.connection(), svc, etcRoot,
                                        selfUid, selfEuid, selfUser);
         },
         [this](QVariantMap info) {
-            m_usersModel->update(info.value(QStringLiteral("users")).toList());
             emit usersReady(info);
         });
 }
@@ -720,14 +717,14 @@ void AccountsBridge::sendInteractiveCall(const QString &path, const QString &int
                                          const QString &op)
 {
     ensureSubscribed();
-    LerpDBus::callAsyncInteractive(
+    lerp::core::dbus::callAsyncInteractive(
         this, accountsBus(), accountsService(), path, interface, method, args,
         [this, op](const QDBusMessage &) {
             emit usersChanged();
             emit operationFinished(op, true, QString());
         },
         [this, op](const QDBusError &dbusErr) {
-            const QString err = LerpDBus::formatError(dbusErr);
+            const QString err = lerp::core::dbus::formatError(dbusErr);
             qCInfo(lcAccountsBridge) << op << "failed:" << err;
             emit operationFinished(op, false, err);
         },
@@ -757,7 +754,7 @@ void AccountsBridge::withUserPath(qint64 uid, const QString &op,
                 const QDBusMessage reply = w->reply();
                 if (reply.type() != QDBusMessage::ReplyMessage || reply.arguments().isEmpty()) {
                     const QString err =
-                        LerpDBus::formatError(QDBusError(reply), QStringLiteral("User not found."));
+                        lerp::core::dbus::formatError(QDBusError(reply), QStringLiteral("User not found."));
                     qCInfo(lcAccountsBridge) << op << "FindUserById failed:" << err;
                     emit operationFinished(op, false, err);
                     return;

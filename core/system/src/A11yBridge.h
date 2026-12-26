@@ -11,44 +11,41 @@
 #include <QStringList>
 #include <QVariant>
 #include <QVariantMap>
-#include <QtQml/qqmlregistration.h>
 
 #include <atomic>
 
 class QThread;
 
-// LerpSystem.A11yBridge: native Hyprland IPC, state files, GSettings, and Orca/TTS helpers.
+// A11yBridge: native Hyprland IPC, state files, GSettings, and Orca/TTS helpers.
 class A11yBridge : public QObject
 {
     Q_OBJECT
-    QML_ELEMENT
-    QML_SINGLETON
 
 public:
     explicit A11yBridge(QObject *parent = nullptr);
     ~A11yBridge() override;
 
-    Q_INVOKABLE QVariantMap hyprStatus() const;
-    Q_INVOKABLE void refreshHyprStatus();
-    Q_INVOKABLE bool setZoom(double factor);
-    Q_INVOKABLE bool setZoomRigid(bool rigid);
-    Q_INVOKABLE bool setZoomBinds(bool kbd, bool scroll, const QString &mod,
+    QVariantMap hyprStatus() const;
+    void refreshHyprStatus();
+    bool setZoom(double factor);
+    bool setZoomRigid(bool rigid);
+    bool setZoomBinds(bool kbd, bool scroll, const QString &mod,
                                   const QString &helperPath = QString());
-    Q_INVOKABLE bool setShader(const QString &mode, const QString &assetsDir = QString());
-    Q_INVOKABLE bool setBorders(bool on);
-    Q_INVOKABLE bool setCursorSize(int size);
+    bool setShader(const QString &mode, const QString &assetsDir = QString());
+    bool setBorders(bool on);
+    bool setCursorSize(int size);
 
-    Q_INVOKABLE QVariantMap shortcutStatus() const;
-    Q_INVOKABLE void refreshShortcutStatus();
-    Q_INVOKABLE bool setShortcutItems(const QStringList &items);
-    Q_INVOKABLE bool setShortcutSpeak(bool speak);
+    QVariantMap shortcutStatus() const;
+    void refreshShortcutStatus();
+    bool setShortcutItems(const QStringList &items);
+    bool setShortcutSpeak(bool speak);
 
-    Q_INVOKABLE QVariantMap speechStatus() const;
-    Q_INVOKABLE void refreshSpeechStatus();
-    Q_INVOKABLE bool saveSpeech(const QString &key, const QString &value);
-    Q_INVOKABLE bool setOrca(bool enabled);
-    Q_INVOKABLE void speak(const QString &mode = QStringLiteral("sample"));
-    Q_INVOKABLE void cancelPending();
+    QVariantMap speechStatus() const;
+    void refreshSpeechStatus();
+    bool saveSpeech(const QString &key, const QString &value);
+    bool setOrca(bool enabled);
+    void speak(const QString &mode = QStringLiteral("sample"));
+    void cancelPending();
 
     static QHash<QString, QString> parseEnvFile(const QString &path);
     static QVariant parseHyprOptionJson(const QByteArray &json,
@@ -65,7 +62,7 @@ signals:
     void speakFinished(bool ok, const QString &error);
 
 private:
-    LerpAsync::Runner m_async{this};
+    lerp::core::async::Runner m_async{this};
     QList<QPointer<QThread>> m_workers;
     std::atomic<bool> m_speaking{false};
 };

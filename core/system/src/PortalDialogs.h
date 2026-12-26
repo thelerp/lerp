@@ -5,24 +5,21 @@
 #include <QObject>
 #include <QString>
 #include <QVariantMap>
-#include <QtQml/qqmlregistration.h>
 
 class QDBusServiceWatcher;
 
-// LerpSystem.PortalDialogs: async xdg-desktop-portal FileChooser folder picker.
+// PortalDialogs: async xdg-desktop-portal FileChooser folder picker.
 class PortalDialogs : public QObject
 {
     Q_OBJECT
-    QML_ELEMENT
-    QML_SINGLETON
 
 public:
     explicit PortalDialogs(QObject *parent = nullptr);
     ~PortalDialogs() override;
 
-    Q_INVOKABLE int pickFolder(const QString &title, const QString &startDir = QString());
-    Q_INVOKABLE bool openPath(const QString &path);
-    Q_INVOKABLE bool openFolder(const QString &dir);
+    int pickFolder(const QString &title, const QString &startDir = QString());
+    bool openPath(const QString &path);
+    bool openFolder(const QString &dir);
 
     static QString localPathFromPortalResults(uint response, const QVariantMap &results,
                                               bool *ok = nullptr);

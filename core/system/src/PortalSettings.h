@@ -3,9 +3,8 @@
 #include <QDBusVariant>
 #include <QObject>
 #include <QVariant>
-#include <QtQml/qqmlregistration.h>
 
-// LerpSystem.PortalSettings: the desktop's color-scheme preference from the
+// PortalSettings: the desktop's color-scheme preference from the
 // freedesktop settings portal. The portal emits SettingChanged over D-Bus, so
 // the shell follows GNOME/KDE without polling gsettings.
 //
@@ -14,10 +13,6 @@
 class PortalSettings : public QObject
 {
     Q_OBJECT
-    QML_ELEMENT
-    QML_SINGLETON
-    Q_PROPERTY(int colorScheme READ colorScheme NOTIFY colorSchemeChanged)
-    Q_PROPERTY(bool available READ available NOTIFY availableChanged)
 
 public:
     explicit PortalSettings(QObject *parent = nullptr);

@@ -71,7 +71,7 @@ bool ImeBridge::isValidImName(const QString &im)
 {
     if (im.isEmpty() || im.size() > 128)
         return false;
-    if (LerpDBus::hasControlChars(im))
+    if (lerp::core::dbus::hasControlChars(im))
         return false;
     return !im.trimmed().isEmpty();
 }
@@ -178,7 +178,7 @@ void ImeBridge::refresh()
                 if (reply.type() != QDBusMessage::ReplyMessage) {
                     const QDBusError err(reply);
                     qCInfo(lcImeBridge) << "CurrentInputMethod failed:"
-                                        << LerpDBus::formatError(err);
+                                        << lerp::core::dbus::formatError(err);
                     setAvailable(false);
                     setCurrentImValue({});
                     return;
@@ -186,7 +186,7 @@ void ImeBridge::refresh()
 
                 QString im;
                 if (!reply.arguments().isEmpty()) {
-                    const QVariant val = LerpDBus::unwrapVariant(reply.arguments().at(0));
+                    const QVariant val = lerp::core::dbus::unwrapVariant(reply.arguments().at(0));
                     im = val.toString().trimmed();
                 }
                 setAvailable(true);
@@ -213,7 +213,7 @@ void ImeBridge::toggle()
                 const QDBusMessage reply = w->reply();
                 if (reply.type() != QDBusMessage::ReplyMessage) {
                     const QDBusError err(reply);
-                    qCInfo(lcImeBridge) << "Toggle failed:" << LerpDBus::formatError(err);
+                    qCInfo(lcImeBridge) << "Toggle failed:" << lerp::core::dbus::formatError(err);
                     if (isServiceUnavailableError(err)) {
                         ++m_refreshSeq;
                         setAvailable(false);
@@ -248,7 +248,7 @@ void ImeBridge::setCurrentIm(const QString &im)
                 const QDBusMessage reply = w->reply();
                 if (reply.type() != QDBusMessage::ReplyMessage) {
                     const QDBusError err(reply);
-                    qCInfo(lcImeBridge) << "SetCurrentIM failed:" << LerpDBus::formatError(err);
+                    qCInfo(lcImeBridge) << "SetCurrentIM failed:" << lerp::core::dbus::formatError(err);
                     if (isServiceUnavailableError(err)) {
                         ++m_refreshSeq;
                         setAvailable(false);
@@ -288,7 +288,7 @@ void ImeBridge::onCurrentImSignal(const QDBusMessage &message)
         idx = 0;
 
     if (idx >= 0) {
-        const QVariant val = LerpDBus::unwrapVariant(args.at(idx));
+        const QVariant val = lerp::core::dbus::unwrapVariant(args.at(idx));
         if (val.typeId() == QMetaType::QString) {
             ++m_refreshSeq;
             setAvailable(true);

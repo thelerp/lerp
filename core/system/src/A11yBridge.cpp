@@ -45,23 +45,23 @@ constexpr int kMaxVoices = 12;
 
 bool isValidAssetsDir(const QString &path)
 {
-    if (path.isEmpty() || LerpDBus::hasControlChars(path)
+    if (path.isEmpty() || lerp::core::dbus::hasControlChars(path)
         || !QDir::isAbsolutePath(path)
-        || LerpPosix::hasParentTraversalSegment(path)) {
+        || lerp::core::posix::hasParentTraversalSegment(path)) {
         return false;
     }
     return QFileInfo(QDir::cleanPath(path)).isDir();
 }
 
-QString lerpStateDir()
+QString appStateDir()
 {
-    return LerpPosix::xdgDir("XDG_STATE_HOME", QStringLiteral(".local/state"))
+    return lerp::core::posix::xdgDir("XDG_STATE_HOME", QStringLiteral(".local/state"))
         + QStringLiteral("/lerp");
 }
 
 QString stateFilePath(const QString &fileName)
 {
-    return lerpStateDir() + QLatin1Char('/') + fileName;
+    return appStateDir() + QLatin1Char('/') + fileName;
 }
 
 QString envValueOrDefault(const QHash<QString, QString> &env, const QString &key,
@@ -79,7 +79,7 @@ bool writeEnvValues(const QString &fileName, const QList<QPair<QString, QString>
     QSet<QString> updatedKeys;
     for (const auto &pair : updates) {
         if (pair.first.isEmpty() || pair.first.contains(QLatin1Char('='))
-            || LerpDBus::hasControlChars(pair.first) || LerpDBus::hasControlChars(pair.second)) {
+            || lerp::core::dbus::hasControlChars(pair.first) || lerp::core::dbus::hasControlChars(pair.second)) {
             return false;
         }
         updatedKeys.insert(pair.first);
@@ -87,7 +87,7 @@ bool writeEnvValues(const QString &fileName, const QList<QPair<QString, QString>
 
     const QString path = stateFilePath(fileName);
     QStringList keptLines;
-    if (const auto existingBytes = LerpPosix::readFileBoundedNoFollow(path, kMaxEnvFileBytes, true)) {
+    if (const auto existingBytes = lerp::core::posix::readFileBoundedNoFollow(path, kMaxEnvFileBytes, true)) {
         const QString text = QString::fromUtf8(*existingBytes);
         const QStringList lines = text.split(QLatin1Char('\n'));
         for (QString line : lines) {
@@ -118,12 +118,12 @@ bool writeEnvValues(const QString &fileName, const QList<QPair<QString, QString>
 
     constexpr QFileDevice::Permissions kMode0600 =
         QFileDevice::ReadOwner | QFileDevice::WriteOwner;
-    return LerpPosix::writeAtomicFile(path, payload, 0700, kMode0600);
+    return lerp::core::posix::writeAtomicFile(path, payload, 0700, kMode0600);
 }
 
 bool isHyprAvailable()
 {
-    const auto reply = LerpHypr::request(QByteArrayLiteral("j/getoption cursor:zoom_factor"));
+    const auto reply = lerp::core::hypr::request(QByteArrayLiteral("j/getoption cursor:zoom_factor"));
     if (!reply.has_value() || reply->isEmpty())
         return false;
     return QJsonDocument::fromJson(*reply).isObject();
@@ -131,7 +131,7 @@ bool isHyprAvailable()
 
 QString resolveDefaultAssetsDir()
 {
-    const QString dataHome = LerpPosix::xdgDir("XDG_DATA_HOME", QStringLiteral(".local/share"));
+    const QString dataHome = lerp::core::posix::xdgDir("XDG_DATA_HOME", QStringLiteral(".local/share"));
     const QString desktopDir = qEnvironmentVariable("LERP_DESKTOP_DIR");
     const QString runtimePrefix = qEnvironmentVariable("LERP_RUNTIME_PREFIX");
 
@@ -140,19 +140,17 @@ QString resolveDefaultAssetsDir()
     if (!assetsOverride.isEmpty())
         candidates << assetsOverride;
     if (!desktopDir.isEmpty())
-        candidates << (desktopDir + QStringLiteral("/share/lerp/qml/Lerp/Core/assets"));
+        candidates << (desktopDir + QStringLiteral("/share/lerp/assets"));
     if (!runtimePrefix.isEmpty())
-        candidates << (runtimePrefix + QStringLiteral("/qml/Lerp/Core/assets"));
-    candidates << (dataHome + QStringLiteral("/lerp/qml/Lerp/Core/assets"))
-               << QStringLiteral("/usr/share/lerp/qml/Lerp/Core/assets")
-               << QStringLiteral("/usr/lib/lerp/qml/Lerp/Core/assets")
-               << QStringLiteral("/opt/lerp/desktop/share/lerp/qml/Lerp/Core/assets")
-               << QStringLiteral("/opt/lerp/current/qml/Lerp/Core/assets");
+        candidates << (runtimePrefix + QStringLiteral("/share/lerp/assets"));
+    candidates << (dataHome + QStringLiteral("/lerp/assets"))
+               << QStringLiteral("/usr/share/lerp/assets")
+               << QStringLiteral("/usr/local/share/lerp/assets");
     for (const QString &dir : candidates) {
         if (QFileInfo(dir).isDir())
             return dir;
     }
-    return dataHome + QStringLiteral("/lerp/qml/Lerp/Core/assets");
+    return dataHome + QStringLiteral("/lerp/assets");
 }
 
 QStringList defaultShortcutItems()
@@ -214,7 +212,7 @@ QString resolveSpeechdSocketPath()
 {
     if (qEnvironmentVariableIsSet("LERP_SPEECHD_SOCKET")) {
         const QString overridePath = qEnvironmentVariable("LERP_SPEECHD_SOCKET");
-        return LerpPosix::isOwnedSocketFile(overridePath) ? overridePath : QString();
+        return lerp::core::posix::isOwnedSocketFile(overridePath) ? overridePath : QString();
     }
 
     const QString runtimeDir = qEnvironmentVariable("XDG_RUNTIME_DIR");
@@ -231,7 +229,7 @@ QString resolveSpeechdSocketPath()
     }
 
     const QString candidate = spdDir + QStringLiteral("/speechd.sock");
-    return LerpPosix::isOwnedSocketFile(candidate) ? candidate : QString();
+    return lerp::core::posix::isOwnedSocketFile(candidate) ? candidate : QString();
 }
 
 bool isSsipFinalLine(const QByteArray &line)
@@ -330,7 +328,7 @@ std::optional<QStringList> ssipListVoices(const QString &socketPath)
         const qsizetype tab = body.indexOf('\t');
         const QString name =
             QString::fromUtf8(tab >= 0 ? body.left(tab) : body).trimmed();
-        if (!name.isEmpty() && !LerpDBus::hasControlChars(name) && !voices.contains(name)) {
+        if (!name.isEmpty() && !lerp::core::dbus::hasControlChars(name) && !voices.contains(name)) {
             voices.append(name);
             if (voices.size() >= kMaxVoices)
                 break;
@@ -374,7 +372,7 @@ bool ssipSpeak(const QString &socketPath, const QString &text, int wpmRate, cons
     }
 
     if (!voice.isEmpty() && voice != QLatin1String("default")
-        && !LerpDBus::hasControlChars(voice)) {
+        && !lerp::core::dbus::hasControlChars(voice)) {
         QByteArrayList voiceLines;
         const QByteArray voiceCmd = QByteArrayLiteral("SET SELF SYNTHESIS_VOICE ")
             + voice.toUtf8() + QByteArrayLiteral("\r\n");
@@ -582,7 +580,7 @@ QStringList queryEspeakVoicesCliFallback(const QString &espeakBin)
 
 std::optional<QByteArray> hyprRequestWithSocket(const QString &sockPath,
                                                 const QByteArray &command,
-                                                int timeoutMs = LerpHypr::kDefaultIpcTimeoutMs)
+                                                int timeoutMs = lerp::core::hypr::kDefaultIpcTimeoutMs)
 {
     if (sockPath.isEmpty())
         return std::nullopt;
@@ -602,11 +600,11 @@ std::optional<QByteArray> hyprRequestWithSocket(const QString &sockPath,
         return std::nullopt;
 
     QByteArray reply;
-    while (reply.size() < LerpHypr::kMaxIpcReplyBytes) {
+    while (reply.size() < lerp::core::hypr::kMaxIpcReplyBytes) {
         if (sock.bytesAvailable() > 0) {
-            const qsizetype room = LerpHypr::kMaxIpcReplyBytes - reply.size();
+            const qsizetype room = lerp::core::hypr::kMaxIpcReplyBytes - reply.size();
             reply.append(sock.read(room));
-            if (reply.size() >= LerpHypr::kMaxIpcReplyBytes)
+            if (reply.size() >= lerp::core::hypr::kMaxIpcReplyBytes)
                 break;
         }
         if (sock.state() == QLocalSocket::UnconnectedState)
@@ -616,8 +614,8 @@ std::optional<QByteArray> hyprRequestWithSocket(const QString &sockPath,
             break;
         sock.waitForReadyRead(std::min(rem, 50));
     }
-    if (sock.bytesAvailable() > 0 && reply.size() < LerpHypr::kMaxIpcReplyBytes)
-        reply.append(sock.read(LerpHypr::kMaxIpcReplyBytes - reply.size()));
+    if (sock.bytesAvailable() > 0 && reply.size() < lerp::core::hypr::kMaxIpcReplyBytes)
+        reply.append(sock.read(lerp::core::hypr::kMaxIpcReplyBytes - reply.size()));
 
     sock.disconnectFromServer();
     return reply;
@@ -910,7 +908,7 @@ QByteArray A11yBridge::dotStuffSsipText(const QString &text)
 QHash<QString, QString> A11yBridge::parseEnvFile(const QString &path)
 {
     QHash<QString, QString> out;
-    const auto bytes = LerpPosix::readFileBoundedNoFollow(path, kMaxEnvFileBytes);
+    const auto bytes = lerp::core::posix::readFileBoundedNoFollow(path, kMaxEnvFileBytes);
     if (!bytes.has_value())
         return out;
 
@@ -1058,13 +1056,13 @@ QStringList A11yBridge::parseEspeakLangDir(const QString &dirPath)
 QVariantMap A11yBridge::hyprStatus() const
 {
     return buildHyprStatus(stateFilePath(QStringLiteral("a11y.env")),
-                           LerpHypr::resolveSocketPath());
+                           lerp::core::hypr::resolveSocketPath());
 }
 
 void A11yBridge::refreshHyprStatus()
 {
     const QString envPath = stateFilePath(QStringLiteral("a11y.env"));
-    const QString hyprSocket = LerpHypr::resolveSocketPath();
+    const QString hyprSocket = lerp::core::hypr::resolveSocketPath();
     m_async.run(
         QStringLiteral("hyprStatus"),
         [envPath, hyprSocket]() { return buildHyprStatus(envPath, hyprSocket); },
@@ -1077,7 +1075,7 @@ bool A11yBridge::setZoom(double factor)
         return false;
     const double clamped = std::clamp(factor, 1.0, 8.0);
     const QString formatted = QString::number(clamped, 'f', 2);
-    return LerpHypr::eval(
+    return lerp::core::hypr::eval(
         QStringLiteral("hl.config({ cursor = { zoom_factor = %1 } })").arg(formatted));
 }
 
@@ -1093,7 +1091,7 @@ bool A11yBridge::setZoomRigid(bool rigid)
         return true;
 
     const QString boolLit = rigid ? QStringLiteral("true") : QStringLiteral("false");
-    return LerpHypr::eval(
+    return lerp::core::hypr::eval(
         QStringLiteral("hl.config({ cursor = { zoom_rigid = %1 } })").arg(boolLit));
 }
 
@@ -1125,7 +1123,7 @@ bool A11yBridge::setZoomBinds(bool kbd, bool scroll, const QString &mod,
         QStringLiteral("ALT + SUPER + minus"),
     };
     for (const QString &bind : kKbdBinds)
-        allOk = LerpHypr::eval(QStringLiteral("hl.unbind(\"%1\")").arg(bind)) && allOk;
+        allOk = lerp::core::hypr::eval(QStringLiteral("hl.unbind(\"%1\")").arg(bind)) && allOk;
 
     static const QStringList kMods = {
         QStringLiteral("CTRL"),
@@ -1133,27 +1131,27 @@ bool A11yBridge::setZoomBinds(bool kbd, bool scroll, const QString &mod,
         QStringLiteral("SUPER"),
     };
     for (const QString &m : kMods) {
-        allOk = LerpHypr::eval(QStringLiteral("hl.unbind(\"%1 + mouse_up\")").arg(m)) && allOk;
-        allOk = LerpHypr::eval(QStringLiteral("hl.unbind(\"%1 + mouse_down\")").arg(m)) && allOk;
+        allOk = lerp::core::hypr::eval(QStringLiteral("hl.unbind(\"%1 + mouse_up\")").arg(m)) && allOk;
+        allOk = lerp::core::hypr::eval(QStringLiteral("hl.unbind(\"%1 + mouse_down\")").arg(m)) && allOk;
     }
 
     if (kbd) {
-        allOk = LerpHypr::eval(
-                    QStringLiteral("hl.bind(\"ALT + SUPER + 8\", %1)").arg(LerpHypr::luaZoomToggle()))
+        allOk = lerp::core::hypr::eval(
+                    QStringLiteral("hl.bind(\"ALT + SUPER + 8\", %1)").arg(lerp::core::hypr::luaZoomToggle()))
             && allOk;
-        allOk = LerpHypr::eval(
-                    QStringLiteral("hl.bind(\"ALT + SUPER + equal\", %1)").arg(LerpHypr::luaZoomStep(0.5)))
+        allOk = lerp::core::hypr::eval(
+                    QStringLiteral("hl.bind(\"ALT + SUPER + equal\", %1)").arg(lerp::core::hypr::luaZoomStep(0.5)))
             && allOk;
-        allOk = LerpHypr::eval(
-                    QStringLiteral("hl.bind(\"ALT + SUPER + minus\", %1)").arg(LerpHypr::luaZoomStep(-0.5)))
+        allOk = lerp::core::hypr::eval(
+                    QStringLiteral("hl.bind(\"ALT + SUPER + minus\", %1)").arg(lerp::core::hypr::luaZoomStep(-0.5)))
             && allOk;
     }
     if (scroll) {
-        allOk = LerpHypr::eval(
-                    QStringLiteral("hl.bind(\"%1 + mouse_up\", %2)").arg(mod, LerpHypr::luaZoomStep(0.25)))
+        allOk = lerp::core::hypr::eval(
+                    QStringLiteral("hl.bind(\"%1 + mouse_up\", %2)").arg(mod, lerp::core::hypr::luaZoomStep(0.25)))
             && allOk;
-        allOk = LerpHypr::eval(
-                    QStringLiteral("hl.bind(\"%1 + mouse_down\", %2)").arg(mod, LerpHypr::luaZoomStep(-0.25)))
+        allOk = lerp::core::hypr::eval(
+                    QStringLiteral("hl.bind(\"%1 + mouse_down\", %2)").arg(mod, lerp::core::hypr::luaZoomStep(-0.25)))
             && allOk;
     }
     return allOk;
@@ -1196,8 +1194,8 @@ bool A11yBridge::setShader(const QString &mode, const QString &assetsDir)
     if (!isHyprAvailable())
         return true;
 
-    const QString shaderEsc = LerpHypr::luaEscape(shaderPath);
-    return LerpHypr::eval(QStringLiteral("hl.config({ decoration = { screen_shader = \"%1\" } })")
+    const QString shaderEsc = lerp::core::hypr::luaEscape(shaderPath);
+    return lerp::core::hypr::eval(QStringLiteral("hl.config({ decoration = { screen_shader = \"%1\" } })")
                               .arg(shaderEsc));
 }
 
@@ -1213,12 +1211,12 @@ bool A11yBridge::setBorders(bool on)
         return true;
 
     if (on) {
-        return LerpHypr::eval(QStringLiteral(
+        return lerp::core::hypr::eval(QStringLiteral(
             "hl.config({ general = { border_size = 2, "
             "[\"col.active_border\"] = \"rgba(ffffffcc)\", "
             "[\"col.inactive_border\"] = \"rgba(ffffff55)\" } })"));
     }
-    return LerpHypr::eval(QStringLiteral(
+    return lerp::core::hypr::eval(QStringLiteral(
         "hl.config({ general = { border_size = 1, "
         "[\"col.active_border\"] = \"rgba(ffffff2a)\", "
         "[\"col.inactive_border\"] = \"rgba(ffffff1c)\" } })"));
@@ -1236,13 +1234,13 @@ bool A11yBridge::setCursorSize(int size)
                         .toString()
                         .trimmed();
     static const QRegularExpression kWhitespaceRe(QStringLiteral("\\s"));
-    if (theme.isEmpty() || LerpDBus::hasControlChars(theme) || theme.contains(kWhitespaceRe))
+    if (theme.isEmpty() || lerp::core::dbus::hasControlChars(theme) || theme.contains(kWhitespaceRe))
         theme = QStringLiteral("Adwaita");
 
     bool hyprOk = false;
     if (isHyprAvailable()) {
         const auto reply =
-            LerpHypr::request(QStringLiteral("setcursor %1 %2").arg(theme).arg(clamped).toUtf8());
+            lerp::core::hypr::request(QStringLiteral("setcursor %1 %2").arg(theme).arg(clamped).toUtf8());
         hyprOk = reply.has_value() && reply->trimmed() == QByteArrayLiteral("ok");
     }
     return gsOk || hyprOk;
@@ -1269,7 +1267,7 @@ bool A11yBridge::setShortcutItems(const QStringList &items)
     for (const QString &item : items) {
         if (item.isEmpty())
             continue;
-        if (LerpDBus::hasControlChars(item) || item.contains(QLatin1Char(',')))
+        if (lerp::core::dbus::hasControlChars(item) || item.contains(QLatin1Char(',')))
             return false;
         cleaned.append(item);
     }
@@ -1305,7 +1303,7 @@ bool A11yBridge::saveSpeech(const QString &key, const QString &value)
         && key != QLatin1String("voice")) {
         return false;
     }
-    if (LerpDBus::hasControlChars(value))
+    if (lerp::core::dbus::hasControlChars(value))
         return false;
 
     return writeEnvValues(QStringLiteral("a11y-speech.env"), {{key, value}});
@@ -1331,7 +1329,7 @@ bool A11yBridge::setOrca(bool enabled)
         const QString commPath =
             QStringLiteral("/proc/") + QString::number(static_cast<qint64>(pid))
             + QStringLiteral("/comm");
-        LerpPosix::sendSignalViaPidfd(pid, SIGTERM, [&commPath]() {
+        lerp::core::posix::sendSignalViaPidfd(pid, SIGTERM, [&commPath]() {
             return readTrimmedSmallFile(commPath) == QLatin1String("orca");
         });
     }
@@ -1378,7 +1376,7 @@ void A11yBridge::speak(const QString &mode)
             } else {
                 const bool useVoice = !voice.isEmpty()
                     && voice != QLatin1String("default")
-                    && !LerpDBus::hasControlChars(voice);
+                    && !lerp::core::dbus::hasControlChars(voice);
                 const QString cleanText = stripNuls(text);
 
                 const QString spdSay =

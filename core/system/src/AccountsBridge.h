@@ -1,7 +1,6 @@
 #pragma once
 
 #include "AsyncTask.h"
-#include "KeyedListModel.h"
 
 #include <QDBusObjectPath>
 #include <QObject>
@@ -9,36 +8,30 @@
 #include <QString>
 #include <QVariantList>
 #include <QVariantMap>
-#include <QtQml/qqmlregistration.h>
 
 #include <functional>
 
-// LerpSettingsBackend.AccountsBridge: native D-Bus bridge for org.freedesktop.Accounts
+// AccountsBridge: native D-Bus bridge for org.freedesktop.Accounts
 // with /etc/passwd and /etc/group fallback and display-manager auto-login
 // detection. All privileged mutations run asynchronously with interactive
 // Polkit authorization enabled.
 class AccountsBridge : public QObject
 {
     Q_OBJECT
-    QML_ELEMENT
-    QML_SINGLETON
-    Q_PROPERTY(QAbstractListModel *usersModel READ usersModel CONSTANT)
 
 public:
     explicit AccountsBridge(QObject *parent = nullptr);
 
-    QAbstractListModel *usersModel() const { return m_usersModel; }
+    void subscribe();
+    QVariantMap usersInfo();
+    void refreshUsers();
+    void cancelPending();
 
-    Q_INVOKABLE void subscribe();
-    Q_INVOKABLE QVariantMap usersInfo();
-    Q_INVOKABLE void refreshUsers();
-    Q_INVOKABLE void cancelPending();
-
-    Q_INVOKABLE void createUser(const QString &username, const QString &fullName, bool isAdmin);
-    Q_INVOKABLE void deleteUser(qint64 uid, bool removeFiles);
-    Q_INVOKABLE void setRealName(qint64 uid, const QString &fullName);
-    Q_INVOKABLE void setAccountType(qint64 uid, bool isAdmin);
-    Q_INVOKABLE void setIconFile(qint64 uid, const QString &iconPath);
+    void createUser(const QString &username, const QString &fullName, bool isAdmin);
+    void deleteUser(qint64 uid, bool removeFiles);
+    void setRealName(qint64 uid, const QString &fullName);
+    void setAccountType(qint64 uid, bool isAdmin);
+    void setIconFile(qint64 uid, const QString &iconPath);
 
     // Pure parsing and validation helpers exposed for unit tests.
     static bool isValidUsername(const QString &username);
@@ -73,6 +66,5 @@ private:
                       const std::function<void(const QString &userPath)> &callback);
 
     bool m_subscribed = false;
-    KeyedListModel *m_usersModel = new KeyedListModel(QStringLiteral("uid"), this);
-    LerpAsync::Runner m_async{this};
+    lerp::core::async::Runner m_async{this};
 };

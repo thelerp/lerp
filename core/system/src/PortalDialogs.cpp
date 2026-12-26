@@ -84,7 +84,7 @@ QStringList unpackStringList(const QVariant &value)
 QStringList applicationDirs()
 {
     QStringList dirs;
-    dirs.append(LerpPosix::xdgDir("XDG_DATA_HOME", QStringLiteral(".local/share"))
+    dirs.append(lerp::core::posix::xdgDir("XDG_DATA_HOME", QStringLiteral(".local/share"))
                 + QStringLiteral("/applications"));
     const QString xdgDirs = qEnvironmentVariable("XDG_DATA_DIRS");
     const QString rawDirs =
@@ -96,7 +96,7 @@ QStringList applicationDirs()
 
 QString findDesktopFile(const QString &id)
 {
-    if (id.isEmpty() || LerpPosix::hasParentTraversalSegment(id) || id.contains(QLatin1Char('/')))
+    if (id.isEmpty() || lerp::core::posix::hasParentTraversalSegment(id) || id.contains(QLatin1Char('/')))
         return {};
 
     const QStringList dirs = applicationDirs();
@@ -233,7 +233,7 @@ PortalDialogs::~PortalDialogs()
 bool PortalDialogs::isNonTerminalDesktopEntry(const QString &desktopFilePath, bool requireFileManager)
 {
     // Follow symlinks and allow root-owned system entries under $XDG_DATA_DIRS.
-    const auto raw = LerpPosix::readFileBounded(desktopFilePath, kMaxDesktopFileBytes, true, false);
+    const auto raw = lerp::core::posix::readFileBounded(desktopFilePath, kMaxDesktopFileBytes, true, false);
     if (!raw.has_value())
         return false;
 
@@ -350,7 +350,7 @@ bool PortalDialogs::openFolder(const QString &dir)
 
     for (const QString &appDir : applicationDirs()) {
         const QString cachePath = appDir + QStringLiteral("/mimeinfo.cache");
-        const auto cacheRaw = LerpPosix::readFileBounded(cachePath, kMaxMimeCacheBytes, true, false);
+        const auto cacheRaw = lerp::core::posix::readFileBounded(cachePath, kMaxMimeCacheBytes, true, false);
         if (!cacheRaw.has_value())
             continue;
 
@@ -376,7 +376,7 @@ bool PortalDialogs::openFolder(const QString &dir)
     };
     for (const char *fm : kFileManagers) {
         const QString exe = QStandardPaths::findExecutable(QString::fromLatin1(fm));
-        if (!exe.isEmpty() && LerpPosix::startDetachedInAppSlice(exe, {targetDir}))
+        if (!exe.isEmpty() && lerp::core::posix::startDetachedInAppSlice(exe, {targetDir}))
             return true;
     }
 
@@ -394,14 +394,14 @@ bool PortalDialogs::openPath(const QString &path)
 
     const QFileInfo fi(path);
     if (!fi.exists()) {
-        LerpDBus::sendDesktopNotification(QStringLiteral("Can't open"),
+        lerp::core::dbus::sendDesktopNotification(QStringLiteral("Can't open"),
                                           path + QStringLiteral(" no longer exists"));
         return false;
     }
 
     if (fi.isDir()) {
         if (!openFolder(path)) {
-            LerpDBus::sendDesktopNotification(QStringLiteral("Can't open folder"), path);
+            lerp::core::dbus::sendDesktopNotification(QStringLiteral("Can't open folder"), path);
             return false;
         }
         return true;
@@ -419,17 +419,17 @@ bool PortalDialogs::openPath(const QString &path)
                 env = QProcessEnvironment::systemEnvironment();
                 env.insert(QStringLiteral("APPIMAGE_EXTRACT_AND_RUN"), QStringLiteral("1"));
             }
-            if (LerpPosix::startDetachedInAppSlice(
+            if (lerp::core::posix::startDetachedInAppSlice(
                     absPath, {}, fi.absolutePath(), needExtractEnv ? &env : nullptr)) {
                 return true;
             }
-            LerpDBus::sendDesktopNotification(QStringLiteral("Can't run AppImage"),
+            lerp::core::dbus::sendDesktopNotification(QStringLiteral("Can't run AppImage"),
                                               path + QStringLiteral(" exited unexpectedly"));
             return false;
         }
         if (openUriWithSystem(fi.absoluteFilePath()))
             return true;
-        LerpDBus::sendDesktopNotification(QStringLiteral("Can't run AppImage"),
+        lerp::core::dbus::sendDesktopNotification(QStringLiteral("Can't run AppImage"),
                                           path + QStringLiteral(" is not marked executable"));
         return false;
     }
@@ -438,7 +438,7 @@ bool PortalDialogs::openPath(const QString &path)
         if (isTrustedDesktopFile(path)) {
             if (launchDesktopForPath(fi.absoluteFilePath(), {}))
                 return true;
-            LerpDBus::sendDesktopNotification(QStringLiteral("Can't launch"), path);
+            lerp::core::dbus::sendDesktopNotification(QStringLiteral("Can't launch"), path);
             return false;
         }
     }
@@ -448,12 +448,12 @@ bool PortalDialogs::openPath(const QString &path)
         return true;
 
     if (openFolder(fi.absolutePath())) {
-        LerpDBus::sendDesktopNotification(QStringLiteral("No app found for this file"),
+        lerp::core::dbus::sendDesktopNotification(QStringLiteral("No app found for this file"),
                                           QStringLiteral("Opened its folder instead"));
         return true;
     }
 
-    LerpDBus::sendDesktopNotification(QStringLiteral("Can't open"), path);
+    lerp::core::dbus::sendDesktopNotification(QStringLiteral("Can't open"), path);
     return false;
 }
 

@@ -3,22 +3,16 @@
 #include <QDBusMessage>
 #include <QObject>
 #include <QString>
-#include <QtQml/qqmlregistration.h>
 
 class QDBusServiceWatcher;
 class QTimer;
 
-// LerpSystem.ImeBridge: lazy session D-Bus client for org.fcitx.Fcitx5
+// ImeBridge: lazy session D-Bus client for org.fcitx.Fcitx5
 // (/controller, org.fcitx.Fcitx.Controller1). All D-Bus calls run
 // asynchronously so the UI thread never blocks.
 class ImeBridge : public QObject
 {
     Q_OBJECT
-    QML_ELEMENT
-    QML_SINGLETON
-
-    Q_PROPERTY(bool available READ available NOTIFY availableChanged)
-    Q_PROPERTY(QString currentIm READ currentIm NOTIFY currentImChanged)
 
 public:
     explicit ImeBridge(QObject *parent = nullptr);
@@ -27,10 +21,10 @@ public:
     bool available() const { return m_available; }
     QString currentIm() const { return m_currentIm; }
 
-    Q_INVOKABLE void start();
-    Q_INVOKABLE void refresh();
-    Q_INVOKABLE void toggle();
-    Q_INVOKABLE void setCurrentIm(const QString &im);
+    void start();
+    void refresh();
+    void toggle();
+    void setCurrentIm(const QString &im);
 
     static bool isValidImName(const QString &im);
 
