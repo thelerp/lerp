@@ -62,7 +62,7 @@ void TestTypedSettings::defaultsAndColdDiskSnapshot()
     {
         QFile f(cfg + QStringLiteral("/lerp/config.json"));
         QVERIFY(f.open(QIODevice::WriteOnly | QIODevice::Truncate));
-        f.write("{\"_version\":1,\"appearance\":{\"darkMode\":false},\"glass\":{\"enabled\":\"false\"},\"bar\":{\"barHeight\":999,\"darkMode\":true},\"dock\":{\"iconSize\":60}}\n");
+        f.write("{\"_version\":1,\"appearance\":{\"darkMode\":false},\"glass\":{\"enabled\":\"false\"},\"bar\":{\"darkMode\":true},\"input\":{\"kbRepeatRate\":999},\"dock\":{\"desktopIconSize\":80}}\n");
     }
 
     ScopedEnvVar envCfg("XDG_CONFIG_HOME", cfg.toUtf8());
@@ -77,8 +77,8 @@ void TestTypedSettings::defaultsAndColdDiskSnapshot()
     // Zero eager observer allocations.
     QVERIFY(!ts.appearance().darkMode.hasObservers());
     QVERIFY(!ts.bar().darkMode.hasObservers());
-    QVERIFY(!ts.bar().barHeight.hasObservers());
-    QVERIFY(!ts.dock().iconSize.hasObservers());
+    QVERIFY(!ts.input().kbRepeatRate.hasObservers());
+    QVERIFY(!ts.dock().desktopIconSize.hasObservers());
     QVERIFY(!ts.glass().opacity.hasObservers());
     QVERIFY(!ts.spotlight().spotlightEnabled.hasObservers());
 
@@ -86,14 +86,14 @@ void TestTypedSettings::defaultsAndColdDiskSnapshot()
     QCOMPARE(ts.appearance().darkMode.get(), false);
     QCOMPARE(ts.bar().darkMode.get(), false);
     QCOMPARE(ts.glass().enabled.get(), false);
-    QCOMPARE(ts.bar().barHeight.get(), 48); // clamped from 999
-    QCOMPARE(ts.bar().barHeight(), 48);
-    QCOMPARE(ts.dock().iconSize.get(), 60);
+    QCOMPARE(ts.input().kbRepeatRate.get(), 80); // clamped from 999
+    QCOMPARE(ts.input().kbRepeatRate(), 80);
+    QCOMPARE(ts.dock().desktopIconSize.get(), 80);
     // Unmodified defaults remain intact.
     QCOMPARE(ts.bar().showTray.get(), true);
     QCOMPARE(ts.glass().opacity.get(), 0.42);
     QCOMPARE(ts.spotlight().spotlightEnabled.get(), true);
-    QCOMPARE(ts.sectionMap(QStringLiteral("bar")).value(QStringLiteral("barHeight")).toInt(), 48);
+    QCOMPARE(ts.sectionMap(QStringLiteral("input")).value(QStringLiteral("kbRepeatRate")).toInt(), 80);
 }
 
 void TestTypedSettings::liveDaemonHydrationRemoteIsolationAndWrites()
@@ -147,64 +147,64 @@ void TestTypedSettings::liveDaemonHydrationRemoteIsolationAndWrites()
     // Wait briefly for D-Bus name registration so TypedSettings hydrates cleanly.
     TypedSettings ts;
     QTRY_VERIFY_WITH_TIMEOUT(ts.hydrated(), 3000);
-    QCOMPARE(ts.bar().barHeight.get(), 28);
+    QCOMPARE(ts.input().kbRepeatRate.get(), 35);
     QCOMPARE(ts.bar().showTray.get(), true);
-    QCOMPARE(ts.dock().iconSize.get(), 52);
+    QCOMPARE(ts.dock().desktopIconSize.get(), 64);
 
     QObject obsCtx;
-    int barHeightCount = 0;
-    int lastBarHeight = -1;
+    int repeatRateCount = 0;
+    int lastRepeatRate = -1;
     int showTrayCount = 0;
     int dockIconCount = 0;
-    ts.bar().barHeight.observe(&obsCtx, [&](const int &v) {
-        ++barHeightCount;
-        lastBarHeight = v;
+    ts.input().kbRepeatRate.observe(&obsCtx, [&](const int &v) {
+        ++repeatRateCount;
+        lastRepeatRate = v;
     }, /*fireImmediately=*/true);
-    QCOMPARE(barHeightCount, 1);
-    QCOMPARE(lastBarHeight, 28);
-    barHeightCount = 0;
+    QCOMPARE(repeatRateCount, 1);
+    QCOMPARE(lastRepeatRate, 35);
+    repeatRateCount = 0;
 
     ts.bar().showTray.observe(&obsCtx, [&showTrayCount]() { ++showTrayCount; });
-    ts.dock().iconSize.observe(&obsCtx, [&dockIconCount]() { ++dockIconCount; });
+    ts.dock().desktopIconSize.observe(&obsCtx, [&dockIconCount]() { ++dockIconCount; });
     QSignalSpy secSpy(&ts, &TypedSettings::sectionChanged);
-    int keyChangedBarHeightCount = 0;
-    int keyChangedSawBarHeight = -1;
+    int keyChangedRateCount = 0;
+    int keyChangedSawRate = -1;
     QObject::connect(&ts, &TypedSettings::keyChanged, &obsCtx,
                      [&](const QString &sec, const QString &key) {
-                         if (sec == QLatin1String("bar") && key == QLatin1String("barHeight")) {
-                             ++keyChangedBarHeightCount;
-                             keyChangedSawBarHeight = ts.bar().barHeight.get();
+                         if (sec == QLatin1String("input") && key == QLatin1String("kbRepeatRate")) {
+                             ++keyChangedRateCount;
+                             keyChangedSawRate = ts.input().kbRepeatRate.get();
                          }
                      });
 
-    // Remote write via lerp-config-ctl -> must notify ONLY bar().barHeight
+    // Remote write via lerp-config-ctl -> must notify ONLY input().kbRepeatRate
     // and keyChanged MUST observe the fresh value (never stale, never doubled).
     QProcess ctl;
     ctl.setProcessEnvironment(env);
     ctl.start(QStringLiteral(LERP_CONFIG_CTL_BIN),
-              {QStringLiteral("set"), QStringLiteral("bar"), QStringLiteral("barHeight"), QStringLiteral("38")});
+              {QStringLiteral("set"), QStringLiteral("input"), QStringLiteral("kbRepeatRate"), QStringLiteral("38")});
     QVERIFY(ctl.waitForStarted(2000));
     QVERIFY(ctl.waitForFinished(3000));
     QCOMPARE(ctl.exitCode(), 0);
 
-    QTRY_COMPARE_WITH_TIMEOUT(ts.bar().barHeight.get(), 38, 2500);
-    QCOMPARE(barHeightCount, 1);
-    QCOMPARE(lastBarHeight, 38);
-    QCOMPARE(keyChangedBarHeightCount, 1);
-    QCOMPARE(keyChangedSawBarHeight, 38);
+    QTRY_COMPARE_WITH_TIMEOUT(ts.input().kbRepeatRate.get(), 38, 2500);
+    QCOMPARE(repeatRateCount, 1);
+    QCOMPARE(lastRepeatRate, 38);
+    QCOMPARE(keyChangedRateCount, 1);
+    QCOMPARE(keyChangedSawRate, 38);
     QCOMPARE(showTrayCount, 0);
     QCOMPARE(dockIconCount, 0);
     QVERIFY(secSpy.count() >= 1);
-    QCOMPARE(secSpy.last().at(0).toString(), QStringLiteral("bar"));
+    QCOMPARE(secSpy.last().at(0).toString(), QStringLiteral("input"));
 
     // Local write via ts.set() must emit keyChanged EXACTLY ONCE (even after daemon echo arrives).
-    keyChangedBarHeightCount = 0;
+    keyChangedRateCount = 0;
     QString err;
-    QVERIFY2(ts.set(QStringLiteral("bar.barHeight"), 39, &err), qPrintable(err));
+    QVERIFY2(ts.set(QStringLiteral("input.kbRepeatRate"), 39, &err), qPrintable(err));
     QTest::qWait(80);
-    QCOMPARE(keyChangedBarHeightCount, 1);
-    QCOMPARE(keyChangedSawBarHeight, 39);
-    barHeightCount = 1;
+    QCOMPARE(keyChangedRateCount, 1);
+    QCOMPARE(keyChangedSawRate, 39);
+    repeatRateCount = 1;
 
     // Rapid consecutive local writes without draining Qt event loop:
     // queued Session-Bus echo for 31 MUST NOT replay stale 31 after 32.
@@ -212,27 +212,27 @@ void TestTypedSettings::liveDaemonHydrationRemoteIsolationAndWrites()
         QObject rapidCtx;
         QList<int> obsSeen;
         QList<int> keySeen;
-        ts.bar().barHeight.observe(&rapidCtx, [&obsSeen](const int &v) { obsSeen.append(v); });
+        ts.input().kbRepeatRate.observe(&rapidCtx, [&obsSeen](const int &v) { obsSeen.append(v); });
         QObject::connect(&ts, &TypedSettings::keyChanged, &rapidCtx,
                          [&](const QString &sec, const QString &key) {
-                             if (sec == QLatin1String("bar") && key == QLatin1String("barHeight"))
-                                 keySeen.append(ts.bar().barHeight.get());
+                             if (sec == QLatin1String("input") && key == QLatin1String("kbRepeatRate"))
+                                 keySeen.append(ts.input().kbRepeatRate.get());
                          });
-        QVERIFY2(ts.set(QStringLiteral("bar.barHeight"), 31, &err), qPrintable(err));
-        QVERIFY2(ts.set(QStringLiteral("bar.barHeight"), 32, &err), qPrintable(err));
+        QVERIFY2(ts.set(QStringLiteral("input.kbRepeatRate"), 31, &err), qPrintable(err));
+        QVERIFY2(ts.set(QStringLiteral("input.kbRepeatRate"), 32, &err), qPrintable(err));
         QTest::qWait(100);
-        QCOMPARE(ts.bar().barHeight.get(), 32);
+        QCOMPARE(ts.input().kbRepeatRate.get(), 32);
         QCOMPARE(obsSeen, (QList<int>{31, 32}));
         QCOMPARE(keySeen, (QList<int>{31, 32}));
-        QCOMPARE(barHeightCount, 3);
-        barHeightCount = 1;
+        QCOMPARE(repeatRateCount, 3);
+        repeatRateCount = 1;
     }
 
     // Local C++ Setting::set, dotted-key write, and batch patch.
-    QVERIFY2(ts.dock().iconSize.set(64, &err), qPrintable(err));
-    QCOMPARE(ts.dock().iconSize.get(), 64);
+    QVERIFY2(ts.dock().desktopIconSize.set(72, &err), qPrintable(err));
+    QCOMPARE(ts.dock().desktopIconSize.get(), 72);
     QCOMPARE(dockIconCount, 1);
-    QCOMPARE(barHeightCount, 1);
+    QCOMPARE(repeatRateCount, 1);
 
     // Resetting `appearance` immediately syncs mirrored `bar.darkMode`.
     QVERIFY2(ts.set(QStringLiteral("appearance.darkMode"), false, &err), qPrintable(err));
@@ -251,16 +251,17 @@ void TestTypedSettings::liveDaemonHydrationRemoteIsolationAndWrites()
     {
         auto tempCtx = std::make_unique<QObject>();
         int tempCount = 0;
-        ts.bar().barHeight.observe(tempCtx.get(), [&tempCount]() { ++tempCount; });
-        QVERIFY(ts.bar().barHeight.hasObservers());
+        ts.input().kbRepeatRate.observe(tempCtx.get(), [&tempCount]() { ++tempCount; });
+        QVERIFY(ts.input().kbRepeatRate.hasObservers());
         tempCtx.reset();
-        QVERIFY2(ts.set(QStringLiteral("bar.barHeight"), 41, &err), qPrintable(err));
+        QVERIFY2(ts.set(QStringLiteral("input.kbRepeatRate"), 41, &err), qPrintable(err));
         QCOMPARE(tempCount, 0);
     }
 
     // Reset domain restores defaults.
+    QVERIFY2(ts.reset(QStringLiteral("input"), {}, &err), qPrintable(err));
+    QCOMPARE(ts.input().kbRepeatRate.get(), 35);
     QVERIFY2(ts.reset(QStringLiteral("bar"), {}, &err), qPrintable(err));
-    QCOMPARE(ts.bar().barHeight.get(), 28);
     QCOMPARE(ts.bar().showTray.get(), true);
 
     // Destroying TypedSettings while an observer context outlives it must be safe.
@@ -268,7 +269,7 @@ void TestTypedSettings::liveDaemonHydrationRemoteIsolationAndWrites()
         QObject longLivedCtx;
         auto ephemeral = std::make_unique<TypedSettings>();
         QVERIFY(ephemeral->ready());
-        ephemeral->bar().barHeight.observe(&longLivedCtx, [](const int &) {});
+        ephemeral->input().kbRepeatRate.observe(&longLivedCtx, [](const int &) {});
         ephemeral.reset();
         // longLivedCtx destructor fires destroyed() after Setting's ObserverList is gone.
     }

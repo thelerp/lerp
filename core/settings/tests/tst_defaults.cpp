@@ -133,7 +133,7 @@ void TestDefaults::canonicalValuesAreStable()
     QCOMPARE(glass.value(QStringLiteral("opacity")).toDouble(), 0.42);
 
     const QVariantMap bar = Defaults::instance().section(QStringLiteral("bar"));
-    QCOMPARE(bar.value(QStringLiteral("barHeight")).toInt(), 28);
+    QCOMPARE(bar.value(QStringLiteral("cursorSize")).toInt(), 24);
     QCOMPARE(bar.value(QStringLiteral("profile")).toString(),
              QStringLiteral("full"));
     QVERIFY(!bar.contains(QStringLiteral("appUsage")));
@@ -169,9 +169,8 @@ void TestDefaults::canonicalValuesAreStable()
     QCOMPARE(system.value(QStringLiteral("uiSounds")).toBool(), true);
 
     const QVariantMap dock = Defaults::instance().section(QStringLiteral("dock"));
-    QCOMPARE(dock.value(QStringLiteral("iconSize")).toInt(), 52);
-    QCOMPARE(dock.value(QStringLiteral("hideMode")).toString(),
-             QStringLiteral("smart"));
+    QCOMPARE(dock.value(QStringLiteral("desktopIconSize")).toInt(), 64);
+    QCOMPARE(dock.value(QStringLiteral("magnificationEnabled")).toBool(), true);
 
     const QVariantMap widgets =
         Defaults::instance().section(QStringLiteral("widgets"));
@@ -240,13 +239,13 @@ void TestDefaults::schemaGlassBoolAndIntegerCoercion()
         QStringLiteral("glass"), QStringLiteral("enabled"), QStringLiteral("bogus"), true);
     QVERIFY(!invalid.ok);
 
-    // Explicit integer coercion: bar.barHeight rounds 28.5 -> int(29).
+    // Explicit integer coercion: dock.desktopIconSize rounds 64.5 -> int(65).
     const Schema::Result intRes = schema.coerce(
-        QStringLiteral("bar"), QStringLiteral("barHeight"), 28.5, 28);
+        QStringLiteral("dock"), QStringLiteral("desktopIconSize"), 64.5, 64);
     QVERIFY(intRes.ok);
     QVERIFY(intRes.normalized);
     QCOMPARE(intRes.value.typeId(), QMetaType::Int);
-    QCOMPARE(intRes.value.toInt(), 29);
+    QCOMPARE(intRes.value.toInt(), 65);
 
     // String array validation rejects non-string elements.
     const Schema::Result badArr = schema.coerce(
@@ -264,7 +263,7 @@ void TestDefaults::schemaGlassBoolAndIntegerCoercion()
 void TestDefaults::typedSectionsMatchDefaults()
 {
     QCOMPARE(kTypedSettingsSectionCount, 14);
-    QCOMPARE(kTypedSettingsKeyCount, 243);
+    QCOMPARE(kTypedSettingsKeyCount, 233);
 
     static_assert(std::is_same_v<decltype(DockSettingsSection::pinnedFolders)::ValueType, QStringList>);
     static_assert(std::is_same_v<decltype(PluginsSettingsSection::enabled)::ValueType, QStringList>);
@@ -279,7 +278,7 @@ void TestDefaults::typedSectionsMatchDefaults()
     static_assert(std::is_same_v<decltype(SpotlightSettingsSection::emojiRecent)::ValueType, QStringList>);
     static_assert(std::is_same_v<decltype(SpotlightSettingsSection::searchLocations)::ValueType, QStringList>);
     static_assert(std::is_same_v<decltype(SpotlightSettingsSection::providerOrder)::ValueType, QStringList>);
-    static_assert(std::is_same_v<decltype(BarSettingsSection::barHeight)::ValueType, int>);
+    static_assert(std::is_same_v<decltype(BarSettingsSection::cursorSize)::ValueType, int>);
 
     static_assert(!std::is_base_of_v<QObject, AppearanceSettingsSection>);
     static_assert(!std::is_base_of_v<QObject, GlassSettingsSection>);
@@ -303,22 +302,22 @@ void TestDefaults::typedSectionsMatchDefaults()
 
     // Verify compile-time typed getters across each generated C++ value kind.
     const QVariantMap barDef = Defaults::instance().section(QStringLiteral("bar"));
-    QCOMPARE(store.bar().barHeight.get(), barDef.value(QStringLiteral("barHeight")).toInt());
-    QCOMPARE(store.bar().barHeight(), barDef.value(QStringLiteral("barHeight")).toInt());
-    QCOMPARE(store.bar().barEnabled.get(), barDef.value(QStringLiteral("barEnabled")).toBool());
+    QCOMPARE(store.bar().cursorSize.get(), barDef.value(QStringLiteral("cursorSize")).toInt());
+    QCOMPARE(store.bar().cursorSize(), barDef.value(QStringLiteral("cursorSize")).toInt());
+    QCOMPARE(store.bar().showDate.get(), barDef.value(QStringLiteral("showDate")).toBool());
     QCOMPARE(store.bar().profile.get(), barDef.value(QStringLiteral("profile")).toString());
     QCOMPARE(store.bar().uiScaleManual.get(), barDef.value(QStringLiteral("uiScaleManual")).toDouble());
     QCOMPARE(store.bar().barWidgets.get().size(),
              barDef.value(QStringLiteral("barWidgets")).toList().size());
 
     // Metadata pointers & zero eager observer allocations.
-    QCOMPARE(store.bar().barHeight.owner(), &store);
-    QCOMPARE(store.bar().barHeight.sectionName(), u"bar");
-    QCOMPARE(store.bar().barHeight.keyName(), u"barHeight");
-    QVERIFY(!store.bar().barHeight.hasObservers());
+    QCOMPARE(store.bar().cursorSize.owner(), &store);
+    QCOMPARE(store.bar().cursorSize.sectionName(), u"bar");
+    QCOMPARE(store.bar().cursorSize.keyName(), u"cursorSize");
+    QVERIFY(!store.bar().cursorSize.hasObservers());
     QVERIFY(!store.appearance().darkMode.hasObservers());
     QVERIFY(!store.glass().opacity.hasObservers());
-    QVERIFY(!store.dock().iconSize.hasObservers());
+    QVERIFY(!store.dock().desktopIconSize.hasObservers());
     QVERIFY(!store.tokens().space.hasObservers());
 
     // Cross-check representative defaults across all 14 sections.
@@ -326,8 +325,8 @@ void TestDefaults::typedSectionsMatchDefaults()
              Defaults::instance().section(QStringLiteral("appearance")).value(QStringLiteral("darkMode")).toBool());
     QCOMPARE(store.glass().opacity.get(),
              Defaults::instance().section(QStringLiteral("glass")).value(QStringLiteral("opacity")).toDouble());
-    QCOMPARE(store.dock().iconSize.get(),
-             Defaults::instance().section(QStringLiteral("dock")).value(QStringLiteral("iconSize")).toInt());
+    QCOMPARE(store.dock().desktopIconSize.get(),
+             Defaults::instance().section(QStringLiteral("dock")).value(QStringLiteral("desktopIconSize")).toInt());
     QCOMPARE(store.widgets().tempUnit.get(),
              Defaults::instance().section(QStringLiteral("widgets")).value(QStringLiteral("tempUnit")).toString());
     QCOMPARE(store.tokens().space.get(),
@@ -355,56 +354,56 @@ void TestDefaults::typedSectionApplyMapEmitsOnlyChangedKey()
     QObject obsCtx;
 
     BarSettingsSection bar;
-    QVERIFY(!bar.barHeight.hasObservers());
-    int barHeightCount = 0;
+    QVERIFY(!bar.cursorSize.hasObservers());
+    int cursorSizeCount = 0;
     int showTrayCount = 0;
     int profileCount = 0;
     int widgetsCount = 0;
     int scaleCount = 0;
-    const auto bhId = bar.barHeight.observe(&obsCtx, [&barHeightCount](const int &) { ++barHeightCount; });
+    const auto csId = bar.cursorSize.observe(&obsCtx, [&cursorSizeCount](const int &) { ++cursorSizeCount; });
     bar.showTray.observe(&obsCtx, [&showTrayCount]() { ++showTrayCount; });
     bar.profile.observe(&obsCtx, [&profileCount]() { ++profileCount; });
     bar.barWidgets.observe(&obsCtx, [&widgetsCount]() { ++widgetsCount; });
     bar.uiScaleManual.observe(&obsCtx, [&scaleCount]() { ++scaleCount; });
-    QVERIFY(bar.barHeight.hasObservers());
+    QVERIFY(bar.cursorSize.hasObservers());
 
     QVariantMap barMap = Defaults::instance().section(QStringLiteral("bar"));
     bar.applyMap(barMap);
-    QCOMPARE(barHeightCount, 0);
+    QCOMPARE(cursorSizeCount, 0);
     QCOMPARE(showTrayCount, 0);
     QCOMPARE(profileCount, 0);
     QCOMPARE(widgetsCount, 0);
     QCOMPARE(scaleCount, 0);
 
-    barMap.insert(QStringLiteral("barHeight"), 36);
+    barMap.insert(QStringLiteral("cursorSize"), 36);
     bar.applyMap(barMap);
-    QCOMPARE(bar.barHeight.get(), 36);
-    QCOMPARE(barHeightCount, 1);
+    QCOMPARE(bar.cursorSize.get(), 36);
+    QCOMPARE(cursorSizeCount, 1);
     QCOMPARE(showTrayCount, 0);
     QCOMPARE(profileCount, 0);
     QCOMPARE(widgetsCount, 0);
     QCOMPARE(scaleCount, 0);
 
     // JSON round-trip double(36.0) equals int(36) and must not re-emit.
-    barMap.insert(QStringLiteral("barHeight"), 36.0);
+    barMap.insert(QStringLiteral("cursorSize"), 36.0);
     bar.applyMap(barMap);
-    QCOMPARE(barHeightCount, 1);
+    QCOMPARE(cursorSizeCount, 1);
 
     barMap.insert(QStringLiteral("showTray"), false);
     bar.applyMap(barMap);
     QCOMPARE(bar.showTray.get(), false);
-    QCOMPARE(barHeightCount, 1);
+    QCOMPARE(cursorSizeCount, 1);
     QCOMPARE(showTrayCount, 1);
     QCOMPARE(profileCount, 0);
     QCOMPARE(widgetsCount, 0);
     QCOMPARE(scaleCount, 0);
 
-    bar.barHeight.unobserve(bhId);
-    QVERIFY(!bar.barHeight.hasObservers());
-    barMap.insert(QStringLiteral("barHeight"), 42);
+    bar.cursorSize.unobserve(csId);
+    QVERIFY(!bar.cursorSize.hasObservers());
+    barMap.insert(QStringLiteral("cursorSize"), 42);
     bar.applyMap(barMap);
-    QCOMPARE(bar.barHeight.get(), 42);
-    QCOMPARE(barHeightCount, 1);
+    QCOMPARE(bar.cursorSize.get(), 42);
+    QCOMPARE(cursorSizeCount, 1);
 
     GlassSettingsSection glass;
     int opacityCount = 0;
@@ -427,18 +426,18 @@ void TestDefaults::typedSectionApplyMapEmitsOnlyChangedKey()
 
     DockSettingsSection dock;
     int iconSizeCount = 0;
-    int hideModeCount = 0;
+    int showTrashCount = 0;
     int magCount = 0;
-    dock.iconSize.observe(&obsCtx, [&iconSizeCount]() { ++iconSizeCount; });
-    dock.hideMode.observe(&obsCtx, [&hideModeCount]() { ++hideModeCount; });
+    dock.desktopIconSize.observe(&obsCtx, [&iconSizeCount]() { ++iconSizeCount; });
+    dock.showTrash.observe(&obsCtx, [&showTrashCount]() { ++showTrashCount; });
     dock.magnification.observe(&obsCtx, [&magCount]() { ++magCount; });
 
     QVariantMap dockMap = Defaults::instance().section(QStringLiteral("dock"));
-    dockMap.insert(QStringLiteral("iconSize"), 64);
+    dockMap.insert(QStringLiteral("desktopIconSize"), 80);
     dock.applyMap(dockMap);
-    QCOMPARE(dock.iconSize.get(), 64);
+    QCOMPARE(dock.desktopIconSize.get(), 80);
     QCOMPARE(iconSizeCount, 1);
-    QCOMPARE(hideModeCount, 0);
+    QCOMPARE(showTrashCount, 0);
     QCOMPARE(magCount, 0);
 
     TokensSettingsSection tokens;
@@ -464,7 +463,7 @@ void TestDefaults::typedSectionApplyMapEmitsOnlyChangedKey()
 void TestDefaults::settingReentrancyUnobserveAndTwoPhaseNotify()
 {
     // 1) Reentrant write aborts stale outer dispatch.
-    Setting<int> s(nullptr, u"bar", u"barHeight", 28);
+    Setting<int> s(nullptr, u"bar", u"cursorSize", 24);
     QObject ctx;
     QList<int> seen1;
     QList<int> seen2;
@@ -482,7 +481,7 @@ void TestDefaults::settingReentrancyUnobserveAndTwoPhaseNotify()
     QCOMPARE(seen2, (QList<int>{40}));
 
     // 2) unobserve() during dispatch prevents the unobserved callback from firing.
-    Setting<int> s2(nullptr, u"bar", u"barHeight", 28);
+    Setting<int> s2(nullptr, u"bar", u"cursorSize", 24);
     int obs2Calls = 0;
     std::uint64_t obs2Id = 0;
     s2.observe(&ctx, [&](const int &) {
@@ -495,7 +494,7 @@ void TestDefaults::settingReentrancyUnobserveAndTwoPhaseNotify()
     QCOMPARE(obs2Calls, 0);
 
     // 3) unobserve() disconnects destroyed signal so destroying temp context later is a clean no-op.
-    Setting<int> s3(nullptr, u"bar", u"barHeight", 28);
+    Setting<int> s3(nullptr, u"bar", u"cursorSize", 24);
     std::uint64_t tempId = 0;
     {
         auto tempCtx = std::make_unique<QObject>();
@@ -511,12 +510,12 @@ void TestDefaults::settingReentrancyUnobserveAndTwoPhaseNotify()
     }
 
     // 4) Two-phase stage-then-notify in generated applyMap():
-    //    When barHeight observer fires, showTray already holds the newly staged value.
-    //    And if barHeight observer mutates staged showTray, the outer loop does NOT double-notify showTray.
+    //    When cursorSize observer fires, showTray already holds the newly staged value.
+    //    And if cursorSize observer mutates staged showTray, the outer loop does NOT double-notify showTray.
     BarSettingsSection bar;
     bool sawStagedTray = false;
     int trayNotifyCount = 0;
-    bar.barHeight.observe(&ctx, [&](const int &) {
+    bar.cursorSize.observe(&ctx, [&](const int &) {
         sawStagedTray = (bar.showTray.get() == false);
         bar.showTray.syncValue(true, true);
     });
@@ -524,7 +523,7 @@ void TestDefaults::settingReentrancyUnobserveAndTwoPhaseNotify()
         ++trayNotifyCount;
     });
     QVariantMap patch = Defaults::instance().section(QStringLiteral("bar"));
-    patch.insert(QStringLiteral("barHeight"), 36);
+    patch.insert(QStringLiteral("cursorSize"), 36);
     patch.insert(QStringLiteral("showTray"), false);
     bar.applyMap(patch);
     QVERIFY(sawStagedTray);
@@ -540,14 +539,14 @@ void TestDefaults::settingReentrancyUnobserveAndTwoPhaseNotify()
         QVERIFY(ts->ready());
         int firstCalls = 0;
         int secondCalls = 0;
-        ts->bar().barHeight.observe(&ctx, [&](const int &) {
+        ts->bar().cursorSize.observe(&ctx, [&](const int &) {
             ++firstCalls;
             ts.reset();
         });
-        ts->bar().barHeight.observe(&ctx, [&](const int &) {
+        ts->bar().cursorSize.observe(&ctx, [&](const int &) {
             ++secondCalls;
         });
-        QVERIFY(ts->bar().barHeight.syncValue(40, true));
+        QVERIFY(ts->bar().cursorSize.syncValue(40, true));
         QCOMPARE(ts.get(), nullptr);
         QCOMPARE(firstCalls, 1);
         // Second observer may fire with copied local value; no UAF in checking list->revision.

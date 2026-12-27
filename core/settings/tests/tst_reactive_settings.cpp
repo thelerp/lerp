@@ -138,52 +138,52 @@ void TestReactiveSettings::lazyBindAndLifetimeSafety()
     {
         TypedSettings ts;
         // Unobserved settings allocate zero observer storage.
-        QVERIFY(!ts.bar().barHeight.hasObservers());
+        QVERIFY(!ts.input().kbRepeatRate.hasObservers());
         QVERIFY(!ts.bar().showSeconds.hasObservers());
         QVERIFY(!ts.appearance().accent.hasObservers());
 
         {
             QObject scope;
-            auto heightBinding = SettingsCore::bind(ts.bar().barHeight, &scope);
+            auto rateBinding = SettingsCore::bind(ts.input().kbRepeatRate, &scope);
             auto secondsBinding = SettingsCore::bind(ts.bar().showSeconds, &scope);
             auto accentBinding = SettingsCore::bind(ts.appearance().accent, &scope);
 
-            QVERIFY(ts.bar().barHeight.hasObservers());
+            QVERIFY(ts.input().kbRepeatRate.hasObservers());
             QVERIFY(ts.bar().showSeconds.hasObservers());
             QVERIFY(ts.appearance().accent.hasObservers());
 
-            QCOMPARE(heightBinding.get(), ts.bar().barHeight.get());
+            QCOMPARE(rateBinding.get(), ts.input().kbRepeatRate.get());
             QCOMPARE(secondsBinding.get(), ts.bar().showSeconds.get());
             QCOMPARE(accentBinding.get(), ts.appearance().accent.get());
-            QCOMPARE(heightBinding.peek(), ts.bar().barHeight.get());
+            QCOMPARE(rateBinding.peek(), ts.input().kbRepeatRate.get());
             QCOMPARE(secondsBinding.peek(), ts.bar().showSeconds.get());
         }
 
         // Destroying `scope` auto-prunes observers cleanly.
-        QVERIFY(!ts.bar().barHeight.hasObservers());
+        QVERIFY(!ts.input().kbRepeatRate.hasObservers());
         QVERIFY(!ts.bar().showSeconds.hasObservers());
         QVERIFY(!ts.appearance().accent.hasObservers());
     }
 
     // Destroying TypedSettings while Binding<T> and observer scope still live must be safe.
     QObject survivingScope;
-    lerp::kit::Binding<int> danglingHeight;
-    lerp::kit::Binding<double> danglingHeightDouble;
+    lerp::kit::Binding<int> danglingRate;
+    lerp::kit::Binding<double> danglingRateDouble;
     int lastSeen = -1;
     {
         auto ts = std::make_unique<TypedSettings>();
-        const int initial = ts->bar().barHeight.get();
-        danglingHeight = SettingsCore::bind(ts->bar().barHeight, &survivingScope);
-        danglingHeightDouble = SettingsCore::bindDouble(ts->bar().barHeight, &survivingScope);
-        danglingHeight.observe(&survivingScope, [&lastSeen](const int &v) { lastSeen = v; });
+        const int initial = ts->input().kbRepeatRate.get();
+        danglingRate = SettingsCore::bind(ts->input().kbRepeatRate, &survivingScope);
+        danglingRateDouble = SettingsCore::bindDouble(ts->input().kbRepeatRate, &survivingScope);
+        danglingRate.observe(&survivingScope, [&lastSeen](const int &v) { lastSeen = v; });
         QCOMPARE(lastSeen, initial);
         ts.reset();
-        QCOMPARE(danglingHeight.get(), initial);
-        QCOMPARE(qRound(danglingHeightDouble.get()), initial);
+        QCOMPARE(danglingRate.get(), initial);
+        QCOMPARE(qRound(danglingRateDouble.get()), initial);
         // Must be a safe no-op, never UAF.
-        danglingHeight.set(99);
-        danglingHeightDouble.set(77.0);
-        QCOMPARE(danglingHeight.get(), initial);
+        danglingRate.set(99);
+        danglingRateDouble.set(77.0);
+        QCOMPARE(danglingRate.get(), initial);
     }
 }
 
@@ -201,13 +201,13 @@ void TestReactiveSettings::rejectedWriteSnapBack()
 
     TypedSettings ts;
     const bool origShowSeconds = ts.bar().showSeconds.get();
-    const int origBarHeight = ts.bar().barHeight.get();
+    const int origRepeatRate = ts.input().kbRepeatRate.get();
 
     auto window = std::make_unique<QQuickWindow>();
     window->resize(480, 320);
 
     auto secondsBinding = SettingsCore::bind(ts.bar().showSeconds, window.get());
-    auto heightDoubleBinding = SettingsCore::bindDouble(ts.bar().barHeight, window.get());
+    auto rateDoubleBinding = SettingsCore::bindDouble(ts.input().kbRepeatRate, window.get());
 
     lerp::kit::SwitchRow *switchRow = nullptr;
     lerp::kit::SliderRow *sliderRow = nullptr;
@@ -216,9 +216,9 @@ void TestReactiveSettings::rejectedWriteSnapBack()
             ui::SwitchRow(QStringLiteral("Show Seconds"))
                 .bindChecked(secondsBinding)
                 .ref(switchRow),
-            ui::SliderRow(QStringLiteral("Bar Height"))
-                .range(18, 48)
-                .bindValue(heightDoubleBinding)
+            ui::SliderRow(QStringLiteral("Repeat Rate"))
+                .range(10, 80)
+                .bindValue(rateDoubleBinding)
                 .ref(sliderRow));
     Q_UNUSED(root);
 
@@ -233,9 +233,9 @@ void TestReactiveSettings::rejectedWriteSnapBack()
     QCOMPARE(ts.bar().showSeconds.get(), origShowSeconds);
 
     sliderRow->setValue(44.0);
-    heightDoubleBinding.set(44.0);
-    QCOMPARE(qRound(sliderRow->value()), origBarHeight);
-    QCOMPARE(ts.bar().barHeight.get(), origBarHeight);
+    rateDoubleBinding.set(44.0);
+    QCOMPARE(qRound(sliderRow->value()), origRepeatRate);
+    QCOMPARE(ts.input().kbRepeatRate.get(), origRepeatRate);
 }
 
 void TestReactiveSettings::liveComputedAndTwoWayWidgetBindings()
@@ -256,23 +256,23 @@ void TestReactiveSettings::liveComputedAndTwoWayWidgetBindings()
     TypedSettings ts;
     QTRY_VERIFY_WITH_TIMEOUT(ts.hydrated(), 3000);
 
-    auto barHeight = SettingsCore::bind(ts.bar().barHeight);
+    auto repeatRate = SettingsCore::bind(ts.input().kbRepeatRate);
     auto showSeconds = SettingsCore::bind(ts.bar().showSeconds);
 
     // 1) Auto-tracking computed() reacts to TypedSettings mutations
-    auto summary = lerp::kit::computed([barHeight, showSeconds]() {
+    auto summary = lerp::kit::computed([repeatRate, showSeconds]() {
         return QStringLiteral("%1:%2")
-            .arg(barHeight.get())
+            .arg(repeatRate.get())
             .arg(showSeconds.get() ? 1 : 0);
     });
 
-    const int initialHeight = ts.bar().barHeight.get();
+    const int initialRate = ts.input().kbRepeatRate.get();
     const bool initialSeconds = ts.bar().showSeconds.get();
-    QCOMPARE(summary.get(), QStringLiteral("%1:%2").arg(initialHeight).arg(initialSeconds ? 1 : 0));
+    QCOMPARE(summary.get(), QStringLiteral("%1:%2").arg(initialRate).arg(initialSeconds ? 1 : 0));
 
     QString err;
-    QVERIFY2(ts.set(QStringLiteral("bar"), QStringLiteral("barHeight"), 40, &err), qPrintable(err));
-    QCOMPARE(barHeight.get(), 40);
+    QVERIFY2(ts.set(QStringLiteral("input"), QStringLiteral("kbRepeatRate"), 40, &err), qPrintable(err));
+    QCOMPARE(repeatRate.get(), 40);
     QCOMPARE(summary.get(), QStringLiteral("40:%1").arg(initialSeconds ? 1 : 0));
 
     QVERIFY2(ts.set(QStringLiteral("bar"), QStringLiteral("showSeconds"), !initialSeconds, &err), qPrintable(err));
@@ -281,7 +281,7 @@ void TestReactiveSettings::liveComputedAndTwoWayWidgetBindings()
 
     // 2) Two-way declarative widget bindings + lifetime safety on window teardown
     const bool origShowSeconds = ts.bar().showSeconds.get();
-    const int origBarHeight = ts.bar().barHeight.get();
+    const int origRepeatRate = ts.input().kbRepeatRate.get();
 
     lerp::kit::SwitchRow *switchRow = nullptr;
     lerp::kit::SliderRow *sliderRow = nullptr;
@@ -291,35 +291,35 @@ void TestReactiveSettings::liveComputedAndTwoWayWidgetBindings()
         window->resize(480, 320);
 
         auto scopedSeconds = SettingsCore::bind(ts.bar().showSeconds, window.get());
-        auto scopedHeightDouble = SettingsCore::bindDouble(ts.bar().barHeight, window.get());
+        auto scopedRateDouble = SettingsCore::bindDouble(ts.input().kbRepeatRate, window.get());
 
         auto root = ui::VStack(window->contentItem())
             .children(
                 ui::SwitchRow(QStringLiteral("Show Seconds"))
                     .bindChecked(scopedSeconds)
                     .ref(switchRow),
-                ui::SliderRow(QStringLiteral("Bar Height"))
-                    .range(20, 60)
-                    .bindValue(scopedHeightDouble)
+                ui::SliderRow(QStringLiteral("Repeat Rate"))
+                    .range(10, 80)
+                    .bindValue(scopedRateDouble)
                     .ref(sliderRow));
         Q_UNUSED(root);
 
         QVERIFY(switchRow != nullptr);
         QVERIFY(sliderRow != nullptr);
         QCOMPARE(switchRow->isChecked(), origShowSeconds);
-        QCOMPARE(qRound(sliderRow->value()), origBarHeight);
+        QCOMPARE(qRound(sliderRow->value()), origRepeatRate);
 
         // TypedSettings -> widget propagation.
         QVERIFY2(ts.set(QStringLiteral("bar"), QStringLiteral("showSeconds"), !origShowSeconds, &err), qPrintable(err));
-        QVERIFY2(ts.set(QStringLiteral("bar"), QStringLiteral("barHeight"), 44, &err), qPrintable(err));
+        QVERIFY2(ts.set(QStringLiteral("input"), QStringLiteral("kbRepeatRate"), 44, &err), qPrintable(err));
         QCOMPARE(switchRow->isChecked(), !origShowSeconds);
         QCOMPARE(qRound(sliderRow->value()), 44);
 
         // Widget/binding -> TypedSettings propagation.
         scopedSeconds.set(origShowSeconds);
-        scopedHeightDouble.set(36.0);
+        scopedRateDouble.set(36.0);
         QCOMPARE(ts.bar().showSeconds.get(), origShowSeconds);
-        QCOMPARE(ts.bar().barHeight.get(), 36);
+        QCOMPARE(ts.input().kbRepeatRate.get(), 36);
         QCOMPARE(switchRow->isChecked(), origShowSeconds);
         QCOMPARE(qRound(sliderRow->value()), 36);
 
@@ -328,17 +328,17 @@ void TestReactiveSettings::liveComputedAndTwoWayWidgetBindings()
     }
 
     err.clear();
-    QVERIFY2(ts.set(QStringLiteral("bar"), QStringLiteral("barHeight"), 32, &err), qPrintable(err));
+    QVERIFY2(ts.set(QStringLiteral("input"), QStringLiteral("kbRepeatRate"), 32, &err), qPrintable(err));
     QVERIFY2(ts.set(QStringLiteral("bar"), QStringLiteral("showSeconds"), !origShowSeconds, &err), qPrintable(err));
-    QCOMPARE(barHeight.get(), 32);
+    QCOMPARE(repeatRate.get(), 32);
     QCOMPARE(showSeconds.get(), !origShowSeconds);
 
     // 3) Synchronous observers on bindDebounced / bindDoubleDebounced immediately see
     //    the new pending value via binding.get() during state.set(), and nested writes win.
     {
         QObject scope;
-        const int cur = ts.bar().barHeight.get();
-        auto debouncedInt = SettingsCore::bindDebounced(ts.bar().barHeight, &scope, 50);
+        const int cur = ts.input().kbRepeatRate.get();
+        auto debouncedInt = SettingsCore::bindDebounced(ts.input().kbRepeatRate, &scope, 50);
         int sawDuringInt = -1;
         bool didNest = false;
         debouncedInt.observe(&scope, [&](const int &) {
@@ -351,17 +351,17 @@ void TestReactiveSettings::liveComputedAndTwoWayWidgetBindings()
         debouncedInt.set(cur + 5);
         QCOMPARE(sawDuringInt, cur + 7);
         QCOMPARE(debouncedInt.get(), cur + 7);
-        QTRY_COMPARE_WITH_TIMEOUT(ts.bar().barHeight.get(), cur + 7, 1000);
+        QTRY_COMPARE_WITH_TIMEOUT(ts.input().kbRepeatRate.get(), cur + 7, 1000);
         QTest::qWait(80);
 
-        auto debouncedDbl = SettingsCore::bindDoubleDebounced(ts.bar().barHeight, &scope, 50);
+        auto debouncedDbl = SettingsCore::bindDoubleDebounced(ts.input().kbRepeatRate, &scope, 50);
         int sawDuringDbl = -1;
         debouncedDbl.observe(&scope, [&](const double &) {
             sawDuringDbl = qRound(debouncedDbl.get());
         }, /*fireImmediately=*/false);
         debouncedDbl.set(static_cast<double>(cur));
         QCOMPARE(sawDuringDbl, cur);
-        QTRY_COMPARE_WITH_TIMEOUT(ts.bar().barHeight.get(), cur, 1000);
+        QTRY_COMPARE_WITH_TIMEOUT(ts.input().kbRepeatRate.get(), cur, 1000);
         QTest::qWait(80);
     }
 
@@ -372,18 +372,18 @@ void TestReactiveSettings::liveComputedAndTwoWayWidgetBindings()
         QList<int> seenValues;
         QObject::connect(&ts, &TypedSettings::keyChanged, &scope,
                          [&](const QString &sec, const QString &key) {
-                             if (sec == QLatin1String("bar") && key == QLatin1String("barHeight"))
-                                 seenValues.append(ts.bar().barHeight.get());
+                             if (sec == QLatin1String("input") && key == QLatin1String("kbRepeatRate"))
+                                 seenValues.append(ts.input().kbRepeatRate.get());
                          });
-        auto debounced = SettingsCore::bindDoubleDebounced(ts.bar().barHeight, &scope, 50);
+        auto debounced = SettingsCore::bindDoubleDebounced(ts.input().kbRepeatRate, &scope, 50);
         debounced.set(34.0);
         debounced.set(36.0);
         debounced.set(38.0);
         debounced.set(42.0);
         // Immediate reactive state reflects latest drag before daemon flush.
         QCOMPARE(qRound(debounced.get()), 42);
-        QCOMPARE(ts.bar().barHeight.get(), 32);
-        QTRY_COMPARE_WITH_TIMEOUT(ts.bar().barHeight.get(), 42, 1000);
+        QCOMPARE(ts.input().kbRepeatRate.get(), 32);
+        QTRY_COMPARE_WITH_TIMEOUT(ts.input().kbRepeatRate.get(), 42, 1000);
         QTest::qWait(80);
         QCOMPARE(seenValues, (QList<int>{42}));
     }

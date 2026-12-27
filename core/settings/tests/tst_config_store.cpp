@@ -31,7 +31,7 @@ class SectionSignalReceiver : public QObject
 public:
     int count = 0;
     QString lastSection;
-    int lastBarHeight = -1;
+    int lastRepeatRate = -1;
     QStringList signalOrder;
 
 public slots:
@@ -41,8 +41,8 @@ public slots:
         ++count;
         lastSection = section;
         const QJsonObject obj = QJsonDocument::fromJson(json.toUtf8()).object();
-        if (obj.contains(QStringLiteral("barHeight")))
-            lastBarHeight = obj.value(QStringLiteral("barHeight")).toInt(-1);
+        if (obj.contains(QStringLiteral("kbRepeatRate")))
+            lastRepeatRate = obj.value(QStringLiteral("kbRepeatRate")).toInt(-1);
     }
 
     void onChanged(const QString &)
@@ -140,7 +140,7 @@ void TestConfigStore::parseErrorRecoveryFutureVersionAndExternalDeletion()
     store.initialize();
 
     QString err;
-    QVERIFY(store.set(QStringLiteral("bar"), QStringLiteral("barHeight"), 34, &err));
+    QVERIFY(store.set(QStringLiteral("input"), QStringLiteral("kbRepeatRate"), 34, &err));
     QFile origFile(store.configPath());
     QVERIFY(origFile.open(QIODevice::ReadOnly));
     const QByteArray lastValidBytes = origFile.readAll();
@@ -152,7 +152,7 @@ void TestConfigStore::parseErrorRecoveryFutureVersionAndExternalDeletion()
     bad.write("{broken");
     bad.close();
 
-    QVERIFY(!store.set(QStringLiteral("bar"), QStringLiteral("barHeight"), 36, &err));
+    QVERIFY(!store.set(QStringLiteral("input"), QStringLiteral("kbRepeatRate"), 36, &err));
     QVERIFY(store.writeBlocked());
 
     // Restore the EXACT previous valid bytes -> FileState::Invalid must force reload and unblock writes!
@@ -161,24 +161,24 @@ void TestConfigStore::parseErrorRecoveryFutureVersionAndExternalDeletion()
     restored.write(lastValidBytes);
     restored.close();
 
-    QVERIFY2(store.set(QStringLiteral("bar"), QStringLiteral("barHeight"), 38, &err), qPrintable(err));
+    QVERIFY2(store.set(QStringLiteral("input"), QStringLiteral("kbRepeatRate"), 38, &err), qPrintable(err));
     QVERIFY(!store.writeBlocked());
-    QCOMPARE(store.get(QStringLiteral("bar"), QStringLiteral("barHeight")).toInt(), 38);
+    QCOMPARE(store.get(QStringLiteral("input"), QStringLiteral("kbRepeatRate")).toInt(), 38);
 
     // Future _version > schemaVersion must block writes without clobbering.
     QFile fut(store.configPath());
     QVERIFY(fut.open(QIODevice::WriteOnly | QIODevice::Truncate));
-    fut.write("{\"_version\": 99, \"bar\": {\"barHeight\": 40}}\n");
+    fut.write("{\"_version\": 99, \"input\": {\"kbRepeatRate\": 40}}\n");
     fut.close();
 
-    QVERIFY(!store.set(QStringLiteral("bar"), QStringLiteral("barHeight"), 30, &err));
+    QVERIFY(!store.set(QStringLiteral("input"), QStringLiteral("kbRepeatRate"), 30, &err));
     QVERIFY(store.writeBlocked());
 
     // External deletion resets back to defaults and unblocks writes.
     QVERIFY(QFile::remove(store.configPath()));
-    QVERIFY2(store.set(QStringLiteral("bar"), QStringLiteral("barHeight"), 30, &err), qPrintable(err));
+    QVERIFY2(store.set(QStringLiteral("input"), QStringLiteral("kbRepeatRate"), 30, &err), qPrintable(err));
     QVERIFY(!store.writeBlocked());
-    QCOMPARE(store.get(QStringLiteral("bar"), QStringLiteral("barHeight")).toInt(), 30);
+    QCOMPARE(store.get(QStringLiteral("input"), QStringLiteral("kbRepeatRate")).toInt(), 30);
 }
 
 void TestConfigStore::preWriteFreshnessUnknownSectionsAndSymlinkRefusal()
@@ -195,29 +195,29 @@ void TestConfigStore::preWriteFreshnessUnknownSectionsAndSymlinkRefusal()
     {
         QFile f(cfgPath);
         QVERIFY(f.open(QIODevice::WriteOnly));
-        f.write("{\"_version\": 1, \"customExtension\": {\"foo\": 42}, \"bar\": {\"barHeight\": 31}}\n");
+        f.write("{\"_version\": 1, \"customExtension\": {\"foo\": 42}, \"input\": {\"kbRepeatRate\": 31}}\n");
     }
 
     ConfigStore store(cfg, st, cache);
     store.initialize();
-    QCOMPARE(store.get(QStringLiteral("bar"), QStringLiteral("barHeight")).toInt(), 31);
+    QCOMPARE(store.get(QStringLiteral("input"), QStringLiteral("kbRepeatRate")).toInt(), 31);
 
     // Concurrent external edit right before daemon write (before watcher fires):
     // pre-write freshness check must preserve the external key edit!
     {
         QFile f(cfgPath);
         QVERIFY(f.open(QIODevice::WriteOnly | QIODevice::Truncate));
-        f.write("{\"_version\": 1, \"customExtension\": {\"foo\": 42}, \"dock\": {\"iconSize\": 64}}\n");
+        f.write("{\"_version\": 1, \"customExtension\": {\"foo\": 42}, \"dock\": {\"desktopIconSize\": 80}}\n");
     }
     QString err;
-    QVERIFY2(store.set(QStringLiteral("bar"), QStringLiteral("barHeight"), 33, &err), qPrintable(err));
-    QCOMPARE(store.get(QStringLiteral("dock"), QStringLiteral("iconSize")).toInt(), 64);
+    QVERIFY2(store.set(QStringLiteral("input"), QStringLiteral("kbRepeatRate"), 33, &err), qPrintable(err));
+    QCOMPARE(store.get(QStringLiteral("dock"), QStringLiteral("desktopIconSize")).toInt(), 80);
 
     QFile out(cfgPath);
     QVERIFY(out.open(QIODevice::ReadOnly));
     const QJsonObject saved = QJsonDocument::fromJson(out.readAll()).object();
     QCOMPARE(saved.value(QStringLiteral("customExtension")).toObject().value(QStringLiteral("foo")).toInt(), 42);
-    QCOMPARE(saved.value(QStringLiteral("dock")).toObject().value(QStringLiteral("iconSize")).toInt(), 64);
+    QCOMPARE(saved.value(QStringLiteral("dock")).toObject().value(QStringLiteral("desktopIconSize")).toInt(), 80);
 
     // Symlink at config.json must be refused (anti-confused-deputy).
     const QString victim = dir.path() + QStringLiteral("/victim.txt");
@@ -228,7 +228,7 @@ void TestConfigStore::preWriteFreshnessUnknownSectionsAndSymlinkRefusal()
     }
     QVERIFY(QFile::remove(cfgPath));
     QCOMPARE(::symlink(QFile::encodeName(victim).constData(), QFile::encodeName(cfgPath).constData()), 0);
-    QVERIFY(!store.set(QStringLiteral("bar"), QStringLiteral("barHeight"), 35, &err));
+    QVERIFY(!store.set(QStringLiteral("input"), QStringLiteral("kbRepeatRate"), 35, &err));
     QFile vfCheck(victim);
     QVERIFY(vfCheck.open(QIODevice::ReadOnly));
     QCOMPARE(vfCheck.readAll(), QByteArrayLiteral("DO_NOT_TOUCH"));
@@ -262,21 +262,19 @@ void TestConfigStore::patchBatchIsAtomicAndHonestOnStateWriteFailure()
     const QString hugeStateVal(5 * 1024 * 1024, QLatin1Char('x'));
     QVERIFY(!store.patchBatch(
         {
-            {QStringLiteral("bar"), QVariantMap{
-                {QStringLiteral("barHeight"), 35},
-                {QStringLiteral("wpRestorePath"), hugeStateVal},
-            }},
+            {QStringLiteral("input"), QVariantMap{{QStringLiteral("kbRepeatRate"), 45}}},
+            {QStringLiteral("bar"), QVariantMap{{QStringLiteral("wpRestorePath"), hugeStateVal}}},
         },
         &err));
     QVERIFY2(err.contains(QStringLiteral("partial")) || err.contains(QStringLiteral("state.json")),
              qPrintable(err));
     // Config WAS committed both in memory and on disk, and valuesChanged was emitted.
-    QCOMPARE(store.get(QStringLiteral("bar"), QStringLiteral("barHeight")).toInt(), 35);
+    QCOMPARE(store.get(QStringLiteral("input"), QStringLiteral("kbRepeatRate")).toInt(), 45);
     QVERIFY(QFileInfo::exists(store.configPath()));
     QFile cfgCheck(store.configPath());
     QVERIFY(cfgCheck.open(QIODevice::ReadOnly));
     const QJsonObject cfgDisk = QJsonDocument::fromJson(cfgCheck.readAll()).object();
-    QCOMPARE(cfgDisk.value(QStringLiteral("bar")).toObject().value(QStringLiteral("barHeight")).toInt(), 35);
+    QCOMPARE(cfgDisk.value(QStringLiteral("input")).toObject().value(QStringLiteral("kbRepeatRate")).toInt(), 45);
     QVERIFY(valSpy.count() >= 1);
     // State was NOT persisted and memory matches disk (no phantom state).
     QVERIFY(!store.state().contains(QStringLiteral("wpRestorePath")));
@@ -406,15 +404,15 @@ void TestConfigStore::monitorOverridesStayScopedAndVersionGuarded()
 
     QString err;
     QVariant coerced;
-    QVERIFY2(store.setMonitorOverride(QStringLiteral("bar"), QStringLiteral("eDP-1"),
-                                      QStringLiteral("barHeight"), 36, &err, &coerced),
+    QVERIFY2(store.setMonitorOverride(QStringLiteral("dock"), QStringLiteral("eDP-1"),
+                                      QStringLiteral("desktopIconSize"), 80, &err, &coerced),
              qPrintable(err));
-    QCOMPARE(coerced.toInt(), 36);
+    QCOMPARE(coerced.toInt(), 80);
     QCOMPARE(globalSpy.count(), 0);
     QCOMPARE(ovSpy.count(), 1);
-    QCOMPARE(store.effectiveForScreen(QStringLiteral("bar"), QStringLiteral("eDP-1"))
-                 .value(QStringLiteral("barHeight")).toInt(),
-             36);
+    QCOMPARE(store.effectiveForScreen(QStringLiteral("dock"), QStringLiteral("eDP-1"))
+                 .value(QStringLiteral("desktopIconSize")).toInt(),
+             80);
 }
 
 void TestConfigStore::daemonPeerAuthTokenShutdownAndCliRoundtrip()
@@ -453,7 +451,7 @@ void TestConfigStore::daemonPeerAuthTokenShutdownAndCliRoundtrip()
         QDBusMessage setMsg = QDBusMessage::createMethodCall(
             QString(), QStringLiteral("/org/lerp/Settings/Admin"),
             QStringLiteral("org.lerp.Settings.Admin"), QStringLiteral("Set"));
-        setMsg << QStringLiteral("bar") << QStringLiteral("barHeight") << QStringLiteral("40");
+        setMsg << QStringLiteral("input") << QStringLiteral("kbRepeatRate") << QStringLiteral("40");
         const QDBusMessage r1 = peer.call(setMsg, QDBus::Block, 2000);
         if (r1.type() == QDBusMessage::ReplyMessage && !r1.arguments().isEmpty()) {
             const QJsonObject o = QJsonDocument::fromJson(r1.arguments().at(0).toString().toUtf8()).object();
@@ -480,7 +478,7 @@ void TestConfigStore::daemonPeerAuthTokenShutdownAndCliRoundtrip()
     delete attacker;
     QVERIFY(unauthRejected);
     QVERIFY(wrongTokRejected);
-    QCOMPARE(daemon1.store()->get(QStringLiteral("bar"), QStringLiteral("barHeight")).toInt(), 28);
+    QCOMPARE(daemon1.store()->get(QStringLiteral("input"), QStringLiteral("kbRepeatRate")).toInt(), 35);
 
     // Run real client CLI (`lerp-config-ctl`) for set + patch-batch.
     QProcessEnvironment env = QProcessEnvironment::systemEnvironment();
@@ -490,7 +488,7 @@ void TestConfigStore::daemonPeerAuthTokenShutdownAndCliRoundtrip()
     QProcess ctl;
     ctl.setProcessEnvironment(env);
     ctl.start(QStringLiteral(LERP_CONFIG_CTL_BIN),
-              {QStringLiteral("patch-batch"), QStringLiteral("{\"bar\":{\"barHeight\":34},\"dock\":{\"iconSize\":60}}")});
+              {QStringLiteral("patch-batch"), QStringLiteral("{\"input\":{\"kbRepeatRate\":44},\"dock\":{\"desktopIconSize\":80}}")});
     QVERIFY(ctl.waitForStarted(2000));
     timer.restart();
     while (ctl.state() != QProcess::NotRunning && timer.elapsed() < 4000)
@@ -530,8 +528,8 @@ void TestConfigStore::daemonPeerAuthTokenShutdownAndCliRoundtrip()
     qunsetenv("LERP_SETTINGS_ADMIN_BUS");
 
     QVERIFY2(workerOk, qPrintable(workerErr));
-    QCOMPARE(daemon1.store()->get(QStringLiteral("bar"), QStringLiteral("barHeight")).toInt(), 34);
-    QCOMPARE(daemon1.store()->get(QStringLiteral("dock"), QStringLiteral("iconSize")).toInt(), 60);
+    QCOMPARE(daemon1.store()->get(QStringLiteral("input"), QStringLiteral("kbRepeatRate")).toInt(), 44);
+    QCOMPARE(daemon1.store()->get(QStringLiteral("dock"), QStringLiteral("desktopIconSize")).toInt(), 80);
     QCOMPARE(daemon1.store()->state().value(QStringLiteral("testKey")).toString(), QStringLiteral("hello"));
 
     // Idempotent shutdown with a live connected peer must succeed cleanly and remove token file.
@@ -597,12 +595,12 @@ void TestConfigStore::twoClientIsolatedSessionBusReactiveUpdate()
         QStringLiteral("Changed"), &receiver,
         SLOT(onChanged(QString))));
 
-    // Spawn Client A (`lerp-config-ctl`) to write barHeight=999 (must be clamped by schema to 48)
+    // Spawn Client A (`lerp-config-ctl`) to write kbRepeatRate=999 (must be clamped by schema to 80)
     // and verify both cross-process SectionChanged delivery and GetSection canonical value.
     QProcess ctl;
     ctl.setProcessEnvironment(env);
     ctl.start(QStringLiteral(LERP_CONFIG_CTL_BIN),
-              {QStringLiteral("set"), QStringLiteral("bar"), QStringLiteral("barHeight"), QStringLiteral("999")});
+              {QStringLiteral("set"), QStringLiteral("input"), QStringLiteral("kbRepeatRate"), QStringLiteral("999")});
     QVERIFY(ctl.waitForStarted(2000));
     QVERIFY(ctl.waitForFinished(3000));
     QCOMPARE(ctl.exitCode(), 0);
@@ -610,17 +608,17 @@ void TestConfigStore::twoClientIsolatedSessionBusReactiveUpdate()
     QTRY_VERIFY_WITH_TIMEOUT(receiver.signalOrder.size() >= 2, 2000);
     QCOMPARE(receiver.signalOrder.at(0), QStringLiteral("SectionChanged"));
     QCOMPARE(receiver.signalOrder.at(1), QStringLiteral("Changed"));
-    QCOMPARE(receiver.lastSection, QStringLiteral("bar"));
-    QCOMPARE(receiver.lastBarHeight, 48);
+    QCOMPARE(receiver.lastSection, QStringLiteral("input"));
+    QCOMPARE(receiver.lastRepeatRate, 80);
 
     QDBusMessage getSec = QDBusMessage::createMethodCall(
         svcName, QStringLiteral("/org/lerp/Settings"),
         QStringLiteral("org.lerp.Settings"), QStringLiteral("GetSection"));
-    getSec << QStringLiteral("bar");
+    getSec << QStringLiteral("input");
     const QDBusMessage rep = isoBus.call(getSec, QDBus::Block, 2000);
     QCOMPARE(rep.type(), QDBusMessage::ReplyMessage);
     const QJsonObject secObj = QJsonDocument::fromJson(rep.arguments().at(0).toString().toUtf8()).object();
-    QCOMPARE(secObj.value(QStringLiteral("barHeight")).toInt(), 48);
+    QCOMPARE(secObj.value(QStringLiteral("kbRepeatRate")).toInt(), 80);
 
     QDBusConnection::disconnectFromBus(QStringLiteral("iso-session-bus"));
     daemonProc.terminate();
