@@ -7,7 +7,7 @@ ROOT=$(CDPATH='' cd -- "$(dirname -- "$0")/.." && pwd)
 BUILD_DIR="${LERP_GREETER_BUILD_DIR:-$ROOT/build}"
 
 if [ ! -x "$BUILD_DIR/tst_greeter_core" ]; then
-    cmake -S "$ROOT" -B "$BUILD_DIR" -DCMAKE_BUILD_TYPE=RelWithDebInfo >/dev/null
+    cmake -S "$ROOT" -B "$BUILD_DIR" -DCMAKE_BUILD_TYPE=RelWithDebInfo -DLERP_GREETER_CORE_ONLY=ON >/dev/null
     cmake --build "$BUILD_DIR" --target tst_greeter_core -j"$(nproc)" >/dev/null
 fi
 

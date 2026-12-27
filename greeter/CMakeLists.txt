@@ -10,14 +10,21 @@ set(CMAKE_BUILD_WITH_INSTALL_RPATH ON)
 set(CMAKE_INSTALL_RPATH "$ORIGIN/../lib")
 set(CMAKE_INSTALL_RPATH_USE_LINK_PATH OFF)
 
+option(LERP_GREETER_CORE_ONLY "Build only headless greeter core library and unit tests" OFF)
+
 if(EXISTS "$ENV{HOME}/.local/lib/cmake/LerpKit")
   list(APPEND CMAKE_PREFIX_PATH "$ENV{HOME}/.local")
 endif()
 
-find_package(Qt6 REQUIRED COMPONENTS Core Gui Quick Network DBus Test)
-find_package(LerpKit REQUIRED)
+if(LERP_GREETER_CORE_ONLY)
+  find_package(Qt6 REQUIRED COMPONENTS Core Network DBus Test)
+else()
+  find_package(Qt6 REQUIRED COMPONENTS Core Gui Quick Network DBus Test)
+  find_package(LerpKit REQUIRED)
+endif()
 find_library(PAM_LIBRARY NAMES pam REQUIRED)
 
+if(NOT LERP_GREETER_CORE_ONLY)
 find_program(QT6_QSB qsb
   HINTS
     "${QT6_INSTALL_PREFIX}/bin"
@@ -50,6 +57,7 @@ foreach(_sh IN ITEMS glass_text scrim)
   )
   list(APPEND GREETER_QSB_FILES "${_v_out}" "${_f_out}")
 endforeach()
+endif()
 
 add_library(lerp-greeter-core STATIC
   src/core/GreeterState.hpp
@@ -72,8 +80,11 @@ target_link_libraries(lerp-greeter-core PUBLIC
   Qt6::DBus
   ${PAM_LIBRARY}
 )
-lerp_apply_hardening(lerp-greeter-core)
+if(COMMAND lerp_apply_hardening)
+  lerp_apply_hardening(lerp-greeter-core)
+endif()
 
+if(NOT LERP_GREETER_CORE_ONLY)
 add_library(lerp-greeter-ui OBJECT
   src/core/GreeterController.hpp
   src/core/GreeterController.cpp
@@ -126,6 +137,7 @@ endfunction()
 
 lerp_greeter_add_executable(lerp-greeter src/ui/main.cpp "greeter_shaders")
 lerp_greeter_add_executable(lerp-lock src/lock/main_lock.cpp "lock_shaders")
+endif()
 
 enable_testing()
 
@@ -140,11 +152,15 @@ target_link_libraries(tst_greeter_core PRIVATE
   Qt6::DBus
   Qt6::Test
 )
-lerp_apply_hardening(tst_greeter_core)
+if(COMMAND lerp_apply_hardening)
+  lerp_apply_hardening(tst_greeter_core)
+endif()
 add_test(NAME tst_greeter_core COMMAND tst_greeter_core)
 
 include(GNUInstallDirs)
-install(TARGETS lerp-greeter lerp-lock RUNTIME DESTINATION "${CMAKE_INSTALL_BINDIR}")
+if(NOT LERP_GREETER_CORE_ONLY)
+  install(TARGETS lerp-greeter lerp-lock RUNTIME DESTINATION "${CMAKE_INSTALL_BINDIR}")
+endif()
 install(PROGRAMS
   bin/lerp-greeter-session
   bin/lerp-greeter-run
