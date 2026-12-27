@@ -4,9 +4,9 @@
 FROM lerp-builder-base:ubuntu2404
 
 ENV PREFIX=/opt/lerp \
-    LD_LIBRARY_PATH=/opt/lerp/lib:/opt/qt/6.12.1/gcc_64/lib \
-    PKG_CONFIG_PATH=/opt/lerp/lib/pkgconfig:/opt/lerp/share/pkgconfig:/opt/qt/6.12.1/gcc_64/lib/pkgconfig \
-    CMAKE_PREFIX_PATH=/opt/lerp:/opt/qt/6.12.1/gcc_64
+    LD_LIBRARY_PATH="/opt/lerp/lib:${QT_ROOT}/lib" \
+    PKG_CONFIG_PATH="/opt/lerp/lib/pkgconfig:/opt/lerp/share/pkgconfig:${QT_ROOT}/lib/pkgconfig" \
+    CMAKE_PREFIX_PATH="/opt/lerp:${QT_ROOT}"
 
 RUN mkdir -p /opt/lerp/bin /opt/lerp/lib/pkgconfig /opt/lerp/include /opt/lerp/share
 
@@ -130,7 +130,7 @@ ARG HYPRLANG_REV=9508458be316a0d70d37ebed1ab725ccd10411ff
 ARG HYPRCURSOR_REV=2dda8586322cfc7c03532687de248ee851a49738
 ARG HYPRGRAPHICS_REV=ade4ef0a887d2740efb9c9af2ddb175633365e1b
 ARG HYPRWIRE_REV=a546e42d45e161682f729ebf52375bd4800d7041
-ARG AQUAMARINE_REV=33a5069641a74a668021e63057447df43a3d14ca
+ARG AQUAMARINE_REV=9ec575d184aeda4eb32ac4bd13007726c46221f8
 ARG HYPRTOOLKIT_REV=d603fd13d0540e64a3d8833fde499aed5e12f912
 ARG HYPRTOOLKIT_LUA_REV=63cf20c105177df162cd7bab506b8b6aafe6f70d
 
@@ -158,5 +158,40 @@ RUN set -eux; \
     build_hypr_cmake aquamarine thelerp/aquamarine "${AQUAMARINE_REV}"; \
     build_hypr_cmake hyprtoolkit hyprwm/hyprtoolkit "${HYPRTOOLKIT_REV}"; \
     build_hypr_cmake hyprtoolkit-lua hyprwm/hyprtoolkit-lua "${HYPRTOOLKIT_LUA_REV}" -DBUILD_TESTING=OFF
+
+# 6. Native LerpKit app dependencies absent from Ubuntu 24.04 LTS:
+#    - KF6SyntaxHighlighting (built against bundled Qt 6.12.1 for lerp-edit)
+#    - libglycin-2 (Rust/Meson C API for lerp-view / photos)
+RUN set -eux; \
+    git clone --depth 1 --branch v6.19.0 https://github.com/KDE/extra-cmake-modules.git /tmp/ecm; \
+    cmake -S /tmp/ecm -B /tmp/ecm/build -G Ninja \
+        -DCMAKE_BUILD_TYPE=Release \
+        -DCMAKE_INSTALL_PREFIX=/opt/lerp \
+        -DBUILD_HTML_DOCS=OFF -DBUILD_MAN_DOCS=OFF -DBUILD_QTHELP_DOCS=OFF -DBUILD_TESTING=OFF; \
+    cmake --install /tmp/ecm/build; \
+    rm -rf /tmp/ecm; \
+    git clone --depth 1 --branch v6.19.0 https://github.com/KDE/syntax-highlighting.git /tmp/ksyntax; \
+    cmake -S /tmp/ksyntax -B /tmp/ksyntax/build -G Ninja \
+        -DCMAKE_BUILD_TYPE=Release \
+        -DCMAKE_CXX_FLAGS="-march=x86-64-v2 -mtune=generic" \
+        -DCMAKE_INSTALL_PREFIX=/opt/lerp \
+        -DKDE_INSTALL_LIBDIR=lib \
+        -DCMAKE_PREFIX_PATH="$(printf '%s' "$CMAKE_PREFIX_PATH" | tr ':' ';')" \
+        -DBUILD_TESTING=OFF \
+        -DQRC_SYNTAX=ON; \
+    cmake --build /tmp/ksyntax/build -j"$(nproc)"; \
+    cmake --install /tmp/ksyntax/build; \
+    rm -rf /tmp/ksyntax
+
+RUN set -eux; \
+    git clone --depth 1 --branch 2.2.6 https://gitlab.gnome.org/GNOME/glycin.git /tmp/glycin; \
+    RUSTFLAGS="-C target-cpu=x86-64-v2" meson setup /tmp/glycin/build /tmp/glycin \
+        --prefix=/opt/lerp --libdir=lib \
+        -Dprofile=release -Dlto=false \
+        -Dglycin-loaders=false -Dglycin-thumbnailer=false \
+        -Dlibglycin=true -Dlibglycin-gtk4=false \
+        -Dintrospection=false -Dvapi=false -Dcapi_docs=false -Dtests=false; \
+    RUSTFLAGS="-C target-cpu=x86-64-v2" ninja -C /tmp/glycin/build -j"$(nproc)" install; \
+    rm -rf /tmp/glycin
 
 WORKDIR /build

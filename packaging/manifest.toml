@@ -1,5 +1,5 @@
 # Canonical packaging inventory shared across native specs, AUR mirrors,
-# lerp-up (embedded at compile time), and CI parity checks.
+# lerp-up (embedded at compile time), release workflows, and CI parity checks.
 schema_version = 2
 
 qml_modules = [
@@ -17,6 +17,7 @@ shell_configs = [
     "LerpSurfaceKit",
 ]
 
+# Core repositories synchronized into native Arch/Fedora specs and channels/*.lock
 repos = [
     "lerp",
     "mac",
@@ -25,9 +26,41 @@ repos = [
     "greetlerp",
 ]
 
+# LerpKit SDK and desktop application repositories
+lerpkit_repo = "lerpkit"
+
+app_repos = [
+    "settings",
+    "files",
+    "capture",
+    "photos",
+    "calculator",
+    "editor",
+    "archive",
+    "lerp-media",
+    "lerp-sysmon",
+]
+
+# App repositories built automatically when available on remote / workspace,
+# without blocking CI if not yet published to GitHub.
+optional_app_repos = [
+    "lerp-media",
+    "lerp-sysmon",
+]
+
 [nightly_branches]
 lerp = "main"
 mac = "main"
 hyprlerp = "main"
 quicklerp = "main"
 greetlerp = "main"
+lerpkit = "main"
+settings = "main"
+files = "main"
+capture = "main"
+photos = "main"
+calculator = "main"
+editor = "main"
+archive = "main"
+lerp-media = "main"
+lerp-sysmon = "main"

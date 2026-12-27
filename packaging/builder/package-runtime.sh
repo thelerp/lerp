@@ -15,7 +15,7 @@ OUT_FILE="${OUT_FILE:-/out/lerp-runtime-x86_64.tar.zst}"
 
 STAGE=$(mktemp -d "${TMPDIR:-/tmp}/lerp-runtime-stage.XXXXXX")
 trap 'rm -rf "$STAGE"' EXIT
-mkdir -p "$STAGE"/{bin,libexec,lib,lib-fallback,abi-shims,qml,plugins,share}
+mkdir -p "$STAGE"/{bin,libexec,lib,lib/lerpkit,lib-fallback,abi-shims,qml,plugins,share}
 
 is_host_abi_lib() {
     case "$1" in
@@ -41,8 +41,19 @@ is_host_abi_lib() {
 }
 
 step "1. Staging binaries, plugins, QML, and share assets"
-for bin in Hyprland start-hyprland hyprctl quickshell lerp-dev lerp-portal lerp-settingsd lerp-sync-toolkits lerp-config-ctl lerp-icon-cache lerp-shell lerp-shell-ctl awww awww-daemon cliphist lua luac greetd agreety; do
-    [ -e "$SRC_PREFIX/bin/$bin" ] && cp -a "$SRC_PREFIX/bin/$bin" "$STAGE/bin/"
+for bin in \
+    Hyprland start-hyprland hyprctl quickshell \
+    lerp-dev lerp-portal lerp-dialog-fallback \
+    lerp-settingsd lerp-sync-toolkits lerp-config-ctl lerp-icon-cache \
+    lerp-shell lerp-shell-ctl \
+    lerpkit-pool lerpkit-worker lerpkit-launch lerp-thumb-worker \
+    lerp-greeter lerp-lock lerp-greeter-session lerp-greeter-run lerp-greeter-sync \
+    lerp-settings lerp-files lerp-chooser lerp-capture lerp-view \
+    lerp-calc lerp-edit lerp-archive lerp-media lerp-sysmon \
+    awww awww-daemon cliphist lua luac greetd agreety; do
+    if [ -e "$SRC_PREFIX/bin/$bin" ] || [ -L "$SRC_PREFIX/bin/$bin" ]; then
+        cp -a "$SRC_PREFIX/bin/$bin" "$STAGE/bin/"
+    fi
 done
 [ -e "$STAGE/bin/quickshell" ] && ln -sfn quickshell "$STAGE/bin/qs"
 [ -e "$STAGE/bin/Hyprland" ] && ln -sfn Hyprland "$STAGE/bin/hyprland"
@@ -55,10 +66,21 @@ for qsb in "$QT_ROOT/bin/qsb" "$QT_ROOT/libexec/qsb"; do
 done
 
 [ -d "$SRC_PREFIX/libexec" ] && cp -a "$SRC_PREFIX/libexec/." "$STAGE/libexec/"
-for lib in liblerp-settings-core.so liblerp-files-core.so liblerp-system-core.so liblerp-system-bridges.so; do
+for lib in \
+    liblerp-settings-core.so \
+    liblerp-files-core.so \
+    liblerp-system-core.so \
+    liblerp-system-bridges.so \
+    liblerpkit.so \
+    liblerpkit-qt-shim.so; do
     cp -a "$SRC_PREFIX/lib"/${lib}* "$STAGE/lib/" 2>/dev/null || true
 done
-cp -a "$SRC_PREFIX/qml/." "$STAGE/qml/"
+if [ -d "$SRC_PREFIX/lib/lerpkit" ]; then
+    for plugin in "$SRC_PREFIX/lib/lerpkit"/liblerpkit-*.so; do
+        [ -e "$plugin" ] && cp -a "$plugin" "$STAGE/lib/lerpkit/"
+    done
+fi
+[ -d "$SRC_PREFIX/qml" ] && cp -a "$SRC_PREFIX/qml/." "$STAGE/qml/"
 
 for qm in QtQml QtQuick QtMultimedia Qt5Compat Qt; do
     [ -d "$QT_ROOT/qml/$qm" ] && cp -a "$QT_ROOT/qml/$qm" "$STAGE/qml/"
@@ -70,7 +92,7 @@ for pl in platforms wayland-decoration-client wayland-graphics-integration-clien
     [ -d "$QT_ROOT/plugins/$pl" ] && cp -a "$QT_ROOT/plugins/$pl" "$STAGE/plugins/"
 done
 
-for sdir in hypr xdg-desktop-portal dbus-1 libinput; do
+for sdir in hypr xdg-desktop-portal dbus-1 libinput applications systemd lerp-greeter; do
     [ -d "$SRC_PREFIX/share/$sdir" ] && cp -a "$SRC_PREFIX/share/$sdir" "$STAGE/share/"
 done
 
@@ -127,7 +149,7 @@ copy_deps_pass() {
     printf '%d' "$copied"
 }
 
-for pass in 1 2 3 4 5; do
+for pass in 1 2 3 4 5 6 7 8; do
     n=$(copy_deps_pass)
     echo "  pass $pass: copied $n shared libraries"
     [ "$n" -eq 0 ] && break
@@ -147,6 +169,10 @@ patch_elf() {
             prefix_up="$prefix_up/.."
         done
     fi
+    # Resolves:
+    # - bin/*, libexec/* -> $ORIGIN/../abi-shims:$ORIGIN/../lib:$ORIGIN
+    # - lib/*.so*        -> $ORIGIN/../abi-shims:$ORIGIN/../lib:$ORIGIN
+    # - lib/lerpkit/*.so -> $ORIGIN/../../abi-shims:$ORIGIN/../../lib:$ORIGIN
     patchelf --set-rpath "${prefix_up}/abi-shims:${prefix_up}/lib:\$ORIGIN" "$elf" 2>/dev/null || true
 }
 
@@ -233,29 +259,42 @@ done
 
 unset LD_LIBRARY_PATH
 missing=0
-for bin in "$STAGE/bin/Hyprland" "$STAGE/bin/start-hyprland" "$STAGE/bin/hyprctl" \
-           "$STAGE/bin/qs" "$STAGE/bin/lerp-dev" "$STAGE/bin/lerp-portal" \
-           "$STAGE/bin/lerp-settingsd" "$STAGE/bin/lerp-sync-toolkits" "$STAGE/bin/lerp-config-ctl" \
-           "$STAGE/bin/lerp-icon-cache" "$STAGE/bin/lerp-shell" "$STAGE/bin/lerp-shell-ctl" \
-           "$STAGE/bin/awww" "$STAGE/bin/cliphist" \
-           "$STAGE/bin/greetd" "$STAGE/bin/agreety" \
-           "$STAGE/libexec/xdg-desktop-portal-hyprland" \
-           "$STAGE/lib/liblerp-settings-core.so" \
-           "$STAGE/lib/liblerp-files-core.so" \
-           "$STAGE/lib/liblerp-system-core.so" \
-           "$STAGE/lib/liblerp-system-bridges.so"; do
-    [ -e "$bin" ] || continue
-    if ldd "$bin" 2>&1 | grep -q 'not found'; then
-        echo "MISSING LIB in $bin:" >&2
-        ldd "$bin" | grep 'not found' >&2
+checked=0
+audit_elf_ldd() {
+    local target=$1
+    [ -f "$target" ] || return 0
+    file -b "$target" | grep -q 'ELF' || return 0
+    checked=$((checked + 1))
+    local out
+    out=$(ldd -r "$target" 2>&1 || true)
+    if printf '%s\n' "$out" | grep -qE 'not found|undefined symbol'; then
+        echo "ABI/SYMBOL FAILURE in $target:" >&2
+        printf '%s\n' "$out" | grep -E 'not found|undefined symbol' >&2
         missing=$((missing + 1))
     fi
+}
+
+for target in "$STAGE/bin"/* "$STAGE/libexec"/*; do
+    [ -L "$target" ] && continue
+    audit_elf_ldd "$target"
+done
+for lib in \
+    "$STAGE/lib/liblerp-settings-core.so" \
+    "$STAGE/lib/liblerp-files-core.so" \
+    "$STAGE/lib/liblerp-system-core.so" \
+    "$STAGE/lib/liblerp-system-bridges.so" \
+    "$STAGE/lib/liblerpkit.so.1" \
+    "$STAGE/lib/liblerpkit-qt-shim.so.1"; do
+    [ -e "$lib" ] && audit_elf_ldd "$(readlink -f "$lib")"
+done
+for plugin in "$STAGE/lib/lerpkit"/liblerpkit-*.so; do
+    [ -e "$plugin" ] && audit_elf_ldd "$plugin"
 done
 [ "$missing" -eq 0 ] || exit 1
-echo "ABI audit passed: 0 forbidden host libs, 0 unresolved symbols without LD_LIBRARY_PATH"
+echo "ABI audit passed: 0 forbidden host libs, 0 missing/undefined symbols across ${checked} ELFs without LD_LIBRARY_PATH"
 
 rm -f "$STAGE/abi-shims"/*
 
 step "7. Archiving -> $OUT_FILE"
 pack_tar_zst "$STAGE" "$OUT_FILE"
-du -sh "$STAGE" "$STAGE/lib" "$STAGE/qml" "$STAGE/plugins" "$STAGE/bin"
+du -sh "$STAGE" "$STAGE/lib" "$STAGE/lib/lerpkit" "$STAGE/qml" "$STAGE/plugins" "$STAGE/bin"

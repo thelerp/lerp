@@ -58,10 +58,18 @@ jobs:
       - name: Lint shell scripts
         run: |
           sh -n packaging/install.sh
+          sh -n packaging/verify-distro.sh
+          bash -n packaging/builder/common.sh
+          bash -n packaging/builder/build-runtime.sh
+          bash -n packaging/builder/package-runtime.sh
+          bash -n packaging/builder/package-desktop.sh
           shellcheck -S error \
             packaging/install.sh \
             packaging/verify-distro.sh \
             packaging/verify-native.sh \
+            packaging/builder/build-runtime.sh \
+            packaging/builder/package-runtime.sh \
+            packaging/builder/package-desktop.sh \
             bin/* \
             core/bin/* \
             core/tests/arch-contract.sh \

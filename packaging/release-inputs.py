@@ -37,6 +37,8 @@ RUNTIME_LERP_PATHS = (
     "core/files",
     "core/system",
     "core/settings-core",
+    "shell",
+    "greeter",
     "tools",
     "packaging/builder/Dockerfile.base",
     "packaging/builder/Dockerfile.deps",
@@ -89,17 +91,21 @@ def git_rev_parse(repo_dir: str, spec: str) -> str:
     return out
 
 
-def ls_remote_commit(org_url: str, repo: str, ref: str) -> str:
+def ls_remote_commit(org_url: str, repo: str, ref: str, *, optional: bool = False) -> str:
     if SHA_RE.match(ref):
         return ref
     url = f"{org_url.rstrip('/')}/{repo}.git"
     patterns = [f"refs/heads/{ref}", f"refs/tags/{ref}^{{}}", f"refs/tags/{ref}", ref]
+    attempts = 1 if optional else 3
     last_err: Exception | None = None
-    for attempt in range(3):
+    env = {**os.environ, "GIT_TERMINAL_PROMPT": "0"}
+    for attempt in range(attempts):
         try:
             out = subprocess.check_output(
                 ["git", "ls-remote", url, *patterns],
                 text=True,
+                stderr=subprocess.DEVNULL if optional else None,
+                env=env,
             )
             by_ref: dict[str, str] = {}
             for line in out.splitlines():
@@ -112,8 +118,10 @@ def ls_remote_commit(org_url: str, repo: str, ref: str) -> str:
             raise RuntimeError(f"ref {ref!r} not found at {url}")
         except Exception as err:
             last_err = err
-            if attempt < 2:
+            if attempt + 1 < attempts:
                 time.sleep(2 * (attempt + 1))
+    if optional:
+        return ""
     raise RuntimeError(f"failed to resolve {repo}@{ref}: {last_err}")
 
 
@@ -130,6 +138,7 @@ def compute_input_hashes(
     commits: dict[str, str],
     version: str,
     minisign_pubkey: str,
+    app_repos: tuple[str, ...] = (),
 ) -> dict[str, str]:
     cache: dict[str, str] = {}
 
@@ -142,6 +151,8 @@ def compute_input_hashes(
         ("hyprlerp", commits["hyprlerp"]),
         ("quicklerp", commits["quicklerp"]),
         ("greetlerp", commits["greetlerp"]),
+        ("lerpkit", commits["lerpkit"]),
+        *[(app, commits[app]) for app in app_repos if commits.get(app)],
         *RUNTIME_EXT_PINS,
         *[(p, path_oid(p)) for p in RUNTIME_LERP_PATHS],
     ]
@@ -293,22 +304,34 @@ def resolve_release(args: argparse.Namespace) -> dict[str, str]:
     version = tag[1:] if tag.startswith("v") else tag
     lerp_sha = git_rev_parse(args.lerp_dir, "HEAD")
 
+    manifest_path = os.path.join(args.lerp_dir, "packaging", "manifest.toml")
+    with open(manifest_path, "rb") as fh:
+        manifest = tomllib.load(fh)
+    branches: dict[str, str] = manifest.get("nightly_branches", {})
+    lerpkit_repo: str = manifest.get("lerpkit_repo", "lerpkit")
+    app_repos: tuple[str, ...] = tuple(manifest.get("app_repos", ()))
+    optional_apps: set[str] = set(manifest.get("optional_app_repos", ()))
+
     refs: dict[str, str] = {
         "lerp": gh_sha if SHA_RE.match(gh_sha) else lerp_sha,
-        "mac": "main",
-        "hyprlerp": "main",
-        "quicklerp": "main",
-        "greetlerp": "main",
+        "mac": branches.get("mac", "main"),
+        "hyprlerp": branches.get("hyprlerp", "main"),
+        "quicklerp": branches.get("quicklerp", "main"),
+        "greetlerp": branches.get("greetlerp", "main"),
+        lerpkit_repo: branches.get(lerpkit_repo, "main"),
     }
+    for app in app_repos:
+        refs[app] = branches.get(app, "main")
 
     lock_path = os.path.join(args.lerp_dir, "channels", "stable.lock")
     if channel == "stable" and os.path.isfile(lock_path):
         with open(lock_path, "rb") as fh:
             lock = tomllib.load(fh)
         if lock.get("lerp_release") == tag or not ref_full.startswith("refs/tags/"):
-            c = lock.get("repos", {}).get("mac", {}).get("commit", "")
-            if SHA_RE.match(c):
-                refs["mac"] = c
+            for name in ("mac", lerpkit_repo, *app_repos):
+                c = lock.get("repos", {}).get(name, {}).get("commit", "")
+                if SHA_RE.match(c):
+                    refs[name] = c
             for name in ("hyprlerp", "quicklerp", "greetlerp"):
                 c = lock.get("packages", {}).get(name, {}).get("commit", "")
                 if SHA_RE.match(c):
@@ -316,14 +339,22 @@ def resolve_release(args: argparse.Namespace) -> dict[str, str]:
 
     org_url = os.environ.get("LERP_ORG_URL", "https://github.com/thelerp")
     commits: dict[str, str] = {"lerp": refs["lerp"]}
-    for name in ("mac", "hyprlerp", "quicklerp", "greetlerp"):
+    for name in ("mac", "hyprlerp", "quicklerp", "greetlerp", lerpkit_repo):
         commits[name] = ls_remote_commit(org_url, name, refs[name])
+    for app in app_repos:
+        commits[app] = ls_remote_commit(
+            org_url,
+            app,
+            refs[app],
+            optional=app in optional_apps,
+        )
 
     hashes = compute_input_hashes(
         args.lerp_dir,
         commits,
         version,
         os.environ.get("MINISIGN_PUBKEY", ""),
+        app_repos=app_repos,
     )
 
     gh_repo = os.environ.get("GITHUB_REPOSITORY", "thelerp/lerp")
@@ -349,6 +380,8 @@ def resolve_release(args: argparse.Namespace) -> dict[str, str]:
         "hyprlerp_ref": commits["hyprlerp"],
         "quicklerp_ref": commits["quicklerp"],
         "greetlerp_ref": commits["greetlerp"],
+        "lerpkit_ref": commits[lerpkit_repo],
+        **{f"{app.replace('-', '_')}_ref": commits[app] for app in app_repos},
         "runtime_input_hash": hashes["runtime"],
         "assets_input_hash": hashes["assets"],
         "installer_input_hash": hashes["installer"],

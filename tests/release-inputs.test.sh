@@ -14,10 +14,11 @@ fail() {
 tmp=$(mktemp -d "${TMPDIR:-/tmp}/lerp-release-inputs.XXXXXX")
 trap 'rm -rf "$tmp"' EXIT
 
-# Create 4 tiny local bare/non-bare sibling repos for LERP_ORG_URL=file://...
+# Create tiny local sibling repos for LERP_ORG_URL=file://...
+# (intentionally omit optional lerp-media / lerp-sysmon first to test graceful optional handling)
 org="$tmp/org"
 mkdir -p "$org"
-for repo in mac hyprlerp quicklerp greetlerp; do
+for repo in mac hyprlerp quicklerp greetlerp lerpkit settings files capture photos calculator editor archive; do
     git init -q --initial-branch=main "$org/$repo.git"
     git -C "$org/$repo.git" config user.email "test@example.com"
     git -C "$org/$repo.git" config user.name "Test"
@@ -124,6 +125,20 @@ grep -q '^reuse_runtime=false$' "$out_hypr" || fail "hyprlerp edit must invalida
 grep -q '^reuse_assets=true$' "$out_hypr" || fail "hyprlerp edit should still reuse assets"
 grep -q '^reuse_installer=true$' "$out_hypr" || fail "hyprlerp edit should still reuse installer"
 grep -q '^run_verify_native=true$' "$out_hypr" || fail "hyprlerp edit must run verify-native"
+
+# 5b. Advancing lerpkit or a native app repo invalidates runtime while keeping assets + installer reused
+printf 'lerpkit v2\n' >"$org/lerpkit.git/README.md"
+git -C "$org/lerpkit.git" add README.md
+git -C "$org/lerpkit.git" commit -qm "update lerpkit"
+
+out_lk="$tmp/out_lk.txt"
+LERP_ORG_URL="file://$org" \
+NIGHTLY_RELEASE_BASE="$prev" \
+    python3 "$SCRIPT" --lerp-dir "$ROOT" --channel nightly --version nightly --github-output "$out_lk"
+grep -q '^reuse_runtime=false$' "$out_lk" || fail "lerpkit edit must invalidate runtime"
+grep -q '^reuse_assets=true$' "$out_lk" || fail "lerpkit edit should still reuse assets"
+grep -q '^reuse_installer=true$' "$out_lk" || fail "lerpkit edit should still reuse installer"
+grep -q '^lerp_media_ref=$' "$out_lk" || fail "missing optional lerp-media should resolve to empty ref"
 
 # 6. Mismatched SHA256SUMS fails closed (never reuses unverified digest)
 printf '%s  lerp-runtime-x86_64.tar.zst\n' "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd" >"$prev/SHA256SUMS"

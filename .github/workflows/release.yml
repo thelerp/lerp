@@ -78,6 +78,16 @@ jobs:
       hyprlerp_ref: ${{ steps.meta.outputs.hyprlerp_ref }}
       quicklerp_ref: ${{ steps.meta.outputs.quicklerp_ref }}
       greetlerp_ref: ${{ steps.meta.outputs.greetlerp_ref }}
+      lerpkit_ref: ${{ steps.meta.outputs.lerpkit_ref }}
+      settings_ref: ${{ steps.meta.outputs.settings_ref }}
+      files_ref: ${{ steps.meta.outputs.files_ref }}
+      capture_ref: ${{ steps.meta.outputs.capture_ref }}
+      photos_ref: ${{ steps.meta.outputs.photos_ref }}
+      calculator_ref: ${{ steps.meta.outputs.calculator_ref }}
+      editor_ref: ${{ steps.meta.outputs.editor_ref }}
+      archive_ref: ${{ steps.meta.outputs.archive_ref }}
+      lerp_media_ref: ${{ steps.meta.outputs.lerp_media_ref }}
+      lerp_sysmon_ref: ${{ steps.meta.outputs.lerp_sysmon_ref }}
       runtime_input_hash: ${{ steps.meta.outputs.runtime_input_hash }}
       assets_input_hash: ${{ steps.meta.outputs.assets_input_hash }}
       installer_input_hash: ${{ steps.meta.outputs.installer_input_hash }}
@@ -130,6 +140,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: thelerp/lerpkit
+          ref: ${{ needs.resolve-meta.outputs.lerpkit_ref }}
           path: src/lerpkit
           persist-credentials: false
       - name: Verify protocol XML wire sync (hyprlerp <-> lerpkit)
@@ -327,6 +338,76 @@ jobs:
           ref: ${{ needs.resolve-meta.outputs.greetlerp_ref }}
           path: src/greetlerp
           persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        if: steps.reuse_rt.outputs.ok != 'true'
+        with:
+          repository: thelerp/lerpkit
+          ref: ${{ needs.resolve-meta.outputs.lerpkit_ref }}
+          path: src/lerpkit
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        if: steps.reuse_rt.outputs.ok != 'true'
+        with:
+          repository: thelerp/settings
+          ref: ${{ needs.resolve-meta.outputs.settings_ref }}
+          path: src/settings
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        if: steps.reuse_rt.outputs.ok != 'true'
+        with:
+          repository: thelerp/files
+          ref: ${{ needs.resolve-meta.outputs.files_ref }}
+          path: src/files
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        if: steps.reuse_rt.outputs.ok != 'true'
+        with:
+          repository: thelerp/capture
+          ref: ${{ needs.resolve-meta.outputs.capture_ref }}
+          path: src/capture
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        if: steps.reuse_rt.outputs.ok != 'true'
+        with:
+          repository: thelerp/photos
+          ref: ${{ needs.resolve-meta.outputs.photos_ref }}
+          path: src/photos
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        if: steps.reuse_rt.outputs.ok != 'true'
+        with:
+          repository: thelerp/calculator
+          ref: ${{ needs.resolve-meta.outputs.calculator_ref }}
+          path: src/calculator
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        if: steps.reuse_rt.outputs.ok != 'true'
+        with:
+          repository: thelerp/editor
+          ref: ${{ needs.resolve-meta.outputs.editor_ref }}
+          path: src/editor
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        if: steps.reuse_rt.outputs.ok != 'true'
+        with:
+          repository: thelerp/archive
+          ref: ${{ needs.resolve-meta.outputs.archive_ref }}
+          path: src/archive
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        if: steps.reuse_rt.outputs.ok != 'true' && needs.resolve-meta.outputs.lerp_media_ref != ''
+        with:
+          repository: thelerp/lerp-media
+          ref: ${{ needs.resolve-meta.outputs.lerp_media_ref }}
+          path: src/lerp-media
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        if: steps.reuse_rt.outputs.ok != 'true' && needs.resolve-meta.outputs.lerp_sysmon_ref != ''
+        with:
+          repository: thelerp/lerp-sysmon
+          ref: ${{ needs.resolve-meta.outputs.lerp_sysmon_ref }}
+          path: src/lerp-sysmon
+          persist-credentials: false
       - name: Set up Docker Buildx
         if: steps.reuse_rt.outputs.ok != 'true'
         uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4
@@ -481,21 +562,42 @@ jobs:
           HYPRLERP_SHA: ${{ needs.resolve-meta.outputs.hyprlerp_ref }}
           QUICKLERP_SHA: ${{ needs.resolve-meta.outputs.quicklerp_ref }}
           GREETLERP_SHA: ${{ needs.resolve-meta.outputs.greetlerp_ref }}
+          LERPKIT_SHA: ${{ needs.resolve-meta.outputs.lerpkit_ref }}
+          SETTINGS_SHA: ${{ needs.resolve-meta.outputs.settings_ref }}
+          FILES_SHA: ${{ needs.resolve-meta.outputs.files_ref }}
+          CAPTURE_SHA: ${{ needs.resolve-meta.outputs.capture_ref }}
+          PHOTOS_SHA: ${{ needs.resolve-meta.outputs.photos_ref }}
+          CALCULATOR_SHA: ${{ needs.resolve-meta.outputs.calculator_ref }}
+          EDITOR_SHA: ${{ needs.resolve-meta.outputs.editor_ref }}
+          ARCHIVE_SHA: ${{ needs.resolve-meta.outputs.archive_ref }}
+          LERP_MEDIA_SHA: ${{ needs.resolve-meta.outputs.lerp_media_ref }}
+          LERP_SYSMON_SHA: ${{ needs.resolve-meta.outputs.lerp_sysmon_ref }}
         run: |
-          {
-            printf 'lerp=%.7s\n' "$LERP_SHA"
-            printf 'mac=%.7s\n' "$MAC_SHA"
-            printf 'hyprlerp=%.7s\n' "$HYPRLERP_SHA"
-            printf 'quicklerp=%.7s\n' "$QUICKLERP_SHA"
-            printf 'greetlerp=%.7s\n' "$GREETLERP_SHA"
-          } | tee out/VERSIONS.txt
-          {
-            printf 'lerp=%s\n' "$LERP_SHA"
-            printf 'mac=%s\n' "$MAC_SHA"
-            printf 'hyprlerp=%s\n' "$HYPRLERP_SHA"
-            printf 'quicklerp=%s\n' "$QUICKLERP_SHA"
-            printf 'greetlerp=%s\n' "$GREETLERP_SHA"
-          } > out/VERSIONS_FULL.txt
+          : > out/VERSIONS.txt
+          : > out/VERSIONS_FULL.txt
+          for pair in \
+            "lerp:$LERP_SHA" \
+            "mac:$MAC_SHA" \
+            "hyprlerp:$HYPRLERP_SHA" \
+            "quicklerp:$QUICKLERP_SHA" \
+            "greetlerp:$GREETLERP_SHA" \
+            "lerpkit:$LERPKIT_SHA" \
+            "settings:$SETTINGS_SHA" \
+            "files:$FILES_SHA" \
+            "capture:$CAPTURE_SHA" \
+            "photos:$PHOTOS_SHA" \
+            "calculator:$CALCULATOR_SHA" \
+            "editor:$EDITOR_SHA" \
+            "archive:$ARCHIVE_SHA" \
+            "lerp-media:$LERP_MEDIA_SHA" \
+            "lerp-sysmon:$LERP_SYSMON_SHA"; do
+            name="${pair%%:*}"
+            sha="${pair#*:}"
+            [ -n "$sha" ] || continue
+            printf '%s=%.7s\n' "$name" "$sha" >> out/VERSIONS.txt
+            printf '%s=%s\n' "$name" "$sha" >> out/VERSIONS_FULL.txt
+          done
+          cat out/VERSIONS.txt
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: bundles

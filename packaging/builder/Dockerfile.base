@@ -30,10 +30,15 @@ RUN echo 'Acquire::ForceIPv4 "true";' > /etc/apt/apt.conf.d/99force-ipv4 \
         libmuparser-dev libcli11-dev libjemalloc-dev libpugixml-dev libinih-dev \
         libcanberra-dev liblcms2-dev libevdev-dev libmtdev-dev libwacom-dev \
         libmagic-dev libzip-dev libjxl-dev librsvg2-dev libwebp-dev \
-        libjpeg-turbo8-dev libpng-dev libreadline-dev uuid-dev \
+        libjpeg-turbo8-dev libpng-dev libreadline-dev uuid-dev zlib1g-dev \
         libexpat1-dev libxml2-dev libffi-dev libre2-dev libabsl-dev \
         libfontconfig1-dev libfreetype-dev libharfbuzz-dev libfribidi-dev \
         libdav1d-dev liblz4-dev \
+        # Native C++23 LerpKit apps & core dependencies
+        libarchive-dev libmpv-dev libavformat-dev libavcodec-dev \
+        libswscale-dev libavutil-dev liblzma-dev libcurl4-openssl-dev \
+        libacl1-dev libqalculate-dev libexiv2-dev libpulse-dev \
+        libseccomp-dev libssl-dev perl \
         # Useful for Qt6 / Quickshell runtime headers
         libxkbfile-dev libxi-dev libxtst-dev \
         golang-go \
