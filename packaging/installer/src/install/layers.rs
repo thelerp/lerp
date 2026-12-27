@@ -13,9 +13,43 @@ use crate::ledger::{
     sha256_bytes, sha256_file, utc_timestamp_compact, validate_version, ConfigMode, InstalledFile,
 };
 use crate::session::install_user_portal_wiring;
+use std::collections::HashSet;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::Command;
+
+pub(super) const RUNTIME_BIN_LINKS: &[&str] = &[
+    // Core compositor & runtime tools
+    "Hyprland",
+    "start-hyprland",
+    "hyprctl",
+    "qs",
+    "quickshell",
+    // Shell, daemons, pool & worker binaries
+    "lerp-shell",
+    "lerp-shell-ctl",
+    "lerp-lock",
+    "lerp-settingsd",
+    "lerp-config-ctl",
+    "lerp-portal",
+    "lerp-dialog-fallback",
+    "lerp-dev",
+    "lerpkit-pool",
+    "lerpkit-worker",
+    "lerpkit-launch",
+    "lerp-thumb-worker",
+    // Desktop apps
+    "lerp-settings",
+    "lerp-files",
+    "lerp-chooser",
+    "lerp-capture",
+    "lerp-view",
+    "lerp-calc",
+    "lerp-edit",
+    "lerp-archive",
+    "lerp-media",
+    "lerp-sysmon",
+];
 
 #[allow(clippy::too_many_arguments)]
 pub(super) fn resolve_release_inputs(
@@ -118,13 +152,107 @@ fn init_abi_shims(runtime_dir: &Path) -> Result<(), String> {
     Ok(())
 }
 
+pub(super) fn prune_symlinks_in_dir<F>(
+    dir: &Path,
+    mut should_remove: F,
+    mut installed_files: Option<&mut Vec<InstalledFile>>,
+) -> bool
+where
+    F: FnMut(&Path, &Path) -> bool,
+{
+    let mut removed_any = false;
+    let Ok(entries) = fs::read_dir(dir) else {
+        return false;
+    };
+    for entry in entries.flatten() {
+        let dest = entry.path();
+        if !entry.file_type().is_ok_and(|t| t.is_symlink()) {
+            continue;
+        }
+        let Ok(target) = fs::read_link(&dest) else {
+            continue;
+        };
+        if should_remove(&dest, &target) {
+            let _ = fs::remove_file(&dest);
+            if let Some(files) = installed_files.as_deref_mut() {
+                files.retain(|f| f.path != dest);
+            }
+            removed_any = true;
+        }
+    }
+    removed_any
+}
+
+fn prune_stale_symlinks_in_dir(
+    dir: &Path,
+    target_prefix: &Path,
+    required_ext: Option<&str>,
+    installed_files: &mut Vec<InstalledFile>,
+) -> bool {
+    prune_symlinks_in_dir(
+        dir,
+        |dest, target| {
+            required_ext.is_none_or(|ext| dest.extension().and_then(|e| e.to_str()) == Some(ext))
+                && target.starts_with(target_prefix)
+                && !dest.is_file()
+        },
+        Some(installed_files),
+    )
+}
+
+fn wire_share_symlinks(
+    src_dir: &Path,
+    dest_dir: &Path,
+    ext: &str,
+    installed_files: &mut Vec<InstalledFile>,
+) -> Result<bool, String> {
+    let mut changed = false;
+    if src_dir.is_dir() {
+        fs::create_dir_all(dest_dir)
+            .map_err(|e| format!("failed to create {}: {e}", dest_dir.display()))?;
+        let entries = fs::read_dir(src_dir)
+            .map_err(|e| format!("failed to read {}: {e}", src_dir.display()))?;
+        for entry in entries {
+            let entry = entry.map_err(|e| e.to_string())?;
+            let src = entry.path();
+            if src.extension().and_then(|e| e.to_str()) != Some(ext) || !src.is_file() {
+                continue;
+            }
+            let dest = dest_dir.join(entry.file_name());
+            if is_non_symlink_dir(&dest) {
+                eprintln!(
+                    "Warning: {} is a directory; skipping symlink",
+                    dest.display()
+                );
+                continue;
+            }
+            if is_non_symlink_existing(&dest) && !installed_files.iter().any(|f| f.path == dest) {
+                eprintln!(
+                    "Warning: {} already exists and is not managed by Lerp; skipping symlink",
+                    dest.display()
+                );
+                continue;
+            }
+            atomic_symlink(&src, &dest)?;
+            record_installed_symlink(installed_files, dest, &src);
+            changed = true;
+        }
+    }
+    if prune_stale_symlinks_in_dir(dest_dir, src_dir, Some(ext), installed_files) {
+        changed = true;
+    }
+    Ok(changed)
+}
+
 pub(super) fn wire_runtime_links(
-    prefix: &Path,
-    data_home: &Path,
+    paths: &InstallPaths,
     elevated_prefix: bool,
     elevator: &PrivilegeElevator,
     installed_files: &mut Vec<InstalledFile>,
 ) -> Result<(), String> {
+    let prefix = &paths.prefix;
+    let data_home = &paths.data_home;
+
     let share_link = prefix.join("share");
     if !is_non_symlink_dir(&share_link) {
         let share_target = Path::new("current/share");
@@ -171,6 +299,56 @@ pub(super) fn wire_runtime_links(
             record_installed_symlink(installed_files, dest, &src);
         }
     }
+
+    // Wire LerpKit runtime and compositor binaries into ~/.local/bin.
+    let bin_src_dir = prefix.join("current/bin");
+    if bin_src_dir.is_dir() {
+        let mut created_local_bin = false;
+        for name in RUNTIME_BIN_LINKS {
+            let src = bin_src_dir.join(name);
+            if !src.is_file() {
+                continue;
+            }
+            if !created_local_bin {
+                fs::create_dir_all(&paths.local_bin_dir).map_err(|e| {
+                    format!("failed to create {}: {e}", paths.local_bin_dir.display())
+                })?;
+                created_local_bin = true;
+            }
+            let dest = paths.local_bin_dir.join(name);
+            if is_non_symlink_dir(&dest) {
+                eprintln!(
+                    "Warning: {} is a directory; skipping runtime binary symlink",
+                    dest.display()
+                );
+                continue;
+            }
+            atomic_symlink(&src, &dest)?;
+            record_installed_symlink(installed_files, dest, &src);
+        }
+    }
+    prune_stale_symlinks_in_dir(&paths.local_bin_dir, &bin_src_dir, None, installed_files);
+
+    // Wire user systemd units (e.g. lerpkit-pool.service) from <prefix>/current/share/systemd/user/.
+    let systemd_src_dir = prefix.join("current/share/systemd/user");
+    let systemd_dest_dir = paths.config_home.join("systemd/user");
+    let systemd_changed = wire_share_symlinks(
+        &systemd_src_dir,
+        &systemd_dest_dir,
+        "service",
+        installed_files,
+    )?;
+    if systemd_changed && paths.run_systemctl {
+        let _ = Command::new("systemctl")
+            .args(["--user", "daemon-reload"])
+            .output();
+    }
+
+    // Wire .desktop entries from <prefix>/current/share/applications/.
+    let apps_src_dir = prefix.join("current/share/applications");
+    let apps_dest_dir = data_home.join("applications");
+    let _ = wire_share_symlinks(&apps_src_dir, &apps_dest_dir, "desktop", installed_files)?;
+
     Ok(())
 }
 
@@ -180,7 +358,6 @@ pub(super) fn deploy_runtime_layer(
     version: &str,
     elevated_prefix: bool,
     elevator: &PrivilegeElevator,
-    installed_files: &mut Vec<InstalledFile>,
 ) -> Result<(), String> {
     validate_version(version)?;
     let rel_runtime = PathBuf::from("releases").join(version).join("runtime");
@@ -192,14 +369,7 @@ pub(super) fn deploy_runtime_layer(
         elevated_prefix,
         elevator,
     )?;
-    flip_current_symlink_with_elevation(&paths.prefix, &rel_runtime, elevated_prefix, elevator)?;
-    wire_runtime_links(
-        &paths.prefix,
-        &paths.data_home,
-        elevated_prefix,
-        elevator,
-        installed_files,
-    )
+    flip_current_symlink_with_elevation(&paths.prefix, &rel_runtime, elevated_prefix, elevator)
 }
 
 pub(super) fn wire_desktop_links(
@@ -208,6 +378,7 @@ pub(super) fn wire_desktop_links(
     installed_files: &mut Vec<InstalledFile>,
 ) -> Result<(), String> {
     let bin_src = dt_dest.join("bin");
+    let mut linked_desktop_bins = HashSet::new();
     if bin_src.is_dir() {
         fs::create_dir_all(&paths.local_bin_dir)
             .map_err(|e| format!("failed to create {}: {e}", paths.local_bin_dir.display()))?;
@@ -227,10 +398,23 @@ pub(super) fn wire_desktop_links(
                     continue;
                 }
                 atomic_symlink(&src, &dest)?;
-                record_installed_symlink(installed_files, dest, &src);
+                record_installed_symlink(installed_files, dest.clone(), &src);
+                linked_desktop_bins.insert(dest);
             }
         }
     }
+
+    // Prune stale desktop helper symlinks from older releases under <prefix>/releases/*/desktop/bin/.
+    let releases_root = paths.prefix.join("releases");
+    prune_symlinks_in_dir(
+        &paths.local_bin_dir,
+        |dest, target| {
+            !linked_desktop_bins.contains(dest)
+                && target.starts_with(&releases_root)
+                && target.to_string_lossy().contains("/desktop/bin/")
+        },
+        Some(installed_files),
+    );
 
     let qs_dir = paths.config_home.join("quickshell");
     let mac_dir = qs_dir.join("Mac");
@@ -261,10 +445,15 @@ pub(super) fn wire_desktop_links(
 }
 
 pub(super) fn seed_default_wallpapers(dt_dest: &Path, wallpapers_dir: &Path) -> Result<(), String> {
-    let src_dir = dt_dest.join("config/quickshell/Mac/assets/wallpapers");
-    if !src_dir.is_dir() {
+    let primary = dt_dest.join("share/lerp/wallpapers");
+    let legacy = dt_dest.join("config/quickshell/Mac/assets/wallpapers");
+    let src_dir = if primary.is_dir() {
+        primary
+    } else if legacy.is_dir() {
+        legacy
+    } else {
         return Ok(());
-    }
+    };
     fs::create_dir_all(wallpapers_dir)
         .map_err(|e| format!("failed to create {}: {e}", wallpapers_dir.display()))?;
     let entries =

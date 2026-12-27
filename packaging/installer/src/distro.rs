@@ -85,6 +85,7 @@ pub struct CapabilityProbe {
     pub description: String,
     pub satisfied: bool,
     pub missing_cmds: Vec<String>,
+    pub missing_paths: Vec<String>,
     pub missing_libs: Vec<String>,
     pub missing_portals: Vec<String>,
     pub missing_python_modules: Vec<String>,
@@ -245,6 +246,13 @@ pub fn probe_system(catalog: &PackagesCatalog) -> Result<ProbeReport, String> {
             missing_cmds.push(cap.probe_any_cmds.join("|"));
         }
 
+        let mut missing_paths = Vec::new();
+        if !cap.probe_any_paths.is_empty()
+            && !cap.probe_any_paths.iter().any(|p| Path::new(p).exists())
+        {
+            missing_paths.push(cap.probe_any_paths.join("|"));
+        }
+
         let mut missing_libs = Vec::new();
         for lib in &cap.probe_libs {
             if !lib_exists(lib, &ld_cache) {
@@ -274,6 +282,7 @@ pub fn probe_system(catalog: &PackagesCatalog) -> Result<ProbeReport, String> {
         }
 
         let satisfied = missing_cmds.is_empty()
+            && missing_paths.is_empty()
             && missing_libs.is_empty()
             && missing_portals.is_empty()
             && missing_python_modules.is_empty()
@@ -290,6 +299,7 @@ pub fn probe_system(catalog: &PackagesCatalog) -> Result<ProbeReport, String> {
             description: cap.description.clone(),
             satisfied,
             missing_cmds,
+            missing_paths,
             missing_libs,
             missing_portals,
             missing_python_modules,
@@ -468,9 +478,22 @@ pub fn detect_privilege_elevator() -> PrivilegeElevator {
     if proc_uids().is_some_and(|(_, eff)| eff == 0) {
         return PrivilegeElevator::Root;
     }
-    for tool in ["sudo", "doas", "pkexec"] {
-        if find_cmd_in_path(tool).is_some() {
-            return PrivilegeElevator::Tool(tool.to_string());
+    let prefer_pkexec = env::var("LERP_UP_PREFER_PKEXEC").is_ok_and(|v| v == "1");
+    select_privilege_elevator(prefer_pkexec, |tool| find_cmd_in_path(tool).is_some())
+}
+
+fn select_privilege_elevator<F>(prefer_pkexec: bool, mut has_tool: F) -> PrivilegeElevator
+where
+    F: FnMut(&str) -> bool,
+{
+    let order: &[&str] = if prefer_pkexec {
+        &["pkexec", "sudo", "doas"]
+    } else {
+        &["sudo", "doas", "pkexec"]
+    };
+    for tool in order {
+        if has_tool(tool) {
+            return PrivilegeElevator::Tool((*tool).to_string());
         }
     }
     PrivilegeElevator::None
@@ -783,6 +806,7 @@ impl ProbeReport {
             let status = if cap.satisfied { "OK  " } else { "MISS" };
             let mut missing = Vec::new();
             missing.extend(cap.missing_cmds.iter().map(|s| format!("cmd:{s}")));
+            missing.extend(cap.missing_paths.iter().map(|s| format!("path:{s}")));
             missing.extend(cap.missing_libs.iter().map(|s| format!("lib:{s}")));
             missing.extend(cap.missing_portals.iter().map(|s| format!("portal:{s}")));
             missing.extend(cap.missing_python_modules.iter().map(|s| format!("py:{s}")));
@@ -1003,5 +1027,29 @@ ID_LIKE="debian"
             assert!(!is_valid_version_id(bad), "should reject {bad:?}");
             assert!(validated_version_id(Some(bad)).is_err());
         }
+    }
+
+    #[test]
+    fn privilege_elevator_prefers_pkexec_when_requested() {
+        let all_present = |tool: &str| matches!(tool, "sudo" | "doas" | "pkexec");
+        assert_eq!(
+            select_privilege_elevator(false, all_present),
+            PrivilegeElevator::Tool("sudo".to_string())
+        );
+        assert_eq!(
+            select_privilege_elevator(true, all_present),
+            PrivilegeElevator::Tool("pkexec".to_string())
+        );
+
+        let no_pkexec = |tool: &str| matches!(tool, "sudo" | "doas");
+        assert_eq!(
+            select_privilege_elevator(true, no_pkexec),
+            PrivilegeElevator::Tool("sudo".to_string())
+        );
+
+        assert_eq!(
+            select_privilege_elevator(true, |_| false),
+            PrivilegeElevator::None
+        );
     }
 }

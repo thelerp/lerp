@@ -21,12 +21,12 @@ use crate::session::{
     ensure_gsr_kms_cap, install_pam_config, install_session_script, install_wayland_desktop_entry,
     run_restorecon, run_restorecon_paths, GSR_KMS_SERVER_PATH,
 };
-use greeter::install_bundled_greeter;
+use greeter::{install_bundled_greeter, DEFAULT_GREETER_FONTS_DIR};
 use host_pkgs::{compute_missing_packages, install_missing_packages};
 use layers::{
     deploy_assets_layer, deploy_desktop_layer, deploy_runtime_layer, install_apple_emoji,
     persist_self_binary, record_installed_file, record_user_portal_files, refresh_fontconfig_cache,
-    resolve_release_inputs, seed_vm_shell_defaults,
+    resolve_release_inputs, seed_vm_shell_defaults, wire_runtime_links,
 };
 use std::path::PathBuf;
 use ui::{can_prompt_interactive, confirm_optional, confirm_or_abort, print_install_plan};
@@ -43,6 +43,7 @@ pub struct InstallPaths {
     pub etc_pam_dir: PathBuf,
     pub sys_bin_dir: PathBuf,
     pub sys_sessions_dir: PathBuf,
+    pub greeter_fonts_dir: PathBuf,
     pub gsr_kms_server_path: Option<PathBuf>,
     pub usr_read_only_override: Option<bool>,
     pub run_fc_cache: bool,
@@ -65,6 +66,7 @@ impl InstallPaths {
             etc_pam_dir: PathBuf::from("/etc/pam.d"),
             sys_bin_dir: PathBuf::from("/usr/local/bin"),
             sys_sessions_dir: PathBuf::from("/usr/share/wayland-sessions"),
+            greeter_fonts_dir: PathBuf::from(DEFAULT_GREETER_FONTS_DIR),
             gsr_kms_server_path: Some(PathBuf::from(GSR_KMS_SERVER_PATH)),
             usr_read_only_override: None,
             run_fc_cache: true,
@@ -87,6 +89,7 @@ impl InstallPaths {
             etc_pam_dir: root.join("etc/pam.d"),
             sys_bin_dir: root.join("usr/local/bin"),
             sys_sessions_dir: root.join("usr/share/wayland-sessions"),
+            greeter_fonts_dir: root.join("usr/local/share/fonts/lerp-greeter"),
             gsr_kms_server_path: None,
             usr_read_only_override: Some(false),
             run_fc_cache: false,
@@ -467,6 +470,7 @@ pub fn run_install_with_context(
         Ok(elev)
     };
 
+    let mut runtime_deployed = false;
     if let Some((rt_path, expected_sha)) = inputs.runtime {
         let actual_sha = verify_sha256(&rt_path, expected_sha.as_deref())?;
         let elevated_prefix = need_prefix()?;
@@ -476,9 +480,9 @@ pub fn run_install_with_context(
             &version,
             elevated_prefix,
             &probe.privilege_elevator,
-            &mut ledger.installed_files,
         )?;
         ledger.runtime_sha256 = Some(actual_sha);
+        runtime_deployed = true;
         save_checkpoint(&mut ledger)?;
     }
 
@@ -495,6 +499,17 @@ pub fn run_install_with_context(
             &mut ledger.installed_files,
         )?;
         ledger.desktop_sha256 = Some(actual_sha);
+        save_checkpoint(&mut ledger)?;
+    }
+
+    if runtime_deployed {
+        let elevated_prefix = need_prefix()?;
+        wire_runtime_links(
+            paths,
+            elevated_prefix,
+            &probe.privilege_elevator,
+            &mut ledger.installed_files,
+        )?;
         save_checkpoint(&mut ledger)?;
     }
 
@@ -608,11 +623,6 @@ pub fn run_install_with_context(
         .join("releases")
         .join(&version)
         .join("desktop/share/lerp/greeter/scripts/install.sh");
-    let greeter_theme = paths
-        .prefix
-        .join("releases")
-        .join(&version)
-        .join("desktop/config/quickshell/LerpGreeter");
     if !opts.user_only
         && !opts.skip_session
         && !paths.is_usr_read_only()
@@ -628,10 +638,8 @@ pub fn run_install_with_context(
         };
         if want_greeter {
             install_bundled_greeter(
-                &paths.prefix,
-                &paths.sys_bin_dir,
+                paths,
                 &greeter_script,
-                &greeter_theme,
                 distro_spec,
                 opts.skip_packages,
                 &probe.privilege_elevator,
@@ -642,15 +650,10 @@ pub fn run_install_with_context(
                 SelinuxMode::Enforcing | SelinuxMode::Permissive
             ) {
                 run_restorecon_paths(
-                    &[
-                        PathBuf::from("/usr/share/lerp-greeter"),
-                        PathBuf::from("/etc/greetd"),
-                        PathBuf::from("/var/lib/lerp-greeter"),
-                        PathBuf::from("/var/cache/lerp-greeter"),
-                        paths.sys_bin_dir.join("lerp-greeter-session"),
-                        paths.sys_bin_dir.join("lerp-greeter-run"),
-                        paths.sys_bin_dir.join("lerp-greeter-sync"),
-                    ],
+                    &greeter::greeter_restorecon_paths(
+                        &paths.sys_bin_dir,
+                        &paths.greeter_fonts_dir,
+                    ),
                     &probe.privilege_elevator,
                 );
             }

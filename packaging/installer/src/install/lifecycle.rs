@@ -1,7 +1,7 @@
 use super::greeter::{bundled_greetd_path, uninstall_bundled_greeter, update_bundled_greeter};
 use super::layers::{
     deploy_assets_layer, deploy_desktop_layer, deploy_runtime_layer, install_apple_emoji,
-    persist_self_binary, record_user_portal_files, refresh_fontconfig_cache,
+    persist_self_binary, prune_symlinks_in_dir, record_user_portal_files, refresh_fontconfig_cache,
     resolve_release_inputs, seed_vm_shell_defaults, sync_and_record_desktop_configs,
     wire_desktop_links, wire_runtime_links,
 };
@@ -222,6 +222,7 @@ pub fn run_update_with_context(
     let elevated_prefix = ensure_prefix_dir(&paths.prefix, old_ledger.user_only, elevator)?;
 
     let mut installed_files = old_ledger.installed_files;
+    let mut runtime_active = false;
 
     if reuse_runtime {
         if let Some(src_rt) = existing_runtime_dir {
@@ -241,24 +242,12 @@ pub fn run_update_with_context(
                 atomic_symlink_with_elevation(&src_rt, &new_rt_link, elevated_prefix, elevator)?;
             }
             flip_current_symlink_with_elevation(&paths.prefix, &rel_rt, elevated_prefix, elevator)?;
-            wire_runtime_links(
-                &paths.prefix,
-                &paths.data_home,
-                elevated_prefix,
-                elevator,
-                &mut installed_files,
-            )?;
+            runtime_active = true;
             println!("Reused existing runtime (SHA-256 match); skipped extraction.");
         }
     } else if let Some((rt_path, _)) = inputs.runtime {
-        deploy_runtime_layer(
-            &rt_path,
-            paths,
-            &new_version,
-            elevated_prefix,
-            elevator,
-            &mut installed_files,
-        )?;
+        deploy_runtime_layer(&rt_path, paths, &new_version, elevated_prefix, elevator)?;
+        runtime_active = true;
     }
 
     let mut new_desktop_sha = old_ledger.desktop_sha256.clone();
@@ -276,6 +265,10 @@ pub fn run_update_with_context(
             &mut installed_files,
         )?;
         new_desktop_sha = Some(actual_sha);
+    }
+
+    if runtime_active {
+        wire_runtime_links(paths, elevated_prefix, elevator, &mut installed_files)?;
     }
 
     let mut new_assets_sha = old_ledger.assets_sha256.clone();
@@ -312,7 +305,7 @@ pub fn run_update_with_context(
     }
 
     if old_ledger.greeter_installed && !old_ledger.user_only && !paths.is_usr_read_only() {
-        update_bundled_greeter(&paths.prefix, &paths.sys_bin_dir, &new_version, elevator);
+        update_bundled_greeter(paths, &new_version, Some(&old_ledger.version), elevator);
     }
 
     record_user_portal_files(paths, &mut installed_files)?;
@@ -418,13 +411,6 @@ pub fn run_rollback_with_elevator(
     }
 
     let mut installed_files = ledger.installed_files;
-    wire_runtime_links(
-        &paths.prefix,
-        &paths.data_home,
-        elevated_prefix,
-        elevator,
-        &mut installed_files,
-    )?;
     if prev_desktop.is_dir() {
         sync_and_record_desktop_configs(
             &prev_desktop,
@@ -434,6 +420,10 @@ pub fn run_rollback_with_elevator(
             &mut installed_files,
         )?;
         wire_desktop_links(&prev_desktop, paths, &mut installed_files)?;
+    }
+    wire_runtime_links(paths, elevated_prefix, elevator, &mut installed_files)?;
+    if ledger.greeter_installed && !ledger.user_only && !paths.is_usr_read_only() {
+        update_bundled_greeter(paths, prev, Some(&ledger.version), elevator);
     }
 
     let rolled = InstallLedger {
@@ -491,9 +481,9 @@ pub fn run_uninstall_with_context(
     }
     if ledger.greeter_installed {
         uninstall_bundled_greeter(
-            &paths.prefix,
+            paths,
             &ledger.version,
-            paths.run_systemctl,
+            ledger.previous_version.as_deref(),
             had_bundled_greetd,
             elevator,
         );
@@ -516,9 +506,20 @@ pub fn run_uninstall_with_context(
     }
 
     for f in &ledger.installed_files {
-        if fs::symlink_metadata(&f.path).is_ok() {
+        if let Some(recorded_target) = f.sha256.strip_prefix("symlink:") {
+            if is_owned_installed_symlink(&f.path, recorded_target, &paths.prefix) {
+                remove_path_with_elevation(&f.path, elevator)?;
+            }
+        } else if fs::symlink_metadata(&f.path).is_ok() {
             remove_path_with_elevation(&f.path, elevator)?;
         }
+    }
+    for dir in [
+        paths.local_bin_dir.clone(),
+        paths.config_home.join("systemd/user"),
+        paths.data_home.join("applications"),
+    ] {
+        prune_symlinks_in_dir(&dir, |_, target| target.starts_with(&paths.prefix), None);
     }
 
     restore_ledger_backup(&ledger, paths)?;
@@ -557,9 +558,19 @@ pub fn run_uninstall_with_context(
     Ok(())
 }
 
+fn is_owned_installed_symlink(path: &Path, recorded_target: &str, prefix: &Path) -> bool {
+    match fs::read_link(path) {
+        Ok(actual) => actual == Path::new(recorded_target) || actual.starts_with(prefix),
+        Err(_) => false,
+    }
+}
+
 pub(super) fn cleanup_user_systemd_units(systemctl_bin: &str) {
     let _ = Command::new(systemctl_bin)
         .args(["--user", "stop", "lerp-portal-globalshortcuts.service"])
+        .output();
+    let _ = Command::new(systemctl_bin)
+        .args(["--user", "stop", "lerpkit-pool.service"])
         .output();
     let _ = Command::new(systemctl_bin)
         .args(["--user", "daemon-reload"])

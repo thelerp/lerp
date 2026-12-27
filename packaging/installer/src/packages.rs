@@ -108,6 +108,8 @@ pub struct Capability {
     #[serde(default)]
     pub probe_any_cmds: Vec<String>,
     #[serde(default)]
+    pub probe_any_paths: Vec<String>,
+    #[serde(default)]
     pub probe_libs: Vec<String>,
     #[serde(default)]
     pub probe_portals: Vec<String>,
@@ -260,6 +262,7 @@ mod tests {
             assert!(!cap.description.is_empty());
             let has_probe = !cap.probe_cmds.is_empty()
                 || !cap.probe_any_cmds.is_empty()
+                || !cap.probe_any_paths.is_empty()
                 || !cap.probe_libs.is_empty()
                 || !cap.probe_portals.is_empty()
                 || !cap.probe_python_modules.is_empty()
@@ -288,6 +291,51 @@ mod tests {
             "expected >= 2 recommended capabilities"
         );
         assert!(optional_count >= 2, "expected >= 2 optional capabilities");
+    }
+
+    #[test]
+    fn packages_toml_drops_legacy_gnome_apps_and_keeps_gvfs() {
+        let catalog = PackagesCatalog::load_embedded().expect("packages.toml must deserialize");
+        assert!(
+            !catalog
+                .capabilities
+                .iter()
+                .any(|c| c.id == "gnome-core-apps"),
+            "legacy gnome-core-apps capability must be removed"
+        );
+
+        let gvfs = catalog
+            .capabilities
+            .iter()
+            .find(|c| c.id == "gvfs")
+            .expect("gvfs capability must exist");
+        assert_eq!(gvfs.tier, Tier::Required);
+        assert!(
+            !gvfs.probe_any_paths.is_empty(),
+            "gvfs capability must define probe_any_paths"
+        );
+        for distro in TIER1_DISTROS {
+            assert_eq!(
+                gvfs.packages_for(distro),
+                &["gvfs".to_string()],
+                "gvfs capability must map to [\"gvfs\"] on {distro}"
+            );
+        }
+
+        for cap in &catalog.capabilities {
+            for distro in TIER1_DISTROS {
+                for pkg in cap.packages_for(distro) {
+                    assert!(
+                        !matches!(
+                            pkg.as_str(),
+                            "nautilus" | "gnome-text-editor" | "gnome-calculator"
+                        ),
+                        "legacy GNOME app '{pkg}' must not appear in packages.toml ({}/{distro})",
+                        cap.id
+                    );
+                }
+            }
+        }
     }
 
     #[test]

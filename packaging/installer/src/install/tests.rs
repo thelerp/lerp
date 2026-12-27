@@ -87,6 +87,7 @@ fn fake_probe(root: &Path) -> ProbeReport {
             description: "XWayland".to_string(),
             satisfied: true,
             missing_cmds: vec![],
+            missing_paths: vec![],
             missing_libs: vec![],
             missing_portals: vec![],
             missing_python_modules: vec![],
@@ -740,23 +741,23 @@ fn gpu_vendor_detection_and_vaapi_package_resolution_across_all_distros() {
 fn seed_default_wallpapers_copies_missing_and_preserves_existing() {
     let tmp = TempDir::new("lerp-test-wallpapers");
     let dt_dest = tmp.path().join("desktop");
-    let src_dir = dt_dest.join("config/quickshell/Mac/assets/wallpapers");
+    let src_dir = dt_dest.join("share/lerp/wallpapers");
     fs::create_dir_all(&src_dir).unwrap();
-    fs::write(src_dir.join("lerp-dark.svg"), b"dark-default").unwrap();
-    fs::write(src_dir.join("lerp-light.svg"), b"light-default").unwrap();
+    fs::write(src_dir.join("lerp-dark.jpg"), b"dark-default").unwrap();
+    fs::write(src_dir.join("lerp-light.jpg"), b"light-default").unwrap();
 
     let wp_dir = tmp.path().join("Pictures/Wallpapers");
     fs::create_dir_all(&wp_dir).unwrap();
-    fs::write(wp_dir.join("lerp-dark.svg"), b"user-custom").unwrap();
+    fs::write(wp_dir.join("lerp-dark.jpg"), b"user-custom").unwrap();
 
     seed_default_wallpapers(&dt_dest, &wp_dir).unwrap();
 
     assert_eq!(
-        fs::read(wp_dir.join("lerp-dark.svg")).unwrap(),
+        fs::read(wp_dir.join("lerp-dark.jpg")).unwrap(),
         b"user-custom"
     );
     assert_eq!(
-        fs::read(wp_dir.join("lerp-light.svg")).unwrap(),
+        fs::read(wp_dir.join("lerp-light.jpg")).unwrap(),
         b"light-default"
     );
 }
@@ -1585,7 +1586,6 @@ fn greeter_update_syncs_assets_and_uninstall_removes_current_before_greeter_scri
         &dt_tar_v1,
         &[
             ("config/hypr/hyprland.lua", "-- v1\n", 0o644),
-            ("config/quickshell/LerpGreeter/shell.qml", "// v1\n", 0o644),
             (
                 "share/lerp/greeter/scripts/install.sh",
                 &greeter_script_v1,
@@ -1633,7 +1633,6 @@ fn greeter_update_syncs_assets_and_uninstall_removes_current_before_greeter_scri
         &dt_tar_v2,
         &[
             ("config/hypr/hyprland.lua", "-- v2\n", 0o644),
-            ("config/quickshell/LerpGreeter/shell.qml", "// v2\n", 0o644),
             (
                 "share/lerp/greeter/scripts/install.sh",
                 &greeter_script_v2,
@@ -1665,9 +1664,11 @@ fn greeter_update_syncs_assets_and_uninstall_removes_current_before_greeter_scri
         .map(str::to_string)
         .collect();
     assert_eq!(lines.len(), 3, "unexpected greeter log lines: {lines:?}");
-    assert!(lines[0].starts_with("v1 args=--theme "));
-    assert!(lines[1].starts_with("v2 args=--theme "));
+    assert!(lines[0].starts_with("v1 args="));
+    assert!(!lines[0].contains("--theme"));
+    assert!(lines[1].starts_with("v2 args="));
     assert!(lines[1].contains("--no-enable"));
+    assert!(!lines[1].contains("--theme"));
     assert!(lines[1].contains(&format!("rt={}", prefix.join("current").display())));
     assert_eq!(
         lines[2],
@@ -1696,7 +1697,461 @@ fn greeter_update_syncs_assets_and_uninstall_removes_current_before_greeter_scri
         sys_lines,
         vec![
             "--user stop lerp-portal-globalshortcuts.service".to_string(),
+            "--user stop lerpkit-pool.service".to_string(),
             "--user daemon-reload".to_string(),
         ]
     );
+}
+
+#[test]
+fn runtime_links_systemd_desktop_entries_stale_pruning_and_uninstall() {
+    let tmp = TempDir::new("lerp-up-runtime-links");
+    let root = tmp.path();
+    let prefix = root.join("opt/lerp");
+    let paths = InstallPaths::for_test(root, prefix.clone());
+    let catalog = PackagesCatalog::load_embedded().unwrap();
+    let probe = fake_probe(root);
+
+    // Pre-existing user-owned custom .service and .desktop files must not be clobbered or uninstalled.
+    let user_service = paths.config_home.join("systemd/user/custom-user.service");
+    fs::create_dir_all(user_service.parent().unwrap()).unwrap();
+    fs::write(&user_service, "[Unit]\nDescription=User Service\n").unwrap();
+
+    let user_desktop = paths.data_home.join("applications/org.lerp.Files.desktop");
+    fs::create_dir_all(user_desktop.parent().unwrap()).unwrap();
+    fs::write(&user_desktop, "[Desktop Entry]\nName=My Custom Files\n").unwrap();
+
+    let v1_bins = [
+        "Hyprland",
+        "hyprctl",
+        "qs",
+        "lerp-shell",
+        "lerp-shell-ctl",
+        "lerp-settingsd",
+        "lerp-config-ctl",
+        "lerp-portal",
+        "lerp-dialog-fallback",
+        "lerp-dev",
+        "lerpkit-pool",
+        "lerpkit-worker",
+        "lerpkit-launch",
+        "lerp-thumb-worker",
+        "lerp-settings",
+        "lerp-files",
+        "lerp-chooser",
+        "lerp-capture",
+        "lerp-view",
+        "lerp-calc",
+        "lerp-edit",
+        "lerp-archive",
+        "lerp-media",
+        "lerp-sysmon",
+    ];
+    let mut rt_v1_entries: Vec<(String, &'static str, u32)> = v1_bins
+        .iter()
+        .map(|name| (format!("bin/{name}"), "#!/bin/sh\nexit 0\n", 0o755))
+        .collect();
+    rt_v1_entries.push((
+        "share/systemd/user/lerpkit-pool.service".to_string(),
+        "[Unit]\nDescription=LerpKit Pool\n",
+        0o644,
+    ));
+    rt_v1_entries.push((
+        "share/systemd/user/lerp-legacy.service".to_string(),
+        "[Unit]\nDescription=Legacy\n",
+        0o644,
+    ));
+    rt_v1_entries.push((
+        "share/applications/org.lerp.Settings.desktop".to_string(),
+        "[Desktop Entry]\nName=Lerp Settings (Runtime)\n",
+        0o644,
+    ));
+    rt_v1_entries.push((
+        "share/applications/org.lerp.Files.desktop".to_string(),
+        "[Desktop Entry]\nName=Lerp Files (Runtime)\n",
+        0o644,
+    ));
+    rt_v1_entries.push((
+        "share/applications/org.lerp.Calculator.desktop".to_string(),
+        "[Desktop Entry]\nName=Calculator\n",
+        0o644,
+    ));
+    rt_v1_entries.push((
+        "share/applications/org.lerp.OldApp.desktop".to_string(),
+        "[Desktop Entry]\nName=OldApp\n",
+        0o644,
+    ));
+    let rt_v1_refs: Vec<(&str, &str, u32)> = rt_v1_entries
+        .iter()
+        .map(|(p, c, m)| (p.as_str(), *c, *m))
+        .collect();
+
+    let rt_tar_v1 = root.join("artifacts/runtime-v1.tar");
+    make_tar_file(&rt_tar_v1, &rt_v1_refs);
+
+    let dt_tar_v1 = root.join("artifacts/desktop-v1.tar");
+    make_tar_file(
+        &dt_tar_v1,
+        &[
+            ("config/hypr/hyprland.lua", "-- v1\n", 0o644),
+            (
+                "share/applications/org.lerp.Settings.desktop",
+                "[Desktop Entry]\nName=Lerp Settings (Desktop)\n",
+                0o644,
+            ),
+            ("bin/lerp-old-helper", "#!/bin/sh\nexit 0\n", 0o755),
+            ("bin/lerp-start", "#!/bin/sh\nexit 0\n", 0o755),
+        ],
+    );
+
+    let install_opts = InstallOptions {
+        local_runtime: Some(rt_tar_v1),
+        local_desktop: Some(dt_tar_v1),
+        local_assets: None,
+        local_apple_emoji: None,
+        manifest: None,
+        channel: None,
+        version: "1.0.0".to_string(),
+        prefix: Some(prefix.clone()),
+        user_only: true,
+        profile: Profile::Core,
+        config_mode: ConfigMode::Isolated,
+        skip_packages: true,
+        skip_session: true,
+        codecs: false,
+        greeter: false,
+        dry_run: false,
+        allow_insecure_http: false,
+        require_signature: false,
+        minisign_pubkey: None,
+        yes: true,
+    };
+    run_install_with_context(&install_opts, &paths, &catalog, &probe).unwrap();
+
+    // Every runtime binary should be symlinked into ~/.local/bin -> <prefix>/current/bin/<name>.
+    for name in v1_bins {
+        assert_eq!(
+            fs::read_link(paths.local_bin_dir.join(name)).unwrap(),
+            prefix.join("current/bin").join(name),
+            "missing runtime symlink for {name}"
+        );
+    }
+    // User systemd units wired
+    assert_eq!(
+        fs::read_link(paths.config_home.join("systemd/user/lerpkit-pool.service")).unwrap(),
+        prefix.join("current/share/systemd/user/lerpkit-pool.service")
+    );
+    assert_eq!(
+        fs::read_link(paths.config_home.join("systemd/user/lerp-legacy.service")).unwrap(),
+        prefix.join("current/share/systemd/user/lerp-legacy.service")
+    );
+    // Desktop entries wired (runtime symlink supersedes desktop's Settings.desktop; user-owned Files.desktop untouched)
+    assert_eq!(
+        fs::read_link(
+            paths
+                .data_home
+                .join("applications/org.lerp.Settings.desktop")
+        )
+        .unwrap(),
+        prefix.join("current/share/applications/org.lerp.Settings.desktop")
+    );
+    assert_eq!(
+        fs::read_link(
+            paths
+                .data_home
+                .join("applications/org.lerp.Calculator.desktop")
+        )
+        .unwrap(),
+        prefix.join("current/share/applications/org.lerp.Calculator.desktop")
+    );
+    assert!(!fs::symlink_metadata(&user_desktop)
+        .unwrap()
+        .file_type()
+        .is_symlink());
+    assert_eq!(
+        fs::read_to_string(&user_desktop).unwrap(),
+        "[Desktop Entry]\nName=My Custom Files\n"
+    );
+
+    // Release v2 drops `qs`, `lerp-legacy.service`, `org.lerp.OldApp.desktop`, and `lerp-old-helper`,
+    // and adds `org.lerp.MediaPlayer.desktop`.
+    let rt_tar_v2 = root.join("artifacts/runtime-v2.tar");
+    make_tar_file(
+        &rt_tar_v2,
+        &[
+            ("bin/Hyprland", "#!/bin/sh\nexit 0\n", 0o755),
+            ("bin/lerp-shell", "#!/bin/sh\nexit 0\n", 0o755),
+            ("bin/lerpkit-pool", "#!/bin/sh\nexit 0\n", 0o755),
+            ("bin/lerp-media", "#!/bin/sh\nexit 0\n", 0o755),
+            (
+                "share/systemd/user/lerpkit-pool.service",
+                "[Unit]\nDescription=LerpKit Pool v2\n",
+                0o644,
+            ),
+            (
+                "share/applications/org.lerp.Settings.desktop",
+                "[Desktop Entry]\nName=Lerp Settings v2\n",
+                0o644,
+            ),
+            (
+                "share/applications/org.lerp.MediaPlayer.desktop",
+                "[Desktop Entry]\nName=Media Player\n",
+                0o644,
+            ),
+        ],
+    );
+    let dt_tar_v2 = root.join("artifacts/desktop-v2.tar");
+    make_tar_file(
+        &dt_tar_v2,
+        &[
+            ("config/hypr/hyprland.lua", "-- v2\n", 0o644),
+            ("bin/lerp-start", "#!/bin/sh\nexit 0\n", 0o755),
+        ],
+    );
+
+    let upd_opts = UpdateOptions {
+        local_runtime: Some(rt_tar_v2),
+        local_desktop: Some(dt_tar_v2),
+        local_assets: None,
+        local_apple_emoji: None,
+        manifest: None,
+        channel: None,
+        version: Some("2.0.0".to_string()),
+        dry_run: false,
+        allow_insecure_http: false,
+        require_signature: false,
+        minisign_pubkey: None,
+        yes: true,
+    };
+    run_update_with_context(&upd_opts, &paths, &PrivilegeElevator::Root).unwrap();
+
+    // Stale symlinks from v1 must be pruned on update.
+    assert!(fs::symlink_metadata(paths.local_bin_dir.join("qs")).is_err());
+    assert!(fs::symlink_metadata(paths.local_bin_dir.join("lerp-old-helper")).is_err());
+    assert!(
+        fs::symlink_metadata(paths.config_home.join("systemd/user/lerp-legacy.service")).is_err()
+    );
+    assert!(
+        fs::symlink_metadata(paths.data_home.join("applications/org.lerp.OldApp.desktop")).is_err()
+    );
+    assert!(fs::symlink_metadata(
+        paths
+            .data_home
+            .join("applications/org.lerp.Calculator.desktop")
+    )
+    .is_err());
+    // New v2 symlinks are wired cleanly.
+    assert_eq!(
+        fs::read_link(paths.local_bin_dir.join("lerp-shell")).unwrap(),
+        prefix.join("current/bin/lerp-shell")
+    );
+    assert_eq!(
+        fs::read_link(paths.local_bin_dir.join("lerp-media")).unwrap(),
+        prefix.join("current/bin/lerp-media")
+    );
+    assert_eq!(
+        fs::read_link(
+            paths
+                .data_home
+                .join("applications/org.lerp.MediaPlayer.desktop")
+        )
+        .unwrap(),
+        prefix.join("current/share/applications/org.lerp.MediaPlayer.desktop")
+    );
+    assert_eq!(
+        fs::read_link(paths.config_home.join("systemd/user/lerpkit-pool.service")).unwrap(),
+        prefix.join("current/share/systemd/user/lerpkit-pool.service")
+    );
+
+    // Simulate user replacing one previously-linked .desktop file with their own regular file.
+    let replaced_desktop = paths
+        .data_home
+        .join("applications/org.lerp.MediaPlayer.desktop");
+    fs::remove_file(&replaced_desktop).unwrap();
+    fs::write(&replaced_desktop, "[Desktop Entry]\nName=User Override\n").unwrap();
+
+    // Uninstall removes all Lerp-owned symlinks while preserving user-owned and user-replaced files.
+    run_uninstall_with_context(&paths, true, false, true, &PrivilegeElevator::Root).unwrap();
+    assert!(fs::symlink_metadata(paths.local_bin_dir.join("lerp-shell")).is_err());
+    assert!(fs::symlink_metadata(paths.local_bin_dir.join("lerpkit-pool")).is_err());
+    assert!(fs::symlink_metadata(paths.local_bin_dir.join("lerp-start")).is_err());
+    assert!(
+        fs::symlink_metadata(paths.config_home.join("systemd/user/lerpkit-pool.service")).is_err()
+    );
+    assert!(fs::symlink_metadata(
+        paths
+            .data_home
+            .join("applications/org.lerp.Settings.desktop")
+    )
+    .is_err());
+    assert_eq!(
+        fs::read_to_string(&user_service).unwrap(),
+        "[Unit]\nDescription=User Service\n"
+    );
+    assert_eq!(
+        fs::read_to_string(&user_desktop).unwrap(),
+        "[Desktop Entry]\nName=My Custom Files\n"
+    );
+    assert_eq!(
+        fs::read_to_string(&replaced_desktop).unwrap(),
+        "[Desktop Entry]\nName=User Override\n"
+    );
+}
+
+#[test]
+fn greeter_install_update_and_runtime_only_update() {
+    let tmp = TempDir::new("lerp-up-greeter-bin-update");
+    let root = tmp.path();
+    let prefix = root.join("opt/lerp");
+    let paths = InstallPaths::for_test(root, prefix.clone());
+    let catalog = PackagesCatalog::load_embedded().unwrap();
+    let probe = fake_probe(root);
+
+    let rt_tar_v1 = root.join("artifacts/runtime-v1.tar");
+    make_tar_file(
+        &rt_tar_v1,
+        &[
+            ("bin/Hyprland", "#!/bin/sh\nexit 0\n", 0o755),
+            ("bin/greetd", "#!/bin/sh\nexit 0\n", 0o755),
+            ("bin/lerp-greeter", "#!/bin/sh\necho greeter-v1\n", 0o755),
+        ],
+    );
+
+    let log_file = root.join("greeter.log");
+    let greeter_script = format!(
+        "#!/bin/sh\nprintf 'args=%s\\n' \"$*\" >> '{}'\n",
+        log_file.display()
+    );
+    let dt_tar_v1 = root.join("artifacts/desktop-v1.tar");
+    make_tar_file(
+        &dt_tar_v1,
+        &[
+            ("config/hypr/hyprland.lua", "-- v1\n", 0o644),
+            (
+                "share/lerp/greeter/scripts/install.sh",
+                &greeter_script,
+                0o755,
+            ),
+        ],
+    );
+
+    let inter_src_dir = paths.data_home.join("fonts/inter");
+    fs::create_dir_all(&inter_src_dir).unwrap();
+    fs::write(inter_src_dir.join("InterVariable.ttf"), b"inter-v1").unwrap();
+    fs::write(
+        inter_src_dir.join("InterVariable-Italic.ttf"),
+        b"inter-italic-v1",
+    )
+    .unwrap();
+
+    let install_opts = InstallOptions {
+        local_runtime: Some(rt_tar_v1),
+        local_desktop: Some(dt_tar_v1),
+        local_assets: None,
+        local_apple_emoji: None,
+        manifest: None,
+        channel: None,
+        version: "1.0.0".to_string(),
+        prefix: Some(prefix.clone()),
+        user_only: false,
+        profile: Profile::Core,
+        config_mode: ConfigMode::Isolated,
+        skip_packages: true,
+        skip_session: false,
+        codecs: false,
+        greeter: true,
+        dry_run: false,
+        allow_insecure_http: false,
+        require_signature: false,
+        minisign_pubkey: None,
+        yes: true,
+    };
+    run_install_with_context(&install_opts, &paths, &catalog, &probe).unwrap();
+
+    // /usr/local/bin/lerp-greeter (paths.sys_bin_dir) must be symlinked to <prefix>/current/bin/lerp-greeter.
+    let expected_greeter_bin = prefix.join("current/bin/lerp-greeter");
+    assert_eq!(
+        fs::read_link(paths.sys_bin_dir.join("lerp-greeter")).unwrap(),
+        expected_greeter_bin
+    );
+    assert_eq!(
+        fs::read(paths.greeter_fonts_dir.join("InterVariable.ttf")).unwrap(),
+        b"inter-v1"
+    );
+    assert_eq!(
+        fs::read(paths.greeter_fonts_dir.join("InterVariable-Italic.ttf")).unwrap(),
+        b"inter-italic-v1"
+    );
+
+    // Update InterVariable.ttf before running update to verify greeter font refresh.
+    fs::write(inter_src_dir.join("InterVariable.ttf"), b"inter-v2").unwrap();
+
+    // Runtime-only update (no new desktop tarball) must still re-sync greeter cleanly using fallback script.
+    let rt_tar_v2 = root.join("artifacts/runtime-v2.tar");
+    make_tar_file(
+        &rt_tar_v2,
+        &[
+            ("bin/Hyprland", "#!/bin/sh\nexit 0\n", 0o755),
+            ("bin/greetd", "#!/bin/sh\nexit 0\n", 0o755),
+            ("bin/lerp-greeter", "#!/bin/sh\necho greeter-v2\n", 0o755),
+        ],
+    );
+    let upd_opts = UpdateOptions {
+        local_runtime: Some(rt_tar_v2),
+        local_desktop: None,
+        local_assets: None,
+        local_apple_emoji: None,
+        manifest: None,
+        channel: None,
+        version: Some("1.1.0".to_string()),
+        dry_run: false,
+        allow_insecure_http: false,
+        require_signature: false,
+        minisign_pubkey: None,
+        yes: true,
+    };
+    run_update_with_context(&upd_opts, &paths, &PrivilegeElevator::Root).unwrap();
+    assert_eq!(
+        fs::read_link(paths.sys_bin_dir.join("lerp-greeter")).unwrap(),
+        expected_greeter_bin
+    );
+    assert!(fs::read_to_string(paths.sys_bin_dir.join("lerp-greeter"))
+        .unwrap()
+        .contains("greeter-v2"));
+    assert_eq!(
+        fs::read(paths.greeter_fonts_dir.join("InterVariable.ttf")).unwrap(),
+        b"inter-v2"
+    );
+
+    run_uninstall_with_context(&paths, false, false, true, &PrivilegeElevator::Root).unwrap();
+    assert!(!paths.greeter_fonts_dir.exists());
+
+    let lines: Vec<String> = fs::read_to_string(&log_file)
+        .unwrap()
+        .lines()
+        .map(str::to_string)
+        .collect();
+    assert_eq!(lines.len(), 3, "unexpected greeter log: {lines:?}");
+    let expected_flag = format!("--greeter-bin {}", expected_greeter_bin.display());
+    assert!(
+        lines[0].contains(&expected_flag),
+        "install missing --greeter-bin: {}",
+        lines[0]
+    );
+    assert!(
+        !lines[0].contains("--theme"),
+        "greeter install must not pass --theme: {}",
+        lines[0]
+    );
+    assert!(
+        lines[1].contains(&expected_flag) && lines[1].contains("--no-enable"),
+        "update missing --greeter-bin/--no-enable: {}",
+        lines[1]
+    );
+    assert!(
+        !lines[1].contains("--theme"),
+        "greeter update must not pass --theme: {}",
+        lines[1]
+    );
+    assert_eq!(lines[2], "args=--uninstall");
 }

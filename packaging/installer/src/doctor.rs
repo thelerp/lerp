@@ -70,6 +70,7 @@ pub fn run_doctor(explicit_prefix: Option<PathBuf>) -> Result<DoctorReport, Stri
         .or_else(|| ledger.as_ref().map(|l| l.prefix.clone()))
         .unwrap_or_else(|| PathBuf::from("/opt/lerp"));
     let user_only = ledger.as_ref().is_some_and(|l| l.user_only);
+    let greeter_installed = ledger.as_ref().is_some_and(|l| l.greeter_installed);
 
     let mut checks = Vec::new();
 
@@ -260,7 +261,17 @@ pub fn run_doctor(explicit_prefix: Option<PathBuf>) -> Result<DoctorReport, Stri
         checks.push(font_check);
     }
 
-    // 11. Optional gpu-screen-recorder capability hygiene (only when gsr-kms-server is installed)
+    // 11. Greeter health check (when greeter was installed)
+    if greeter_installed && !user_only {
+        checks.push(check_greeter_health(
+            &prefix,
+            Path::new("/usr/share/lerp-greeter"),
+            Path::new("/usr/local/bin"),
+            Path::new("/etc/greetd/config.toml"),
+        ));
+    }
+
+    // 12. Optional gpu-screen-recorder capability hygiene (only when gsr-kms-server is installed)
     let gsr_path = Path::new(GSR_KMS_SERVER_PATH);
     if gsr_path.is_file() {
         if gsr_needs_cap_sys_admin(gsr_path) {
@@ -285,7 +296,16 @@ pub fn run_doctor(explicit_prefix: Option<PathBuf>) -> Result<DoctorReport, Stri
     Ok(DoctorReport { prefix, checks })
 }
 
-fn check_runtime_ldd(rt: &Path) -> DoctorCheck {
+pub fn parse_ldd_errors(output: &str) -> Vec<String> {
+    output
+        .lines()
+        .map(str::trim)
+        .filter(|l| l.contains("not found") || l.contains("undefined symbol"))
+        .map(str::to_string)
+        .collect()
+}
+
+pub fn collect_runtime_ldd_targets(rt: &Path) -> Vec<(String, PathBuf)> {
     let candidates = [
         "bin/Hyprland",
         "bin/start-hyprland",
@@ -299,27 +319,62 @@ fn check_runtime_ldd(rt: &Path) -> DoctorCheck {
         "bin/lerp-icon-cache",
         "bin/lerp-shell",
         "bin/lerp-shell-ctl",
+        "bin/lerp-portal",
+        "bin/lerp-dialog-fallback",
+        "bin/lerp-greeter",
+        "bin/lerp-lock",
+        "bin/lerpkit-pool",
+        "bin/lerpkit-worker",
+        "bin/lerpkit-launch",
+        "bin/lerp-thumb-worker",
         "bin/awww",
         "bin/cliphist",
         "libexec/xdg-desktop-portal-hyprland",
+        "lib/liblerpkit.so.1",
+        "lib/liblerpkit-qt-shim.so.1",
         "lib/liblerp-settings-core.so",
         "lib/liblerp-files-core.so",
         "lib/liblerp-system-core.so",
         "lib/liblerp-system-bridges.so",
         "qml/Lerp/Settings/libsettingscoreplugin.so",
-        "qml/Lerp/Files/lerp-icon-cache",
     ];
 
+    let mut targets: Vec<(String, PathBuf)> = candidates
+        .iter()
+        .map(|rel| ((*rel).to_string(), rt.join(rel)))
+        .filter(|(_, p)| p.exists())
+        .collect();
+
+    let plugin_dir = rt.join("lib/lerpkit");
+    if let Ok(entries) = fs::read_dir(&plugin_dir) {
+        let mut plugins: Vec<(String, PathBuf)> = entries
+            .filter_map(|e| e.ok())
+            .filter_map(|e| {
+                let name = e.file_name().to_string_lossy().into_owned();
+                let path = e.path();
+                if name.starts_with("liblerpkit-") && name.ends_with(".so") && path.is_file() {
+                    Some((format!("lib/lerpkit/{name}"), path))
+                } else {
+                    None
+                }
+            })
+            .collect();
+        plugins.sort_by(|a, b| a.0.cmp(&b.0));
+        targets.extend(plugins);
+    }
+
+    targets
+}
+
+fn check_runtime_ldd(rt: &Path) -> DoctorCheck {
+    let targets = collect_runtime_ldd_targets(rt);
     let mut checked = 0usize;
     let mut broken = Vec::new();
 
-    for rel in candidates {
-        let bin = rt.join(rel);
-        if !bin.exists() {
-            continue;
-        }
+    for (rel, bin) in targets {
         checked += 1;
         match Command::new("ldd")
+            .arg("-r")
             .arg(&bin)
             .env_remove("LD_LIBRARY_PATH")
             .output()
@@ -330,20 +385,16 @@ fn check_runtime_ldd(rt: &Path) -> DoctorCheck {
                     String::from_utf8_lossy(&out.stdout),
                     String::from_utf8_lossy(&out.stderr)
                 );
-                let missing_lines: Vec<&str> = text
-                    .lines()
-                    .filter(|l| l.contains("not found"))
-                    .map(str::trim)
-                    .collect();
-                if !missing_lines.is_empty() {
-                    broken.push(format!("{rel}: {}", missing_lines.join("; ")));
+                let errors = parse_ldd_errors(&text);
+                if !errors.is_empty() {
+                    broken.push(format!("{rel}: {}", errors.join("; ")));
                 }
             }
             Err(e) => {
                 return DoctorCheck {
                     name: "Runtime ldd audit".to_string(),
                     status: CheckStatus::Warn,
-                    detail: format!("failed to run ldd on {rel}: {e}"),
+                    detail: format!("failed to run ldd -r on {rel}: {e}"),
                 };
             }
         }
@@ -359,13 +410,67 @@ fn check_runtime_ldd(rt: &Path) -> DoctorCheck {
         DoctorCheck {
             name: "Runtime ldd audit".to_string(),
             status: CheckStatus::Fail,
-            detail: format!("unresolved shared libs: {}", broken.join(" | ")),
+            detail: format!(
+                "unresolved shared libs / undefined symbols: {}",
+                broken.join(" | ")
+            ),
         }
     } else {
         DoctorCheck {
             name: "Runtime ldd audit".to_string(),
             status: CheckStatus::Pass,
-            detail: format!("{checked} core binaries verified with 0 missing libraries"),
+            detail: format!(
+                "{checked} runtime binaries/plugins verified with 0 missing libraries or undefined symbols"
+            ),
+        }
+    }
+}
+
+pub fn check_greeter_health(
+    prefix: &Path,
+    greeter_share: &Path,
+    sys_bin_dir: &Path,
+    greetd_cfg: &Path,
+) -> DoctorCheck {
+    let mut missing = Vec::new();
+
+    let hypr_cfg = greeter_share.join("hyprland.lua");
+    if !hypr_cfg.is_file() {
+        missing.push(hypr_cfg.display().to_string());
+    }
+    let session_bin = sys_bin_dir.join("lerp-greeter-session");
+    if !is_executable(&session_bin) {
+        missing.push(session_bin.display().to_string());
+    }
+    let run_bin = sys_bin_dir.join("lerp-greeter-run");
+    if !is_executable(&run_bin) {
+        missing.push(run_bin.display().to_string());
+    }
+    if !greetd_cfg.is_file() {
+        missing.push(greetd_cfg.display().to_string());
+    }
+
+    if !is_executable(&prefix.join("current/bin/lerp-greeter"))
+        && !is_executable(&sys_bin_dir.join("lerp-greeter"))
+    {
+        missing.push(format!(
+            "{} (or {})",
+            prefix.join("current/bin/lerp-greeter").display(),
+            sys_bin_dir.join("lerp-greeter").display()
+        ));
+    }
+
+    if missing.is_empty() {
+        DoctorCheck {
+            name: "Greeter health".to_string(),
+            status: CheckStatus::Pass,
+            detail: "lerp-greeter, session scripts, and greetd config present".to_string(),
+        }
+    } else {
+        DoctorCheck {
+            name: "Greeter health".to_string(),
+            status: CheckStatus::Fail,
+            detail: format!("missing greeter component(s): {}", missing.join(", ")),
         }
     }
 }
@@ -652,6 +757,116 @@ mod tests {
         assert_eq!(check_pam_config(&pam, true).status, CheckStatus::Pass);
         fs::write(&pam, "auth include system-auth\n").unwrap();
         assert_eq!(check_pam_config(&pam, false).status, CheckStatus::Pass);
+
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn parse_ldd_errors_detects_not_found_and_undefined_symbol() {
+        let clean = "\tlinux-vdso.so.1 (0x00007fff)\n\tliblerpkit.so.1 => /opt/lerp/current/lib/liblerpkit.so.1 (0x00007f00)\n";
+        assert!(parse_ldd_errors(clean).is_empty());
+
+        let broken = "\
+\tliblerpkit.so.1 => /opt/lerp/current/lib/liblerpkit.so.1 (0x00007f00)
+\tlibmissing.so.2 => not found
+undefined symbol: _ZN4lerp3kit12MissingClassC1Ev\t(/opt/lerp/current/lib/lerpkit/liblerpkit-files.so)
+";
+        let errs = parse_ldd_errors(broken);
+        assert_eq!(errs.len(), 2);
+        assert!(errs[0].contains("libmissing.so.2 => not found"));
+        assert!(errs[1].contains("undefined symbol: _ZN4lerp3kit12MissingClassC1Ev"));
+    }
+
+    #[test]
+    fn collect_runtime_ldd_targets_discovers_lerpkit_binaries_libs_and_plugins() {
+        let dir = std::env::temp_dir().join(format!("lerp-up-ldd-targets-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(dir.join("bin")).unwrap();
+        fs::create_dir_all(dir.join("lib/lerpkit")).unwrap();
+
+        for rel in [
+            "bin/lerp-shell",
+            "bin/lerp-settingsd",
+            "bin/lerp-dialog-fallback",
+            "bin/lerp-greeter",
+            "bin/lerp-lock",
+            "bin/lerpkit-pool",
+            "bin/lerpkit-worker",
+            "lib/liblerpkit.so.1",
+            "lib/lerpkit/liblerpkit-calc.so",
+            "lib/lerpkit/liblerpkit-files.so",
+            "lib/lerpkit/liblerpkit-settings.so",
+            "lib/lerpkit/unrelated.txt",
+        ] {
+            fs::write(dir.join(rel), b"stub").unwrap();
+        }
+
+        let targets: Vec<String> = collect_runtime_ldd_targets(&dir)
+            .into_iter()
+            .map(|(rel, _)| rel)
+            .collect();
+        for expected in [
+            "bin/lerp-shell",
+            "bin/lerp-settingsd",
+            "bin/lerp-dialog-fallback",
+            "bin/lerp-greeter",
+            "bin/lerp-lock",
+            "bin/lerpkit-pool",
+            "bin/lerpkit-worker",
+            "lib/liblerpkit.so.1",
+            "lib/lerpkit/liblerpkit-calc.so",
+            "lib/lerpkit/liblerpkit-files.so",
+            "lib/lerpkit/liblerpkit-settings.so",
+        ] {
+            assert!(
+                targets.iter().any(|t| t == expected),
+                "missing expected ldd target {expected} in {targets:?}"
+            );
+        }
+        assert!(
+            !targets.iter().any(|t| t.contains("unrelated.txt")),
+            "non-plugin file should not be collected: {targets:?}"
+        );
+        assert!(
+            !targets.iter().any(|t| t == "bin/qs"),
+            "absent legacy binary must be skipped: {targets:?}"
+        );
+
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn greeter_health_requires_lerp_greeter_binary() {
+        let dir = std::env::temp_dir().join(format!("lerp-up-greeter-doc-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        let prefix = dir.join("opt/lerp");
+        let share = dir.join("usr/share/lerp-greeter");
+        let sys_bin = dir.join("usr/local/bin");
+        let greetd_cfg = dir.join("etc/greetd/config.toml");
+
+        fs::create_dir_all(prefix.join("current/bin")).unwrap();
+        fs::create_dir_all(&share).unwrap();
+        fs::create_dir_all(&sys_bin).unwrap();
+        fs::create_dir_all(greetd_cfg.parent().unwrap()).unwrap();
+
+        fs::write(share.join("hyprland.lua"), "-- greeter hyprland\n").unwrap();
+        fs::write(&greetd_cfg, "[default_session]\n").unwrap();
+        for b in [
+            prefix.join("current/bin/lerp-greeter"),
+            sys_bin.join("lerp-greeter-session"),
+            sys_bin.join("lerp-greeter-run"),
+        ] {
+            fs::write(&b, "#!/bin/sh\nexit 0\n").unwrap();
+            fs::set_permissions(&b, fs::Permissions::from_mode(0o755)).unwrap();
+        }
+
+        let ok = check_greeter_health(&prefix, &share, &sys_bin, &greetd_cfg);
+        assert_eq!(ok.status, CheckStatus::Pass, "detail: {}", ok.detail);
+        assert!(ok.detail.contains("lerp-greeter"));
+
+        fs::remove_file(prefix.join("current/bin/lerp-greeter")).unwrap();
+        let bad = check_greeter_health(&prefix, &share, &sys_bin, &greetd_cfg);
+        assert_eq!(bad.status, CheckStatus::Fail, "detail: {}", bad.detail);
 
         let _ = fs::remove_dir_all(&dir);
     }
