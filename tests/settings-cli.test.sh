@@ -10,8 +10,8 @@ mkdir -p "$tmp/bin" "$tmp/config/lerp"
 cat >"$tmp/config/lerp/config.json" <<'JSON'
 {
   "_version": 1,
-  "bar": { "accent": "#0a84ff", "barEnabled": true },
-  "dock": { "iconSize": 57 }
+  "bar": { "accent": "#0a84ff", "showDate": true },
+  "dock": { "desktopIconSize": 72 }
 }
 JSON
 
@@ -72,19 +72,19 @@ mkdir -p "$HOME"
 cli=./bin/lerp-config
 
 [ "$("$cli" get bar accent)" = "#0a84ff" ] || { echo "get failed" >&2; exit 1; }
-[ "$("$cli" get dock iconSize)" = "57" ] || { echo "get did not read the live store" >&2; exit 1; }
+[ "$("$cli" get dock desktopIconSize)" = "72" ] || { echo "get did not read the live store" >&2; exit 1; }
 
 "$cli" set bar accent '#ff5500'
 jq -e '.bar.accent == "#ff5500"' "$XDG_CONFIG_HOME/lerp/config.json" >/dev/null
 
-"$cli" patch-batch '{"bar":{"accent":"#34c759","barEnabled":false},"dock":{"iconSize":64}}'
-jq -e '.bar.accent == "#34c759" and .bar.barEnabled == false and .dock.iconSize == 64' \
+"$cli" patch-batch '{"bar":{"accent":"#34c759","showDate":false},"dock":{"desktopIconSize":80}}'
+jq -e '.bar.accent == "#34c759" and .bar.showDate == false and .dock.desktopIconSize == 80' \
     "$XDG_CONFIG_HOME/lerp/config.json" >/dev/null
 
-"$cli" list dock | jq -e '.iconSize == 52' >/dev/null || {
+"$cli" list dock | jq -e '.desktopIconSize == 64' >/dev/null || {
     echo "list did not print the schema defaults" >&2; exit 1
 }
-if "$cli" list dock | jq -e '.iconSize == 57' >/dev/null 2>&1; then
+if "$cli" list dock | jq -e '.desktopIconSize == 72' >/dev/null 2>&1; then
     echo "list printed live state instead of schema defaults" >&2; exit 1
 fi
 "$cli" list | jq -e 'has("appearance")' >/dev/null || { echo "list missing appearance section" >&2; exit 1; }

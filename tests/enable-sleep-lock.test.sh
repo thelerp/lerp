@@ -20,8 +20,12 @@ fail() {
 hook='sh "/home/example/.config/quickshell/LerpLock/lock-via-ipc.sh" --wait'
 conf="$TMP/hypridle.conf"
 
-# 1. Clean repo hypridle.conf is idempotent across repeated logins.
-cp "$ROOT/config/hypr/hypridle.conf" "$conf"
+# 1. Clean hypridle.conf already containing the sleep-lock hook is idempotent across repeated logins.
+cat >"$conf" <<EOF
+general {
+    before_sleep_cmd = loginctl lock-session; $hook
+}
+EOF
 before=$(cat "$conf")
 "$LERP_DEV" enable-sleep-lock "$conf" "$hook"
 [ "$(cat "$conf")" = "$before" ] || fail "clean hypridle.conf was modified: $(cat "$conf")"
