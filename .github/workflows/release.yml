@@ -178,7 +178,7 @@ jobs:
           sudo apt-get install -y --no-install-recommends \
             cmake ninja-build g++ pkg-config python3 jq lua5.4 shellcheck \
             zlib1g-dev libwayland-dev libwayland-bin wayland-protocols \
-            libglib2.0-dev libpulse-dev \
+            libglib2.0-dev libpulse-dev libpam0g-dev \
             qt6-base-dev qt6-base-private-dev qt6-declarative-dev qt6-declarative-dev-tools \
             qt6-shadertools-dev qt6-wayland-dev \
             libqt6svg6 qt6-image-formats-plugins \
@@ -572,6 +572,7 @@ jobs:
         env:
           LERP_SHA: ${{ needs.resolve-meta.outputs.lerp_ref }}
           MAC_SHA: ${{ needs.resolve-meta.outputs.mac_ref }}
+          SHELL_SHA: ${{ needs.resolve-meta.outputs.shell_ref }}
           HYPRLERP_SHA: ${{ needs.resolve-meta.outputs.hyprlerp_ref }}
           QUICKLERP_SHA: ${{ needs.resolve-meta.outputs.quicklerp_ref }}
           GREETLERP_SHA: ${{ needs.resolve-meta.outputs.greetlerp_ref }}
@@ -591,6 +592,7 @@ jobs:
           for pair in \
             "lerp:$LERP_SHA" \
             "mac:$MAC_SHA" \
+            "shell:$SHELL_SHA" \
             "hyprlerp:$HYPRLERP_SHA" \
             "quicklerp:$QUICKLERP_SHA" \
             "greetlerp:$GREETLERP_SHA" \

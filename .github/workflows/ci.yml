@@ -31,7 +31,7 @@ jobs:
           sudo apt-get install -y --no-install-recommends \
             cmake ninja-build g++ ccache pkg-config jq lua5.4 shellcheck \
             zlib1g-dev libwayland-dev libwayland-bin wayland-protocols \
-            libglib2.0-dev libpulse-dev \
+            libglib2.0-dev libpulse-dev libpam0g-dev \
             qt6-base-dev qt6-wayland-dev \
             libqt6svg6 qt6-image-formats-plugins
 
@@ -134,7 +134,7 @@ jobs:
               apt-get install -y --no-install-recommends \
                 cmake ninja-build g++ ccache pkgconf python3 binutils \
                 zlib1g-dev libwayland-dev libwayland-bin wayland-protocols \
-                libglib2.0-dev libpulse-dev \
+                libglib2.0-dev libpulse-dev libpam0g-dev libfreetype-dev \
                 qt6-base-dev qt6-base-dev-tools qt6-base-private-dev \
                 qt6-declarative-dev qt6-declarative-private-dev \
                 qt6-shadertools-dev qt6-wayland-dev qt6-wayland-private-dev \
