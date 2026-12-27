@@ -264,7 +264,7 @@ void TestDefaults::schemaGlassBoolAndIntegerCoercion()
 void TestDefaults::typedSectionsMatchDefaults()
 {
     QCOMPARE(kTypedSettingsSectionCount, 14);
-    QCOMPARE(kTypedSettingsKeyCount, 201);
+    QCOMPARE(kTypedSettingsKeyCount, 243);
 
     static_assert(std::is_same_v<decltype(DockSettingsSection::pinnedFolders)::ValueType, QStringList>);
     static_assert(std::is_same_v<decltype(PluginsSettingsSection::enabled)::ValueType, QStringList>);
@@ -275,7 +275,10 @@ void TestDefaults::typedSectionsMatchDefaults()
     static_assert(std::is_same_v<decltype(BarSettingsSection::wallpaperFavs)::ValueType, QStringList>);
     static_assert(std::is_same_v<decltype(BarSettingsSection::barTrayOrder)::ValueType, QStringList>);
     static_assert(std::is_same_v<decltype(BarSettingsSection::barTrayHidden)::ValueType, QStringList>);
+    static_assert(std::is_same_v<decltype(NotificationsSettingsSection::mutedApps)::ValueType, QStringList>);
     static_assert(std::is_same_v<decltype(SpotlightSettingsSection::emojiRecent)::ValueType, QStringList>);
+    static_assert(std::is_same_v<decltype(SpotlightSettingsSection::searchLocations)::ValueType, QStringList>);
+    static_assert(std::is_same_v<decltype(SpotlightSettingsSection::providerOrder)::ValueType, QStringList>);
     static_assert(std::is_same_v<decltype(BarSettingsSection::barHeight)::ValueType, int>);
 
     static_assert(!std::is_base_of_v<QObject, AppearanceSettingsSection>);

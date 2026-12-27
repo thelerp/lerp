@@ -251,6 +251,15 @@
         "barTrayHidden": {
           "type": "array",
           "items": "string"
+        },
+        "showWeekDay": {
+          "type": "bool"
+        },
+        "showWeekNumbers": {
+          "type": "bool"
+        },
+        "showA11yMenu": {
+          "type": "bool"
         }
       }
     },
@@ -273,10 +282,26 @@
           "min": 150,
           "max": 800
         },
+        "kbSwitchPerWindow": {
+          "type": "bool"
+        },
         "mouseSens": {
           "type": "number",
           "min": -1,
           "max": 1
+        },
+        "mouseLeftHanded": {
+          "type": "bool"
+        },
+        "mouseAccelProfile": {
+          "type": "string",
+          "enum": [
+            "adaptive",
+            "flat"
+          ]
+        },
+        "followMouse": {
+          "type": "bool"
         },
         "tpScroll": {
           "type": "number",
@@ -411,12 +436,28 @@
     },
     "notifications": {
       "globalOnly": true,
-      "fields": {}
+      "fields": {
+        "lockScreenNotifications": {
+          "type": "bool"
+        },
+        "mutedApps": {
+          "type": "array",
+          "items": "string"
+        }
+      }
     },
     "spotlight": {
       "globalOnly": true,
       "fields": {
         "emojiRecent": {
+          "type": "array",
+          "items": "string"
+        },
+        "searchLocations": {
+          "type": "array",
+          "items": "string"
+        },
+        "providerOrder": {
           "type": "array",
           "items": "string"
         }
@@ -429,6 +470,99 @@
           "type": "integer",
           "min": 2500,
           "max": 6000
+        },
+        "nightSchedule": {
+          "type": "string",
+          "enum": [
+            "manual",
+            "sunset",
+            "custom"
+          ]
+        },
+        "nightStartHour": {
+          "type": "integer",
+          "min": 0,
+          "max": 23
+        },
+        "nightEndHour": {
+          "type": "integer",
+          "min": 0,
+          "max": 23
+        },
+        "alertSound": {
+          "type": "string"
+        },
+        "overamplification": {
+          "type": "bool"
+        },
+        "powerButtonAction": {
+          "type": "string",
+          "enum": [
+            "suspend",
+            "poweroff",
+            "nothing"
+          ]
+        },
+        "fileHistoryEnabled": {
+          "type": "bool"
+        },
+        "fileHistoryDays": {
+          "type": "integer",
+          "min": 0,
+          "max": 365
+        },
+        "autoEmptyTrash": {
+          "type": "bool"
+        },
+        "autoDeleteTemp": {
+          "type": "bool"
+        },
+        "autoDeleteDays": {
+          "type": "integer",
+          "min": 1,
+          "max": 365
+        },
+        "hotCorner": {
+          "type": "bool"
+        },
+        "edgeTiling": {
+          "type": "bool"
+        },
+        "fixedWorkspaces": {
+          "type": "bool"
+        },
+        "workspaceCount": {
+          "type": "integer",
+          "min": 1,
+          "max": 10
+        },
+        "workspacesPrimaryOnly": {
+          "type": "bool"
+        },
+        "screenTimeLimitEnabled": {
+          "type": "bool"
+        },
+        "screenTimeLimitHours": {
+          "type": "integer",
+          "min": 1,
+          "max": 16
+        },
+        "screenTimeGrayscale": {
+          "type": "bool"
+        },
+        "breakEyesight": {
+          "type": "bool"
+        },
+        "breakMovement": {
+          "type": "bool"
+        },
+        "breakMovementMins": {
+          "type": "integer",
+          "min": 15,
+          "max": 90
+        },
+        "breakSounds": {
+          "type": "bool"
         },
         "recordAudio": {
           "type": "bool"
@@ -499,6 +633,34 @@
           "max": 2.5
         },
         "monoAudio": {
+          "type": "bool"
+        },
+        "visualAlerts": {
+          "type": "bool"
+        },
+        "visualAlertArea": {
+          "type": "string",
+          "enum": [
+            "screen",
+            "window"
+          ]
+        },
+        "stickyKeys": {
+          "type": "bool"
+        },
+        "slowKeys": {
+          "type": "bool"
+        },
+        "bounceKeys": {
+          "type": "bool"
+        },
+        "screenKeyboard": {
+          "type": "bool"
+        },
+        "cursorBlink": {
+          "type": "bool"
+        },
+        "locatePointer": {
           "type": "bool"
         }
       }
