@@ -453,18 +453,39 @@ SYNC_BIN_SRC="$GREETER_ROOT/bin/lerp-greeter-sync"
 DESKTOP_SRC="$LERP_DIR/applications/lerp-session.desktop"
 
 GREETER_BIN_SRC=""
-for cand in \
-    "${GREETER_BIN_OPT:-}" \
-    "${LERP_GREETER_BIN:-}" \
-    "$GREETER_ROOT/build/lerp-greeter" \
-    "${HOME:-/nonexistent}/.local/bin/lerp-greeter" \
-    /usr/local/bin/lerp-greeter \
-    /usr/bin/lerp-greeter; do
-    if [[ -n "$cand" && -x "$cand" && -f "$cand" ]]; then
-        GREETER_BIN_SRC="$cand"
-        break
-    fi
-done
+if [[ -n "$ROOT_PREFIX" ]]; then
+    for cand in \
+        "${GREETER_BIN_OPT:-}" \
+        "${LERP_GREETER_BIN:-}" \
+        "${LERP_RUNTIME_PREFIX:+${ROOT_PREFIX}${LERP_RUNTIME_PREFIX}/bin/lerp-greeter}" \
+        "${ROOT_PREFIX}/opt/lerp/current/bin/lerp-greeter" \
+        "$GREETER_ROOT/build/lerp-greeter"; do
+        if [[ -n "$cand" && -x "$cand" && -f "$cand" ]]; then
+            GREETER_BIN_SRC="$cand"
+            break
+        elif [[ "$cand" == /opt/lerp/* && -x "${ROOT_PREFIX}${cand}" && -f "${ROOT_PREFIX}${cand}" ]]; then
+            GREETER_BIN_SRC="${ROOT_PREFIX}${cand}"
+            break
+        fi
+    done
+else
+    for cand in \
+        "${GREETER_BIN_OPT:-}" \
+        "${LERP_GREETER_BIN:-}" \
+        "${LERP_RUNTIME_PREFIX:+$LERP_RUNTIME_PREFIX/bin/lerp-greeter}" \
+        /opt/lerp/current/bin/lerp-greeter \
+        "$GREETER_ROOT/build/lerp-greeter" \
+        "${HOME:-/nonexistent}/.local/bin/lerp-greeter" \
+        /usr/local/bin/lerp-greeter \
+        /usr/bin/lerp-greeter; do
+        if [[ -n "$cand" && -x "$cand" && -f "$cand" ]]; then
+            GREETER_BIN_SRC="$cand"
+            break
+        fi
+    done
+fi
+# Legacy --theme option accepted for backwards compatibility (unused).
+: "$THEME_DIR"
 
 for req in "$HYPR_SRC" "$SESSION_BIN_SRC" "$RUN_BIN_SRC" "$SYNC_BIN_SRC"; do
     [[ -r "$req" ]] || { echo "install: missing required source file: $req" >&2; exit 1; }
@@ -554,7 +575,15 @@ if [[ -z "$ROOT_PREFIX" ]]; then
     run_priv chown -R root:root "$TARGET_SHARE"
 fi
 if [[ -n "$GREETER_BIN_SRC" ]]; then
-    run_priv install -m 0755 "$GREETER_BIN_SRC" "$TARGET_BIN/lerp-greeter"
+    if [[ "$GREETER_BIN_SRC" == /opt/lerp/* ]]; then
+        # Symlink bundled /opt/lerp binaries so $ORIGIN/../lib resolves into /opt/lerp/current/lib
+        # and atomic lerp-up updates propagate to the greeter automatically.
+        run_priv ln -sfn "$GREETER_BIN_SRC" "$TARGET_BIN/lerp-greeter"
+    elif [[ -n "$ROOT_PREFIX" && "$GREETER_BIN_SRC" == "${ROOT_PREFIX}/opt/lerp/"* ]]; then
+        run_priv ln -sfn "${GREETER_BIN_SRC#"$ROOT_PREFIX"}" "$TARGET_BIN/lerp-greeter"
+    else
+        run_priv install -m 0755 "$GREETER_BIN_SRC" "$TARGET_BIN/lerp-greeter"
+    fi
 fi
 run_priv install -m 0755 "$SESSION_BIN_SRC" "$TARGET_BIN/lerp-greeter-session"
 run_priv install -m 0755 "$RUN_BIN_SRC" "$TARGET_BIN/lerp-greeter-run"

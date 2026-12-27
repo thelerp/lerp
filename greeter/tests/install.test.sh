@@ -362,4 +362,35 @@ printf '%s\n' "$env_out" | grep -q "^XCURSOR_PATH=$STAGE_CURSOR/usr/share/lerp-g
 printf '%s\n' "$env_out" | grep -q "^XDG_DATA_DIRS=$STAGE_CURSOR/usr/share/lerp-greeter:" \
     || fail "lerp-greeter-session did not prepend greeter dir to XDG_DATA_DIRS: $env_out"
 
+# Bundled /opt/lerp/current/bin/lerp-greeter must be symlinked (never copied) so $ORIGIN/../lib stays intact.
+STAGE_OPT_SYMLINK="$TMP/stage-opt-symlink"
+mkdir -p "$STAGE_OPT_SYMLINK/opt/lerp/current/bin"
+printf '#!/bin/sh\necho "lerp-greeter 1.0.0"\n' >"$STAGE_OPT_SYMLINK/opt/lerp/current/bin/lerp-greeter"
+printf '#!/bin/sh\nexit 0\n' >"$STAGE_OPT_SYMLINK/opt/lerp/current/bin/greetd"
+chmod 755 "$STAGE_OPT_SYMLINK/opt/lerp/current/bin/lerp-greeter" "$STAGE_OPT_SYMLINK/opt/lerp/current/bin/greetd"
+bash "$ROOT/scripts/install.sh" --root "$STAGE_OPT_SYMLINK" >/dev/null
+[ -L "$STAGE_OPT_SYMLINK/usr/local/bin/lerp-greeter" ] \
+    || fail "bundled /opt/lerp/current/bin/lerp-greeter was copied instead of symlinked"
+link_target=$(readlink "$STAGE_OPT_SYMLINK/usr/local/bin/lerp-greeter")
+[ "$link_target" = "/opt/lerp/current/bin/lerp-greeter" ] \
+    || fail "expected symlink target /opt/lerp/current/bin/lerp-greeter, got: $link_target"
+
+# Explicit --greeter-bin under /opt/lerp/ with --root also symlinks cleanly.
+STAGE_OPT_EXPLICIT="$TMP/stage-opt-explicit"
+mkdir -p "$STAGE_OPT_EXPLICIT/opt/lerp/current/bin"
+printf '#!/bin/sh\necho "lerp-greeter 1.0.0"\n' >"$STAGE_OPT_EXPLICIT/opt/lerp/current/bin/lerp-greeter"
+chmod 755 "$STAGE_OPT_EXPLICIT/opt/lerp/current/bin/lerp-greeter"
+bash "$ROOT/scripts/install.sh" --root "$STAGE_OPT_EXPLICIT" --greeter-bin "/opt/lerp/current/bin/lerp-greeter" >/dev/null
+[ -L "$STAGE_OPT_EXPLICIT/usr/local/bin/lerp-greeter" ] \
+    || fail "explicit /opt/lerp --greeter-bin was copied instead of symlinked"
+[ "$(readlink "$STAGE_OPT_EXPLICIT/usr/local/bin/lerp-greeter")" = "/opt/lerp/current/bin/lerp-greeter" ] \
+    || fail "explicit /opt/lerp --greeter-bin symlink target mismatch"
+
+# Uninstall removes the symlink without deleting the /opt/lerp target binary.
+bash "$ROOT/scripts/install.sh" --uninstall --root "$STAGE_OPT_SYMLINK" >/dev/null
+[ ! -L "$STAGE_OPT_SYMLINK/usr/local/bin/lerp-greeter" ] \
+    || fail "uninstall left lerp-greeter symlink behind"
+[ -f "$STAGE_OPT_SYMLINK/opt/lerp/current/bin/lerp-greeter" ] \
+    || fail "uninstall deleted /opt/lerp/current/bin/lerp-greeter target"
+
 echo "install-test: ok"

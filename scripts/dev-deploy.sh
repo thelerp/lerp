@@ -16,7 +16,8 @@
 #   lerp-dev-deploy --skip-tests   Skip ctest (still runs full ABI/ldd/config gate)
 set -euo pipefail
 
-WS_ROOT="${LERP_WORKSPACE:-/home/dpejoh/git/lerp}"
+SCRIPT_REAL="$(readlink -f "${BASH_SOURCE[0]}")"
+WS_ROOT="${LERP_WORKSPACE:-$(cd -- "$(dirname -- "$SCRIPT_REAL")/../.." && pwd)}"
 OPT_ROOT="/opt/lerp"
 RELEASES_DIR="${OPT_ROOT}/releases"
 CURRENT_LINK="${OPT_ROOT}/current"
@@ -141,6 +142,7 @@ verify_release() {
     bin/start-hyprland
     bin/hyprlerp-session
     bin/lerp-greeter
+    bin/lerp-lock
     bin/lerp-greeter-session
     bin/lerp-greeter-run
     bin/lerp-shell
@@ -187,9 +189,10 @@ verify_release() {
     warn "user '${GREETER_USER}' not present; skipping sudo -u ${GREETER_USER} check"
   fi
 
-  # 3. Verify all user-facing executables & LerpKit app plugins resolve 100% of symbols
-  #    (including the LerpKit header-ABI tag symbol lerpkit_abi_<TAG>!).
+  # 3. Verify all user-facing executables & LerpKit app plugins resolve all symbols
+  #    (including the LerpKit header-ABI tag symbol lerpkit_abi_<TAG>).
   local check_targets=(
+    "${rel}/bin/lerp-lock"
     "${rel}/bin/lerp-shell"
     "${rel}/bin/lerp-shell-ctl"
     "${rel}/bin/lerp-settingsd"
@@ -224,6 +227,11 @@ verify_release() {
     checked=$((checked + 1))
   done
   ok "ABI & symbol gate passed for ${checked} binaries/plugins (0 missing, 0 undefined, 0 /home/ leaks)"
+
+  # 3b. Verify lerp-lock executes cleanly offscreen (--version health check).
+  env -u LD_LIBRARY_PATH QT_QPA_PLATFORM=offscreen "${rel}/bin/lerp-lock" --version >/dev/null 2>&1 \
+    || die "lerp-lock --version failed for ${rel}/bin/lerp-lock"
+  ok "lerp-lock offscreen --version health check passed"
 
   # 4. Verify user Hyprland Lua config syntax parses cleanly.
   local user_hypr_dir="${XDG_CONFIG_HOME:-$HOME/.config}/hypr"
@@ -284,7 +292,7 @@ refresh_entrypoints() {
 
   # System entrypoints (root)
   sudo mkdir -p /usr/local/bin /usr/share/lerp-greeter
-  for name in hyprlerp-session lerp-greeter lerp-greeter-session lerp-greeter-run lerp-greeter-sync lerp-dev-deploy; do
+  for name in hyprlerp-session lerp-greeter lerp-lock lerp-greeter-session lerp-greeter-run lerp-greeter-sync lerp-dev-deploy; do
     if [[ -x "${CURRENT_LINK}/bin/${name}" ]]; then
       sudo ln -sfn "${CURRENT_LINK}/bin/${name}" "/usr/local/bin/${name}"
     fi
@@ -371,7 +379,7 @@ restart_user_services() {
   fi
 }
 
-# ---------------- Mode: --verify-only ----------------
+# Mode: --verify-only
 if [[ "$VERIFY_ONLY" -eq 1 ]]; then
   prime_sudo
   verify_release "$(readlink -f "${CURRENT_LINK}")"
@@ -379,7 +387,7 @@ if [[ "$VERIFY_ONLY" -eq 1 ]]; then
   exit 0
 fi
 
-# ---------------- Mode: --rollback ----------------
+# Mode: --rollback
 if [[ "$DO_ROLLBACK" -eq 1 ]]; then
   prime_sudo
   [[ -L "${PREVIOUS_LINK}" ]] || die "no ${PREVIOUS_LINK} symlink available to roll back to"
@@ -400,7 +408,7 @@ if [[ "$DO_ROLLBACK" -eq 1 ]]; then
   exit 0
 fi
 
-# ---------------- Mode: Build, Stage, Gate, Atomic Cutover ----------------
+# Mode: Build, stage, verify, and atomically switch release
 prime_sudo
 load_manifest
 
@@ -410,12 +418,12 @@ PENDING_REL=""
 cleanup_stage() {
   rm -rf "$STAGE"
   if [[ -n "$PENDING_REL" && -d "$PENDING_REL" ]]; then
-    warn "Cleaning up unpromoted release ${PENDING_REL}; ${CURRENT_LINK} untouched!"
+    warn "Cleaning up unpromoted release ${PENDING_REL}; ${CURRENT_LINK} untouched"
     sudo rm -rf "$PENDING_REL" 2>/dev/null || true
   fi
 }
 trap cleanup_stage EXIT
-mkdir -p "$STAGE"/{bin,lib/lerpkit,lib/cmake,include,share/lerp-greeter,share/applications,share/systemd/user}
+mkdir -p "$STAGE"/{bin,lib/lerpkit,lib/cmake,include,share/lerp-greeter,share/lerp/wallpapers,share/applications,share/systemd/user}
 
 # Compute current fingerprints
 FP_AQ="$(repo_fingerprint "${WS_ROOT}/aquamarine")"
@@ -469,7 +477,7 @@ for libsrc in "${CURRENT_LINK}/lib" "${HOME}/.local/share/lerp/hyprlerp/lib" "/u
   fi
 done
 
-# 3. LerpKit (computes LERPKIT_ABI_TAG; header changes cascade automatically!)
+# 3. LerpKit (computes LERPKIT_ABI_TAG; header changes cascade automatically)
 SDK_STAGE="${HOME}/.local/share/lerp/sdk-stage"
 mkdir -p "${SDK_STAGE}"
 PREV_LK_ABI="${PREV_MANIFEST[LERPKIT_ABI_TAG]:-}"
@@ -572,12 +580,15 @@ for app in "${APPS[@]}"; do
   cmake --install "$app_bld" --prefix "${STAGE}" >/dev/null
 done
 
-# 6. Install scripts & compositor session wrapper into $STAGE/bin
+# 6. Install scripts, wallpapers & compositor session wrapper into $STAGE
 for s in "${WS_ROOT}/lerp/bin"/*; do
   [[ -f "$s" && -x "$s" ]] && install -m 0755 "$s" "${STAGE}/bin/$(basename "$s")"
 done
 install -m 0755 "${WS_ROOT}/lerp/compositor/hyprlerp-session" "${STAGE}/bin/hyprlerp-session"
 install -m 0755 "${WS_ROOT}/lerp/scripts/dev-deploy.sh" "${STAGE}/bin/lerp-dev-deploy"
+if [[ -d "${WS_ROOT}/lerp/assets/wallpapers" ]]; then
+  cp -a "${WS_ROOT}/lerp/assets/wallpapers/." "${STAGE}/share/lerp/wallpapers/"
+fi
 
 # Ensure lib64 -> lib compatibility if any CMake project used lib64
 if [[ -d "${STAGE}/lib64" ]]; then
@@ -614,11 +625,11 @@ sudo chown -R root:root "$TARGET_REL"
 sudo chmod -R a+rX "$TARGET_REL"
 PENDING_REL="$TARGET_REL"
 
-# 9. MANDATORY PRE-FLIGHT GATE — abort & delete candidate if ANY check fails!
+# 9. Pre-flight verification gate — abort and remove candidate on any failure
 verify_release "$TARGET_REL"
 PENDING_REL=""
 
-# 10. ATOMIC CUTOVER (save old current -> previous, flip current -> new)
+# 10. Atomic cutover (save old current -> previous, flip current -> new)
 OLD_CURRENT=""
 if [[ -e "${CURRENT_LINK}" ]]; then
   OLD_CURRENT="$(readlink -f "${CURRENT_LINK}" 2>/dev/null || true)"
@@ -651,4 +662,4 @@ done
 # 13. Restart active user services cleanly
 restart_user_services
 
-ok "Deploy complete! Release: ${STAMP} (LerpKit ABI: ${CUR_LK_ABI})"
+ok "Deploy complete. Release: ${STAMP} (LerpKit ABI: ${CUR_LK_ABI})"
