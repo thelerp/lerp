@@ -104,9 +104,7 @@ fn refresh_greeter_font_cache(
         None => vec!["-f".to_string()],
     };
     let arg_refs: Vec<&str> = args.iter().map(String::as_str).collect();
-    if !needs_elevation {
-        let _ = Command::new("fc-cache").args(&arg_refs).status();
-    } else if run_elevated_cmd(elevator, "fc-cache", &arg_refs).is_err() {
+    if !needs_elevation || run_elevated_cmd(elevator, "fc-cache", &arg_refs).is_err() {
         let _ = Command::new("fc-cache").args(&arg_refs).status();
     }
 }
