@@ -289,7 +289,7 @@ void printUsage(FILE *stream)
         "Examples:\n"
         "  lerp-config-ctl sections\n"
         "  lerp-config-ctl --json schema bar\n"
-        "  lerp-config-ctl get bar.barHeight\n"
+        "  lerp-config-ctl get bar.cursorSize\n"
         "  lerp-config-ctl set appearance.accent '#0A84FF'\n"
         "  lerp-config-ctl diff bar\n"
         "  lerp-config-ctl export ~/.config/lerp/backup.json\n",

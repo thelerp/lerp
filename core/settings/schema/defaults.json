@@ -40,7 +40,6 @@
       "debug": false
     },
     "bar": {
-      "barEnabled": true,
       "profile": "full",
       "reduceMotion": false,
       "darkMode": true,
@@ -52,7 +51,6 @@
       "iconTheme": "",
       "cursorTheme": "",
       "cursorSize": 24,
-      "barHeight": 28,
       "barBackgroundMode": "transparent",
       "uiScaleAuto": true,
       "uiScaleManual": 1.0,
@@ -269,19 +267,11 @@
       "locatePointer": false
     },
     "dock": {
-      "dockEnabled": true,
       "settingsEnabled": true,
       "desktopIcons": true,
       "desktopIconSize": 64,
-      "iconSize": 52,
       "magnification": 1.7,
       "magnificationEnabled": true,
-      "spacing": 6,
-      "margin": 6,
-      "cornerRadius": 18,
-      "hideMode": "smart",
-      "hideDelay": 450,
-      "monitor": "",
       "showTrash": true,
       "showLabels": true,
       "showIndicators": true,

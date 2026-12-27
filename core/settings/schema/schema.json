@@ -225,11 +225,6 @@
             "dynamic"
           ]
         },
-        "barHeight": {
-          "type": "integer",
-          "min": 18,
-          "max": 48
-        },
         "uiScaleManual": {
           "type": "number",
           "min": 0.5,
@@ -668,23 +663,10 @@
     "dock": {
       "globalOnly": false,
       "globalOnlyKeys": [
-        "settingsEnabled",
-        "monitor"
+        "settingsEnabled"
       ],
       "fields": {
-        "hideMode": {
-          "enum": [
-            "smart",
-            "always",
-            "never"
-          ]
-        },
         "desktopIconSize": {
-          "type": "integer",
-          "min": 32,
-          "max": 128
-        },
-        "iconSize": {
           "type": "integer",
           "min": 32,
           "max": 128
@@ -693,26 +675,6 @@
           "type": "number",
           "min": 1.1,
           "max": 2.5
-        },
-        "spacing": {
-          "type": "integer",
-          "min": 0,
-          "max": 20
-        },
-        "margin": {
-          "type": "integer",
-          "min": 0,
-          "max": 40
-        },
-        "cornerRadius": {
-          "type": "integer",
-          "min": 0,
-          "max": 32
-        },
-        "hideDelay": {
-          "type": "integer",
-          "min": 0,
-          "max": 1500
         },
         "iconTintStrength": {
           "type": "number",
