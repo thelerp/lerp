@@ -36,22 +36,24 @@ if [ -n "$home_refs" ]; then
     err "non-preview greeter source references HOME or /home:\n$home_refs"
 fi
 
-# Verify built binary has zero direct QML linkage and zero unresolved symbols.
-BIN="$ROOT/build/lerp-greeter"
-if [ -x "$BIN" ]; then
-    if command -v readelf >/dev/null 2>&1; then
-        qml_needed=$(readelf -d "$BIN" | grep -i 'NEEDED.*qml' || true)
-        if [ -n "$qml_needed" ]; then
-            err "lerp-greeter directly links QML:\n$qml_needed"
+# Verify built binaries have zero direct QML linkage and zero unresolved symbols.
+for BIN in "$ROOT/build/lerp-greeter" "$ROOT/build/lerp-lock"; do
+    if [ -x "$BIN" ]; then
+        bname=$(basename "$BIN")
+        if command -v readelf >/dev/null 2>&1; then
+            qml_needed=$(readelf -d "$BIN" | grep -i 'NEEDED.*qml' || true)
+            if [ -n "$qml_needed" ]; then
+                err "$bname directly links QML:\n$qml_needed"
+            fi
+        fi
+        if command -v ldd >/dev/null 2>&1; then
+            bad_syms=$(ldd -r "$BIN" 2>&1 | grep -iE 'undefined symbol|not found' || true)
+            if [ -n "$bad_syms" ]; then
+                err "$bname has unresolved symbols:\n$bad_syms"
+            fi
         fi
     fi
-    if command -v ldd >/dev/null 2>&1; then
-        bad_syms=$(ldd -r "$BIN" 2>&1 | grep -iE 'undefined symbol|not found' || true)
-        if [ -n "$bad_syms" ]; then
-            err "lerp-greeter has unresolved symbols:\n$bad_syms"
-        fi
-    fi
-fi
+done
 
 [ "$fail" -eq 0 ] || exit 1
 echo "greeter-hardening: ok"

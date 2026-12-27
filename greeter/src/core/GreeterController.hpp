@@ -4,6 +4,7 @@
 #include "GreeterDiscovery.hpp"
 #include "GreeterSettings.hpp"
 #include "GreeterState.hpp"
+#include "lock/PamAuthenticator.hpp"
 
 #include <lerp/kit/Reactive.hpp>
 
@@ -27,6 +28,9 @@ public:
   void initialize(bool previewMode,
                   const QString& clockOverride = {},
                   std::optional<bool> darkOverride = std::nullopt);
+  void initializeLock(bool previewMode,
+                      const QString& clockOverride = {},
+                      std::optional<bool> darkOverride = std::nullopt);
 
   void setPaths(const DiscoveryPaths& paths) { m_paths = paths; }
   void setUiControlsLaunch(bool enabled) noexcept { m_uiControlsLaunch = enabled; }
@@ -122,12 +126,19 @@ public:
   lerp::kit::State<QString> dateText{QString{}};
 
   lerp::kit::State<bool> preview{false};
+  lerp::kit::State<bool> lockMode{false};
   lerp::kit::State<bool> seamlessHandover{false};
 
 signals:
   void quitRequested();
+  void unlockRequested();
 
 private:
+  void ensureGreetd();
+  void applyDiscoverySnapshot(const DiscoverySnapshot& snap,
+                              bool isPreview,
+                              bool isLockMode,
+                              bool seamless);
   void applyTransition(const TransitionResult& res);
   void syncAuthSignals();
   void syncActiveUserSignals();
@@ -157,6 +168,7 @@ private:
   bool m_launchDispatched = false;
 
   GreetdClient* m_greetd = nullptr;
+  PamAuthenticator* m_pam = nullptr;
   QLocalSocket* m_hyprSock = nullptr;
   QByteArray m_hyprBuf;
   QProcess* m_orcaProc = nullptr;

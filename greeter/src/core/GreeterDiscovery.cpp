@@ -264,6 +264,119 @@ QString discoverHostname() {
   return QSysInfo::machineHostName().trimmed();
 }
 
+struct LiveUserConfig {
+  QString wallpaper;
+  std::optional<bool> darkMode;
+  std::optional<bool> use24h;
+  std::optional<ClockConfig> clockCfg;
+  std::optional<bool> highContrast;
+  std::optional<bool> reduceMotion;
+};
+
+LiveUserConfig readLiveUserConfig(const QString& homeDir, bool allowXdgConfigHome) {
+  LiveUserConfig out;
+  if (homeDir.isEmpty()) return out;
+
+  const QString cfgHome = allowXdgConfigHome ? qEnvironmentVariable("XDG_CONFIG_HOME") : QString{};
+  const QString cfgPath = !cfgHome.isEmpty()
+                              ? QDir(cfgHome).filePath(QStringLiteral("lerp/config.json"))
+                              : QDir(homeDir).filePath(QStringLiteral(".config/lerp/config.json"));
+  const QByteArray cfgBytes = readAllBytes(cfgPath);
+  if (cfgBytes.isEmpty()) return out;
+
+  QJsonParseError err{};
+  const QJsonDocument doc = QJsonDocument::fromJson(cfgBytes, &err);
+  if (err.error != QJsonParseError::NoError || !doc.isObject()) return out;
+
+  const QJsonObject root = doc.object();
+  const QJsonObject bar = root.value(QStringLiteral("bar")).toObject();
+  const QJsonObject app = root.value(QStringLiteral("appearance")).toObject();
+
+  const QString wp = bar.value(QStringLiteral("wallpaperPath")).toString();
+  if (isSafePath(wp) && QFileInfo(wp).isReadable()) {
+    out.wallpaper = wp;
+  }
+  if (bar.value(QStringLiteral("darkMode")).isBool()) {
+    out.darkMode = bar.value(QStringLiteral("darkMode")).toBool();
+  } else if (app.value(QStringLiteral("darkMode")).isBool()) {
+    out.darkMode = app.value(QStringLiteral("darkMode")).toBool();
+  }
+  if (bar.value(QStringLiteral("use24h")).isBool()) {
+    out.use24h = bar.value(QStringLiteral("use24h")).toBool();
+  }
+  if (bar.value(QStringLiteral("clock")).isObject()) {
+    out.clockCfg = parseClockConfig(bar.value(QStringLiteral("clock")).toObject());
+  }
+  if (app.value(QStringLiteral("highContrast")).isBool()) {
+    out.highContrast = app.value(QStringLiteral("highContrast")).toBool();
+  }
+  if (app.value(QStringLiteral("reduceMotion")).isBool()) {
+    out.reduceMotion = app.value(QStringLiteral("reduceMotion")).toBool();
+  }
+  return out;
+}
+
+QString findUserAvatar(const QString& homeDir, const QString& username) {
+  if (!homeDir.isEmpty()) {
+    if (QString face = findFirstReadableFile(homeDir, {QStringLiteral(".face"), QStringLiteral(".face.icon")});
+        !face.isEmpty()) {
+      return face;
+    }
+  }
+  if (!username.isEmpty()) {
+    const QString acctIcon = QStringLiteral("/var/lib/AccountsService/icons/") + username;
+    if (QFileInfo(acctIcon).isReadable()) return acctIcon;
+  }
+  return {};
+}
+
+QString findAwwwWallpaper(const QString& homeDir) {
+  if (homeDir.isEmpty()) return {};
+  const QString cacheHome = qEnvironmentVariable("XDG_CACHE_HOME");
+  const QString awwwRoot = !cacheHome.isEmpty()
+                               ? QDir(cacheHome).filePath(QStringLiteral("awww"))
+                               : QDir(homeDir).filePath(QStringLiteral(".cache/awww"));
+  const QDir rootDir(awwwRoot);
+  if (!rootDir.exists()) return {};
+
+  QFileInfoList candidates;
+  const QFileInfoList topEntries = rootDir.entryInfoList(
+      QDir::Dirs | QDir::Files | QDir::NoDotAndDotDot, QDir::Time);
+  for (const QFileInfo& entry : topEntries) {
+    if (entry.isDir()) {
+      const QDir sub(entry.absoluteFilePath());
+      candidates.append(sub.entryInfoList(QDir::Files | QDir::Readable, QDir::Time));
+    } else if (entry.isFile() && entry.isReadable()) {
+      candidates.append(entry);
+    }
+  }
+  std::sort(candidates.begin(), candidates.end(), [](const QFileInfo& a, const QFileInfo& b) {
+    return a.lastModified() > b.lastModified();
+  });
+
+  QString fallbackWallpaper;
+  for (const QFileInfo& fi : candidates) {
+    const QString parsed = parseAwwwCacheFile(readAllBytes(fi.absoluteFilePath()));
+    if (parsed.isEmpty() || !QFileInfo(parsed).isReadable()) continue;
+    if (fi.fileName() == QStringLiteral("FALLBACK")) {
+      if (fallbackWallpaper.isEmpty()) fallbackWallpaper = parsed;
+    } else {
+      return parsed;
+    }
+  }
+  return fallbackWallpaper;
+}
+
+KeyboardDiscovery makePreviewKeyboard() {
+  KeyboardDiscovery kd;
+  kd.configured = parseLayoutSpec(QStringLiteral("us,fr,de,ar"), {});
+  kd.catalog = buildLayoutCatalog(kd.configured);
+  kd.activeCode = QStringLiteral("us");
+  kd.activeName = QStringLiteral("English (US)");
+  kd.capsLock = false;
+  return kd;
+}
+
 } // namespace
 
 QString initialsFor(const QString& name) {
@@ -287,6 +400,20 @@ bool isLoginShell(const QString& shell) {
 bool isSafePath(const QString& path) {
   return path.startsWith(u'/') && !path.contains(QStringLiteral("..")) &&
          !path.contains(u'\n') && !path.contains(u'\r');
+}
+
+QString parseAwwwCacheFile(const QByteArray& raw) {
+  if (raw.isEmpty()) return {};
+  // awww cache entries are NUL-separated metadata ending with the absolute image path
+  // (e.g. "\0crop:center\0Lanczos3\0/path/to/wallpaper.png").
+  const QList<QByteArray> parts = raw.split('\0');
+  for (qsizetype i = parts.size() - 1; i >= 0; --i) {
+    const QString candidate = QString::fromUtf8(parts[i]).trimmed();
+    if (isSafePath(candidate)) {
+      return candidate;
+    }
+  }
+  return {};
 }
 
 std::vector<UserEntry> parsePasswd(const QString& text,
@@ -1007,59 +1134,17 @@ DiscoverySnapshot discoverPreviewFixtures(const DiscoveryPaths& paths) {
   if (snap.network.wifiLevel < 0 && !snap.network.ethernet) {
     snap.network.wifiLevel = 3;
   }
+  snap.keyboard = makePreviewKeyboard();
 
-  snap.keyboard.configured = parseLayoutSpec(QStringLiteral("us,fr,de,ar"), {});
-  snap.keyboard.catalog = buildLayoutCatalog(snap.keyboard.configured);
-  snap.keyboard.activeCode = QStringLiteral("us");
-  snap.keyboard.activeName = QStringLiteral("English (US)");
-  snap.keyboard.capsLock = false;
-
-  // In preview mode only, enrich the current user with their real desktop wallpaper & avatar
-  // so preview looks authentic to the live desktop.
   const QString curUser = qEnvironmentVariable("USER");
   const QString userHome = QDir::homePath();
-  QString realWallpaper;
-  QString realAvatar;
-  bool realDarkMode = true;
-  bool realUse24h = true;
-  ClockConfig realClockCfg;
+  const LiveUserConfig liveCfg = readLiveUserConfig(userHome, /*allowXdgConfigHome=*/false);
+  QString realWallpaper = liveCfg.wallpaper;
+  const QString realAvatar = findUserAvatar(userHome, curUser);
+  const bool realDarkMode = liveCfg.darkMode.value_or(true);
+  const bool realUse24h = liveCfg.use24h.value_or(true);
+  const ClockConfig realClockCfg = liveCfg.clockCfg.value_or(ClockConfig{});
 
-  if (!userHome.isEmpty()) {
-    const QString cfgPath = QDir(userHome).filePath(QStringLiteral(".config/lerp/config.json"));
-    const QByteArray cfgBytes = readAllBytes(cfgPath);
-    if (!cfgBytes.isEmpty()) {
-      QJsonParseError err{};
-      const QJsonDocument doc = QJsonDocument::fromJson(cfgBytes, &err);
-      if (err.error == QJsonParseError::NoError && doc.isObject()) {
-        const QJsonObject root = doc.object();
-        const QJsonObject bar = root.value(QStringLiteral("bar")).toObject();
-        const QJsonObject app = root.value(QStringLiteral("appearance")).toObject();
-        const QString wp = bar.value(QStringLiteral("wallpaperPath")).toString();
-        if (isSafePath(wp) && QFileInfo(wp).isReadable()) {
-          realWallpaper = wp;
-        }
-        if (bar.value(QStringLiteral("darkMode")).isBool()) {
-          realDarkMode = bar.value(QStringLiteral("darkMode")).toBool();
-        } else if (app.value(QStringLiteral("darkMode")).isBool()) {
-          realDarkMode = app.value(QStringLiteral("darkMode")).toBool();
-        }
-        if (bar.value(QStringLiteral("use24h")).isBool()) {
-          realUse24h = bar.value(QStringLiteral("use24h")).toBool();
-        }
-        if (bar.value(QStringLiteral("clock")).isObject()) {
-          realClockCfg = parseClockConfig(bar.value(QStringLiteral("clock")).toObject());
-        }
-      }
-    }
-
-    realAvatar = findFirstReadableFile(userHome, {QStringLiteral(".face"), QStringLiteral(".face.icon")});
-    if (realAvatar.isEmpty() && !curUser.isEmpty()) {
-      const QString acctIcon = QStringLiteral("/var/lib/AccountsService/icons/") + curUser;
-      if (QFileInfo(acctIcon).isReadable()) realAvatar = acctIcon;
-    }
-  }
-
-  // Fallback to synced cache if user config did not provide a wallpaper.
   if (realWallpaper.isEmpty() && !curUser.isEmpty()) {
     const QString userCacheDir = QDir(paths.cacheDir).filePath(QStringLiteral("users/") + curUser);
     realWallpaper = findCachedAsset(userCacheDir, QStringLiteral("wallpaper"));
@@ -1118,6 +1203,78 @@ DiscoverySnapshot discoverPreviewFixtures(const DiscoveryPaths& paths) {
          {}},
     };
   }
+  return snap;
+}
+
+DiscoverySnapshot discoverLockUser(const DiscoveryPaths& paths, bool previewMode) {
+  DiscoverySnapshot snap;
+  snap.config = loadConfigFile(paths.etcDir);
+  snap.hostname = discoverHostname();
+  if (snap.hostname.isEmpty()) snap.hostname = QStringLiteral("lerp");
+  snap.hasOrca = previewMode || !QStandardPaths::findExecutable(QStringLiteral("orca")).isEmpty();
+  snap.battery = discoverBattery();
+  snap.network = discoverNetwork();
+  if (previewMode && snap.network.wifiLevel < 0 && !snap.network.ethernet) {
+    snap.network.wifiLevel = 3;
+  }
+  snap.keyboard = previewMode ? makePreviewKeyboard() : discoverKeyboard();
+
+  UserEntry cur;
+  QString homeDir = QDir::homePath();
+  if (const struct passwd* pw = ::getpwuid(::getuid()); pw && pw->pw_name && pw->pw_name[0] != '\0') {
+    cur.username = QString::fromLocal8Bit(pw->pw_name);
+    cur.uid = static_cast<int>(pw->pw_uid);
+    const QString gecos = QString::fromLocal8Bit(pw->pw_gecos ? pw->pw_gecos : "")
+                              .section(u',', 0, 0)
+                              .trimmed();
+    cur.displayName = gecos.isEmpty() ? cur.username : gecos;
+    if (pw->pw_dir && pw->pw_dir[0] != '\0') {
+      homeDir = QString::fromLocal8Bit(pw->pw_dir);
+    }
+  } else {
+    cur.username = qEnvironmentVariable("USER");
+    if (cur.username.isEmpty()) cur.username = QStringLiteral("user");
+    cur.displayName = cur.username;
+  }
+  cur.initials = initialsFor(cur.displayName);
+  cur.darkMode = snap.config.darkMode;
+  cur.use24h = snap.config.use24h;
+  cur.clockCfg = snap.config.clockCfg;
+
+  if (!cur.username.isEmpty()) {
+    const QString userCacheDir = QDir(paths.cacheDir).filePath(QStringLiteral("users/") + cur.username);
+    const QByteArray profJson = readAllBytes(QDir(userCacheDir).filePath(QStringLiteral("profile.json")));
+    const QString cachedWp = findCachedAsset(userCacheDir, QStringLiteral("wallpaper"));
+    const QString cachedAv = findCachedAsset(userCacheDir, QStringLiteral("avatar"));
+    cur = mergeUserProfile(cur, profJson, cachedWp, cachedAv);
+  }
+
+  if (!homeDir.isEmpty()) {
+    const LiveUserConfig liveCfg = readLiveUserConfig(homeDir, /*allowXdgConfigHome=*/true);
+    if (liveCfg.darkMode.has_value()) cur.darkMode = *liveCfg.darkMode;
+    if (liveCfg.use24h.has_value()) cur.use24h = *liveCfg.use24h;
+    if (liveCfg.clockCfg.has_value()) cur.clockCfg = *liveCfg.clockCfg;
+    if (liveCfg.highContrast.has_value()) snap.persisted.highContrast = *liveCfg.highContrast;
+    if (liveCfg.reduceMotion.has_value()) snap.persisted.reduceMotion = *liveCfg.reduceMotion;
+
+    if (const QString avatar = findUserAvatar(homeDir, cur.username); !avatar.isEmpty()) {
+      cur.avatar = avatar;
+    }
+
+    const QString awwwWallpaper = findAwwwWallpaper(homeDir);
+    if (!awwwWallpaper.isEmpty()) {
+      cur.wallpaper = awwwWallpaper;
+    } else if (!liveCfg.wallpaper.isEmpty()) {
+      cur.wallpaper = liveCfg.wallpaper;
+    }
+  }
+
+  if (cur.wallpaper.isEmpty() && isSafePath(snap.config.defaultWallpaper) &&
+      QFileInfo(snap.config.defaultWallpaper).isReadable()) {
+    cur.wallpaper = snap.config.defaultWallpaper;
+  }
+
+  snap.users.push_back(std::move(cur));
   return snap;
 }
 

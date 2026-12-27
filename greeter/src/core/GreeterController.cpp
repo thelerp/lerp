@@ -5,6 +5,7 @@
 #include <QJsonDocument>
 #include <QLocale>
 #include <QProcess>
+#include <QUrl>
 
 #include <algorithm>
 #include <cmath>
@@ -34,30 +35,7 @@ QString jsonStringLiteral(const QString& s) {
 
 GreeterController::GreeterController(QObject* parent)
     : QObject(parent)
-    , m_paths(defaultDiscoveryPaths())
-    , m_greetd(new GreetdClient(this)) {
-  connect(m_greetd, &GreetdClient::authMessage, this,
-          [this](const QString& msg, bool isErr, bool reqResp, bool echo) {
-            applyTransition(onAuthMessage(m_machine, msg, isErr, reqResp, echo));
-          });
-  connect(m_greetd, &GreetdClient::authFailure, this, [this](const QString& msg) {
-    cancelPendingLaunch();
-    input.set(QString{});
-    applyTransition(onAuthFailure(m_machine, msg));
-  });
-  connect(m_greetd, &GreetdClient::readyToLaunch, this, [this]() {
-    applyTransition(onReadyToLaunch(m_machine));
-  });
-  connect(m_greetd, &GreetdClient::launched, this, [this]() {
-    applyTransition(onLaunched(m_machine));
-    emit quitRequested();
-  });
-  connect(m_greetd, &GreetdClient::protocolError, this, [this](const QString& err) {
-    cancelPendingLaunch();
-    input.set(QString{});
-    applyTransition(onError(m_machine, err));
-  });
-
+    , m_paths(defaultDiscoveryPaths()) {
   m_clockTimer.setInterval(1000);
   connect(&m_clockTimer, &QTimer::timeout, this, &GreeterController::updateClockText);
 
@@ -94,40 +72,57 @@ GreeterController::~GreeterController() {
   }
 }
 
-void GreeterController::initialize(bool previewMode,
-                                   const QString& clockOverride,
-                                   std::optional<bool> darkOverride) {
-  m_debugFlags = parseProcessDebugFlags();
-  const bool isPreview = previewMode || m_debugFlags.preview;
-  m_clockOverride = !clockOverride.isEmpty() ? clockOverride : m_debugFlags.clockText;
+void GreeterController::ensureGreetd() {
+  if (m_greetd) return;
+  m_greetd = new GreetdClient(this);
+  connect(m_greetd, &GreetdClient::authMessage, this,
+          [this](const QString& msg, bool isErr, bool reqResp, bool echo) {
+            applyTransition(onAuthMessage(m_machine, msg, isErr, reqResp, echo));
+          });
+  connect(m_greetd, &GreetdClient::authFailure, this, [this](const QString& msg) {
+    cancelPendingLaunch();
+    input.set(QString{});
+    applyTransition(onAuthFailure(m_machine, msg));
+  });
+  connect(m_greetd, &GreetdClient::readyToLaunch, this, [this]() {
+    applyTransition(onReadyToLaunch(m_machine));
+  });
+  connect(m_greetd, &GreetdClient::launched, this, [this]() {
+    applyTransition(onLaunched(m_machine));
+    emit quitRequested();
+  });
+  connect(m_greetd, &GreetdClient::protocolError, this, [this](const QString& err) {
+    cancelPendingLaunch();
+    input.set(QString{});
+    applyTransition(onError(m_machine, err));
+  });
+}
 
-  const bool seamless = !isPreview && (qEnvironmentVariable("GREETD_SEAMLESS_HANDOVER") == QStringLiteral("1"));
-
-  m_greetd->setPreviewMode(isPreview, m_debugFlags.mockFail, m_debugFlags.mock2fa);
-
-  const DiscoverySnapshot snap = isPreview ? discoverPreviewFixtures(m_paths) : discoverSystem(m_paths);
-
+void GreeterController::applyDiscoverySnapshot(const DiscoverySnapshot& snap,
+                                               bool isPreview,
+                                               bool isLockMode,
+                                               bool seamless) {
   m_config = snap.config;
   m_persisted = snap.persisted;
-  m_accountsSessions = snap.accountsSessions;
-  m_hasStartx = snap.hasStartx;
-  m_darkOverride = darkOverride.has_value() ? darkOverride : snap.persisted.darkModeOverride;
+  m_accountsSessions = isLockMode ? QMap<QString, QString>{} : snap.accountsSessions;
+  m_hasStartx = !isLockMode && snap.hasStartx;
   m_machine = createState();
 
   {
     lerp::kit::BatchScope batch;
+    lockMode.set(isLockMode);
     preview.set(isPreview);
-    seamlessHandover.set(seamless);
+    seamlessHandover.set(!isLockMode && seamless);
     hostname.set(snap.hostname);
-    showHostname.set(m_config.showHostname);
+    showHostname.set(!isLockMode && m_config.showHostname);
     allowPowerActions.set(m_config.allowPowerActions);
-    bannerMessage.set(m_config.bannerMessage);
+    bannerMessage.set(isLockMode ? QString{} : m_config.bannerMessage);
 
     highContrast.set(m_persisted.highContrast);
     reduceMotion.set(m_persisted.reduceMotion);
     largeText.set(m_persisted.largeText);
     hasOrca.set(snap.hasOrca);
-    screenReader.set(m_persisted.screenReader && snap.hasOrca);
+    screenReader.set(!isLockMode && m_persisted.screenReader && snap.hasOrca);
 
     capsLock.set(snap.keyboard.capsLock);
     batteryAvailable.set(snap.battery.available);
@@ -145,10 +140,33 @@ void GreeterController::initialize(bool previewMode,
                                            : snap.keyboard.activeCode));
 
     users.set(snap.users);
-    sessions.set(snap.sessions);
+    sessions.set(isLockMode ? std::vector<SessionEntry>{} : snap.sessions);
+    if (isLockMode) {
+      customUserMode.set(false);
+      userIndex.set(snap.users.empty() ? -1 : 0);
+      sessionIndex.set(-1);
+      activeSession.set(std::nullopt);
+    }
     syncAuthSignals();
     syncA11yAggregate();
   }
+}
+
+void GreeterController::initialize(bool previewMode,
+                                   const QString& clockOverride,
+                                   std::optional<bool> darkOverride) {
+  ensureGreetd();
+  m_debugFlags = parseProcessDebugFlags();
+  const bool isPreview = previewMode || m_debugFlags.preview;
+  m_clockOverride = !clockOverride.isEmpty() ? clockOverride : m_debugFlags.clockText;
+
+  const bool seamless = !isPreview && (qEnvironmentVariable("GREETD_SEAMLESS_HANDOVER") == QStringLiteral("1"));
+
+  m_greetd->setPreviewMode(isPreview, m_debugFlags.mockFail, m_debugFlags.mock2fa);
+
+  const DiscoverySnapshot snap = isPreview ? discoverPreviewFixtures(m_paths) : discoverSystem(m_paths);
+  m_darkOverride = darkOverride.has_value() ? darkOverride : snap.persisted.darkModeOverride;
+  applyDiscoverySnapshot(snap, isPreview, /*isLockMode=*/false, seamless);
 
   if (!isPreview && !m_persisted.kbLayoutCode.isEmpty() &&
       m_persisted.kbLayoutCode != kbLayoutCode.peek()) {
@@ -175,6 +193,48 @@ void GreeterController::initialize(bool previewMode,
   }
 }
 
+void GreeterController::initializeLock(bool previewMode,
+                                       const QString& clockOverride,
+                                       std::optional<bool> darkOverride) {
+  // Never let process environment variables enable mock PAM in live lock mode.
+  const bool isPreview = previewMode;
+  m_debugFlags = isPreview ? parseProcessDebugFlags() : DebugFlags{};
+  m_clockOverride = !clockOverride.isEmpty() ? clockOverride : m_debugFlags.clockText;
+
+  if (!m_pam) {
+    m_pam = new PamAuthenticator(this);
+    connect(m_pam, &PamAuthenticator::authenticated, this, [this]() {
+      busy.set(false);
+      errorMessage.set(QString{});
+      beginLaunch();
+    });
+    connect(m_pam, &PamAuthenticator::authFailed, this, [this](const QString& msg) {
+      cancelPendingLaunch();
+      lerp::kit::BatchScope batch;
+      input.set(QString{});
+      busy.set(false);
+      errorMessage.set(msg);
+      failureCount.set(failureCount.peek() + 1);
+    });
+    connect(m_pam, &PamAuthenticator::infoMessage, this, [this](const QString& msg) {
+      infoMessage.set(msg);
+    });
+  }
+  m_pam->setPreviewMode(isPreview);
+
+  const DiscoverySnapshot snap = discoverLockUser(m_paths, isPreview);
+  m_darkOverride = darkOverride;
+  applyDiscoverySnapshot(snap, isPreview, /*isLockMode=*/true, /*seamless=*/false);
+
+  syncActiveUserSignals();
+  updateClockText();
+  m_clockTimer.start();
+  if (!isPreview) {
+    connectHyprEvents();
+    m_statusTimer.start();
+  }
+}
+
 void GreeterController::poke() {
   engaged.set(true);
   m_idleTimer.start();
@@ -188,13 +248,13 @@ void GreeterController::applyTransition(const TransitionResult& res) {
   case AuthActionType::None:
     break;
   case AuthActionType::CancelSession:
-    m_greetd->cancelSession();
+    if (m_greetd) m_greetd->cancelSession();
     break;
   case AuthActionType::CreateSession:
-    m_greetd->createSession(res.action.user);
+    if (m_greetd) m_greetd->createSession(res.action.user);
     break;
   case AuthActionType::Respond:
-    m_greetd->postAuthResponse(res.action.response);
+    if (m_greetd) m_greetd->postAuthResponse(res.action.response);
     break;
   case AuthActionType::Launch:
     beginLaunch();
@@ -310,6 +370,7 @@ void GreeterController::updateClockText() {
 }
 
 void GreeterController::selectUserByIndex(int index) {
+  if (lockMode.peek()) return;
   const auto& list = users.peek();
   if (m_machine.isBusy() || index < 0 || static_cast<std::size_t>(index) >= list.size()) {
     return;
@@ -335,7 +396,7 @@ void GreeterController::selectUserByIndex(int index) {
 }
 
 void GreeterController::enterCustomUserMode() {
-  if (m_machine.isBusy()) return;
+  if (lockMode.peek() || m_machine.isBusy()) return;
   {
     lerp::kit::BatchScope batch;
     customUserMode.set(true);
@@ -346,13 +407,14 @@ void GreeterController::enterCustomUserMode() {
 }
 
 void GreeterController::setCustomUsername(const QString& name) {
-  if (m_machine.isBusy()) return;
+  if (lockMode.peek() || m_machine.isBusy()) return;
   customUsername.set(name);
   applyTransition(selectUser(m_machine, name));
   syncActiveUserSignals();
 }
 
 void GreeterController::selectSession(int index) {
+  if (lockMode.peek()) return;
   const auto& list = sessions.peek();
   if (index < 0 || static_cast<std::size_t>(index) >= list.size()) return;
   sessionIndex.set(index);
@@ -361,14 +423,14 @@ void GreeterController::selectSession(int index) {
 }
 
 void GreeterController::setInput(const QString& text) {
-  if (m_machine.isBusy() || leaving.peek()) return;
+  if (busy.peek() || m_machine.isBusy() || leaving.peek()) return;
   input.set(text);
 }
 
 void GreeterController::typeChar(const QString& ch, bool intoUsername) {
-  if (m_machine.isBusy() || leaving.peek() || ch.isEmpty()) return;
+  if (busy.peek() || m_machine.isBusy() || leaving.peek() || ch.isEmpty()) return;
   poke();
-  if (customUserMode.peek() && intoUsername) {
+  if (!lockMode.peek() && customUserMode.peek() && intoUsername) {
     setCustomUsername(customUsername.peek() + ch);
   } else {
     input.set(input.peek() + ch);
@@ -376,9 +438,9 @@ void GreeterController::typeChar(const QString& ch, bool intoUsername) {
 }
 
 void GreeterController::backspace(bool clearAll, bool intoUsername) {
-  if (m_machine.isBusy() || leaving.peek()) return;
+  if (busy.peek() || m_machine.isBusy() || leaving.peek()) return;
   poke();
-  if (customUserMode.peek() && intoUsername) {
+  if (!lockMode.peek() && customUserMode.peek() && intoUsername) {
     QString s = customUsername.peek();
     if (clearAll) s.clear();
     else if (!s.isEmpty()) s.chop(1);
@@ -392,6 +454,20 @@ void GreeterController::backspace(bool clearAll, bool intoUsername) {
 }
 
 void GreeterController::submit() {
+  if (lockMode.peek()) {
+    if (busy.peek() || leaving.peek() || !m_pam) return;
+    QString payload = input.peek();
+    {
+      lerp::kit::BatchScope batch;
+      input.set(QString{});
+      errorMessage.set(QString{});
+      infoMessage.set(QString{});
+      busy.set(true);
+    }
+    m_pam->authenticate(std::move(payload));
+    return;
+  }
+
   if (m_machine.isBusy()) return;
   const QString user = activeUsername.peek();
   if (user.isEmpty()) {
@@ -414,6 +490,14 @@ void GreeterController::cancelPendingLaunch() {
 
 void GreeterController::cancelAuth() {
   cancelPendingLaunch();
+  if (lockMode.peek()) {
+    lerp::kit::BatchScope batch;
+    input.set(QString{});
+    pendingPowerAction.set(QString{});
+    errorMessage.set(QString{});
+    infoMessage.set(QString{});
+    return;
+  }
   input.set(QString{});
   pendingPowerAction.set(QString{});
   applyTransition(cancel(m_machine));
@@ -439,6 +523,11 @@ void GreeterController::executeLaunch() {
   if (m_launchDispatched) return;
   m_launchDispatched = true;
 
+  if (lockMode.peek()) {
+    emit unlockRequested();
+    return;
+  }
+
   const auto sess = activeSession.peek();
   const QStringList cmd = resolveLaunchCommand(sess, m_hasStartx ? QStringLiteral("startx") : QString{});
   const QStringList baseEnv = sess.has_value() && !sess->environment.isEmpty()
@@ -461,8 +550,9 @@ void GreeterController::executeLaunch() {
   if (useSeamless) {
     env.append(QStringLiteral("GREETD_SEAMLESS_HANDOVER=1"));
     QString wp = wallpaper.peek();
-    if (wp.startsWith(QStringLiteral("file://"))) {
-      wp = wp.mid(7);
+    if (wp.startsWith(QLatin1String("file://"), Qt::CaseInsensitive)) {
+      const QUrl url(wp);
+      if (url.isLocalFile()) wp = url.toLocalFile();
     }
     if (isSafePath(wp)) {
       env.append(QStringLiteral("GREETD_SEAMLESS_WALLPAPER=") + wp);
@@ -473,7 +563,9 @@ void GreeterController::executeLaunch() {
     std::cerr << "[greeter:preview] launch user=" << activeUsername.peek().toStdString()
               << " cmd=" << cmd.join(u' ').toStdString() << '\n';
   }
-  m_greetd->startSession(cmd, env);
+  if (m_greetd) {
+    m_greetd->startSession(cmd, env);
+  }
 }
 
 void GreeterController::exitPreview() {
@@ -483,7 +575,7 @@ void GreeterController::exitPreview() {
 }
 
 void GreeterController::persistState() {
-  if (preview.peek()) return;
+  if (preview.peek() || lockMode.peek()) return;
   PersistedState next = m_persisted;
   const QString uname = activeUsername.peek();
   if (!uname.isEmpty()) {
@@ -584,10 +676,9 @@ void GreeterController::selectKeyboardLayout(const QString& code, const QString&
   const QString lua = QStringLiteral("hl.config({ input = { kb_layout = %1, kb_variant = %2 } })")
                           .arg(jsonStringLiteral(merged.layoutCsv),
                                jsonStringLiteral(merged.variantCsv));
-  QProcess::startDetached(QStringLiteral("hyprctl"), {QStringLiteral("eval"), lua});
-  QProcess::startDetached(QStringLiteral("hyprctl"),
-                          {QStringLiteral("switchxkblayout"), QStringLiteral("all"),
-                           QString::number(merged.index)});
+  const QString batchCmd = QStringLiteral("eval %1 ; switchxkblayout all %2")
+                               .arg(lua, QString::number(merged.index));
+  QProcess::startDetached(QStringLiteral("hyprctl"), {QStringLiteral("--batch"), batchCmd});
 }
 
 void GreeterController::cycleKeyboardLayout() {

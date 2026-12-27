@@ -16,6 +16,7 @@ endif()
 
 find_package(Qt6 REQUIRED COMPONENTS Core Gui Quick Network DBus Test)
 find_package(LerpKit REQUIRED)
+find_library(PAM_LIBRARY NAMES pam REQUIRED)
 
 find_program(QT6_QSB qsb
   HINTS
@@ -59,35 +60,36 @@ add_library(lerp-greeter-core STATIC
   src/core/GreeterDiscovery.cpp
   src/core/GreetdClient.hpp
   src/core/GreetdClient.cpp
+  src/lock/PamAuthenticator.hpp
+  src/lock/PamAuthenticator.cpp
+  src/lock/InstanceLock.hpp
+  src/lock/InstanceLock.cpp
 )
 target_include_directories(lerp-greeter-core PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/src")
 target_link_libraries(lerp-greeter-core PUBLIC
   Qt6::Core
   Qt6::Network
   Qt6::DBus
+  ${PAM_LIBRARY}
 )
 lerp_apply_hardening(lerp-greeter-core)
 
-add_executable(lerp-greeter
+add_library(lerp-greeter-ui OBJECT
   src/core/GreeterController.hpp
   src/core/GreeterController.cpp
   src/ui/GlassClockItem.hpp
   src/ui/GlassClockItem.cpp
+  src/ui/GreeterBootstrap.hpp
+  src/ui/GreeterBootstrap.cpp
   src/ui/GreeterMenus.hpp
   src/ui/GreeterMenus.cpp
   src/ui/GreeterOsk.hpp
   src/ui/GreeterOsk.cpp
   src/ui/GreeterWindow.hpp
   src/ui/GreeterWindow.cpp
-  src/ui/main.cpp
 )
-qt_add_resources(lerp-greeter "greeter_shaders"
-  PREFIX "/greeter/shaders"
-  BASE "${GEN_SHADER_DIR}"
-  FILES ${GREETER_QSB_FILES}
-)
-target_include_directories(lerp-greeter PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/src")
-target_link_libraries(lerp-greeter PRIVATE
+target_include_directories(lerp-greeter-ui PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/src")
+target_link_libraries(lerp-greeter-ui PUBLIC
   lerp-greeter-core
   Lerp::Kit
   Qt6::Core
@@ -96,8 +98,34 @@ target_link_libraries(lerp-greeter PRIVATE
   Qt6::Network
   Qt6::DBus
 )
-target_link_options(lerp-greeter PRIVATE -Wl,--as-needed)
-lerp_apply_hardening(lerp-greeter)
+lerp_apply_hardening(lerp-greeter-ui)
+
+function(lerp_greeter_add_executable target_name main_src res_name)
+  add_executable(${target_name}
+    ${main_src}
+    $<TARGET_OBJECTS:lerp-greeter-ui>
+  )
+  qt_add_resources(${target_name} "${res_name}"
+    PREFIX "/greeter/shaders"
+    BASE "${GEN_SHADER_DIR}"
+    FILES ${GREETER_QSB_FILES}
+  )
+  target_include_directories(${target_name} PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/src")
+  target_link_libraries(${target_name} PRIVATE
+    lerp-greeter-core
+    Lerp::Kit
+    Qt6::Core
+    Qt6::Gui
+    Qt6::Quick
+    Qt6::Network
+    Qt6::DBus
+  )
+  target_link_options(${target_name} PRIVATE -Wl,--as-needed)
+  lerp_apply_hardening(${target_name})
+endfunction()
+
+lerp_greeter_add_executable(lerp-greeter src/ui/main.cpp "greeter_shaders")
+lerp_greeter_add_executable(lerp-lock src/lock/main_lock.cpp "lock_shaders")
 
 enable_testing()
 
@@ -116,7 +144,7 @@ lerp_apply_hardening(tst_greeter_core)
 add_test(NAME tst_greeter_core COMMAND tst_greeter_core)
 
 include(GNUInstallDirs)
-install(TARGETS lerp-greeter RUNTIME DESTINATION "${CMAKE_INSTALL_BINDIR}")
+install(TARGETS lerp-greeter lerp-lock RUNTIME DESTINATION "${CMAKE_INSTALL_BINDIR}")
 install(PROGRAMS
   bin/lerp-greeter-session
   bin/lerp-greeter-run

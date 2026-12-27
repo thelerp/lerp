@@ -1,5 +1,7 @@
 #include "GreeterWindow.hpp"
 
+#include <lerp/kit/ShellSurface.hpp>
+
 #include <QColor>
 #include <QExposeEvent>
 #include <QImage>
@@ -16,6 +18,7 @@
 #include <QSGMaterial>
 #include <QSGMaterialShader>
 #include <QSurfaceFormat>
+#include <QUrl>
 
 #include <algorithm>
 #include <cmath>
@@ -162,12 +165,12 @@ QImage makeFallbackWallpaper(bool dark) {
 
   QRadialGradient glow1(img.width() * 0.28, img.height() * 0.25, img.width() * 0.55);
   glow1.setColorAt(0.0, dark ? QColor(64, 118, 210, 90) : QColor(255, 255, 255, 130));
-  glow1.setColorAt(1.0, QColor(0, 0, 0, 0));
+  glow1.setColorAt(1.0, Qt::transparent);
   p.fillRect(img.rect(), glow1);
 
   QRadialGradient glow2(img.width() * 0.78, img.height() * 0.74, img.width() * 0.50);
   glow2.setColorAt(0.0, dark ? QColor(112, 74, 178, 72) : QColor(112, 164, 224, 92));
-  glow2.setColorAt(1.0, QColor(0, 0, 0, 0));
+  glow2.setColorAt(1.0, Qt::transparent);
   p.fillRect(img.rect(), glow2);
 
   return img;
@@ -186,7 +189,7 @@ LiquidGlassConfig makePillGlass(bool dark, bool clearVariant = false) {
 QColor overlayInkColor(bool dark, bool hc) {
   const Palette& pal = Theme::instance().palette();
   if (hc) {
-    return dark ? QColor(255, 255, 255) : QColor(0, 0, 0);
+    return dark ? QColor(Qt::white) : QColor(Qt::black);
   }
   return pal.text;
 }
@@ -194,7 +197,7 @@ QColor overlayInkColor(bool dark, bool hc) {
 QColor overlayMutedColor(bool dark, bool hc) {
   const Palette& pal = Theme::instance().palette();
   if (hc) {
-    QColor c = dark ? QColor(255, 255, 255) : QColor(0, 0, 0);
+    QColor c = dark ? QColor(Qt::white) : QColor(Qt::black);
     c.setAlphaF(0.78);
     return c;
   }
@@ -202,8 +205,14 @@ QColor overlayMutedColor(bool dark, bool hc) {
 }
 
 QColor heroWhite(qreal alpha = 1.0) {
-  QColor c(255, 255, 255);
+  QColor c(Qt::white);
   c.setAlphaF(alpha);
+  return c;
+}
+
+QColor heroShadow(int alpha) {
+  QColor c(Qt::black);
+  c.setAlpha(alpha);
   return c;
 }
 
@@ -216,6 +225,7 @@ GreeterWindow::GreeterWindow(GreeterController* controller,
     , m_ctrl(controller)
     , m_isPrimary(opts.isPrimary)
     , m_preview(opts.preview)
+    , m_lockMode(opts.lockMode)
     , m_screen(opts.targetScreen) {
   QSurfaceFormat fmt = format();
   if (fmt.redBufferSize() < 8) fmt.setRedBufferSize(8);
@@ -223,10 +233,11 @@ GreeterWindow::GreeterWindow(GreeterController* controller,
   if (fmt.blueBufferSize() < 8) fmt.setBlueBufferSize(8);
   if (fmt.alphaBufferSize() < 8) fmt.setAlphaBufferSize(8);
   setFormat(fmt);
-  setColor(QColor(0, 0, 0));
+  setColor(Qt::black);
 
   if (m_preview) {
-    setTitle(QStringLiteral("Lerp Greeter — Preview"));
+    setTitle(m_lockMode ? QStringLiteral("Lerp Lock — Preview")
+                        : QStringLiteral("Lerp Greeter — Preview"));
     setFlags(Qt::Window | Qt::WindowTitleHint | Qt::WindowCloseButtonHint |
              Qt::WindowMinMaxButtonsHint);
     setMinimumSize(QSize(960, 640));
@@ -239,7 +250,7 @@ GreeterWindow::GreeterWindow(GreeterController* controller,
     } else {
       resize(1920, 1080);
     }
-    applyLayerSurface();
+    configureWaylandSurface();
   }
 
   m_postLeaveFlushTimer.setSingleShot(true);
@@ -277,17 +288,17 @@ void GreeterWindow::setPrimary(bool primary) {
   if (m_ctrl && m_isPrimary) {
     m_ctrl->setUiControlsLaunch(true);
   }
-  if (!m_preview) {
+  if (!m_preview && !m_lockMode) {
     applyLayerSurface();
   }
   if (m_topStatus) m_topStatus->setVisible(m_isPrimary);
   if (m_loginCluster) m_loginCluster->setVisible(m_isPrimary);
   if (m_sessionPill) {
-    m_sessionPill->setVisible(m_isPrimary && m_ctrl && !m_ctrl->sessions.peek().empty());
+    m_sessionPill->setVisible(!m_lockMode && m_isPrimary && m_ctrl && !m_ctrl->sessions.peek().empty());
   }
   if (m_previewPill) m_previewPill->setVisible(m_isPrimary && m_preview);
   if (m_hostnameLabel) {
-    m_hostnameLabel->setVisible(m_isPrimary && !m_preview && m_ctrl &&
+    m_hostnameLabel->setVisible(!m_lockMode && m_isPrimary && !m_preview && m_ctrl &&
                                 m_ctrl->showHostname.peek() && !m_ctrl->hostname.peek().isEmpty());
   }
   if (!m_isPrimary) {
@@ -296,8 +307,17 @@ void GreeterWindow::setPrimary(bool primary) {
   layoutScene();
 }
 
-void GreeterWindow::applyLayerSurface() {
+void GreeterWindow::configureWaylandSurface() {
   if (m_preview) return;
+  if (m_lockMode) {
+    applyLockSurface();
+  } else {
+    applyLayerSurface();
+  }
+}
+
+void GreeterWindow::applyLayerSurface() {
+  if (m_preview || m_lockMode) return;
   LayerSurfaceConfig cfg;
   cfg.enabled = true;
   cfg.layerNamespace = QStringLiteral("lerp-greeter");
@@ -310,6 +330,11 @@ void GreeterWindow::applyLayerSurface() {
   cfg.exclusiveZone = -1;
   cfg.keyboard = m_isPrimary ? LayerKeyboard::Exclusive : LayerKeyboard::None;
   m_layerConfigured = configureLayerSurface(this, cfg);
+}
+
+void GreeterWindow::applyLockSurface() {
+  if (m_preview || !m_lockMode) return;
+  m_layerConfigured = configureSessionLockSurface(this, m_screen);
 }
 
 void GreeterWindow::buildUi() {
@@ -345,7 +370,9 @@ void GreeterWindow::buildUi() {
                         if (m_ctrl) m_ctrl->exitPreview();
                       })
                       .children(
-                          ui::Text(QStringLiteral("Preview · Esc / Ctrl+Q"))
+                          ui::Text(m_lockMode
+                                       ? QStringLiteral("Lock Preview · Password: lerp · Esc / Ctrl+Q")
+                                       : QStringLiteral("Preview · Esc / Ctrl+Q"))
                               .font(T::Type::Caption, QFont::Medium)
                               .color(heroWhite(0.94)))
                       .mount(m_chromeLayer);
@@ -358,6 +385,12 @@ void GreeterWindow::buildUi() {
                         .mount(m_chromeLayer);
 
   // 5. Top-Right Status & Action Strip
+  const QColor onWarning = Theme::readableOn(resolveColor(ColorRole::Warning));
+  m_capsIcon = ui::Icon(IconId::ArrowUp).iconSize(12.0).color(onWarning).get();
+  m_capsLabel = ui::Text(QStringLiteral("CAPS"))
+                    .font(T::Type::Micro, QFont::Bold)
+                    .color(onWarning)
+                    .get();
   m_capsPill = ui::HStack()
                    .align(FlexAlign::Center)
                    .spacing(T::Space::Xs)
@@ -365,11 +398,7 @@ void GreeterWindow::buildUi() {
                    .radius(T::Radius::Pill)
                    .bg(ColorRole::Warning, T::Radius::Pill)
                    .visible(m_ctrl->capsLock)
-                   .children(
-                       ui::Icon(IconId::ArrowUp).iconSize(12.0).color(QColor(20, 20, 24)),
-                       ui::Text(QStringLiteral("CAPS"))
-                           .font(T::Type::Micro, QFont::Bold)
-                           .color(QColor(20, 20, 24)))
+                   .children(ui::Child(m_capsIcon), ui::Child(m_capsLabel))
                    .get();
 
   m_kbLabel = ui::Text(m_ctrl->kbShortCode)
@@ -483,7 +512,7 @@ void GreeterWindow::buildUi() {
 
   m_dateShadow = ui::Text(m_ctrl->dateText)
                      .font(T::Type::Metric, QFont::DemiBold)
-                     .color(QColor(0, 0, 0, 68))
+                     .color(heroShadow(68))
                      .align(TextAlign::Center)
                      .mount(m_clockContainer);
   m_dateLabel = ui::Text(m_ctrl->dateText)
@@ -613,35 +642,25 @@ void GreeterWindow::buildUi() {
                             syncPasswordFieldAppearance();
                             return true;
                           }
-                          if ((mods & Qt::AltModifier) && key == Qt::Key_S && m_ctrl->sessions.peek().size() > 1) {
+                          if (!m_lockMode && (mods & Qt::AltModifier) && key == Qt::Key_S && m_ctrl->sessions.peek().size() > 1) {
                             openMenu(m_menuPanel && m_menuPanel->mode() == GreeterMenuPanel::Mode::Session
                                          ? GreeterMenuPanel::Mode::None
                                          : GreeterMenuPanel::Mode::Session);
                             return true;
                           }
-                          if (key == Qt::Key_Tab && m_ctrl->customUserMode.peek()) {
+                          if (!m_lockMode && key == Qt::Key_Tab && m_ctrl->customUserMode.peek()) {
                             if (m_usernameField) m_usernameField->focusInput();
                             return true;
                           }
                           if (key == Qt::Key_Escape) {
-                            if (m_menuPanel && m_menuPanel->mode() != GreeterMenuPanel::Mode::None) {
-                              closeMenus();
-                            } else if (m_ctrl->oskOpen.peek()) {
-                              m_ctrl->toggleOsk();
-                            } else if (!m_ctrl->input.peek().isEmpty()) {
-                              m_ctrl->setInput({});
-                            } else if (m_ctrl->authState().sessionActive) {
-                              m_ctrl->cancelAuth();
-                            } else if (m_preview) {
-                              m_ctrl->exitPreview();
-                            }
+                            handleEscape();
                             return true;
                           }
                           if (ctrl && key == Qt::Key_U) {
                             m_ctrl->setInput({});
                             return true;
                           }
-                          if (!m_ctrl->customUserMode.peek() && m_ctrl->input.peek().isEmpty() &&
+                          if (!m_lockMode && !m_ctrl->customUserMode.peek() && m_ctrl->input.peek().isEmpty() &&
                               m_ctrl->users.peek().size() > 1) {
                             if (key == Qt::Key_Left || key == Qt::Key_Right) {
                               const int n = static_cast<int>(m_ctrl->users.peek().size());
@@ -700,11 +719,12 @@ void GreeterWindow::buildUi() {
   m_passwordPill->setGlassBackdrop(m_backdrop);
 
   auto captionTextSig = computed(this, [err = m_ctrl->errorMessage, info = m_ctrl->infoMessage,
-                                        caps = m_ctrl->capsLock]() {
+                                        caps = m_ctrl->capsLock, isLock = m_lockMode]() {
     if (!err.get().isEmpty()) return err.get();
     if (!info.get().isEmpty()) return info.get();
     if (caps.get()) return QStringLiteral("Caps Lock is on");
-    return QStringLiteral("Your password is required to log in");
+    return isLock ? QStringLiteral("Enter password to unlock")
+                  : QStringLiteral("Your password is required to log in");
   });
 
   m_captionLabel = ui::Text(captionTextSig)
@@ -868,8 +888,8 @@ void GreeterWindow::buildUi() {
     layoutScene();
   });
   m_ctrl->sessions.observe(this, [this](const std::vector<SessionEntry>& list) {
-    if (m_sessionPill) m_sessionPill->setVisible(m_isPrimary && !list.empty());
-    if (m_sessionChevron) m_sessionChevron->setVisible(list.size() > 1);
+    if (m_sessionPill) m_sessionPill->setVisible(!m_lockMode && m_isPrimary && !list.empty());
+    if (m_sessionChevron) m_sessionChevron->setVisible(!m_lockMode && list.size() > 1);
     layoutScene();
   });
   m_ctrl->activeSession.observe(this, [this](const std::optional<SessionEntry>&) { layoutScene(); }, false);
@@ -901,7 +921,7 @@ void GreeterWindow::buildUi() {
   m_ctrl->kbShortCode.observe(this, [this](const QString&) { layoutScene(); }, false);
   m_ctrl->hostname.observe(this, [this](const QString&) {
     if (m_hostnameLabel) {
-      m_hostnameLabel->setVisible(m_isPrimary && !m_preview &&
+      m_hostnameLabel->setVisible(!m_lockMode && m_isPrimary && !m_preview &&
                                   m_ctrl->showHostname.peek() && !m_ctrl->hostname.peek().isEmpty());
     }
   });
@@ -915,8 +935,9 @@ void GreeterWindow::loadWallpaper(const QString& path) {
   const bool dark = m_ctrl->darkMode.peek();
 
   QString clean = path;
-  if (clean.startsWith(QStringLiteral("file://"))) {
-    clean = clean.mid(7);
+  if (clean.startsWith(QLatin1String("file://"), Qt::CaseInsensitive)) {
+    const QUrl url(clean);
+    if (url.isLocalFile()) clean = url.toLocalFile();
   }
 
   if (!clean.isEmpty() && clean == m_loadedWallpaperPath) {
@@ -1073,21 +1094,25 @@ void GreeterWindow::syncThemeVisuals() {
     m_glassClock->setTint(Qt::white);
   }
 
+  const QColor onWarning = Theme::readableOn(resolveColor(ColorRole::Warning));
+  if (m_capsIcon) m_capsIcon->setCustomColor(onWarning);
+  if (m_capsLabel) m_capsLabel->setCustomColor(onWarning);
+
   if (m_themeBtn) {
     m_themeBtn->setIcon(dark ? IconId::Sun : IconId::Moon);
-    m_themeBtn->setCustomColors(QColor(0, 0, 0, 0), heroWhite(0.94));
+    m_themeBtn->setCustomColors(Qt::transparent, heroWhite(0.94));
   }
   if (m_a11yBtn) {
     const bool a11yOn = m_ctrl->anyA11yActive.peek();
     m_a11yBtn->setVariant(a11yOn ? ButtonVariant::Primary : ButtonVariant::Ghost);
     if (!a11yOn) {
-      m_a11yBtn->setCustomColors(QColor(0, 0, 0, 0), heroWhite(0.94));
+      m_a11yBtn->setCustomColors(Qt::transparent, heroWhite(0.94));
     } else {
       m_a11yBtn->setCustomColors(pal.accent, pal.accentText);
     }
   }
   if (m_powerBtn) {
-    m_powerBtn->setCustomColors(QColor(0, 0, 0, 0), heroWhite(0.94));
+    m_powerBtn->setCustomColors(Qt::transparent, heroWhite(0.94));
   }
 
   const QColor ink = overlayInkColor(dark, hc);
@@ -1147,9 +1172,12 @@ void GreeterWindow::syncPasswordFieldAppearance() {
     m_submitBtn->setVariant(hasInput ? ButtonVariant::Primary : ButtonVariant::Subtle);
     if (!hasInput) {
       const bool dark = m_ctrl->darkMode.peek();
-      m_submitBtn->setCustomColors(
-          dark ? QColor(255, 255, 255, 34) : QColor(0, 0, 0, 22),
-          dark ? heroWhite(0.92) : QColor(20, 22, 28, 220));
+      const Palette& pal = Theme::instance().palette();
+      QColor subBg = pal.text;
+      subBg.setAlpha(dark ? 34 : 22);
+      QColor subFg = dark ? heroWhite(0.92) : pal.text;
+      if (!dark) subFg.setAlpha(220);
+      m_submitBtn->setCustomColors(subBg, subFg);
     } else {
       const Palette& pal = Theme::instance().palette();
       m_submitBtn->setCustomColors(pal.accent, pal.accentText);
@@ -1273,7 +1301,7 @@ void GreeterWindow::layoutScene() {
   // Bottom-center login cluster
   if (m_loginCluster && m_loginCluster->isVisible()) {
     const qreal pillW = std::round((large ? 296.0 : 268.0) * u);
-    const qreal pillH = large ? 44.0 : T::ControlSize::HeroBtn;
+    const qreal pillH = large ? T::ControlSize::ToolbarBtn : T::ControlSize::HeroBtn;
     if (m_passwordPill) {
       m_passwordPill->setFixedWidth(pillW);
       m_passwordPill->setFixedHeight(pillH);
@@ -1430,11 +1458,25 @@ void GreeterWindow::submitAuth() {
   m_ctrl->submit();
 }
 
+void GreeterWindow::handleEscape() {
+  if (m_menuPanel && m_menuPanel->mode() != GreeterMenuPanel::Mode::None) {
+    closeMenus();
+  } else if (m_ctrl && m_ctrl->oskOpen.peek()) {
+    m_ctrl->toggleOsk();
+  } else if (m_ctrl && !m_ctrl->input.peek().isEmpty()) {
+    m_ctrl->setInput({});
+  } else if (!m_lockMode && m_ctrl && m_ctrl->authState().sessionActive) {
+    m_ctrl->cancelAuth();
+  } else if (m_preview && m_ctrl) {
+    m_ctrl->exitPreview();
+  }
+}
+
 bool GreeterWindow::event(QEvent* ev) {
   if (!m_preview && ev->type() == QEvent::PlatformSurface) {
     const auto* se = static_cast<const QPlatformSurfaceEvent*>(ev);
     if (se->surfaceEventType() == QPlatformSurfaceEvent::SurfaceCreated) {
-      applyLayerSurface();
+      configureWaylandSurface();
     }
   }
   return QQuickWindow::event(ev);
@@ -1449,7 +1491,7 @@ void GreeterWindow::exposeEvent(QExposeEvent* ev) {
   QQuickWindow::exposeEvent(ev);
   if (isExposed()) {
     if (!m_preview && !m_layerConfigured) {
-      applyLayerSurface();
+      configureWaylandSurface();
     }
     layoutScene();
     triggerEnterAnimation();
@@ -1463,6 +1505,8 @@ void GreeterWindow::keyPressEvent(QKeyEvent* ev) {
   if (m_ctrl) m_ctrl->poke();
 
   const bool ctrl = (ev->modifiers() & Qt::ControlModifier) != 0;
+  const bool alt = (ev->modifiers() & Qt::AltModifier) != 0;
+  const bool meta = (ev->modifiers() & Qt::MetaModifier) != 0;
   if (ev->key() == Qt::Key_CapsLock && m_ctrl) {
     if (m_preview) m_ctrl->togglePreviewCaps();
     else m_capsSoonTimer.start();
@@ -1473,21 +1517,22 @@ void GreeterWindow::keyPressEvent(QKeyEvent* ev) {
     return;
   }
 
+  // Typing immediately focuses the password field if not already focused.
+  if (m_isPrimary && m_passwordField && !m_passwordField->isFocused() &&
+      (!m_ctrl || !m_ctrl->customUserMode.peek())) {
+    const QString txt = ev->text();
+    const bool printable = !ctrl && !alt && !meta && !txt.isEmpty() && txt.at(0).isPrint();
+    if (printable || ev->key() == Qt::Key_Backspace ||
+        ev->key() == Qt::Key_Return || ev->key() == Qt::Key_Enter) {
+      m_passwordField->focusInput();
+    }
+  }
+
   QQuickWindow::keyPressEvent(ev);
   if (ev->isAccepted()) return;
 
   if (ev->key() == Qt::Key_Escape) {
-    if (m_menuPanel && m_menuPanel->mode() != GreeterMenuPanel::Mode::None) {
-      closeMenus();
-    } else if (m_ctrl && m_ctrl->oskOpen.peek()) {
-      m_ctrl->toggleOsk();
-    } else if (m_ctrl && !m_ctrl->input.peek().isEmpty()) {
-      m_ctrl->setInput({});
-    } else if (m_ctrl && m_ctrl->authState().sessionActive) {
-      m_ctrl->cancelAuth();
-    } else if (m_preview && m_ctrl) {
-      m_ctrl->exitPreview();
-    }
+    handleEscape();
     ev->accept();
   }
 }

@@ -236,17 +236,21 @@ void GreeterMenuPanel::rebuild() {
   m_card->setFixedWidth(panelW);
 
   if (m_mode == Mode::Power) {
-    const bool inCustom = ctrl->customUserMode.peek();
-    const auto& userList = ctrl->users.peek();
-    const QString switchLabel = (inCustom && !userList.empty())
-                                    ? userList.front().displayName
-                                    : QStringLiteral("Other User…");
-    m_card->addChild(makeMenuRow(switchLabel, IconId::User, {}, false, false, false, [this]() {
-      if (m_onPickOtherUser) m_onPickOtherUser();
-    }));
+    if (!ctrl->lockMode.peek()) {
+      const bool inCustom = ctrl->customUserMode.peek();
+      const auto& userList = ctrl->users.peek();
+      const QString switchLabel = (inCustom && !userList.empty())
+                                      ? userList.front().displayName
+                                      : QStringLiteral("Other User…");
+      m_card->addChild(makeMenuRow(switchLabel, IconId::User, {}, false, false, false, [this]() {
+        if (m_onPickOtherUser) m_onPickOtherUser();
+      }));
+    }
 
     if (ctrl->allowPowerActions.peek()) {
-      m_card->addChild(ui::Divider().color(ColorRole::Border).get());
+      if (!ctrl->lockMode.peek()) {
+        m_card->addChild(ui::Divider().color(ColorRole::Border).get());
+      }
 
       struct PowerItem {
         const char* id;

@@ -2,6 +2,8 @@
 #include "core/GreeterDiscovery.hpp"
 #include "core/GreeterSettings.hpp"
 #include "core/GreeterState.hpp"
+#include "lock/InstanceLock.hpp"
+#include "lock/PamAuthenticator.hpp"
 
 #include <QDir>
 #include <QJsonDocument>
@@ -28,6 +30,8 @@ private slots:
   void keyboardLayoutCatalogAndEnsure();
   void greetdClientFramingAndLiveSocket();
   void greetdClientPreviewMockMode();
+  void pamAuthenticatorPreviewAndServiceResolution();
+  void instanceLockAndAwwwCacheParsing();
 };
 
 void TestGreeterCore::stateMachineDirectSubmit() {
@@ -390,6 +394,74 @@ void TestGreeterCore::greetdClientPreviewMockMode() {
 
   client.postAuthResponse(QStringLiteral("demo"));
   QTRY_COMPARE(readySpy.count(), 1);
+}
+
+void TestGreeterCore::pamAuthenticatorPreviewAndServiceResolution() {
+  // Verify SecureString wipes its buffer.
+  SecureString sec("top-secret-pass");
+  QCOMPARE(sec.size(), std::size_t{15});
+  sec.wipe();
+  QVERIFY(sec.empty());
+
+  QString qsec = QStringLiteral("another-secret");
+  wipeQString(qsec);
+  QVERIFY(qsec.isEmpty());
+
+  // Verify PAM service fallback when /etc/pam.d/lerp-lock is missing vs present.
+  QTemporaryDir pamDir;
+  QVERIFY(pamDir.isValid());
+  QCOMPARE(PamAuthenticator::resolvePamService(pamDir.path()), QStringLiteral("login"));
+
+  QFile svcFile(pamDir.filePath(QStringLiteral("lerp-lock")));
+  QVERIFY(svcFile.open(QIODevice::WriteOnly));
+  svcFile.write("#%PAM-1.0\nauth include system-auth\n");
+  svcFile.close();
+  QCOMPARE(PamAuthenticator::resolvePamService(pamDir.path()), QStringLiteral("lerp-lock"));
+
+  // Verify async preview-mode PAM authentication on worker jthread.
+  PamAuthenticator pam;
+  pam.setPreviewMode(true);
+  pam.setMinFailureDelayMs(0);
+
+  QSignalSpy okSpy(&pam, &PamAuthenticator::authenticated);
+  QSignalSpy failSpy(&pam, &PamAuthenticator::authFailed);
+
+  pam.authenticate(QStringLiteral("wrong-password"));
+  QTRY_COMPARE(failSpy.count(), 1);
+  QCOMPARE(okSpy.count(), 0);
+  QVERIFY(!pam.isBusy());
+
+  pam.authenticate(QStringLiteral("lerp"));
+  QTRY_COMPARE(okSpy.count(), 1);
+  QCOMPARE(failSpy.count(), 1);
+  QVERIFY(!pam.isBusy());
+}
+
+void TestGreeterCore::instanceLockAndAwwwCacheParsing() {
+  QTemporaryDir tmp;
+  QVERIFY(tmp.isValid());
+  const QString lockPath = tmp.filePath(QStringLiteral("lerp-lock.lock"));
+
+  InstanceLock first;
+  QVERIFY(first.acquire(lockPath));
+  QVERIFY(first.isHeld());
+
+  InstanceLock second;
+  QVERIFY(!second.acquire(lockPath));
+  QVERIFY(!second.isHeld());
+
+  first.release();
+  QVERIFY(!first.isHeld());
+  QVERIFY(second.acquire(lockPath));
+  QVERIFY(second.isHeld());
+
+  // Verify awww NUL-separated cache entry parsing & path traversal rejection.
+  const QByteArray validCache("\0crop:center\0Lanczos3\0/var/wallpapers/Golden Gate-dark.png", 58);
+  QCOMPARE(parseAwwwCacheFile(validCache), QStringLiteral("/var/wallpapers/Golden Gate-dark.png"));
+
+  const QByteArray traversalCache("\0crop:center\0../etc/shadow", 26);
+  QVERIFY(parseAwwwCacheFile(traversalCache).isEmpty());
+  QVERIFY(parseAwwwCacheFile(QByteArray()).isEmpty());
 }
 
 QTEST_GUILESS_MAIN(TestGreeterCore)

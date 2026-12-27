@@ -109,6 +109,7 @@ struct DiscoverySnapshot {
 [[nodiscard]] QString initialsFor(const QString& name);
 [[nodiscard]] bool isLoginShell(const QString& shell);
 [[nodiscard]] bool isSafePath(const QString& path);
+[[nodiscard]] QString parseAwwwCacheFile(const QByteArray& raw);
 [[nodiscard]] std::vector<UserEntry> parsePasswd(const QString& text,
                                                  const QString& lastUser = {},
                                                  int minUid = 1000,
@@ -151,6 +152,7 @@ struct DiscoverySnapshot {
 [[nodiscard]] DiscoveryPaths defaultDiscoveryPaths();
 [[nodiscard]] DiscoverySnapshot discoverSystem(const DiscoveryPaths& paths);
 [[nodiscard]] DiscoverySnapshot discoverPreviewFixtures(const DiscoveryPaths& paths);
+[[nodiscard]] DiscoverySnapshot discoverLockUser(const DiscoveryPaths& paths, bool previewMode);
 [[nodiscard]] bool readCapsLockState();
 [[nodiscard]] BatteryStatus discoverBattery();
 [[nodiscard]] NetworkStatus discoverNetwork();

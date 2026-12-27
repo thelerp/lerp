@@ -25,6 +25,7 @@ public:
   struct Options {
     bool isPrimary = true;
     bool preview = false;
+    bool lockMode = false;
     QScreen* targetScreen = nullptr;
   };
 
@@ -50,7 +51,10 @@ protected:
   void mousePressEvent(QMouseEvent* ev) override;
 
 private:
+  void configureWaylandSurface();
   void applyLayerSurface();
+  void applyLockSurface();
+  void handleEscape();
   void buildUi();
   void loadWallpaper(const QString& path);
   void rebuildUserStrip();
@@ -66,6 +70,7 @@ private:
   GreeterController* m_ctrl = nullptr; // Non-owning; outlives GreeterWindow in main()
   bool m_isPrimary = true;
   bool m_preview = false;
+  bool m_lockMode = false;
   QPointer<QScreen> m_screen;
   bool m_layerConfigured = false;
   bool m_shown = false;
@@ -89,6 +94,8 @@ private:
   // Top-right status bar
   lerp::kit::FlexItem* m_topStatus = nullptr;
   lerp::kit::FlexItem* m_capsPill = nullptr;
+  lerp::kit::Icon* m_capsIcon = nullptr;
+  lerp::kit::Label* m_capsLabel = nullptr;
   lerp::kit::FlexItem* m_kbPill = nullptr;
   lerp::kit::Label* m_kbLabel = nullptr;
   lerp::kit::Button* m_themeBtn = nullptr;
