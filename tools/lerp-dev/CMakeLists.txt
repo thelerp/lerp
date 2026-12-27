@@ -119,7 +119,7 @@ if(LerpKit_FOUND)
     target_compile_options(lerp-dialog-fallback PRIVATE -Wall -Wextra -O2)
     set_target_properties(lerp-dialog-fallback PROPERTIES
         BUILD_WITH_INSTALL_RPATH ON
-        INSTALL_RPATH "$ORIGIN;$ORIGIN/..;$ORIGIN/../lib;$ENV{HOME}/.local/lib;${CMAKE_INSTALL_PREFIX}/${CMAKE_INSTALL_LIBDIR}"
+        INSTALL_RPATH "$ORIGIN;$ORIGIN/..;$ORIGIN/../lib"
     )
     install(TARGETS lerp-dialog-fallback RUNTIME DESTINATION "${CMAKE_INSTALL_LIBEXECDIR}/lerp")
 endif()

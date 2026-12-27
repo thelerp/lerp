@@ -18,16 +18,17 @@ elif [ -n "$default_prefix" ]; then
     prefix="${HYPRLERP_PREFIX:-$default_prefix}"
 else
     for cand in \
+        "/opt/lerp/current" \
+        "/opt/lerp/previous" \
         "${XDG_DATA_HOME:-$HOME/.local/share}/lerp/hyprlerp" \
         "/usr/lib64/hyprlerp" \
-        "/usr/lib/hyprlerp" \
-        "/opt/lerp/current"; do
-        if [ -x "$cand/bin/Hyprland" ]; then
+        "/usr/lib/hyprlerp"; do
+        if [ -x "$cand/bin/Hyprland" ] && env -u LD_LIBRARY_PATH "$cand/bin/Hyprland" --version >/dev/null 2>&1; then
             prefix=$cand
             break
         fi
     done
-    [ -n "$prefix" ] || prefix="${XDG_DATA_HOME:-$HOME/.local/share}/lerp/hyprlerp"
+    [ -n "$prefix" ] || prefix="/opt/lerp/current"
 fi
 
 bin_home=${XDG_BIN_HOME:-$HOME/.local/bin}
@@ -42,20 +43,28 @@ if [ ! -x "$prefix/bin/Hyprland" ] || { [ -z "$explicit_prefix" ] && [ "$prefix"
     exec /usr/bin/start-hyprland "$@"
 fi
 
-if command -v ldd >/dev/null 2>&1 && env -u LD_LIBRARY_PATH ldd "$prefix/bin/Hyprland" 2>/dev/null | grep -q 'not found'; then
-    # Rolling-release soname bumps (e.g. libhyprgraphics) invalidate a local
-    # build until compositor/build.sh is re-run; fall back instead of looping to GDM.
-    echo "hyprlerp-session: $prefix/bin/Hyprland has missing shared libraries (re-run compositor/build.sh); falling back to system Hyprland" >&2
-    exec /usr/bin/start-hyprland "$@"
+if command -v ldd >/dev/null 2>&1 && env -u LD_LIBRARY_PATH ldd -r "$prefix/bin/Hyprland" 2>&1 | grep -qE 'not found|undefined symbol'; then
+    # Rolling-release soname bumps or ABI mismatches invalidate a local build;
+    # fall back to /opt/lerp/previous or system Hyprland instead of looping to greetd.
+    if [ "$prefix" != "/opt/lerp/previous" ] && [ -x "/opt/lerp/previous/bin/Hyprland" ] \
+       && env -u LD_LIBRARY_PATH /opt/lerp/previous/bin/Hyprland --version >/dev/null 2>&1; then
+        echo "hyprlerp-session: $prefix/bin/Hyprland failed symbol check; rolling back to /opt/lerp/previous" >&2
+        prefix="/opt/lerp/previous"
+    else
+        echo "hyprlerp-session: $prefix/bin/Hyprland has missing/undefined shared libraries; falling back to system Hyprland" >&2
+        exec /usr/bin/start-hyprland "$@"
+    fi
 fi
 
-if [ -z "$explicit_prefix" ] && [ -z "$default_prefix" ] && { [ "$prefix" = "/usr/lib64/hyprlerp" ] || [ "$prefix" = "/usr/lib/hyprlerp" ] || [ "$prefix" = "/opt/lerp/current" ]; }; then
-    if [ -x /usr/libexec/lerp/user-setup ]; then
-        /usr/libexec/lerp/user-setup --auto || true
-    elif [ -x /usr/bin/lerp-user-setup ]; then
-        /usr/bin/lerp-user-setup --auto || true
-    elif command -v lerp-user-setup >/dev/null 2>&1; then
-        lerp-user-setup --auto || true
+if [ -z "$explicit_prefix" ] && [ -z "$default_prefix" ] && { [ "$prefix" = "/usr/lib64/hyprlerp" ] || [ "$prefix" = "/usr/lib/hyprlerp" ] || [ "$prefix" = "/opt/lerp/current" ] || [ "$prefix" = "/opt/lerp/previous" ]; }; then
+    if [ ! -f "${XDG_CONFIG_HOME:-$HOME/.config}/hypr/hyprland.lua" ] && [ ! -f "${XDG_CONFIG_HOME:-$HOME/.config}/lerp/hypr/hyprland.lua" ]; then
+        if [ -x /usr/libexec/lerp/user-setup ]; then
+            /usr/libexec/lerp/user-setup --auto || true
+        elif [ -x /usr/bin/lerp-user-setup ]; then
+            /usr/bin/lerp-user-setup --auto || true
+        elif command -v lerp-user-setup >/dev/null 2>&1; then
+            lerp-user-setup --auto || true
+        fi
     fi
 fi
 
@@ -251,7 +260,8 @@ if [ "$default_config_mode" = "merge" ]; then
         run_compositor "$prefix/bin/start-hyprland" --no-nixgl --path "$prefix/bin/Hyprland" "$@"
     fi
     run_compositor "$prefix/bin/Hyprland" "$@"
-elif [ "$default_config_mode" = "isolated" ] || [ -n "${LERP_HYPR_CONFIG_DIR:-}" ] || { [ -z "$explicit_prefix" ] && { [ "$prefix" = "/usr/lib/hyprlerp" ] || [ "$prefix" = "/opt/lerp/current" ]; }; }; then
+elif [ "$default_config_mode" = "isolated" ] || [ -n "${LERP_HYPR_CONFIG_DIR:-}" ] \
+     || { [ -z "$explicit_prefix" ] && { [ "$prefix" = "/usr/lib/hyprlerp" ] || [ "$prefix" = "/opt/lerp/current" ] || [ "$prefix" = "/opt/lerp/previous" ]; } && [ -f "${XDG_CONFIG_HOME:-$HOME/.config}/lerp/hypr/hyprland.lua" ]; }; then
     export LERP_HYPR_CONFIG_DIR="${LERP_HYPR_CONFIG_DIR:-${XDG_CONFIG_HOME:-$HOME/.config}/lerp/hypr}"
     if [ -x "$prefix/bin/start-hyprland" ]; then
         if [ -f "$LERP_HYPR_CONFIG_DIR/hyprland.lua" ]; then

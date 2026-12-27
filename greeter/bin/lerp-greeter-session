@@ -9,6 +9,100 @@ state_dir=${LERP_GREETER_STATE:-/var/lib/lerp-greeter}
 cache_dir=${LERP_GREETER_CACHE:-/var/cache/lerp-greeter}
 hypr_cfg=${LERP_GREETER_HYPR_CONFIG:-$greeter_dir/hyprland.lua}
 
+# Resolve a validated self-contained release bundle (/opt/lerp/current with
+# automatic fallback to /opt/lerp/previous on pre-flight or crash-loop failure).
+_greeter_log() {
+    if [ -w "$state_dir" ]; then
+        printf '%s lerp-greeter-session: %s\n' "$(date -Iseconds 2>/dev/null || date)" "$1" >>"$state_dir/greeter.log" 2>/dev/null || true
+    fi
+    printf 'lerp-greeter-session: %s\n' "$1" >&2
+}
+
+_bundle_cfg() {
+    _b=$1
+    if [ -n "${LERP_GREETER_HYPR_CONFIG:-}" ] && [ -r "${LERP_GREETER_HYPR_CONFIG}" ]; then
+        printf '%s\n' "$LERP_GREETER_HYPR_CONFIG"
+    elif [ -r "$_b/share/lerp-greeter/hyprland.lua" ]; then
+        printf '%s\n' "$_b/share/lerp-greeter/hyprland.lua"
+    elif [ -r "$hypr_cfg" ]; then
+        printf '%s\n' "$hypr_cfg"
+    else
+        return 1
+    fi
+}
+
+_validate_bundle() {
+    _b=$1
+    [ -d "$_b" ] || return 1
+    [ -x "$_b/bin/Hyprland" ] || return 1
+    _cfg=$(_bundle_cfg "$_b") || return 1
+    env -u LD_LIBRARY_PATH "$_b/bin/Hyprland" --version >/dev/null 2>&1 || return 1
+    if [ -x "$_b/bin/lerp-greeter" ]; then
+        env -u LD_LIBRARY_PATH QT_QPA_PLATFORM=offscreen "$_b/bin/lerp-greeter" --version >/dev/null 2>&1 || return 1
+    fi
+    if command -v luac >/dev/null 2>&1; then
+        luac -p "$_cfg" >/dev/null 2>&1 || return 1
+    fi
+    return 0
+}
+
+_boot_attempt_file="$state_dir/boot-attempt"
+_recent_crash_for() {
+    _target=$1
+    [ -r "$_boot_attempt_file" ] || return 1
+    read -r _prev_target _prev_ts <"$_boot_attempt_file" 2>/dev/null || return 1
+    [ "$_prev_target" = "$_target" ] || return 1
+    _now=$(date +%s 2>/dev/null || printf '0')
+    case "$_prev_ts:$_now" in
+        *[!0-9:]*) return 1 ;;
+    esac
+    _age=$((_now - _prev_ts))
+    [ "$_age" -ge 0 ] && [ "$_age" -lt 30 ]
+}
+
+_record_boot_attempt() {
+    _target=$1
+    if [ -w "$state_dir" ]; then
+        _now=$(date +%s 2>/dev/null || printf '0')
+        printf '%s %s\n' "$_target" "$_now" >"$_boot_attempt_file" 2>/dev/null || true
+    fi
+}
+
+selected_bundle=""
+if [ -z "${LERP_RUNTIME_PREFIX:-}" ] && [ -z "${HYPRLERP_PREFIX:-}" ]; then
+    _cur_real=$(readlink -f /opt/lerp/current 2>/dev/null || true)
+    _prev_real=$(readlink -f /opt/lerp/previous 2>/dev/null || true)
+    if [ -n "$_cur_real" ] && [ -d "$_cur_real" ]; then
+        if [ -n "$_prev_real" ] && [ "$_prev_real" != "$_cur_real" ] \
+           && _recent_crash_for "$_cur_real" \
+           && _validate_bundle "$_prev_real"; then
+            _greeter_log "recent crash detected on $_cur_real; rolling back to $_prev_real"
+            selected_bundle="$_prev_real"
+        elif _validate_bundle "$_cur_real"; then
+            _record_boot_attempt "$_cur_real"
+            selected_bundle="$_cur_real"
+        elif [ -n "$_prev_real" ] && [ "$_prev_real" != "$_cur_real" ] && _validate_bundle "$_prev_real"; then
+            _greeter_log "pre-flight validation failed on $_cur_real; falling back to $_prev_real"
+            selected_bundle="$_prev_real"
+        else
+            _greeter_log "pre-flight validation failed on $_cur_real (no valid /opt/lerp/previous)"
+        fi
+    elif [ -n "$_prev_real" ] && _validate_bundle "$_prev_real"; then
+        _greeter_log "/opt/lerp/current unavailable; falling back to $_prev_real"
+        selected_bundle="$_prev_real"
+    fi
+fi
+
+if [ -n "$selected_bundle" ]; then
+    export LERP_RUNTIME_PREFIX="$selected_bundle"
+    export HYPRLERP_PREFIX="$selected_bundle"
+    [ -x "$selected_bundle/bin/lerp-greeter" ] && export LERP_GREETER_BIN="$selected_bundle/bin/lerp-greeter"
+    [ -x "$selected_bundle/bin/lerp-greeter-run" ] && export LERP_GREETER_RUN="$selected_bundle/bin/lerp-greeter-run"
+    if _sel_cfg=$(_bundle_cfg "$selected_bundle"); then
+        hypr_cfg="$_sel_cfg"
+    fi
+fi
+
 case "$0" in
     */*) _self_dir=$(CDPATH='' cd -- "${0%/*}" && pwd) ;;
     *) _self_dir="" ;;
@@ -94,9 +188,10 @@ pick_compositor() {
     for cand in \
         "${HYPRLERP_PREFIX:+$HYPRLERP_PREFIX/bin/Hyprland}" \
         "${LERP_RUNTIME_PREFIX:+$LERP_RUNTIME_PREFIX/bin/Hyprland}" \
+        /opt/lerp/current/bin/Hyprland \
+        /opt/lerp/previous/bin/Hyprland \
         /usr/lib64/hyprlerp/bin/Hyprland \
         /usr/lib/hyprlerp/bin/Hyprland \
-        /opt/lerp/current/bin/Hyprland \
         /usr/local/lib/hyprlerp/bin/Hyprland \
         /opt/hyprlerp/bin/Hyprland \
         /usr/bin/Hyprland; do
@@ -111,13 +206,26 @@ pick_compositor() {
     command -v Hyprland 2>/dev/null || return 1
 }
 
+_fallback_tty_greeter() {
+    # Only launch interactive TTY emergency greeter inside a real greetd VT session.
+    if [ -n "${GREETD_SOCK:-}" ] && [ -t 0 ]; then
+        for _tty_greeter in /usr/local/bin/agreety /usr/bin/agreety; do
+            if [ -x "$_tty_greeter" ]; then
+                exec "$_tty_greeter" --cmd /bin/sh
+            fi
+        done
+    fi
+}
+
 compositor=$(pick_compositor) || {
-    echo "lerp-greeter-session: Hyprland executable not found" >&2
+    _greeter_log "no working Hyprland executable found; attempting emergency TTY greeter fallback"
+    _fallback_tty_greeter
     exit 1
 }
 
 [ -r "$hypr_cfg" ] || {
-    echo "lerp-greeter-session: missing greeter config: $hypr_cfg" >&2
+    _greeter_log "missing greeter config: $hypr_cfg"
+    _fallback_tty_greeter
     exit 1
 }
 

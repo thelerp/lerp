@@ -79,6 +79,7 @@ while [ "$attempt" -le 3 ]; do
     esac
 
     if [ "$rc" -eq 0 ]; then
+        rm -f "$state_dir/boot-attempt" 2>/dev/null || true
         exit 0
     fi
     echo "lerp-greeter-run: lerp-greeter exited with status $rc (attempt $attempt/3)" >&2
