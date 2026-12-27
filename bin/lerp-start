@@ -35,31 +35,6 @@ done
 PATH="$bin_home:${_rt_path:+$_rt_path:}/usr/local/bin:/usr/bin:/bin${PATH:+:$PATH}"
 export PATH
 
-# Avoid RGB LCD subpixel text blending on transparent Liquid Glass surfaces,
-# which creates color fringes and breaks hyprlerp's shape_color SDF mask.
-QSG_DISTANCEFIELD_ANTIALIASING=${QSG_DISTANCEFIELD_ANTIALIASING:-gray}
-export QSG_DISTANCEFIELD_ANTIALIASING
-
-# Keep jemalloc to 2 arenas with fast dirty-page decay to lower Quickshell RSS.
-MALLOC_CONF=${MALLOC_CONF:-narenas:2,dirty_decay_ms:1000,muzzy_decay_ms:1000}
-export MALLOC_CONF
-
-# Skip 24-bit depth buffer allocations on 2D shell surfaces to save per-window VRAM.
-# Set QSG_NO_DEPTH_BUFFER= (empty) in ~/.config/lerp/env to re-enable if needed.
-QSG_NO_DEPTH_BUFFER=${QSG_NO_DEPTH_BUFFER-1}
-export QSG_NO_DEPTH_BUFFER
-
-# Disable QML file watching on startup unless LERP_DEV_WATCH=1.
-if [ "${LERP_DEV_WATCH:-0}" != 1 ]; then
-    QS_NO_WATCH=${QS_NO_WATCH-1}
-    export QS_NO_WATCH
-fi
-
-# Let lerp-start own crash supervision, safe-mode degradation, and crash reports
-# even if running against a distro Quickshell built with CRASH_HANDLER=ON.
-QS_DISABLE_CRASH_HANDLER=${QS_DISABLE_CRASH_HANDLER-1}
-export QS_DISABLE_CRASH_HANDLER
-
 uid=$(id -u)
 runtime_dir=${XDG_RUNTIME_DIR:-/run/user/$uid}
 
@@ -162,6 +137,12 @@ wait_for_wayland() {
 }
 
 check_running() {
+    if [ -n "${native_shell:-}" ]; then
+        if pgrep -u "$uid" -x lerp-shell >/dev/null 2>&1; then
+            exit 0
+        fi
+        return 0
+    fi
     if pgrep -u "$uid" -f "(^|/)(qs|quickshell)( .*)? (-c|--config) $config_name( |\$)" >/dev/null 2>&1; then
         exit 0
     fi
@@ -314,15 +295,54 @@ update_activation_env() {
 
 restore_wallpaper() {
     command -v awww-daemon >/dev/null 2>&1 || return 0
+    command -v awww >/dev/null 2>&1 || return 0
     awww_cache=$cache_home/awww
-    [ -d "$awww_cache" ] || return 0
     (
-        [ -n "$(ls -A "$awww_cache" 2>/dev/null)" ] || exit 0
         for other in hyprpaper swaybg mpvpaper; do
             pgrep -x "$other" >/dev/null 2>&1 && exit 0
         done
-        lerp_awww_wait 60 0.05 || true
-        awww restore >/dev/null 2>&1
+        if [ -d "$awww_cache" ] && [ -n "$(find "$awww_cache" -type f -size +0c 2>/dev/null | head -n 1)" ]; then
+            lerp_awww_wait 60 0.05 || true
+            awww restore >/dev/null 2>&1
+            exit 0
+        fi
+
+        # Fresh install: pick bundled default dark or light raster wallpaper.
+        _wp_file="lerp-dark.jpg"
+        _dark_mode=""
+        if command -v lerp-config-ctl >/dev/null 2>&1; then
+            _dark_mode=$(lerp-config-ctl get appearance.darkMode 2>/dev/null || true)
+        fi
+        _cfg_json="$config_home/lerp/config.json"
+        if [ -z "$_dark_mode" ] && [ -r "$_cfg_json" ]; then
+            if command -v jq >/dev/null 2>&1; then
+                _dark_mode=$(jq -r 'if .appearance.darkMode != null then .appearance.darkMode elif .bar.darkMode != null then .bar.darkMode elif .appearance.appearanceMode == "light" then "false" else "" end' "$_cfg_json" 2>/dev/null || true)
+            elif grep -Eq '"darkMode"[[:space:]]*:[[:space:]]*false|"appearanceMode"[[:space:]]*:[[:space:]]*"light"' "$_cfg_json" 2>/dev/null; then
+                _dark_mode="false"
+            fi
+        fi
+        if [ "$_dark_mode" = "false" ]; then
+            _wp_file="lerp-light.jpg"
+        fi
+        _repo_root=$(CDPATH='' cd -- "$_self_dir/.." 2>/dev/null && pwd || true)
+        default_wp=""
+        for _cand in \
+            "${LERP_DESKTOP_DIR:+$LERP_DESKTOP_DIR/share/lerp/wallpapers/$_wp_file}" \
+            "$data_home/lerp/wallpapers/$_wp_file" \
+            "$home/Pictures/Wallpapers/$_wp_file" \
+            "/opt/lerp/current/share/lerp/wallpapers/$_wp_file" \
+            "/opt/lerp/desktop/share/lerp/wallpapers/$_wp_file" \
+            "/usr/share/lerp/wallpapers/$_wp_file" \
+            "${_repo_root:+$_repo_root/assets/wallpapers/$_wp_file}"; do
+            if [ -n "$_cand" ] && [ -f "$_cand" ]; then
+                default_wp=$_cand
+                break
+            fi
+        done
+        [ -n "$default_wp" ] || exit 0
+        if lerp_awww_wait 60 0.05; then
+            awww img --transition-type none "$default_wp" >/dev/null 2>&1
+        fi
     ) </dev/null >/dev/null 2>&1 &
 }
 
@@ -389,11 +409,13 @@ capture_crash_report() {
         printf '\n=== last 100 lines of %s ===\n' "$log_file"
         [ -f "$log_file" ] && tail -n 100 "$log_file" 2>/dev/null || true
         if command -v coredumpctl >/dev/null 2>&1; then
-            printf '\n=== coredumpctl info (latest quickshell) ===\n'
+            _core_bin="quickshell"
+            [ -n "${native_shell:-}" ] && _core_bin="lerp-shell"
+            printf '\n=== coredumpctl info (latest %s) ===\n' "$_core_bin"
             if command -v timeout >/dev/null 2>&1; then
-                timeout 3 coredumpctl info --no-pager -n 1 quickshell 2>/dev/null || true
+                timeout 3 coredumpctl info --no-pager -n 1 "$_core_bin" 2>/dev/null || true
             else
-                coredumpctl info --no-pager -n 1 quickshell 2>/dev/null || true
+                coredumpctl info --no-pager -n 1 "$_core_bin" 2>/dev/null || true
             fi
         fi
     } >"$_report" 2>/dev/null || return 0
@@ -461,16 +483,21 @@ stop_session_target() {
 
 supervise() {
     trap 'cleanup_child; exit 0' TERM INT HUP
+    if [ -n "${native_shell:-}" ]; then
+        set -- "$native_shell"
+    else
+        set -- qs -c "$config_name"
+    fi
     while :; do
         apply_fallbacks
-        log "starting qs -c $config_name (attempt $((quick + 1)))${fallback:+, fallback settings: $fallback}"
+        log "starting $* (attempt $((quick + 1)))${fallback:+, fallback settings: $fallback}"
         started_at=$(date +%s)
         if command -v setsid >/dev/null 2>&1; then
-            setsid qs -c "$config_name" >>"$log_file" 2>&1 &
+            setsid "$@" >>"$log_file" 2>&1 &
             child=$!
             in_own_pgrp=1
         else
-            qs -c "$config_name" >>"$log_file" 2>&1 &
+            "$@" >>"$log_file" 2>&1 &
             child=$!
             in_own_pgrp=0
         fi
@@ -491,12 +518,12 @@ supervise() {
             255) sleep 0.25 ;;
         esac
         if compositor_gone; then
-            log "compositor socket gone after qs exit ($status); exiting cleanly"
+            log "compositor socket gone after shell exit ($status); exiting cleanly"
             stop_session_target
             exit 0
         fi
         elapsed=$(($(date +%s) - started_at))
-        log "qs exited with code $status after $elapsed s"
+        log "shell exited with code $status after $elapsed s"
         capture_crash_report "$status" "$elapsed"
         if [ "$elapsed" -lt 30 ]; then
             quick=$((quick + 1))
@@ -558,24 +585,36 @@ exec_under_systemd() {
     fi
 
     apply_fallbacks
-    log "starting qs -c $config_name via systemd (attempt $((quick + 1)))${fallback:+, fallback settings: $fallback}"
+    if [ -n "${native_shell:-}" ]; then
+        set -- "$native_shell"
+    else
+        set -- qs -c "$config_name"
+    fi
+    log "starting $* via systemd (attempt $((quick + 1)))${fallback:+, fallback settings: $fallback}"
     if [ -n "$remember" ] && [ ! -s "$auto_env" ]; then
         remember_fallbacks "$$" "$remember" </dev/null >/dev/null 2>&1 &
     fi
     exec >>"$log_file" 2>&1
-    exec qs -c "$config_name"
+    exec "$@"
 }
 
 mkdir -p "$state_dir" 2>/dev/null
 rotate_log
 
-command -v qs >/dev/null 2>&1 || fail 'qs (quickshell) not found in PATH'
+native_shell=""
+if [ "${LERP_USE_QUICKSHELL:-0}" != 1 ] && [ "$config_name" = "Lerp" ] && [ "$recovery_mode" = 0 ]; then
+    native_shell=$(command -v lerp-shell 2>/dev/null || true)
+fi
+
+if [ -z "$native_shell" ]; then
+    command -v qs >/dev/null 2>&1 || fail 'neither lerp-shell nor qs (quickshell) found in PATH'
+fi
 
 fix_hypr_env || exit 1
 wait_for_wayland
 
 # When invoked outside systemd on a systemd-managed desktop, hand off supervision
-# to lerp-shell.service so systemd owns Restart=always + WatchdogSec=15.
+# to lerp-shell.service so systemd owns Restart=always.
 if [ "$systemd_mode" = 0 ] && [ "$config_name" = "Lerp" ] && [ "$recovery_mode" = 0 ] \
    && command -v lerp_systemd_user_active >/dev/null 2>&1 && lerp_systemd_user_active; then
     self_bin=$(resolve_self_bin)
@@ -594,6 +633,9 @@ if [ "$systemd_mode" = 0 ] && [ "$config_name" = "Lerp" ] && [ "$recovery_mode" 
 fi
 
 if [ "$restart_mode" = 1 ] && [ "$systemd_mode" = 0 ]; then
+    if [ -n "$native_shell" ]; then
+        pkill -u "$uid" -x lerp-shell 2>/dev/null || true
+    fi
     pkill -u "$uid" -f "(^|/)(qs|quickshell)( .*)? (-c|--config) $config_name( |\$)" 2>/dev/null || true
     rm -f "$runtime_dir/lerp-shell-crash-state" "$runtime_dir/lerp-shell-safe-mode"
     sleep 0.2
@@ -602,26 +644,46 @@ fi
 if [ "$systemd_mode" = 0 ]; then
     check_running
 fi
-ensure_shell_link
 
 export_session_defaults
 load_env_file "$auto_env"
 load_env_file "$user_env"
-QS_SHARED_RHI=${QS_SHARED_RHI-1}
-export QS_SHARED_RHI
-QS_MEM_TRIM=${QS_MEM_TRIM-1}
-export QS_MEM_TRIM
 had_rhi=${QSG_RHI_BACKEND:-}
 had_loop=${QSG_RENDER_LOOP:-}
 had_qt=${QT_QUICK_BACKEND:-}
-# SharedRhiRenderLoop owns the render thread when QS_SHARED_RHI=1; fall back to threaded otherwise.
-if [ "$QS_SHARED_RHI" != 1 ] && [ -z "$had_loop" ]; then
-    export QSG_RENDER_LOOP=threaded
-fi
+if [ -z "$native_shell" ]; then
+    # Avoid RGB LCD subpixel text blending on transparent Liquid Glass surfaces,
+    # which creates color fringes and breaks hyprlerp's shape_color SDF mask.
+    QSG_DISTANCEFIELD_ANTIALIASING=${QSG_DISTANCEFIELD_ANTIALIASING:-gray}
+    export QSG_DISTANCEFIELD_ANTIALIASING
+    # Keep jemalloc to 2 arenas with fast dirty-page decay to lower Quickshell RSS.
+    MALLOC_CONF=${MALLOC_CONF:-narenas:2,dirty_decay_ms:1000,muzzy_decay_ms:1000}
+    export MALLOC_CONF
+    # Skip 24-bit depth buffer allocations on 2D shell surfaces to save per-window VRAM.
+    QSG_NO_DEPTH_BUFFER=${QSG_NO_DEPTH_BUFFER-1}
+    export QSG_NO_DEPTH_BUFFER
+    # Disable QML file watching on startup unless LERP_DEV_WATCH=1.
+    if [ "${LERP_DEV_WATCH:-0}" != 1 ]; then
+        QS_NO_WATCH=${QS_NO_WATCH-1}
+        export QS_NO_WATCH
+    fi
+    # Let lerp-start own crash supervision even if Quickshell was built with CRASH_HANDLER=ON.
+    QS_DISABLE_CRASH_HANDLER=${QS_DISABLE_CRASH_HANDLER-1}
+    export QS_DISABLE_CRASH_HANDLER
 
-setup_qml_path
-link_ui
-check_settings_core
+    ensure_shell_link
+    QS_SHARED_RHI=${QS_SHARED_RHI-1}
+    export QS_SHARED_RHI
+    QS_MEM_TRIM=${QS_MEM_TRIM-1}
+    export QS_MEM_TRIM
+    # SharedRhiRenderLoop owns the render thread when QS_SHARED_RHI=1; fall back to threaded otherwise.
+    if [ "$QS_SHARED_RHI" != 1 ] && [ -z "$had_loop" ]; then
+        export QSG_RENDER_LOOP=threaded
+    fi
+    setup_qml_path
+    link_ui
+    check_settings_core
+fi
 set_icon_theme
 set_cursor_theme
 update_activation_env

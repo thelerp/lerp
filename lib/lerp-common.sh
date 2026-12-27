@@ -191,6 +191,7 @@ lerp_restart_shell() {
     _lrs_shell_re="(^|/)(qs|quickshell)( .*)? (-c|--config) $_lrs_name( |\$)"
 
     lerp_stop_matching "$_lrs_uid" "$_lrs_sup_re" 30 10 || :
+    lerp_stop_matching "$_lrs_uid" '(^|/)lerp-shell( |$)' 30 10 || :
     lerp_stop_matching "$_lrs_uid" "$_lrs_shell_re" 30 10 || return 1
 
     _lrs_launcher=$_lrs_bin/lerp-start
@@ -319,14 +320,18 @@ lerp_ensure_shell_unit() {
 
     _changed=0
     _target="$_udir/lerp-session.target"
-    if [ ! -f "$_target" ]; then
-        cat > "$_target" <<'EOF'
+    _new_target=$(cat <<'EOF'
 [Unit]
 Description=Lerp Wayland compositor session
 BindsTo=graphical-session.target
-Wants=graphical-session-pre.target
-After=graphical-session-pre.target
+Wants=graphical-session-pre.target lerp-settingsd.service lerpkit-pool.service
+After=graphical-session-pre.target lerp-settingsd.service
 EOF
+)
+    _old_target=""
+    [ -f "$_target" ] && _old_target=$(cat "$_target" 2>/dev/null || true)
+    if [ "$_new_target" != "$_old_target" ]; then
+        printf '%s\n' "$_new_target" > "$_target" || return 1
         _changed=1
     fi
 

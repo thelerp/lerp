@@ -4,8 +4,20 @@
 # GDM/greetd runs this from the "Lerp" session entry. The stock "Hyprland"
 # entry stays untouched, so logging out and picking it is always the way back.
 #
-# Discovery order: HYPRLERP_PREFIX > $XDG_DATA_HOME/lerp/hyprlerp > /usr/lib/hyprlerp > /opt/lerp/current > /usr/bin/start-hyprland
+# Discovery order: HYPRLERP_PREFIX > /opt/lerp/current > /opt/lerp/previous > $XDG_DATA_HOME/lerp/hyprlerp > /usr/lib64/hyprlerp > /usr/lib/hyprlerp > /usr/bin/start-hyprland
 set -eu
+
+# Close multi-digit seamless handover FDs safely: POSIX dash only supports single-digit
+# FDs (0-9) in redirections and treats `exec 12>&-` as `exec "12" >&-` (exit 127!).
+if [ -z "${BASH_VERSION:-}" ]; then
+    case "${GREETD_SEAMLESS_READY_FD:-}:${GREETD_SEAMLESS_LOGOUT_FD:-}" in
+        *[1-9][0-9]*)
+            if command -v bash >/dev/null 2>&1; then
+                exec bash "$0" "$@"
+            fi
+            ;;
+    esac
+fi
 
 default_prefix=''
 default_config_mode=''
@@ -80,7 +92,7 @@ else
     export PATH="$prefix/bin:/usr/libexec/lerp:$PATH"
 fi
 export PKG_CONFIG_PATH="$prefix/share/pkgconfig${PKG_CONFIG_PATH:+:$PKG_CONFIG_PATH}"
-if [ -z "$explicit_prefix" ] && { [ -n "$default_prefix" ] || [ "$prefix" = "/usr/lib64/hyprlerp" ] || [ "$prefix" = "/usr/lib/hyprlerp" ] || [ "$prefix" = "/opt/lerp/current" ]; }; then
+if [ -z "$explicit_prefix" ] && { [ -n "$default_prefix" ] || [ "$prefix" = "/usr/lib64/hyprlerp" ] || [ "$prefix" = "/usr/lib/hyprlerp" ] || [ "$prefix" = "/opt/lerp/current" ] || [ "$prefix" = "/opt/lerp/previous" ]; }; then
     export XDG_DATA_DIRS="$prefix/share:${XDG_DATA_DIRS:-/usr/local/share:/usr/share}"
     _qml_add="${XDG_DATA_HOME:-$HOME/.local/share}/lerp/qml"
     for _qd in "$prefix/qml" /usr/lib64/lerp/qml /usr/lib/lerp/qml /usr/share/lerp/qml /opt/lerp/current/qml; do
@@ -239,11 +251,16 @@ run_compositor() {
     _child=$!
     # Close our duplicates of the greetd Frame-1 readiness pipe and seamless
     # logout handover socket so only the compositor holds them and EOF fires
-    # immediately on crash.
+    # immediately on crash. Non-bash POSIX sh (dash) only supports FDs 3-9.
     for _seamless_fd in "${GREETD_SEAMLESS_READY_FD:-}" "${GREETD_SEAMLESS_LOGOUT_FD:-}"; do
         case "$_seamless_fd" in
-            [3-9]|[1-9][0-9]*)
+            [3-9])
                 eval "exec ${_seamless_fd}>&-" 2>/dev/null || true
+                ;;
+            [1-9][0-9]*)
+                if [ -n "${BASH_VERSION:-}" ]; then
+                    eval "exec ${_seamless_fd}>&-" 2>/dev/null || true
+                fi
                 ;;
         esac
     done
@@ -261,7 +278,7 @@ if [ "$default_config_mode" = "merge" ]; then
     fi
     run_compositor "$prefix/bin/Hyprland" "$@"
 elif [ "$default_config_mode" = "isolated" ] || [ -n "${LERP_HYPR_CONFIG_DIR:-}" ] \
-     || { [ -z "$explicit_prefix" ] && { [ "$prefix" = "/usr/lib/hyprlerp" ] || [ "$prefix" = "/opt/lerp/current" ] || [ "$prefix" = "/opt/lerp/previous" ]; } && [ -f "${XDG_CONFIG_HOME:-$HOME/.config}/lerp/hypr/hyprland.lua" ]; }; then
+     || { [ -z "$explicit_prefix" ] && { [ "$prefix" = "/usr/lib64/hyprlerp" ] || [ "$prefix" = "/usr/lib/hyprlerp" ] || [ "$prefix" = "/opt/lerp/current" ] || [ "$prefix" = "/opt/lerp/previous" ]; } && [ -f "${XDG_CONFIG_HOME:-$HOME/.config}/lerp/hypr/hyprland.lua" ]; }; then
     export LERP_HYPR_CONFIG_DIR="${LERP_HYPR_CONFIG_DIR:-${XDG_CONFIG_HOME:-$HOME/.config}/lerp/hypr}"
     if [ -x "$prefix/bin/start-hyprland" ]; then
         if [ -f "$LERP_HYPR_CONFIG_DIR/hyprland.lua" ]; then

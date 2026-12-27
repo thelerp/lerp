@@ -27,10 +27,23 @@ cat > "$tmp/bin/hyprctl" <<'EOF'
 #!/bin/sh
 exit 1
 EOF
+cat > "$tmp/bin/awww-daemon" <<'EOF'
+#!/bin/sh
+exit 0
+EOF
+cat > "$tmp/bin/awww" <<'EOF'
+#!/bin/sh
+if [ "$1" = "query" ]; then
+    exit 0
+fi
+[ -n "${AWWW_LOG:-}" ] && printf '%s\n' "$*" >> "$AWWW_LOG"
+exit 0
+EOF
 chmod +x "$tmp/bin/"*
 export XDG_BIN_HOME="$tmp/bin" XDG_STATE_HOME="$tmp/state" XDG_RUNTIME_DIR="$tmp/runtime"
 export XDG_CONFIG_HOME="$tmp/config" XDG_DATA_HOME="$tmp/data" XDG_CACHE_HOME="$tmp/cache"
-unset HYPRLAND_INSTANCE_SIGNATURE
+export LERP_USE_QUICKSHELL=1
+unset HYPRLAND_INSTANCE_SIGNATURE DBUS_SESSION_BUS_ADDRESS
 export WAYLAND_DISPLAY=missing START_MARKER="$tmp/started"
 if ./bin/lerp-start >"$tmp/out" 2>&1; then
     echo "startup succeeded without a Wayland socket" >&2; exit 1
@@ -53,6 +66,45 @@ done
 export WAYLAND_DISPLAY="$tmp/display"
 ./bin/lerp-start >"$tmp/out" 2>&1 || { cat "$tmp/out" >&2; exit 1; }
 [ -f "$START_MARKER" ] || { echo "startup did not accept an absolute Wayland socket" >&2; exit 1; }
+
+# Fresh install (empty/missing awww cache) auto-applies bundled default dark/light raster wallpaper.
+mkdir -p "$tmp/data/lerp/wallpapers"
+printf 'dark\n' > "$tmp/data/lerp/wallpapers/lerp-dark.jpg"
+printf 'light\n' > "$tmp/data/lerp/wallpapers/lerp-light.jpg"
+export AWWW_LOG="$tmp/awww.log"
+: > "$AWWW_LOG"
+./bin/lerp-start >"$tmp/out" 2>&1 || { cat "$tmp/out" >&2; exit 1; }
+i=0
+while [ ! -s "$AWWW_LOG" ] && [ "$i" -lt 100 ]; do
+    i=$((i + 1)); /bin/sleep 0.01
+done
+grep -qxF -- "img --transition-type none $tmp/data/lerp/wallpapers/lerp-dark.jpg" "$AWWW_LOG" \
+    || { cat "$AWWW_LOG" >&2; echo "lerp-start did not apply default dark wallpaper on fresh install" >&2; exit 1; }
+
+mkdir -p "$tmp/config/lerp"
+printf '{"bar":{"darkMode":false}}\n' > "$tmp/config/lerp/config.json"
+: > "$AWWW_LOG"
+./bin/lerp-start >"$tmp/out" 2>&1 || { cat "$tmp/out" >&2; exit 1; }
+i=0
+while [ ! -s "$AWWW_LOG" ] && [ "$i" -lt 100 ]; do
+    i=$((i + 1)); /bin/sleep 0.01
+done
+grep -qxF -- "img --transition-type none $tmp/data/lerp/wallpapers/lerp-light.jpg" "$AWWW_LOG" \
+    || { cat "$AWWW_LOG" >&2; echo "lerp-start did not apply default light wallpaper when darkMode=false" >&2; exit 1; }
+
+# Existing awww cache preserves `awww restore`.
+mkdir -p "$tmp/cache/awww"
+printf 'saved\n' > "$tmp/cache/awww/DP-1"
+: > "$AWWW_LOG"
+./bin/lerp-start >"$tmp/out" 2>&1 || { cat "$tmp/out" >&2; exit 1; }
+i=0
+while [ ! -s "$AWWW_LOG" ] && [ "$i" -lt 100 ]; do
+    i=$((i + 1)); /bin/sleep 0.01
+done
+grep -qxF -- "restore" "$AWWW_LOG" \
+    || { cat "$AWWW_LOG" >&2; echo "lerp-start did not call awww restore when cache exists" >&2; exit 1; }
+rm -rf "$tmp/cache/awww" "$tmp/config/lerp/config.json"
+unset AWWW_LOG
 
 # When the compositor disappears before/during qs exit, lerp-start stops lerp-session.target.
 cat > "$tmp/bin/systemctl" <<'EOF'
