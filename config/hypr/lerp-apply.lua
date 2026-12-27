@@ -42,7 +42,19 @@ local function titlebars_recovery_disabled()
         or read_file(Paths.state("lerp/titlebars-disabled")) ~= nil
 end
 
--- ---------------- Appearance / Glass / Titlebars ----------------
+-- Appearance, glass, and titlebars
+
+local function hex_to_hypr_rgba(raw)
+    if type(raw) ~= "string" then return nil end
+    local s = raw:match("^%s*(.-)%s*$"):gsub("^#", "")
+    if #s == 6 and s:match("^%x+$") then
+        return "rgba(" .. s:lower() .. "ff)"
+    end
+    if #s == 8 and s:match("^%x+$") then
+        return "rgba(" .. s:lower() .. ")"
+    end
+    return nil
+end
 
 local function apply_glass(glass, dark_mode)
     if type(glass) ~= "table" then return end
@@ -51,6 +63,9 @@ local function apply_glass(glass, dark_mode)
     local st = _G._lerp_glass_state
     for k, v in pairs(glass) do
         st[k] = v
+    end
+    if dark_mode ~= nil then
+        st.darkMode = (dark_mode == true)
     end
 
     local blur_cfg = {}
@@ -99,6 +114,13 @@ local function apply_glass(glass, dark_mode)
         end
         if dark_mode ~= nil then
             liquid_cfg.dark = (dark_mode == true)
+            has_liquid = true
+        end
+        if dark_mode ~= nil or glass.tintColor ~= nil or glass.opacity ~= nil then
+            local dark = (st.darkMode ~= false)
+            local custom = (type(st.tintColor) == "string" and st.tintColor ~= "" and st.tintColor ~= "auto")
+                and hex_to_hypr_rgba(st.tintColor) or nil
+            liquid_cfg.tint_color = custom or (dark and "rgba(1b1d21ff)" or "rgba(f7f8faff)")
             has_liquid = true
         end
     end
@@ -180,7 +202,7 @@ function M.apply_appearance(delta)
     end
 end
 
--- ---------------- Input, Window Placement & Accessibility ----------------
+-- Input, window placement, and accessibility
 
 local function apply_input(inp)
     if type(inp) ~= "table" then return end
@@ -382,7 +404,7 @@ function M.apply_settings(delta)
     end
 end
 
--- ---------------- Shortcuts (Unified Builtin Registry — Retires shortcuts.lua) ----------------
+-- Shortcuts (builtin registry)
 
 local function sh_wrap(script)
     return "sh -c '" .. script .. "'"
@@ -514,7 +536,7 @@ function M.apply_shortcuts(doc)
     end
 end
 
--- ---------------- Displays ($XDG_STATE_HOME/lerp/displays.json) ----------------
+-- Displays ($XDG_STATE_HOME/lerp/displays.json)
 
 local function normalize_display_mode(raw)
     if type(raw) ~= "string" then return nil end
@@ -592,7 +614,7 @@ function M.apply_displays(data, opts)
     local respect_user = type(opts) == "table" and opts.respect_user_overrides == true
 
     -- Match the live connected hardware topology in data.topologies.
-    -- NEVER fall back to data.active for an unmatched topology (e.g. undocked laptop
+    -- Never fall back to data.active for an unmatched topology (e.g. undocked laptop
     -- after docked profile where the laptop panel was disabled).
     local live = query_live_monitors(exclude_name)
     if not live then
@@ -610,7 +632,7 @@ function M.apply_displays(data, opts)
         return false
     end
 
-    -- Safety invariant: resolve every saved entry to a real CURRENTLY CONNECTED monitor,
+    -- Safety invariant: resolve every saved entry to a currently connected monitor,
     -- apply the live monitor's canonical selector (never a stale selector from another panel),
     -- deduplicate per live monitor, and refuse to apply unless >= 1 connected monitor stays enabled.
     local resolved_by_live = {}
@@ -698,7 +720,7 @@ function M.track_user_monitors()
     _G._lerp_tracking_user_monitors = true
 end
 
--- ---------------- Entry Points (Cold Boot + Live Socket1 Delta Patch) ----------------
+-- Entry points (cold boot and live Socket1 delta patch)
 
 function M.patch(domain, json_str)
     if type(json_str) ~= "string" or json_str == "" then return "empty" end
@@ -738,7 +760,7 @@ function M.boot()
     -- Attempt immediate display restoration (works on config reload when monitors exist).
     M.restore_saved_displays(false)
 
-    -- Cold boot runs hyprland.lua during ConfigManager init BEFORE DRM backend discovery,
+    -- Cold boot runs hyprland.lua during ConfigManager init before DRM backend discovery,
     -- so register post-discovery hooks once to restore displays as hardware appears/changes.
     if not _G._lerp_display_hooks_registered and type(hl.on) == "function" then
         _G._lerp_display_hooks_registered = true
@@ -762,7 +784,7 @@ function M.boot()
                     removed_name = n
                 end
             end
-            -- hyprlerp emits monitor.removed BEFORE State::monitorState()->remove(),
+            -- hyprlerp emits monitor.removed before State::monitorState()->remove(),
             -- so defer to the next event-loop tick when hl.timer is available (and also
             -- exclude removed_name immediately when running without hl.timer).
             if type(hl.timer) == "function" then

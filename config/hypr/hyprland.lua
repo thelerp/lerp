@@ -98,8 +98,11 @@ local function glassLayerRule(rule)
 end
 
 glassLayerRule({ name = "lerp-dock", match = { namespace = "lerp-dock" }, blur = true, blur_variant = "liquid_clear", ignore_alpha = 0.21, blur_input_region = true, no_anim = true })
+glassLayerRule({ name = "lerp-dock-tooltip", match = { namespace = "lerp-dock-tooltip" }, blur = true, ignore_alpha = 0.06, blur_input_region = true, no_anim = true })
 glassLayerRule({ name = "lerp-spotlight", match = { namespace = "lerp-spotlight" }, blur = true, ignore_alpha = 0.09, blur_input_region = true, no_anim = true })
 glassLayerRule({ name = "lerp-bar", match = { namespace = "lerp-bar" }, blur = true, ignore_alpha = 0.06, blur_input_region = true, no_anim = true })
+glassLayerRule({ name = "lerp-desktop-menu", match = { namespace = "lerp-desktop-menu" }, blur = true, ignore_alpha = 0.06, blur_input_region = true, no_anim = true })
+glassLayerRule({ name = "lerp-dock-menu", match = { namespace = "lerp-dock-menu" }, blur = true, ignore_alpha = 0.06, blur_input_region = true, no_anim = true })
 glassLayerRule({ name = "lerp-osd", match = { namespace = "lerp-osd" }, blur = true, ignore_alpha = 0.05, no_anim = true })
 glassLayerRule({ name = "lerp-switcher", match = { namespace = "lerp-switcher" }, blur = true, ignore_alpha = 0.12, blur_input_region = true, no_anim = true })
 hl.layer_rule({ name = "lerp-overview", match = { namespace = "lerp-overview" }, no_anim = true })
@@ -109,6 +112,7 @@ glassLayerRule({ name = "lerp-plugins", match = { namespace = "^lerp-plugin-(men
 for _, name in ipairs({
     "lerp-desktop", "lerp-polkit", "lerp-globalshortcuts",
     "lerp-bar-bg", "lerp-bar-strip", "lerp-bar-dismiss",
+    "lerp-desktop-dismiss", "lerp-dock-dismiss",
     "lerp-spotlight-dismiss", "lerp-switcher-dismiss", "lerp-wallpaper-dismiss",
     "lerp-plugin-dismiss",
     "lerp-screenshot", "lerp-screenshot-status", "lerp-dock-drag",
