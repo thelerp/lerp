@@ -27,6 +27,11 @@ public:
     void refreshAudioA11yStatus();
     bool setMonoAudio(bool enabled);
     bool setDefaultAudioNode(const QString &nodeName, bool isSource = false);
+    QVector<lerp::core::AudioStreamInfo> appStreams() const;
+    void refreshAppStreams();
+    bool setAppStreamVolume(quint32 index, bool isInput, double volume);
+    bool setAppStreamMuted(quint32 index, bool isInput, bool muted);
+    void playTestSound(const QString &channel = QStringLiteral("both"));
     void cancelPending();
 
     static QString formatSoundLabel(const QString &fileName);
@@ -36,6 +41,7 @@ public:
 signals:
     void soundStateReady(const lerp::core::AudioStateInfo &state);
     void audioA11yStatusReady(const QVariantMap &status);
+    void appStreamsReady(const QVector<lerp::core::AudioStreamInfo> &streams);
 
 private:
     lerp::core::async::Runner m_async{this};

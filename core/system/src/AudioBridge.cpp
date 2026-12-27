@@ -1,5 +1,4 @@
 #include "AudioBridge.h"
-#include "DBusHelpers.h"
 #include "PosixHelpers.h"
 
 #include <QByteArrayView>
@@ -8,13 +7,17 @@
 #include <QFile>
 #include <QFileDevice>
 #include <QFileInfo>
+#include <QProcess>
 #include <QRegularExpression>
 #include <QSet>
 #include <QStandardPaths>
 #include <QStringList>
+#include <QTemporaryFile>
+#include <QtEndian>
 
 #include <algorithm>
 #include <cmath>
+#include <numbers>
 #include <sys/stat.h>
 #include <unistd.h>
 
@@ -565,6 +568,158 @@ public:
         return waitOperation(op) && ok != 0;
     }
 
+    static QString streamIcon(pa_proplist *props, bool isInput)
+    {
+        if (props) {
+            if (const char *icon = pa_proplist_gets(props, PA_PROP_APPLICATION_ICON_NAME)) {
+                if (icon[0] != '\0')
+                    return QString::fromUtf8(icon);
+            }
+            if (const char *icon = pa_proplist_gets(props, PA_PROP_MEDIA_ICON_NAME)) {
+                if (icon[0] != '\0')
+                    return QString::fromUtf8(icon);
+            }
+        }
+        return isInput ? QStringLiteral("audio-input-microphone")
+                       : QStringLiteral("audio-volume-high");
+    }
+
+    static QString streamAppName(pa_proplist *props, const QString &fallback)
+    {
+        if (props) {
+            if (const char *app = pa_proplist_gets(props, PA_PROP_APPLICATION_NAME)) {
+                if (app[0] != '\0')
+                    return QString::fromUtf8(app);
+            }
+            if (const char *bin = pa_proplist_gets(props, PA_PROP_APPLICATION_PROCESS_BINARY)) {
+                if (bin[0] != '\0')
+                    return QString::fromUtf8(bin);
+            }
+        }
+        return fallback;
+    }
+
+    static bool shouldSkipStream(pa_proplist *props, const char *name, int hasVolume)
+    {
+        if (!hasVolume)
+            return true;
+        if (name && QByteArrayView(name) == "Peak detect")
+            return true;
+        if (props) {
+            if (const char *role = pa_proplist_gets(props, PA_PROP_MEDIA_ROLE)) {
+                if (QByteArrayView(role) == "event")
+                    return true;
+            }
+            if (const char *appId = pa_proplist_gets(props, PA_PROP_APPLICATION_ID)) {
+                if (QByteArrayView(appId) == "org.PulseAudio.pavucontrol")
+                    return true;
+            }
+        }
+        return false;
+    }
+
+    template <typename InfoT>
+    static void appendStream(const InfoT *info, bool isInput,
+                             QVector<lerp::core::AudioStreamInfo> *list)
+    {
+        if (shouldSkipStream(info->proplist, info->name, info->has_volume))
+            return;
+        lerp::core::AudioStreamInfo s;
+        s.index = info->index;
+        s.name = info->name ? QString::fromUtf8(info->name) : QString();
+        if (s.name.isEmpty() && info->proplist) {
+            if (const char *mn = pa_proplist_gets(info->proplist, PA_PROP_MEDIA_NAME))
+                s.name = QString::fromUtf8(mn);
+        }
+        s.appName = streamAppName(info->proplist, s.name);
+        s.iconName = streamIcon(info->proplist, isInput);
+        s.volume = averageVolume(info->volume);
+        s.muted = info->mute != 0;
+        s.isInput = isInput;
+        list->append(std::move(s));
+    }
+
+    QVector<lerp::core::AudioStreamInfo> listAppStreams()
+    {
+        QVector<lerp::core::AudioStreamInfo> out;
+
+        pa_operation *opIn = pa_context_get_sink_input_info_list(
+            m_ctx,
+            [](pa_context *, const pa_sink_input_info *info, int eol, void *userdata) {
+                if (eol != 0 || !info)
+                    return;
+                appendStream(info, false, static_cast<QVector<lerp::core::AudioStreamInfo> *>(userdata));
+            },
+            &out);
+        waitOperation(opIn);
+
+        pa_operation *opOut = pa_context_get_source_output_info_list(
+            m_ctx,
+            [](pa_context *, const pa_source_output_info *info, int eol, void *userdata) {
+                if (eol != 0 || !info)
+                    return;
+                appendStream(info, true, static_cast<QVector<lerp::core::AudioStreamInfo> *>(userdata));
+            },
+            &out);
+        waitOperation(opOut);
+
+        return out;
+    }
+
+    struct StreamVolumeLookup
+    {
+        bool found = false;
+        pa_cvolume volume{};
+        uint8_t channels = 0;
+    };
+
+    template <typename InfoT>
+    static void collectStreamVolume(pa_context *, const InfoT *info, int eol, void *userdata)
+    {
+        if (eol != 0 || !info)
+            return;
+        auto *s = static_cast<StreamVolumeLookup *>(userdata);
+        s->found = true;
+        s->volume = info->volume;
+        s->channels = info->volume.channels > 0
+            ? info->volume.channels
+            : info->channel_map.channels;
+    }
+
+    bool setStreamVolume(uint32_t index, bool isInput, pa_volume_t paVol)
+    {
+        StreamVolumeLookup st;
+        pa_operation *getOp = isInput
+            ? pa_context_get_source_output_info(m_ctx, index, &collectStreamVolume<pa_source_output_info>, &st)
+            : pa_context_get_sink_input_info(m_ctx, index, &collectStreamVolume<pa_sink_input_info>, &st);
+        if (!waitOperation(getOp) || !st.found || !pa_channels_valid(st.channels))
+            return false;
+
+        pa_cvolume nextVol = st.volume;
+        pa_cvolume_set(&nextVol, st.channels, paVol);
+
+        int ok = 0;
+        auto onSuccess = [](pa_context *, int success, void *userdata) {
+            *static_cast<int *>(userdata) = success;
+        };
+        pa_operation *setOp = isInput
+            ? pa_context_set_source_output_volume(m_ctx, index, &nextVol, onSuccess, &ok)
+            : pa_context_set_sink_input_volume(m_ctx, index, &nextVol, onSuccess, &ok);
+        return waitOperation(setOp) && ok != 0;
+    }
+
+    bool setStreamMuted(uint32_t index, bool isInput, bool muted)
+    {
+        int ok = 0;
+        auto onSuccess = [](pa_context *, int success, void *userdata) {
+            *static_cast<int *>(userdata) = success;
+        };
+        pa_operation *op = isInput
+            ? pa_context_set_source_output_mute(m_ctx, index, muted ? 1 : 0, onSuccess, &ok)
+            : pa_context_set_sink_input_mute(m_ctx, index, muted ? 1 : 0, onSuccess, &ok);
+        return waitOperation(op) && ok != 0;
+    }
+
 private:
     bool waitUntil(const std::function<bool()> &done, int timeoutMs)
     {
@@ -705,6 +860,190 @@ QVariantMap buildAudioA11yStatus()
     out.insert(QStringLiteral("monoActive"), monoActive);
     out.insert(QStringLiteral("default_sink"), defaultSink);
     return out;
+}
+
+QVector<lerp::core::AudioStreamInfo> buildAppStreams()
+{
+#ifdef LERP_HAVE_PULSE
+    PulseSession pa;
+    if (pa.connect())
+        return pa.listAppStreams();
+#endif
+    return {};
+}
+
+QByteArray synthesizeTestWav(const QString &normChannel)
+{
+    constexpr quint32 kSampleRate = 44100;
+    constexpr quint16 kChannels = 2;
+    constexpr quint16 kBitsPerSample = 16;
+    constexpr quint16 kBlockAlign = kChannels * (kBitsPerSample / 8);
+    constexpr quint32 kByteRate = kSampleRate * kBlockAlign;
+    constexpr quint32 kFrameCount = (kSampleRate * 180U) / 1000U; // 180 ms
+    constexpr quint32 kDataBytes = kFrameCount * kBlockAlign;
+    constexpr quint32 kRiffSize = 36U + kDataBytes;
+
+    const double leftGain = (normChannel == QLatin1String("right")) ? 0.0 : 1.0;
+    const double rightGain = (normChannel == QLatin1String("left")) ? 0.0 : 1.0;
+    constexpr double kFreqHz = 440.0;
+    constexpr double kAmplitude = 0.30 * 32767.0;
+    constexpr quint32 kFadeInFrames = (kSampleRate * 15U) / 1000U;
+    constexpr quint32 kFadeOutFrames = (kSampleRate * 30U) / 1000U;
+
+    QByteArray wav;
+    wav.reserve(static_cast<qsizetype>(44U + kDataBytes));
+
+    auto appendU16 = [&wav](quint16 v) {
+        char buf[2];
+        qToLittleEndian(v, buf);
+        wav.append(buf, 2);
+    };
+    auto appendU32 = [&wav](quint32 v) {
+        char buf[4];
+        qToLittleEndian(v, buf);
+        wav.append(buf, 4);
+    };
+    auto appendS16 = [&wav](qint16 v) {
+        char buf[2];
+        qToLittleEndian(v, buf);
+        wav.append(buf, 2);
+    };
+
+    wav.append("RIFF", 4);
+    appendU32(kRiffSize);
+    wav.append("WAVE", 4);
+    wav.append("fmt ", 4);
+    appendU32(16U);
+    appendU16(1U); // PCM
+    appendU16(kChannels);
+    appendU32(kSampleRate);
+    appendU32(kByteRate);
+    appendU16(kBlockAlign);
+    appendU16(kBitsPerSample);
+    wav.append("data", 4);
+    appendU32(kDataBytes);
+
+    for (quint32 i = 0; i < kFrameCount; ++i) {
+        double env = 1.0;
+        if (i < kFadeInFrames) {
+            env = static_cast<double>(i) / static_cast<double>(kFadeInFrames);
+        } else if (i + kFadeOutFrames > kFrameCount) {
+            env = static_cast<double>(kFrameCount - i) / static_cast<double>(kFadeOutFrames);
+        }
+        const double t = static_cast<double>(i) / static_cast<double>(kSampleRate);
+        const double sample = std::sin(2.0 * std::numbers::pi * kFreqHz * t) * kAmplitude * env;
+        const auto lSample = static_cast<qint16>(std::clamp(std::llround(sample * leftGain), -32768LL, 32767LL));
+        const auto rSample = static_cast<qint16>(std::clamp(std::llround(sample * rightGain), -32768LL, 32767LL));
+        appendS16(lSample);
+        appendS16(rSample);
+    }
+    return wav;
+}
+
+QString findFreedesktopSound(const QStringList &baseNames)
+{
+    static const QString kDir = QStringLiteral("/usr/share/sounds/freedesktop/stereo/");
+    static const QStringList kExts = {
+        QStringLiteral(".oga"),
+        QStringLiteral(".ogg"),
+        QStringLiteral(".wav"),
+    };
+    for (const QString &base : baseNames) {
+        for (const QString &ext : kExts) {
+            const QString candidate = kDir + base + ext;
+            if (QFileInfo::exists(candidate))
+                return candidate;
+        }
+    }
+    return {};
+}
+
+bool runAudioPlayer(const QString &program, const QStringList &args)
+{
+    QProcess proc;
+    proc.setStandardInputFile(QProcess::nullDevice());
+    proc.setProcessChannelMode(QProcess::MergedChannels);
+    proc.start(program, args);
+    if (!proc.waitForStarted(1500))
+        return false;
+    if (!proc.waitForFinished(4000)) {
+        proc.kill();
+        proc.waitForFinished(500);
+        return false;
+    }
+    return proc.exitStatus() == QProcess::NormalExit && proc.exitCode() == 0;
+}
+
+bool isAllowedAlertSoundExt(const QFileInfo &fi)
+{
+    const QString ext = fi.suffix().toLower();
+    return ext == QLatin1String("oga")
+        || ext == QLatin1String("ogg")
+        || ext == QLatin1String("wav")
+        || ext == QLatin1String("flac");
+}
+
+void playTestSoundSync(const QString &target, const QStringList &pathDirs)
+{
+    QString playerBin = QStandardPaths::findExecutable(QStringLiteral("pw-play"), pathDirs);
+    const bool isPwPlay = !playerBin.isEmpty();
+    if (!isPwPlay)
+        playerBin = QStandardPaths::findExecutable(QStringLiteral("paplay"), pathDirs);
+    if (playerBin.isEmpty())
+        return;
+
+    if (target.startsWith(QLatin1Char('/'))) {
+        const QFileInfo fi(target);
+        if (!fi.exists() || !fi.isFile() || !isAllowedAlertSoundExt(fi))
+            return;
+        const QString canon = fi.canonicalFilePath();
+        if (canon.isEmpty())
+            return;
+        const QFileInfo canonFi(canon);
+        if (!canonFi.exists() || !canonFi.isFile() || !isAllowedAlertSoundExt(canonFi))
+            return;
+        runAudioPlayer(playerBin, {QStringLiteral("--"), canon});
+        return;
+    }
+
+    const QString normChannel = target.toLower();
+    QStringList themeCandidates;
+    if (normChannel == QLatin1String("left")) {
+        themeCandidates = {QStringLiteral("audio-channel-front-left")};
+    } else if (normChannel == QLatin1String("right")) {
+        themeCandidates = {QStringLiteral("audio-channel-front-right")};
+    } else {
+        themeCandidates = {QStringLiteral("audio-volume-change"), QStringLiteral("bell")};
+    }
+
+    const QString themePath = findFreedesktopSound(themeCandidates);
+    if (!themePath.isEmpty()) {
+        QStringList args;
+        if (normChannel == QLatin1String("left")) {
+            args << (isPwPlay ? QStringLiteral("--channel-map=FL")
+                              : QStringLiteral("--channel-map=front-left"));
+        } else if (normChannel == QLatin1String("right")) {
+            args << (isPwPlay ? QStringLiteral("--channel-map=FR")
+                              : QStringLiteral("--channel-map=front-right"));
+        }
+        args << QStringLiteral("--") << themePath;
+        if (runAudioPlayer(playerBin, args))
+            return;
+    }
+
+    // Fallback: synthesize a gentle 180ms 440Hz stereo WAV so L/R/both test always works.
+    QTemporaryFile wavFile(QDir::tempPath() + QStringLiteral("/lerp-test-sound-XXXXXX.wav"));
+    wavFile.setAutoRemove(true);
+    if (!wavFile.open())
+        return;
+    const QByteArray wavBytes = synthesizeTestWav(normChannel);
+    if (wavFile.write(wavBytes) != wavBytes.size())
+        return;
+    wavFile.flush();
+    const QString wavPath = wavFile.fileName();
+    wavFile.close();
+
+    runAudioPlayer(playerBin, {QStringLiteral("--"), wavPath});
 }
 
 
@@ -1009,6 +1348,71 @@ bool AudioBridge::setDefaultAudioNode(const QString &nodeName, bool isSource)
     Q_UNUSED(isSource);
     return false;
 #endif
+}
+
+QVector<lerp::core::AudioStreamInfo> AudioBridge::appStreams() const
+{
+    return buildAppStreams();
+}
+
+void AudioBridge::refreshAppStreams()
+{
+    m_async.run(
+        QStringLiteral("appStreams"),
+        []() { return buildAppStreams(); },
+        [this](QVector<lerp::core::AudioStreamInfo> streams) {
+            emit appStreamsReady(streams);
+        });
+}
+
+bool AudioBridge::setAppStreamVolume(quint32 index, bool isInput, double volume)
+{
+    if (!std::isfinite(volume))
+        return false;
+    const double clamped = std::clamp(volume, 0.0, 1.5);
+
+#ifdef LERP_HAVE_PULSE
+    PulseSession pa;
+    if (!pa.connect())
+        return false;
+    const auto paVol = static_cast<pa_volume_t>(
+        std::llround(clamped * static_cast<double>(PA_VOLUME_NORM)));
+    return pa.setStreamVolume(index, isInput, paVol);
+#else
+    Q_UNUSED(index);
+    Q_UNUSED(isInput);
+    Q_UNUSED(clamped);
+    return false;
+#endif
+}
+
+bool AudioBridge::setAppStreamMuted(quint32 index, bool isInput, bool muted)
+{
+#ifdef LERP_HAVE_PULSE
+    PulseSession pa;
+    if (!pa.connect())
+        return false;
+    return pa.setStreamMuted(index, isInput, muted);
+#else
+    Q_UNUSED(index);
+    Q_UNUSED(isInput);
+    Q_UNUSED(muted);
+    return false;
+#endif
+}
+
+void AudioBridge::playTestSound(const QString &channel)
+{
+    const QString target = channel.trimmed();
+    const QStringList pathDirs =
+        qEnvironmentVariable("PATH").split(QDir::listSeparator(), Qt::SkipEmptyParts);
+    m_async.run(
+        QStringLiteral("testSound"),
+        [target, pathDirs]() {
+            playTestSoundSync(target, pathDirs);
+            return true;
+        },
+        [](bool) {});
 }
 
 
