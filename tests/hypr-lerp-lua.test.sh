@@ -132,15 +132,15 @@ check_phases() { # mode
     [ "$lq" -eq 0 ] || bad "$1: load queried registration"
     [ "$ls" -eq 1 ] || bad "$1: hyprland.start not registered"
     read -r sl sd <"$rec/phase-start"
-    [ "$sl" -eq 5 ] || bad "$1: start fired $sl launches, want 5"
+    [ "$sl" -eq 4 ] || bad "$1: start fired $sl launches, want 4"
     [ "$sd" -eq 0 ] || bad "$1: start callback dispatched"
     read -r pl pd <"$rec/phase-press"
-    [ "$pl" -eq 5 ] || bad "$1: presses launched a process"
+    [ "$pl" -eq 4 ] || bad "$1: presses launched a process"
     [ "$pd" -eq 8 ] || bad "$1: eight presses gave $pd dispatches"
 }
 
 check_launches() { # mode
-    [ -f "$rec/launch.1" ] && [ -f "$rec/launch.5" ] || { bad "$1: missing launches"; return; }
+    [ -f "$rec/launch.1" ] && [ -f "$rec/launch.4" ] || { bad "$1: missing launches"; return; }
     l1=$(cat "$rec/launch.1")
     case $l1 in
         "sh -c '"*) ;;
@@ -156,7 +156,6 @@ check_launches() { # mode
     done
     { printf '%s@%s@%s\n' 1 scale-fix "sh $(shquote "$tmp/bin/lerp-scale-fix")"
     printf '%s@%s@%s\n' 3 fcitx5 "command -v fcitx5 >/dev/null 2>&1 || exit 0; fcitx5 -d >/dev/null 2>&1"
-    printf '%s@%s@%s\n' 4 sleep-lock-hook "sh $(shquote "$tmp/config/quickshell/LerpLock/enable-sleep-lock.sh")"
 } >"$tmp/launches.tsv"
     while IFS='@' read -r n name cmd; do
         t=$(cat "$rec/launch.$n")
@@ -169,12 +168,12 @@ check_launches() { # mode
         [ "$r" = "$(shquote "$cmd")" ] || bad "$1: launch $n command text differs"
     done <"$tmp/launches.tsv"
     [ "$(cat "$rec/launch.2")" = "awww-daemon" ] || bad "$1: launch 2 is not direct awww-daemon"
-    [ "$(cat "$rec/launch.5")" = "sh $(shquote "$tmp/bin/lerp-start")" ] || bad "$1: launch 5 is not direct lerp-start"
-    [ "$(ls "$rec"/launch.* | wc -l)" -eq 5 ] || bad "$1: not exactly five launches"
+    [ "$(cat "$rec/launch.4")" = "sh $(shquote "$tmp/bin/lerp-start")" ] || bad "$1: launch 4 is not direct lerp-start"
+    [ "$(ls "$rec"/launch.* | wc -l)" -eq 4 ] || bad "$1: not exactly four launches"
 }
 check_binds() {
     { while IFS=';' read -r c k fl v; do printf '%s\t%s\t%s\t%s\n' "$c" "$k" "$fl" "$v"; done <"$tmp/shell-binds.tsv"
-      printf 'SUPER + L\texec\t\tsh %s\n' "$(shquote "$tmp/config/quickshell/LerpLock/lock-via-ipc.sh")"
+      printf 'SUPER + L\texec\t\tlerp-lock\n'
       while IFS=';' read -r c n a f fl; do printf '%s\tfn\t%s\t\n' "$c" "$fl"; done <"$tmp/hardware.tsv"
       while IFS=';' read -r c v; do printf '%s\tglobal\tlocked\t%s\n' "$c" "$v"; done <"$tmp/media.tsv"
     } >"$tmp/expected-binds"

@@ -22,9 +22,7 @@ depends=(
     'freetype2'
     'ghostty'
     'glib2'
-    'gnome-calculator'
     'gnome-keyring'
-    'gnome-text-editor'
     'grim'
     'gvfs'
     'hypridle'
@@ -44,7 +42,6 @@ depends=(
     'libxrandr'
     'libxrender'
     'mesa'
-    'nautilus'
     'networkmanager'
     'pam'
     'pipewire'
@@ -108,11 +105,11 @@ sha256sums=(
     'SKIP'
     'SKIP'
     'SKIP'
-    '4cb5f6988db60fc6cd187455c608794fb94b1018217304a86fadb1698a91f863'
-    'cd685c5f0c64002289a88676a7fd03c98e76b16682973150c089846c3b503693'
+    '375ff4360a32341f0049a7635377e0b073bc1d41696bb5f010a0b524e4a05cf1'
+    'd2223cfb9a631ae7863d26bc4e3cf7ca172cf1ac53711bd3d68b91ab33e7a300'
     'c217e85991d267a1e857debad2bc1b1e0c6ac75c31896722cc7c4d8d52b8d45a'
     'dcb4eb809a39883247088a3fac3fd1a6c2073ef69dd05283e43e9d2ac15c51b4'
-    'de943c64b89a45f05fe7ad050c216a108bc51638a53926734772b758dcc2039b'
+    '255c27af996dd6e3d75a9dc71c0a69ae63715c06fa3052146ba4bbc41591d50d'
 )
 
 package() {

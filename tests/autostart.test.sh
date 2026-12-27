@@ -25,7 +25,7 @@ export XDG_BIN_HOME="$tmp/bin"
 export XDG_DATA_HOME="$tmp/data"
 export XDG_CACHE_HOME="$tmp/cache"
 mkdir -p "$HOME" "$XDG_CONFIG_HOME/hypr" "$XDG_STATE_HOME" "$XDG_BIN_HOME" \
-    "$XDG_DATA_HOME" "$XDG_CACHE_HOME" "$XDG_CONFIG_HOME/quickshell/LerpLock"
+    "$XDG_DATA_HOME" "$XDG_CACHE_HOME"
 
 cp "$repo/config/hypr/lerp-paths.lua" "$XDG_CONFIG_HOME/hypr/lerp-paths.lua"
 
@@ -51,12 +51,7 @@ cat >"$XDG_BIN_HOME/notify-send" <<SH
 printf '%s\n' "\$*" >> "$notify_log"
 exit 0
 SH
-cat >"$XDG_CONFIG_HOME/quickshell/LerpLock/enable-sleep-lock.sh" <<SH
-#!/bin/sh
-echo "sleep-lock" >> "$marker"
-exit 0
-SH
-chmod 755 "$XDG_BIN_HOME"/* "$XDG_CONFIG_HOME/quickshell/LerpLock/enable-sleep-lock.sh"
+chmod 755 "$XDG_BIN_HOME"/*
 : >"$marker"
 : >"$notify_log"
 
@@ -84,8 +79,8 @@ hl = {
 dofile(arg[1])
 assert(handlers["hyprland.start"], "lerp.lua did not register hyprland.start")
 handlers["hyprland.start"]()
-assert(#captured == 5, "expected five independent autostart commands, got " .. #captured)
-local direct = { [2] = "^awww%-daemon$", [5] = "^sh '" }
+assert(#captured == 4, "expected four independent autostart commands, got " .. #captured)
+local direct = { [2] = "^awww%-daemon$", [4] = "^sh '" }
 for index, command in ipairs(captured) do
     local pat = direct[index]
     if pat then
@@ -135,7 +130,6 @@ check "failure is reported with notify-send" \
     "grep -q 'Autostart: scale-fix failed' \"$notify_log\""
 check "services after the failure still start" "grep -q lerp-start \"$marker\""
 check "the wallpaper daemon still starts" "grep -q awww-daemon \"$marker\""
-check "the sleep-lock hook still runs" "grep -q sleep-lock \"$marker\""
 check "a missing optional fcitx5 is not a failure" "! grep -q fcitx5 \"$log\""
 
 # Source invariants: the wrapper is still one detached command per service.

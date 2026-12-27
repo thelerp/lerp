@@ -43,7 +43,6 @@ hl.on("hyprland.start", function()
     -- Long-lived daemons run directly so autostart's output-capture shell does not linger.
     hl.exec_cmd("awww-daemon")
     autostart("fcitx5", "command -v fcitx5 >/dev/null 2>&1 || exit 0; fcitx5 -d >/dev/null 2>&1")
-    autostart("sleep-lock-hook", "sh " .. quote(Paths.config("quickshell/LerpLock/enable-sleep-lock.sh")))
     hl.exec_cmd("sh " .. quote(Paths.bin("lerp-start")))
 end)
 
@@ -63,29 +62,16 @@ hl.bind("ALT_L", hl.dsp.global("lerp:switcher-commit"),
     { release = true, non_consuming = true })
 
 if type(hl.dsp.lock_session) == "function" and type(hl.config) == "function" then
-    local data_home = os.getenv("XDG_DATA_HOME") or (home .. "/.local/share")
-    local rt_prefix = os.getenv("LERP_RUNTIME_PREFIX")
-    local lock_qml_path = data_home .. "/lerp/qml:" .. config_home .. "/quickshell"
-    if rt_prefix and rt_prefix ~= "" then
-        lock_qml_path = lock_qml_path .. ":" .. rt_prefix .. "/qml"
-    end
-    lock_qml_path = lock_qml_path .. ":/usr/lib/lerp/qml:/usr/share/lerp/qml:/opt/lerp/current/qml"
     hl.config({
         misc = {
-            lockscreen_cmd = "QML_IMPORT_PATH=" .. quote(lock_qml_path)
-                .. " QSG_DISTANCEFIELD_ANTIALIASING=gray"
-                .. " QSG_NO_DEPTH_BUFFER=1"
-                .. " QS_NO_WATCH=1"
-                .. " QS_SHARED_RHI=1"
-                .. " MALLOC_CONF='narenas:2,dirty_decay_ms:1000,muzzy_decay_ms:1000'"
-                .. " exec qs -c LerpLock",
+            lockscreen_cmd = "lerp-lock",
         },
     })
 end
 
 hl.bind("SUPER + L", type(hl.dsp.lock_session) == "function"
     and hl.dsp.lock_session()
-    or hl.dsp.exec_cmd("sh " .. quote(Paths.config("quickshell/LerpLock/lock-via-ipc.sh"))))
+    or hl.dsp.exec_cmd("lerp-lock"))
 
 local function hardware(chord, name, action, fallback, repeating)
     pcall(hl.unbind, chord)
