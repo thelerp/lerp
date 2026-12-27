@@ -207,8 +207,8 @@
       "paperSize": "A4"
     },
     "accessibility": {
-      "zoomKbd": true,
-      "zoomScroll": true,
+      "zoomKbd": false,
+      "zoomScroll": false,
       "zoomMod": "CTRL",
       "zoomRigid": false,
       "invert": false,
