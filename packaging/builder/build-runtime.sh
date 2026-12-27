@@ -80,39 +80,7 @@ if [ "${SKIP_HYPRLERP:-0}" != 1 ]; then
     rm -f "$PREFIX/share/hypr"/wall*.png
 fi
 
-# 2. quicklerp (Lerp Quickshell fork, Qt 6.12.1)
-if [ "${SKIP_QUICKSHELL:-0}" != 1 ]; then
-    step "Building quicklerp"
-    if [ -d "$SRC_ROOT/quicklerp" ]; then
-        mkdir -p "$WORK/quickshell-src"
-        if [ ! -f "$WORK/quickshell-src/CMakeLists.txt" ]; then
-            tar -C "$SRC_ROOT/quicklerp" --exclude=.git --exclude='./build*' -cf - . \
-                | tar -C "$WORK/quickshell-src" -xf -
-        fi
-    else
-        clone_pinned https://github.com/thelerp/quicklerp.git \
-            "$WORK/quickshell-src" b14673545f80d7dd4d8d040f527626f11f939ff0
-    fi
-
-    cmake_configure_once "$WORK/quickshell-src" "$WORK/quickshell-build" \
-        -DCMAKE_CXX_FLAGS="$ARCH_FLAGS" \
-        -DCMAKE_C_FLAGS="$ARCH_FLAGS" \
-        -DCMAKE_EXE_LINKER_FLAGS="-L${PREFIX}/lib" \
-        -DCMAKE_SHARED_LINKER_FLAGS="-L${PREFIX}/lib" \
-        -DCMAKE_INSTALL_PREFIX="$PREFIX" \
-        -DCMAKE_INSTALL_LIBDIR=lib \
-        -DDISTRIBUTOR="Lerp Runtime" \
-        -DDISTRIBUTOR_DEBUGINFO_AVAILABLE=NO \
-        -DINSTALL_QML_PREFIX=qml \
-        -DX11=OFF \
-        -DI3=OFF \
-        -DCRASH_HANDLER=OFF \
-        -DBUILD_TESTING=OFF
-    cmake --build "$WORK/quickshell-build" -j"$JOBS"
-    cmake --install "$WORK/quickshell-build"
-fi
-
-# 3. core pure C++23 native libraries & daemons (in-tree under lerp/core)
+# 2. core pure C++23 native libraries & daemons (lerp/core or standalone lerp-core)
 if [ "${SKIP_SETTINGSCORE:-0}" != 1 ]; then
     step "Building lerp/core"
     CORE_SRC="$SRC_ROOT/lerp/core"

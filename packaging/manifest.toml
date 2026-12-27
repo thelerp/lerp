@@ -26,7 +26,8 @@ repos = [
     "greetlerp",
 ]
 
-# LerpKit SDK and desktop application repositories
+# Standalone C++23 shell, LerpKit SDK, and desktop application repositories
+shell_repo = "shell"
 lerpkit_repo = "lerpkit"
 
 app_repos = [
@@ -51,6 +52,7 @@ optional_app_repos = [
 [nightly_branches]
 lerp = "main"
 mac = "main"
+shell = "main"
 hyprlerp = "main"
 quicklerp = "main"
 greetlerp = "main"

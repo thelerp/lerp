@@ -32,21 +32,17 @@ if [ -d "$GREETER_SRC/scripts" ] && [ -d "$GREETER_SRC/config" ]; then
     done
 fi
 
-# Default wallpapers and optional look assets (staged under share/lerp/wallpapers).
+# Default wallpapers and desktop shell presets (staged under share/lerp).
 # Shell, Settings, and Greeter binaries ship in lerp-runtime.
-if [ -d "$ROOT/mac/desktop/assets/wallpapers" ]; then
-    cp -a "$ROOT/mac/desktop/assets/wallpapers/." "$STAGE/share/lerp/wallpapers/"
-fi
 if [ -d "$LERP_REPO/assets/wallpapers" ]; then
     cp -a "$LERP_REPO/assets/wallpapers/." "$STAGE/share/lerp/wallpapers/"
 fi
-if [ -d "$ROOT/mac/lock" ] || [ -d "$ROOT/mac/surface" ]; then
-    mkdir -p "$STAGE/config/quickshell"
-    [ -d "$ROOT/mac/lock" ] && cp -a "$ROOT/mac/lock" "$STAGE/config/quickshell/LerpLock"
-    [ -d "$ROOT/mac/surface" ] && cp -a "$ROOT/mac/surface" "$STAGE/config/quickshell/LerpSurfaceKit"
-fi
-if [ -f "$ROOT/mac/compositor/hyprland.lua" ]; then
-    cp -a "$ROOT/mac/compositor/hyprland.lua" "$STAGE/config/hypr/look.lua"
+if [ -d "$ROOT/shell/presets" ]; then
+    mkdir -p "$STAGE/share/lerp/presets"
+    cp -a "$ROOT/shell/presets/." "$STAGE/share/lerp/presets/"
+elif [ -d "$LERP_REPO/presets" ]; then
+    mkdir -p "$STAGE/share/lerp/presets"
+    cp -a "$LERP_REPO/presets/." "$STAGE/share/lerp/presets/"
 fi
 
 # Hyprland Lua configs + helpers

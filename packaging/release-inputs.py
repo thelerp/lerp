@@ -37,7 +37,6 @@ RUNTIME_LERP_PATHS = (
     "core/files",
     "core/system",
     "core/settings-core",
-    "shell",
     "greeter",
     "tools",
     "packaging/builder/Dockerfile.base",
@@ -68,7 +67,6 @@ NATIVE_LERP_PATHS = (
     "core",
     "greeter",
     "lib",
-    "shell",
     "tools",
     "packaging/arch",
     "packaging/debian",
@@ -152,6 +150,7 @@ def compute_input_hashes(
         ("quicklerp", commits["quicklerp"]),
         ("greetlerp", commits["greetlerp"]),
         ("lerpkit", commits["lerpkit"]),
+        ("shell", commits["shell"]),
         *[(app, commits[app]) for app in app_repos if commits.get(app)],
         *RUNTIME_EXT_PINS,
         *[(p, path_oid(p)) for p in RUNTIME_LERP_PATHS],
@@ -171,6 +170,7 @@ def compute_input_hashes(
 
     native_items: list[tuple[str, str]] = [
         ("mac", commits["mac"]),
+        ("shell", commits["shell"]),
         ("hyprlerp", commits["hyprlerp"]),
         ("quicklerp", commits["quicklerp"]),
         ("greetlerp", commits["greetlerp"]),
@@ -308,6 +308,7 @@ def resolve_release(args: argparse.Namespace) -> dict[str, str]:
     with open(manifest_path, "rb") as fh:
         manifest = tomllib.load(fh)
     branches: dict[str, str] = manifest.get("nightly_branches", {})
+    shell_repo: str = manifest.get("shell_repo", "shell")
     lerpkit_repo: str = manifest.get("lerpkit_repo", "lerpkit")
     app_repos: tuple[str, ...] = tuple(manifest.get("app_repos", ()))
     optional_apps: set[str] = set(manifest.get("optional_app_repos", ()))
@@ -315,6 +316,7 @@ def resolve_release(args: argparse.Namespace) -> dict[str, str]:
     refs: dict[str, str] = {
         "lerp": gh_sha if SHA_RE.match(gh_sha) else lerp_sha,
         "mac": branches.get("mac", "main"),
+        shell_repo: branches.get(shell_repo, "main"),
         "hyprlerp": branches.get("hyprlerp", "main"),
         "quicklerp": branches.get("quicklerp", "main"),
         "greetlerp": branches.get("greetlerp", "main"),
@@ -328,7 +330,7 @@ def resolve_release(args: argparse.Namespace) -> dict[str, str]:
         with open(lock_path, "rb") as fh:
             lock = tomllib.load(fh)
         if lock.get("lerp_release") == tag or not ref_full.startswith("refs/tags/"):
-            for name in ("mac", lerpkit_repo, *app_repos):
+            for name in ("mac", shell_repo, lerpkit_repo, *app_repos):
                 c = lock.get("repos", {}).get(name, {}).get("commit", "")
                 if SHA_RE.match(c):
                     refs[name] = c
@@ -339,7 +341,7 @@ def resolve_release(args: argparse.Namespace) -> dict[str, str]:
 
     org_url = os.environ.get("LERP_ORG_URL", "https://github.com/thelerp")
     commits: dict[str, str] = {"lerp": refs["lerp"]}
-    for name in ("mac", "hyprlerp", "quicklerp", "greetlerp", lerpkit_repo):
+    for name in ("mac", shell_repo, "hyprlerp", "quicklerp", "greetlerp", lerpkit_repo):
         commits[name] = ls_remote_commit(org_url, name, refs[name])
     for app in app_repos:
         commits[app] = ls_remote_commit(
@@ -377,6 +379,7 @@ def resolve_release(args: argparse.Namespace) -> dict[str, str]:
         "version": version,
         "lerp_ref": commits["lerp"],
         "mac_ref": commits["mac"],
+        "shell_ref": commits[shell_repo],
         "hyprlerp_ref": commits["hyprlerp"],
         "quicklerp_ref": commits["quicklerp"],
         "greetlerp_ref": commits["greetlerp"],

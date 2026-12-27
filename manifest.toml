@@ -22,14 +22,14 @@ manifest_version = 1
 [project]
 name = "lerp"
 version = "1.0.0"
-description = "Wayland desktop built on hyprlerp and Quickshell with a macOS-style shell, Settings, Lock screen, and Greeter."
+description = "Native C++23 Wayland desktop built on hyprlerp, LerpKit, and lerp-shell with modular presets, Settings, Lock screen, and Greeter."
 license = "GPL-3.0-or-later AND OFL-1.1"
 repository_layout = "component-based XDG layout"
 
 [assumptions]
 platform = "Linux, Wayland"
 compositor = "hyprlerp (Hyprland fork with Lua config, native floating, and compositor Liquid Glass)"
-shell = "Quickshell >= 0.3.0 (0.3.2 recommended)"
+shell = "lerp-shell (pure C++23 LerpKit modular desktop shell)"
 distro = "Arch-oriented; other distributions need equivalent package names"
 package_manager = false
 notes = "No root operations, no package installation, no service enablement. Review the package list and install dependencies yourself."
@@ -37,11 +37,9 @@ notes = "No root operations, no package installation, no service enablement. Rev
 [packages]
 required = [
   "hyprland",
-  "quickshell",
   "qt6-base",
   "qt6-declarative",
   "qt6-wayland",
-  "qt6-svg",
   "qt6-shadertools",
   "jq",
   "glib2",
@@ -112,53 +110,7 @@ optional = [
   "orca",
 ]
 
-# Core (in-tree under lerp/core/) — pure C++23 libraries & daemons (built by settings-core-build)
-
-# Look (mac peer repo)
-
-[[components]]
-id = "shell"
-name = "Mac Look (desktop Quickshell config)"
-type = "tree"
-group = "shell"
-repo = "mac"
-source = "desktop"
-destination = "@config@/quickshell/Mac"
-backup = true
-description = "Mac Look desktop shell: menu bar, Dock, desktop, widgets, shaders and UI kit. Linked to @config@/quickshell/Lerp by install.sh and lerp-shell-select."
-
-[[components]]
-id = "lerp-settings-app"
-name = "Mac Look (Settings application)"
-type = "tree"
-group = "shell"
-repo = "mac"
-source = "settings"
-destination = "@config@/quickshell/LerpSettings"
-backup = true
-description = "Separate Quickshell Settings process with its own AppId, desktop entry and lifecycle."
-
-[[components]]
-id = "lock"
-name = "Mac Look (Lock screen)"
-type = "tree"
-group = "shell"
-repo = "mac"
-source = "lock"
-destination = "@config@/quickshell/LerpLock"
-backup = true
-description = "Separate Quickshell process for the session lock."
-
-[[components]]
-id = "surface-kit"
-name = "Mac Look (Look.Surface primitives)"
-type = "tree"
-group = "shell"
-repo = "mac"
-source = "surface"
-destination = "@config@/quickshell/LerpSurfaceKit"
-backup = true
-description = "Shared zero-settings visual primitives, shaders, fonts and SurfaceI18n imported as Look.Surface."
+# Core (lerp/core) and modular desktop shell (thelerp/shell) are native C++23 targets deployed via dev-deploy.sh / packaging.
 
 # Hyprland
 

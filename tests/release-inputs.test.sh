@@ -18,7 +18,7 @@ trap 'rm -rf "$tmp"' EXIT
 # (intentionally omit optional lerp-media / lerp-sysmon first to test graceful optional handling)
 org="$tmp/org"
 mkdir -p "$org"
-for repo in mac hyprlerp quicklerp greetlerp lerpkit settings files capture photos calculator editor archive; do
+for repo in mac shell hyprlerp quicklerp greetlerp lerpkit settings files capture photos calculator editor archive; do
     git init -q --initial-branch=main "$org/$repo.git"
     git -C "$org/$repo.git" config user.email "test@example.com"
     git -C "$org/$repo.git" config user.name "Test"

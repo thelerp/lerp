@@ -40,9 +40,9 @@ is_host_abi_lib() {
     esac
 }
 
-step "1. Staging binaries, plugins, QML, and share assets"
+step "1. Staging binaries, plugins, and share assets"
 for bin in \
-    Hyprland start-hyprland hyprctl quickshell \
+    Hyprland start-hyprland hyprctl \
     lerp-dev lerp-portal lerp-dialog-fallback \
     lerp-settingsd lerp-sync-toolkits lerp-config-ctl lerp-icon-cache \
     lerp-shell lerp-shell-ctl \
@@ -55,7 +55,6 @@ for bin in \
         cp -a "$SRC_PREFIX/bin/$bin" "$STAGE/bin/"
     fi
 done
-[ -e "$STAGE/bin/quickshell" ] && ln -sfn quickshell "$STAGE/bin/qs"
 [ -e "$STAGE/bin/Hyprland" ] && ln -sfn Hyprland "$STAGE/bin/hyprland"
 
 for qsb in "$QT_ROOT/bin/qsb" "$QT_ROOT/libexec/qsb"; do
@@ -92,8 +91,21 @@ for pl in platforms wayland-decoration-client wayland-graphics-integration-clien
     [ -d "$QT_ROOT/plugins/$pl" ] && cp -a "$QT_ROOT/plugins/$pl" "$STAGE/plugins/"
 done
 
-for sdir in hypr xdg-desktop-portal dbus-1 libinput applications systemd lerp-greeter; do
+for sdir in hypr xdg-desktop-portal dbus-1 libinput applications systemd lerp-greeter lerp; do
     [ -d "$SRC_PREFIX/share/$sdir" ] && cp -a "$SRC_PREFIX/share/$sdir" "$STAGE/share/"
+done
+
+# Stage the C++23 LerpKit, LerpCore & LerpPluginSDK headers & CMake packages so
+# users and CI can build native apps and plugins against /opt/lerp/current on any distro.
+mkdir -p "$STAGE/include/lerp" "$STAGE/lib/cmake"
+[ -d "$SRC_PREFIX/include/lerp/kit" ] && cp -a "$SRC_PREFIX/include/lerp/kit" "$STAGE/include/lerp/"
+[ -d "$SRC_PREFIX/include/lerp/core" ] && cp -a "$SRC_PREFIX/include/lerp/core" "$STAGE/include/lerp/"
+if [ -d "$SRC_PREFIX/include/lerp/shell/plugins" ]; then
+    mkdir -p "$STAGE/include/lerp/shell"
+    cp -a "$SRC_PREFIX/include/lerp/shell/plugins" "$STAGE/include/lerp/shell/"
+fi
+for cmake_pkg in LerpKit LerpCore LerpPluginSDK; do
+    [ -d "$SRC_PREFIX/lib/cmake/$cmake_pkg" ] && cp -a "$SRC_PREFIX/lib/cmake/$cmake_pkg" "$STAGE/lib/cmake/"
 done
 
 cat > "$STAGE/bin/qt.conf" <<'EOF'

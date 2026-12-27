@@ -1,0 +1,30 @@
+# syntax=docker/dockerfile:1
+# Official cross-distro Lerp C++23 Plugin SDK image (ghcr.io/lerp-desktop/plugin-sdk:1).
+#
+# Built on Lerp's Ubuntu 24.04 (glibc 2.39) + Qt 6.12.1 baseline so a single plugin
+# `.so` compiled inside this container runs unmodified across Ubuntu 24.04+, Debian 13+,
+# Fedora 41+, Arch/CachyOS/EndeavourOS, openSUSE Tumbleweed/Leap 16+, and Void glibc.
+#
+# Usage:
+#   docker build -f packaging/builder/Dockerfile.plugin-sdk \
+#     --build-arg BASE_IMAGE=ghcr.io/lerp-desktop/builder-base:latest \
+#     --build-arg RUNTIME_TARBALL=lerp-runtime-x86_64.tar.zst \
+#     -t ghcr.io/lerp-desktop/plugin-sdk:1 .
+
+ARG BASE_IMAGE=ghcr.io/lerp-desktop/builder-base:latest
+FROM ${BASE_IMAGE}
+
+ARG RUNTIME_TARBALL=lerp-runtime-x86_64.tar.zst
+COPY ${RUNTIME_TARBALL} /tmp/lerp-runtime.tar.zst
+
+RUN mkdir -p /opt/lerp/current \
+    && tar --zstd -xf /tmp/lerp-runtime.tar.zst -C /opt/lerp/current \
+    && rm -f /tmp/lerp-runtime.tar.zst \
+    && ln -sfn /opt/lerp/current/bin/lerp-shell-ctl /usr/local/bin/lerp-shell-ctl
+
+ENV LERP_PREFIX=/opt/lerp/current \
+    LERP_OPT_PREFIX=/opt/lerp/current \
+    CMAKE_PREFIX_PATH="/opt/lerp/current:${QT_ROOT}" \
+    PATH="/opt/lerp/current/bin:${PATH}"
+
+WORKDIR /workspace
