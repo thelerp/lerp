@@ -75,6 +75,7 @@ jobs:
       version: ${{ steps.meta.outputs.version }}
       lerp_ref: ${{ steps.meta.outputs.lerp_ref }}
       mac_ref: ${{ steps.meta.outputs.mac_ref }}
+      shell_ref: ${{ steps.meta.outputs.shell_ref }}
       hyprlerp_ref: ${{ steps.meta.outputs.hyprlerp_ref }}
       quicklerp_ref: ${{ steps.meta.outputs.quicklerp_ref }}
       greetlerp_ref: ${{ steps.meta.outputs.greetlerp_ref }}
@@ -130,6 +131,12 @@ jobs:
           repository: thelerp/mac
           ref: ${{ needs.resolve-meta.outputs.mac_ref }}
           path: src/mac
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: thelerp/shell
+          ref: ${{ needs.resolve-meta.outputs.shell_ref }}
+          path: src/shell
           persist-credentials: false
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -281,6 +288,12 @@ jobs:
           repository: thelerp/mac
           ref: ${{ needs.resolve-meta.outputs.mac_ref }}
           path: src/mac
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: thelerp/shell
+          ref: ${{ needs.resolve-meta.outputs.shell_ref }}
+          path: src/shell
           persist-credentials: false
       - name: Resolve version and SOURCE_DATE_EPOCH
         id: ver
@@ -706,6 +719,12 @@ jobs:
           repository: thelerp/mac
           ref: ${{ needs.resolve-meta.outputs.mac_ref }}
           path: src/mac
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: thelerp/shell
+          ref: ${{ needs.resolve-meta.outputs.shell_ref }}
+          path: src/shell
           persist-credentials: false
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:

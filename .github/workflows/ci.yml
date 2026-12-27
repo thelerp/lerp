@@ -73,8 +73,6 @@ jobs:
             bin/* \
             core/bin/* \
             core/tests/arch-contract.sh \
-            shell/tests/tst_arch_boundary.sh \
-            shell/tests/tst_no_qml_link.sh \
             greeter/bin/* \
             greeter/scripts/install.sh
 
@@ -93,8 +91,8 @@ jobs:
         if: always()
         run: ccache --show-stats || true
 
-  shell-tests:
-    name: Native Shell Build, CTests & Boundary Gates
+  greeter-tests:
+    name: Native Greeter Build & CTests
     runs-on: ubuntu-24.04
     timeout-minutes: 25
     steps:
@@ -115,12 +113,12 @@ jobs:
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: .ccache
-          key: ccache-shell-u2604-${{ hashFiles('lerp/core/**/CMakeLists.txt', 'lerp/shell/CMakeLists.txt', 'lerpkit/CMakeLists.txt') }}-${{ github.sha }}
+          key: ccache-greeter-u2604-${{ hashFiles('lerp/core/**/CMakeLists.txt', 'lerp/greeter/CMakeLists.txt', 'lerpkit/CMakeLists.txt') }}-${{ github.sha }}
           restore-keys: |
-            ccache-shell-u2604-${{ hashFiles('lerp/core/**/CMakeLists.txt', 'lerp/shell/CMakeLists.txt', 'lerpkit/CMakeLists.txt') }}-
-            ccache-shell-u2604-
+            ccache-greeter-u2604-${{ hashFiles('lerp/core/**/CMakeLists.txt', 'lerp/greeter/CMakeLists.txt', 'lerpkit/CMakeLists.txt') }}-
+            ccache-greeter-u2604-
 
-      - name: Build core + lerpkit + shell and run shell CTests (Ubuntu 26.04)
+      - name: Build core + lerpkit + greeter and run CTests (Ubuntu 26.04)
         run: |
           mkdir -p "$PWD/.ccache"
           docker run --rm \
@@ -162,15 +160,6 @@ jobs:
                 -DLERPKIT_BUILD_TESTS=OFF
               cmake --build /work/build-lerpkit -j"$(nproc)"
               cmake --install /work/build-lerpkit
-
-              cmake -S /work/lerp/shell -B /work/build-shell -G Ninja \
-                -DCMAKE_BUILD_TYPE=Release \
-                -DCMAKE_INSTALL_PREFIX="$PREFIX" \
-                -DCMAKE_PREFIX_PATH="$PREFIX" \
-                -DLERP_CORE_PREFIX="$PREFIX" \
-                -DBUILD_TESTING=ON
-              cmake --build /work/build-shell -j"$(nproc)"
-              ctest --test-dir /work/build-shell --output-on-failure
 
               cmake -S /work/lerp/greeter -B /work/build-greeter -G Ninja \
                 -DCMAKE_BUILD_TYPE=Release \

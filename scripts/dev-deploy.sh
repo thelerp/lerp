@@ -342,12 +342,14 @@ refresh_entrypoints() {
     ln -sfn "${CURRENT_LINK}/lib/$(basename "$lib")" "$HOME/.local/lib/$(basename "$lib")"
   done
 
-  if [[ -d "${CURRENT_LINK}/lib/cmake/LerpKit" ]]; then
-    if [[ -d "$HOME/.local/lib/cmake/LerpKit" && ! -L "$HOME/.local/lib/cmake/LerpKit" ]]; then
-      rm -rf "$HOME/.local/lib/cmake/LerpKit"
+  for cmake_pkg in LerpKit LerpCore LerpPluginSDK; do
+    if [[ -d "${CURRENT_LINK}/lib/cmake/${cmake_pkg}" ]]; then
+      if [[ -d "$HOME/.local/lib/cmake/${cmake_pkg}" && ! -L "$HOME/.local/lib/cmake/${cmake_pkg}" ]]; then
+        rm -rf "$HOME/.local/lib/cmake/${cmake_pkg}"
+      fi
+      ln -sfn "${CURRENT_LINK}/lib/cmake/${cmake_pkg}" "$HOME/.local/lib/cmake/${cmake_pkg}"
     fi
-    ln -sfn "${CURRENT_LINK}/lib/cmake/LerpKit" "$HOME/.local/lib/cmake/LerpKit"
-  fi
+  done
   if [[ -d "${CURRENT_LINK}/include/lerp" ]]; then
     if [[ -d "$HOME/.local/include/lerp" && ! -L "$HOME/.local/include/lerp" ]]; then
       rm -rf "$HOME/.local/include/lerp"
@@ -431,7 +433,7 @@ FP_HL="$(repo_fingerprint "${WS_ROOT}/hyprlerp")"
 FP_LK="$(repo_fingerprint "${WS_ROOT}/lerpkit")"
 FP_CORE="$(repo_fingerprint "${WS_ROOT}/lerp" "core")"
 FP_CORE_HDR="$(core_headers_hash)"
-FP_SHELL="$(repo_fingerprint "${WS_ROOT}/lerp" "shell")"
+FP_SHELL="$(repo_fingerprint "${WS_ROOT}/shell")"
 FP_GREETER="$(repo_fingerprint "${WS_ROOT}/lerp" "greeter")"
 FP_TOOLS="$(repo_fingerprint "${WS_ROOT}/lerp" "tools")"
 
@@ -524,6 +526,7 @@ build_leaf() {
     cmake -S "$src" -B "$bdir" \
       -DCMAKE_PREFIX_PATH="${SDK_STAGE}" \
       -DLerpKit_DIR="${SDK_STAGE}/lib/cmake/LerpKit" \
+      -DLerpCore_DIR="${SDK_STAGE}/lib/cmake/LerpCore" \
       -ULERP_SETTINGS_CORE_LIB -ULERP_SYSTEM_CORE_LIB \
       -ULERP_SYSTEM_BRIDGES_LIB -ULERP_FILES_CORE_LIB \
       "$@" >/dev/null
@@ -535,10 +538,10 @@ build_leaf() {
 }
 
 # 5. Leaf components (shell, greeter, tools, and all 9 desktop apps)
-if [[ "$ABI_CASCADE" -eq 1 || "$CORE_HDR_CASCADE" -eq 1 ]] || need_build "lerp-shell" "$FP_SHELL" "${WS_ROOT}/lerp/shell/build"; then
-  build_leaf "lerp-shell" "${WS_ROOT}/lerp/shell" "${WS_ROOT}/lerp/shell/build" 1 -DLERP_CORE_PREFIX="${SDK_STAGE}"
+if [[ "$ABI_CASCADE" -eq 1 || "$CORE_HDR_CASCADE" -eq 1 ]] || need_build "lerp-shell" "$FP_SHELL" "${WS_ROOT}/shell/build"; then
+  build_leaf "lerp-shell" "${WS_ROOT}/shell" "${WS_ROOT}/shell/build" 1 -DLERP_CORE_PREFIX="${SDK_STAGE}"
 fi
-cmake --install "${WS_ROOT}/lerp/shell/build" --prefix "${STAGE}" >/dev/null
+cmake --install "${WS_ROOT}/shell/build" --prefix "${STAGE}" >/dev/null
 
 if [[ "$ABI_CASCADE" -eq 1 ]] || need_build "lerp-greeter" "$FP_GREETER" "${WS_ROOT}/lerp/greeter/build"; then
   build_leaf "lerp-greeter" "${WS_ROOT}/lerp/greeter" "${WS_ROOT}/lerp/greeter/build" 1
