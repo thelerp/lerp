@@ -14,6 +14,12 @@ _G._lerp_glass_state = _G._lerp_glass_state or {}
 _G._lerp_gesture_state = _G._lerp_gesture_state or {}
 _G._lerp_a11y_zoom_binds = _G._lerp_a11y_zoom_binds or {}
 _G._lerp_active_shortcuts = _G._lerp_active_shortcuts or {}
+_G._lerp_system_ws_state = _G._lerp_system_ws_state or {
+    fixedWorkspaces = false,
+    workspaceCount = 4,
+    workspacesPrimaryOnly = false,
+}
+_G._lerp_fixed_ws_rules = _G._lerp_fixed_ws_rules or {}
 
 local function read_file(path)
     local f = io.open(path, "r")
@@ -218,6 +224,9 @@ local function apply_input(inp)
     if type(inp.kbRepeatDelay) == "number" then cfg.repeat_delay = math.floor(inp.kbRepeatDelay + 0.5); has_cfg = true end
     if type(inp.mouseSens) == "number" then cfg.sensitivity = inp.mouseSens; has_cfg = true end
     if inp.mouseNatural ~= nil then cfg.natural_scroll = (inp.mouseNatural == true); has_cfg = true end
+    if inp.mouseLeftHanded ~= nil then cfg.left_handed = (inp.mouseLeftHanded == true); has_cfg = true end
+    if type(inp.mouseAccelProfile) == "string" then cfg.accel_profile = (inp.mouseAccelProfile == "adaptive") and "adaptive" or "flat"; has_cfg = true end
+    if inp.followMouse ~= nil then cfg.follow_mouse = (inp.followMouse == true) and 1 or 2; has_cfg = true end
 
     if inp.tpNatural ~= nil then tp.natural_scroll = (inp.tpNatural == true); has_tp = true end
     if inp.tpTap ~= nil then tp.tap_to_click = (inp.tpTap == true); has_tp = true end
@@ -316,7 +325,12 @@ local function apply_accessibility(a11y)
                 pcall(hl.config, { decoration = { screen_shader = shader } })
             end
         elseif a11y.invert == false then
-            pcall(hl.config, { decoration = { screen_shader = "" } })
+            local cur = (type(hl.get_config) == "function")
+                and tostring(hl.get_config("decoration.screen_shader") or "")
+                or ""
+            if cur:match("a11y%-invert%-smart%.glsl$") or cur:match("a11y%-invert%.glsl$") then
+                pcall(hl.config, { decoration = { screen_shader = "" } })
+            end
         end
     end
 
@@ -385,6 +399,123 @@ local function apply_accessibility(a11y)
     end
 end
 
+local function resolve_primary_monitor_name()
+    local query_fn = (type(hl.get_monitors) == "function" and hl.get_monitors)
+                  or (type(hl.monitors) == "function" and hl.monitors)
+                  or nil
+    if not query_fn then return nil end
+    local ok_m, mons = pcall(query_fn)
+    if not ok_m or type(mons) ~= "table" or #mons == 0 then
+        return nil
+    end
+
+    local fallback = nil
+    for _, m in ipairs(mons) do
+        if type(m) == "table" or type(m) == "userdata" then
+            local ok_n, name = pcall(function() return m.name end)
+            local ok_e, enabled = pcall(function() return m.enabled end)
+            local ok_x, mx = pcall(function() return m.x end)
+            local ok_y, my = pcall(function() return m.y end)
+            if ok_n and type(name) == "string" and name ~= "" and name ~= "FALLBACK"
+               and (not ok_e or enabled ~= false) then
+                if not fallback then fallback = name end
+                if ok_x and ok_y and mx == 0 and my == 0 then
+                    return name
+                end
+            end
+        end
+    end
+    return fallback
+end
+
+local function apply_fixed_workspaces()
+    local st = _G._lerp_system_ws_state
+    local fixed = (st.fixedWorkspaces == true)
+
+    if hl.get_config == nil or hl.get_config("gestures.workspace_swipe_create_new") ~= nil then
+        pcall(hl.config, {
+            gestures = {
+                workspace_swipe_create_new = not fixed,
+            },
+        })
+    end
+
+    for _, rule in ipairs(_G._lerp_fixed_ws_rules) do
+        if rule ~= nil then
+            pcall(function()
+                if type(rule.set_enabled) == "function" then
+                    rule:set_enabled(false)
+                end
+            end)
+        end
+    end
+    _G._lerp_fixed_ws_rules = {}
+
+    if not fixed or type(hl.workspace_rule) ~= "function" then
+        return
+    end
+
+    local count = math.max(1, math.min(10, math.floor((tonumber(st.workspaceCount) or 4) + 0.5)))
+    local primary_mon = (st.workspacesPrimaryOnly == true) and resolve_primary_monitor_name() or nil
+    for i = 1, count do
+        local spec = {
+            workspace = tostring(i),
+            persistent = true,
+        }
+        if primary_mon then
+            spec.monitor = primary_mon
+        end
+        local ok_r, rule = pcall(hl.workspace_rule, spec)
+        if ok_r and rule ~= nil then
+            _G._lerp_fixed_ws_rules[#_G._lerp_fixed_ws_rules + 1] = rule
+        end
+    end
+end
+
+M.apply_fixed_workspaces = apply_fixed_workspaces
+
+local function apply_system(sys)
+    if type(sys) ~= "table" then return end
+
+    local gen = {}
+    local has_gen = false
+
+    if sys.centerNewWindows ~= nil then
+        if hl.get_config and hl.get_config("general.floating_placement") ~= nil then
+            gen.floating_placement = sys.centerNewWindows and "center" or "smart"
+            has_gen = true
+        end
+    end
+
+    if sys.edgeTiling ~= nil then
+        if hl.get_config == nil or hl.get_config("general.floating_edge_tiling") ~= nil then
+            gen.floating_edge_tiling = (sys.edgeTiling == true)
+            has_gen = true
+        end
+    end
+
+    if has_gen then
+        pcall(hl.config, { general = gen })
+    end
+
+    local ws_changed = false
+    if sys.fixedWorkspaces ~= nil then
+        _G._lerp_system_ws_state.fixedWorkspaces = (sys.fixedWorkspaces == true)
+        ws_changed = true
+    end
+    if type(sys.workspaceCount) == "number" then
+        _G._lerp_system_ws_state.workspaceCount = math.max(1, math.min(10, math.floor(sys.workspaceCount + 0.5)))
+        ws_changed = true
+    end
+    if sys.workspacesPrimaryOnly ~= nil then
+        _G._lerp_system_ws_state.workspacesPrimaryOnly = (sys.workspacesPrimaryOnly == true)
+        ws_changed = true
+    end
+    if ws_changed then
+        apply_fixed_workspaces()
+    end
+end
+
 function M.apply_settings(delta)
     if type(delta) ~= "table" then return end
     if type(delta.input) == "table" then
@@ -393,14 +524,8 @@ function M.apply_settings(delta)
     if type(delta.accessibility) == "table" then
         apply_accessibility(delta.accessibility)
     end
-    if type(delta.system) == "table" and delta.system.centerNewWindows ~= nil then
-        if hl.get_config and hl.get_config("general.floating_placement") ~= nil then
-            pcall(hl.config, {
-                general = {
-                    floating_placement = delta.system.centerNewWindows and "center" or "smart",
-                },
-            })
-        end
+    if type(delta.system) == "table" then
+        apply_system(delta.system)
     end
 end
 
@@ -767,13 +892,24 @@ function M.boot()
         local finish_tracking = function()
             _G._lerp_tracking_user_monitors = false
         end
+        local function refresh_primary_ws_rules()
+            local st = _G._lerp_system_ws_state
+            if st and st.fixedWorkspaces == true and st.workspacesPrimaryOnly == true then
+                local apply_fn = _G.lerp_apply and _G.lerp_apply.apply_fixed_workspaces
+                if type(apply_fn) == "function" then
+                    pcall(apply_fn)
+                end
+            end
+        end
         pcall(hl.on, "hyprland.start", function()
             finish_tracking()
             pcall(M.restore_saved_displays, true, nil, true)
+            refresh_primary_ws_rules()
         end)
         pcall(hl.on, "monitor.added", function()
             finish_tracking()
             pcall(M.restore_saved_displays, true, nil, true)
+            refresh_primary_ws_rules()
         end)
         pcall(hl.on, "monitor.removed", function(removed_mon)
             finish_tracking()
@@ -790,9 +926,11 @@ function M.boot()
             if type(hl.timer) == "function" then
                 pcall(hl.timer, function()
                     pcall(M.restore_saved_displays, true, nil, true)
+                    refresh_primary_ws_rules()
                 end, { timeout = 10, type = "oneshot" })
             else
                 pcall(M.restore_saved_displays, true, removed_name, true)
+                refresh_primary_ws_rules()
             end
         end)
     end

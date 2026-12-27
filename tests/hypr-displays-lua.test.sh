@@ -346,6 +346,17 @@ LerpApply.apply_settings({ accessibility = { invertMode = "all" } })
 assert(cur_shader:match("a11y%-invert%.glsl$"), "partial invertMode delta failed to update shader")
 LerpApply.apply_settings({ accessibility = { invert = false } })
 assert(cur_shader == "", "invert=false did not clear shader")
+-- invert=false must NEVER clobber wellbeing-grayscale.glsl or custom user shaders.
+cur_shader = "/home/test/.local/state/lerp/wellbeing-grayscale.glsl"
+LerpApply.apply_settings({ accessibility = { invert = false } })
+assert(cur_shader == "/home/test/.local/state/lerp/wellbeing-grayscale.glsl",
+       "invert=false clobbered wellbeing-grayscale.glsl!")
+cur_shader = "/home/test/custom-shader.glsl"
+LerpApply.apply_settings({ accessibility = { invert = false } })
+assert(cur_shader == "/home/test/custom-shader.glsl",
+       "invert=false clobbered custom user shader!")
+assert(type(LerpApply.apply_fixed_workspaces) == "function",
+       "M.apply_fixed_workspaces must be exported for hot-reload hooks")
 LerpApply.apply_settings({ accessibility = { invert = true } })
 assert(cur_shader:match("a11y%-invert%.glsl$"), "re-enabling invert lost stored invertMode='all'")
 

@@ -47,6 +47,16 @@ require(hypr_dir .. "/lerp.lua")
 hl.bind("SUPER + SHIFT + W", hl.dsp.exec_cmd("sh '" .. Paths.bin("hypr-titlebars"):gsub("'", "'\\''") .. "'"))
 hl.bind("SUPER + SHIFT + B", hl.dsp.global("lerp:bar-toggle"))
 
+pcall(hl.unbind, "XF86PowerOff")
+hl.bind("XF86PowerOff", function()
+    local query = hl.global_shortcut_registered
+    if query and query("lerp", "hardware-power-button") then
+        hl.dispatch(hl.dsp.global("lerp:hardware-power-button"))
+    else
+        hl.dispatch(hl.dsp.exec_cmd("lerp-shell-ctl power-button"))
+    end
+end, { locked = true })
+
 hl.config({
     xwayland = {
         force_zero_scaling = true,
@@ -116,7 +126,7 @@ for _, name in ipairs({
     "lerp-spotlight-dismiss", "lerp-switcher-dismiss", "lerp-wallpaper-dismiss",
     "lerp-plugin-dismiss",
     "lerp-screenshot", "lerp-screenshot-status", "lerp-dock-drag",
-    "lerp-dialog", "lerp-recovery", "selection", "hyprpicker",
+    "lerp-dialog", "lerp-visual-alert", "lerp-recovery", "selection", "hyprpicker",
 }) do
     hl.layer_rule({ name = name, match = { namespace = name }, no_anim = true })
 end
