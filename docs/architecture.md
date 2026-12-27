@@ -1,39 +1,32 @@
 # Architecture
 
-The desktop is five cooperating layers:
+The desktop is five cooperating native C++23 layers:
 
 ```text
-Hyprland / hyprlerp (compositor, Lua config, native title bars & genie minimize)
-├── layer surfaces (Wayland)         lerp-bar / lerp-bar-bg / lerp-dock / lerp-spotlight / lerp-screenshot / lerp-widgets
-├── qs -c Lerp                       one long-lived shell process
-│   ├── bar, Dock, desktop, widgets, apps
-│   ├── plugin host
-│   └── one active visual variant    mac (macOS-style) or lerp (planned future design)
-├── qs -c LerpSettings               separate Settings application
-└── qs -c LerpLock                   separate, on-demand lock process
+Hyprland / hyprlerp (compositor, Lua config, native title bars, genie minimize, Liquid Glass)
+├── lerp-settingsd                   typed JSON config daemon & D-Bus service (lerp/core)
+├── lerp-shell                       one long-lived C++23 LerpKit shell process (thelerp/shell)
+│   ├── PanelManager / PanelWindow   modular bars, floating dock, taskbars driven by JSON presets
+│   ├── overlays & desktop           Control Center, Spotlight, Switcher, Notifications, Desktop
+│   └── native C++23 plugin host     ABI-verified shared-object plugins + built-in services
+├── lerpkit-pool + apps              pre-warmed Landlock-sandboxed LerpKit apps (Settings, Files, ...)
+└── lerp-lock / lerp-greeter         isolated ext-session-lock-v1 locker & greetd greeter (lerp/greeter)
 ```
-
-The `qs -c` names (`Lerp`, `LerpSettings`, `LerpLock`) are the boundary names of the three
-processes.
 
 ## Platform topology
 
-The platform follows a **One Desktop Engine + Swappable Look Repos + Isolated Upstream Forks** topology:
+The platform is split into focused repositories under `github.com/thelerp`:
 
 | Repository | Responsibility | Installed root(s) |
 | --- | --- | --- |
-| **`lerp`** | Unified desktop engine: Hyprland Lua config, themes, session helpers, XDG portal (`lerp-portal`), `lerp-dev`, `lerp-up`, in-tree `core/` (`Lerp.Core` QML services, settings schema, built-in plugins, and C++ `Lerp.Settings`/`Lerp.SettingsBackend`/`Lerp.Files`/`Lerp.Plugins`/`Lerp.System` QML modules + `SysHelper`), in-tree `greeter/` (`Lerp.Greeter` backend, fallback UI, installer), packaging, and docs | `@config@/hypr`, `@bin@`, `/usr/libexec/lerp`, `@data@/lerp/qml/Lerp/*`, `/usr/share/lerp-greeter` |
-| **`mac`** | Swappable macOS-style Look (`look.toml`: `desktop/`, `settings/`, `lock/`, `greeter/`, `surface/` → `Look.Surface`, optional `compositor/` visual overrides) | `@config@/quickshell/{Mac,LerpSettings,LerpLock}`, `@data@/lerp/qml/Look/Surface`, `/usr/share/lerp-greeter/themes/mac` |
-| **`hyprlerp`** | Hyprland fork (`main`, `compositor/hyprlerp.lock`) with in-tree title bars, genie minimize, stacking, `lerp-blur-v1`, and Liquid Glass | `/usr/lib64/hyprlerp` or `/usr/lib/hyprlerp` (native) / `/opt/lerp/current` |
-| **`quicklerp`** | Quickshell fork (`main`) with shared RHI rendering, memory trimming, and runtime fixes | `/usr/lib64/quicklerp` or `/usr/lib/quicklerp` (native) / `/opt/lerp/current` |
-| **`greetlerp`** | `greetd` + `agreety` login daemon fork (`main`) with opt-in seamless Wayland VT handover | `/usr/lib64/greetlerp` or `/usr/lib/greetlerp` (native) / `/opt/lerp/current` |
+| **`lerp`** | Desktop platform: Hyprland Lua config, themes, session helpers, XDG portal (`lerp-portal`), `lerp-dev`, `lerp-up`, in-tree `core/` (C++23 `liblerp-settings-core`, `liblerp-files-core`, `liblerp-system-core`, `liblerp-system-bridges`, `lerp-settingsd`, `lerp-syshelper`), in-tree `greeter/` (`lerp-greeter`, `lerp-lock`, installer), packaging, and docs | `@config@/hypr`, `@bin@`, `/opt/lerp/current` |
+| **`hyprlerp`** | Hyprland fork (`main`, `compositor/hyprlerp.lock`) with in-tree title bars, genie minimize, stacking, `lerp-blur-v1`, and Liquid Glass | `/opt/lerp/current` or `/usr/lib/hyprlerp` |
+| **`lerpkit`** | Pure C++23 GPU-rendered UI toolkit (zero QML), `lerpkit-qt-shim`, Landlock TSYNC sandbox, and standby `lerpkit-pool` worker runtime | `/opt/lerp/current` |
+| **`shell`** | Modular C++23 desktop shell (`lerp-shell`, `lerp-shell-ctl`), panel/dock/taskbar modules, native C++23 Plugin SDK, and JSON presets (`lerp-default`, `windows`, `gnome`, `ubuntu`, `tiling`) | `/opt/lerp/current/bin`, `/opt/lerp/current/share/lerp/presets` |
+| **`settings`**, **`files`**, ... | Native LerpKit desktop applications launched via `lerpkit-launch` / `lerpkit-pool` | `/opt/lerp/current/lib/lerpkit` |
+| **`greetlerp`** | `greetd` + `agreety` login daemon fork (`main`) with opt-in seamless Wayland VT handover | `/opt/lerp/current` or `/usr/lib/greetlerp` |
 
-`install.sh`, `lerp-start`, and `lerp-shell-select` manage the active shell symlink
-`$XDG_CONFIG_HOME/quickshell/Lerp -> Mac` (or any other installed Look directory) and link
-`$XDG_DATA_HOME/lerp/qml/UI -> $XDG_CONFIG_HOME/quickshell/Lerp/ui` and
-`$XDG_DATA_HOME/lerp/qml/Look/Surface -> $XDG_CONFIG_HOME/quickshell/LerpSurfaceKit`. `lerp-start` puts
-`$XDG_DATA_HOME/lerp/qml` on `QML_IMPORT_PATH` so every Look imports `Lerp.Core`, `Lerp.Settings`,
-`Lerp.SettingsBackend`, `Lerp.System`, `Lerp.Files`, `Lerp.Plugins`, `Look.Surface`, and `UI` from one shared module root.
+> **Legacy QML repositories:** `mac` and `quicklerp` were the earlier Quickshell/QML desktop shell and runtime prototypes. They remain referenced only by legacy packaging paths while transitioning fully to `lerpkit` + `shell` + `settings`.
 
 ## Compositor build (hyprlerp)
 
@@ -44,43 +37,19 @@ client's decoration choice (no compositor chrome on client-decorated windows), a
 uniform Lerp frame around those windows (always: there is no option for the app's native frame).
 Interactive resize waits for the client's ack and commit. Native title bars and window management live directly in `hyprlerp`.
 
-## Variants
+## Presets and visual adaptation
 
-Lerp is **one core with two presentation variants**:
+Desktop layouts are data-driven JSON presets owned by `shell/presets/` and stored at runtime in
+`~/.config/lerp/shell-layout.json`. `PanelManager` and `PanelWindow` host any combination of top/bottom/side bars, floating magnified docks (`builtin.dock-apps`), and taskbars (`builtin.taskbar-apps`), while overlays (`SpotlightWindow`, `ControlCenterWindow`, `NotificationWindow`) anchor dynamically from the active preset.
 
-- `mac`: the macOS-style presentation, active today;
-- `lerp`: the planned future Lerp design language, on the same core.
-
-Shared: compositor config, window plugin, services, settings store/schema, IPC, plugin host, lock
-process, installer and tests. Variant-owned: tokens, surface composition, window chrome, assets and
-fresh-profile defaults.
-
-`appearance.variant` and `Variant.qml` exist, with `mac` as the default. The `lerp` look has not
-landed yet and currently falls back to the `mac` presentation pack. Do not fork services or
-settings to build the second look.
-
-Lerp and LerpLock are **separate Quickshell configs**: a Lerp crash cannot take the lock
-screen with it. LerpLock exits after unlock and a fresh process handles the next lock (a
-`WlSessionLock` is single-use in practice). `lock-via-ipc.sh` starts `lock-watchdog.sh`, which
-keeps a sentinel in `$XDG_RUNTIME_DIR/lerp-lock/locked`: a clean unlock removes it, a crash leaves it,
-and the watchdog starts a fresh locker (up to five restarts). It is a launcher, not a second lock.
+`lerp-lock` runs as a **separate process** over `ext-session-lock-v1`: a shell crash cannot unlock or take down the lock screen, and `lerp-shell` observes Hyprlerp's `sessionlock` event to pause wellbeing timers and suppress lock-screen toast previews.
 
 ## Settings application
 
-Settings is a **separate Quickshell application** (`config/quickshell/LerpSettings/`,
-`//@ pragma AppId org.lerp.Settings`):
+Settings (`thelerp/settings`) is a **standalone C++23 LerpKit application** (`org.lerp.Settings`):
 
 - `applications/org.lerp.Settings.desktop` — `Exec=lerp-settings`, `StartupWMClass=org.lerp.Settings`;
-- `bin/lerp-settings` — raises (`--pane <id>`) or toggles a running instance, or starts it;
-- pages live in `LerpSettings/settings/pages/`. The app reads a watched, read-only C++
-  `SettingsStore` and queues writes through the shell's `config` IPC. The shell writes `config.json`.
-
-The menu bar, Dock menus, desktop menu and `qs -c Lerp ipc call settings open` all open it. The
-app owns the only page tree; the shell keeps `settings/schema/` for the C++ store. Audio comes from
-PipeWire; Wi-Fi, Bluetooth, displays and brightness use the shell's IPC bridge. Appearance changes go
-to `appearance set`, which writes the store and applies the GTK colour scheme. The Dock preview in
-Settings uses the same resolved Light or Dark value as the live Dock. Plugin settings use a shell-owned
-store per plugin.
+- Reads and writes typed desktop settings through `lerp-settingsd` (`TypedSettings` / `ReactiveSettings`), while desktop layout presets and panel controls edit `shell-layout.json` live through `lerp-shell` IPC.
 
 ## Dual-mode distribution layout (`/usr` native vs `/opt/lerp` bundled)
 
