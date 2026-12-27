@@ -71,6 +71,41 @@ struct AudioNodeInfo
     }
 };
 
+struct AudioStreamInfo
+{
+    quint32 index = 0;
+    QString name;
+    QString appName;
+    QString iconName;
+    double volume = 0.0;
+    bool muted = false;
+    bool isInput = false;
+
+    bool operator==(const AudioStreamInfo &) const = default;
+
+    static AudioStreamInfo fromVariantMap(const QVariantMap &map)
+    {
+        AudioStreamInfo info;
+        info.index = map.value(QStringLiteral("index")).toUInt();
+        info.name = map.value(QStringLiteral("name")).toString();
+        info.appName = map.value(QStringLiteral("appName")).toString();
+        info.iconName = map.value(QStringLiteral("iconName")).toString();
+        info.volume = map.value(QStringLiteral("volume")).toDouble();
+        info.muted = map.value(QStringLiteral("muted")).toBool();
+        info.isInput = map.value(QStringLiteral("isInput")).toBool();
+        return info;
+    }
+
+    static QVector<AudioStreamInfo> fromVariantList(const QVariantList &list)
+    {
+        QVector<AudioStreamInfo> out;
+        out.reserve(list.size());
+        for (const QVariant &item : list)
+            out.append(fromVariantMap(item.toMap()));
+        return out;
+    }
+};
+
 struct AudioStateInfo
 {
     bool available = false;
@@ -384,6 +419,8 @@ struct PowerProfileInfo
 
 Q_DECLARE_METATYPE(lerp::core::AudioAlertSoundInfo)
 Q_DECLARE_METATYPE(lerp::core::AudioNodeInfo)
+Q_DECLARE_METATYPE(lerp::core::AudioStreamInfo)
+Q_DECLARE_METATYPE(QVector<lerp::core::AudioStreamInfo>)
 Q_DECLARE_METATYPE(lerp::core::AudioStateInfo)
 Q_DECLARE_METATYPE(lerp::core::WifiStateInfo)
 Q_DECLARE_METATYPE(lerp::core::WifiAccessPointInfo)

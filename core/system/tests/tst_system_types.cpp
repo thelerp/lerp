@@ -119,6 +119,39 @@ private slots:
         AudioStateInfo c = a;
         c.muted = true;
         QVERIFY(a != c);
+
+        const QVector<AudioStreamInfo> streams = AudioStreamInfo::fromVariantList(QVariantList{
+            QVariantMap{
+                {QStringLiteral("index"), 42U},
+                {QStringLiteral("name"), QStringLiteral("Playback")},
+                {QStringLiteral("appName"), QStringLiteral("Firefox")},
+                {QStringLiteral("iconName"), QStringLiteral("firefox")},
+                {QStringLiteral("volume"), 0.85},
+                {QStringLiteral("muted"), false},
+                {QStringLiteral("isInput"), false},
+            },
+            QVariantMap{
+                {QStringLiteral("index"), 77U},
+                {QStringLiteral("name"), QStringLiteral("Mic Capture")},
+                {QStringLiteral("appName"), QStringLiteral("OBS")},
+                {QStringLiteral("iconName"), QStringLiteral("obs")},
+                {QStringLiteral("volume"), 1.0},
+                {QStringLiteral("muted"), true},
+                {QStringLiteral("isInput"), true},
+            },
+        });
+        QCOMPARE(streams.size(), 2);
+        QCOMPARE(streams.at(0).index, 42U);
+        QCOMPARE(streams.at(0).appName, QStringLiteral("Firefox"));
+        QCOMPARE(streams.at(0).volume, 0.85);
+        QCOMPARE(streams.at(0).isInput, false);
+        QCOMPARE(streams.at(1).index, 77U);
+        QCOMPARE(streams.at(1).muted, true);
+        QCOMPARE(streams.at(1).isInput, true);
+        AudioStreamInfo sCopy = streams.at(0);
+        QCOMPARE(sCopy, streams.at(0));
+        sCopy.muted = true;
+        QVERIFY(sCopy != streams.at(0));
     }
 
     void testNetworkAndBluetoothRoundTrip()
