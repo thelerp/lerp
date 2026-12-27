@@ -41,6 +41,24 @@ add_subdirectory("${_lerp_core_dir}/settings" "${CMAKE_BINARY_DIR}/settings")
 add_subdirectory("${_lerp_core_dir}/files" "${CMAKE_BINARY_DIR}/files")
 add_subdirectory("${_lerp_core_dir}/system" "${CMAKE_BINARY_DIR}/system")
 
+include(CMakePackageConfigHelpers)
+configure_package_config_file(
+    "${_lerp_core_dir}/cmake/LerpCoreConfig.cmake.in"
+    "${CMAKE_BINARY_DIR}/LerpCoreConfig.cmake"
+    INSTALL_DESTINATION "${CMAKE_INSTALL_LIBDIR}/cmake/LerpCore"
+)
+write_basic_package_version_file(
+    "${CMAKE_BINARY_DIR}/LerpCoreConfigVersion.cmake"
+    VERSION "${PROJECT_VERSION}"
+    COMPATIBILITY SameMajorVersion
+)
+install(FILES
+    "${CMAKE_BINARY_DIR}/LerpCoreConfig.cmake"
+    "${CMAKE_BINARY_DIR}/LerpCoreConfigVersion.cmake"
+    DESTINATION "${CMAKE_INSTALL_LIBDIR}/cmake/LerpCore"
+    COMPONENT Runtime
+)
+
 if(SETTINGSCORE_BUILD_TESTS)
     add_test(
         NAME tst_arch_contract

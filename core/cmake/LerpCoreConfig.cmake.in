@@ -1,0 +1,42 @@
+@PACKAGE_INIT@
+
+include(CMakeFindDependencyMacro)
+find_dependency(Qt6 REQUIRED COMPONENTS Core DBus Gui)
+
+get_filename_component(_lerp_core_prefix "${CMAKE_CURRENT_LIST_DIR}/../../.." ABSOLUTE)
+set(_lerp_core_inc "${_lerp_core_prefix}/include")
+set(_lerp_core_subdir "${_lerp_core_inc}/lerp/core")
+
+function(_lerp_core_define_lib target_name lib_base)
+    if(TARGET ${target_name})
+        return()
+    endif()
+    find_library(_lerp_found_${lib_base}
+        NAMES "${lib_base}"
+        HINTS "${_lerp_core_prefix}/lib" "${_lerp_core_prefix}/lib64"
+        NO_DEFAULT_PATH
+    )
+    if(NOT _lerp_found_${lib_base})
+        message(FATAL_ERROR "LerpCore: missing library ${lib_base} under ${_lerp_core_prefix}")
+    endif()
+    add_library(${target_name} SHARED IMPORTED)
+    set_target_properties(${target_name} PROPERTIES
+        IMPORTED_LOCATION "${_lerp_found_${lib_base}}"
+        INTERFACE_INCLUDE_DIRECTORIES "${_lerp_core_inc};${_lerp_core_subdir}"
+    )
+    unset(_lerp_found_${lib_base} CACHE)
+endfunction()
+
+_lerp_core_define_lib(Lerp::SettingsCore lerp-settings-core)
+_lerp_core_define_lib(Lerp::SystemCore lerp-system-core)
+_lerp_core_define_lib(Lerp::SystemBridges lerp-system-bridges)
+_lerp_core_define_lib(Lerp::FilesCore lerp-files-core)
+
+set_property(TARGET Lerp::SettingsCore APPEND PROPERTY INTERFACE_LINK_LIBRARIES Qt6::Core Qt6::DBus)
+set_property(TARGET Lerp::SystemCore APPEND PROPERTY INTERFACE_LINK_LIBRARIES Qt6::Core Qt6::DBus)
+set_property(TARGET Lerp::SystemBridges APPEND PROPERTY INTERFACE_LINK_LIBRARIES Lerp::SystemCore Qt6::Core Qt6::DBus)
+set_property(TARGET Lerp::FilesCore APPEND PROPERTY INTERFACE_LINK_LIBRARIES Qt6::Core Qt6::Gui)
+
+set(LERP_CORE_PREFIX "${_lerp_core_prefix}")
+set(LERP_CORE_INCLUDE_DIR "${_lerp_core_subdir}")
+check_required_components(LerpCore)
