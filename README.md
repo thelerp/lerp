@@ -46,7 +46,7 @@ Lerp is organized as a modular C++23 desktop stack under [github.com/thelerp](ht
 | [**`lerp`**](https://github.com/thelerp/lerp) | Desktop platform: Hyprland Lua config, `core/` (`liblerp-settings-core`, `liblerp-system-core`, `liblerp-files-core`, `lerp-settingsd`, `lerp-syshelper`), `greeter/` (`lerp-greeter`, `lerp-lock`), `lerp-portal`, `lerp-dev`, `lerp-up`, packaging, docs |
 | [**`hyprlerp`**](https://github.com/thelerp/hyprlerp) | Hyprland fork with native floating window management, in-tree title bars, genie minimize, `lerp-blur-v1`, and Liquid Glass |
 | [**`lerpkit`**](https://github.com/thelerp/lerpkit) | Pure C++23 GPU-rendered UI toolkit (no QML), Landlock TSYNC sandboxing, standby worker pool (`lerpkit-pool`), and declarative `ui::` builders |
-| [**`shell`**](https://github.com/thelerp/shell) | Modular C++23 desktop shell (`lerp-shell`, `lerp-shell-ctl`), built-in bar/dock/taskbar modules, native C++23 plugin SDK, and JSON presets (`lerp-default`, `windows`, `gnome`, `ubuntu`, `tiling`) |
+| [**`shell`**](https://github.com/thelerp/shell) | Modular C++23 desktop shell (`lerp-shell`, `lerp-shell-ctl`), built-in bar/dock/taskbar modules, native C++23 plugin SDK, and JSON layout presets (`lerp`) |
 | [**`settings`**](https://github.com/thelerp/settings) | Native C++23 Settings application backed by `lerp-settingsd` and `lerp-shell` layout IPC |
 | [**`files`**](https://github.com/thelerp/files) | Native file manager and file chooser built on LerpKit |
 | [**`greetlerp`**](https://github.com/thelerp/greetlerp) | `greetd` + `agreety` login daemon fork with opt-in seamless Wayland VT handover |

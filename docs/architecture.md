@@ -22,7 +22,7 @@ The platform is split into focused repositories under `github.com/thelerp`:
 | **`lerp`** | Desktop platform: Hyprland Lua config, themes, session helpers, XDG portal (`lerp-portal`), `lerp-dev`, `lerp-up`, in-tree `core/` (C++23 `liblerp-settings-core`, `liblerp-files-core`, `liblerp-system-core`, `liblerp-system-bridges`, `lerp-settingsd`, `lerp-syshelper`), in-tree `greeter/` (`lerp-greeter`, `lerp-lock`, installer), packaging, and docs | `@config@/hypr`, `@bin@`, `/opt/lerp/current` |
 | **`hyprlerp`** | Hyprland fork (`main`, `compositor/hyprlerp.lock`) with in-tree title bars, genie minimize, stacking, `lerp-blur-v1`, and Liquid Glass | `/opt/lerp/current` or `/usr/lib/hyprlerp` |
 | **`lerpkit`** | Pure C++23 GPU-rendered UI toolkit (zero QML), `lerpkit-qt-shim`, Landlock TSYNC sandbox, and standby `lerpkit-pool` worker runtime | `/opt/lerp/current` |
-| **`shell`** | Modular C++23 desktop shell (`lerp-shell`, `lerp-shell-ctl`), panel/dock/taskbar modules, native C++23 Plugin SDK, and JSON presets (`lerp-default`, `windows`, `gnome`, `ubuntu`, `tiling`) | `/opt/lerp/current/bin`, `/opt/lerp/current/share/lerp/presets` |
+| **`shell`** | Modular C++23 desktop shell (`lerp-shell`, `lerp-shell-ctl`), panel/dock/taskbar modules, native C++23 Plugin SDK, and JSON layout presets (`lerp`) | `/opt/lerp/current/bin`, `/opt/lerp/current/share/lerp/presets` |
 | **`settings`**, **`files`**, ... | Native LerpKit desktop applications launched via `lerpkit-launch` / `lerpkit-pool` | `/opt/lerp/current/lib/lerpkit` |
 | **`greetlerp`** | `greetd` + `agreety` login daemon fork (`main`) with opt-in seamless Wayland VT handover | `/opt/lerp/current` or `/usr/lib/greetlerp` |
 
