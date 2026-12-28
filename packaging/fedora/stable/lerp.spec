@@ -470,6 +470,7 @@ fi
 /usr/lib/liblerp-files-core.so*
 /usr/lib/liblerp-system-core.so*
 /usr/lib/liblerp-system-bridges.so*
+/usr/lib/cmake/LerpCore
 /usr/include/lerp/core
 /usr/bin/lerp-settingsd
 /usr/bin/lerp-sync-toolkits
