@@ -142,7 +142,7 @@ WantedBy=lerp-session.target
 EOF
 
 cat > "$XDG_DATA_HOME/dbus-1/services/org.freedesktop.impl.portal.desktop.lerp.service" <<EOF
-[D-Bus Service]
+[D-BUS Service]
 Name=org.freedesktop.impl.portal.desktop.lerp
 Exec=$portal_bin
 SystemdService=lerp-portal-globalshortcuts.service
@@ -233,6 +233,9 @@ Slice=session.slice
 WantedBy=lerp-session.target
 EOF
     systemctl --user daemon-reload 2>/dev/null || true
+    systemctl --user reload dbus-broker.service 2>/dev/null \
+        || busctl --user call org.freedesktop.DBus /org/freedesktop/DBus org.freedesktop.DBus ReloadConfig >/dev/null 2>&1 \
+        || true
     # Re-enable so any stale WantedBy=graphical-session.target symlink from older installs is replaced.
     if [ -n "$settingsd_bin" ]; then
         systemctl --user reenable lerp-settingsd.service 2>/dev/null \
