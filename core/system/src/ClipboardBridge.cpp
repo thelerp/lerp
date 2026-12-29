@@ -17,6 +17,7 @@
 #include <QJsonObject>
 #include <QJsonValue>
 #include <QMetaObject>
+#include <QScopedValueRollback>
 #include <QSet>
 
 #include <algorithm>
@@ -54,6 +55,7 @@ struct ClipboardBridge::Entry {
 struct ClipboardBridge::Impl {
     std::vector<Entry> entries;
     WaylandClipboardWorker worker;
+    bool starting = false;
 
     Impl(QString sentinelMime, WaylandCallbacks callbacks)
         : worker(std::move(sentinelMime), std::move(callbacks))
@@ -137,8 +139,12 @@ void ClipboardBridge::notifyEntriesChanged()
 
 void ClipboardBridge::start(const QString &cacheDir)
 {
+    if (d->starting)
+        return;
     if (!cacheDir.isEmpty() && !isValidCacheDirPath(cacheDir))
         return;
+
+    QScopedValueRollback<bool> startingGuard(d->starting, true);
 
 #ifndef LERP_HAVE_DATA_CONTROL
     if (cacheDir.isEmpty())
@@ -146,7 +152,8 @@ void ClipboardBridge::start(const QString &cacheDir)
     const QString resolved = QDir::cleanPath(cacheDir);
     if (m_cacheDir != resolved) {
         m_cacheDir = resolved;
-        loadHistory();
+        if (loadHistory())
+            notifyEntriesChanged();
     }
     return;
 #else
@@ -159,15 +166,18 @@ void ClipboardBridge::start(const QString &cacheDir)
     stop();
 
     m_cacheDir = resolved;
-    loadHistory();
+    const bool historyChanged = loadHistory();
 
     const quint64 nextGen = m_generation + 1;
     if (!d->worker.start(nextGen)) {
         setAvailable(false);
         setActive(false);
-        return;
+    } else {
+        m_generation = nextGen;
     }
-    m_generation = nextGen;
+
+    if (historyChanged)
+        notifyEntriesChanged();
 #endif
 }
 
@@ -494,40 +504,30 @@ QVariantList ClipboardBridge::parseEmojiFile(const QString &content)
     return EmojiData::parseFile(content);
 }
 
-void ClipboardBridge::loadHistory()
+bool ClipboardBridge::loadHistory()
 {
     const bool hadEntries = !d->entries.empty();
     d->entries.clear();
 
-    if (m_cacheDir.isEmpty()) {
-        if (hadEntries)
-            notifyEntriesChanged();
-        return;
-    }
+    if (m_cacheDir.isEmpty())
+        return hadEntries;
 
     const int cacheDirFd = lerp::core::posix::openDirNoFollow(m_cacheDir);
-    if (cacheDirFd < 0) {
-        if (hadEntries)
-            notifyEntriesChanged();
-        return;
-    }
+    if (cacheDirFd < 0)
+        return hadEntries;
 
     QByteArray raw;
     const bool readOk = readBoundedRegularFileAt(cacheDirFd, "clip-history.json", kMaxHistoryJsonBytes, &raw);
     if (!readOk || raw.isEmpty()) {
         ::close(cacheDirFd);
-        if (hadEntries)
-            notifyEntriesChanged();
-        return;
+        return hadEntries;
     }
 
     QJsonParseError err;
     const QJsonDocument doc = QJsonDocument::fromJson(raw, &err);
     if (err.error != QJsonParseError::NoError || !doc.isObject()) {
         ::close(cacheDirFd);
-        if (hadEntries)
-            notifyEntriesChanged();
-        return;
+        return hadEntries;
     }
 
     const int clipDirFd = lerp::core::posix::openDirNoFollow(cacheDirFd, "clip");
@@ -617,8 +617,7 @@ void ClipboardBridge::loadHistory()
         ::close(clipDirFd);
 
     m_nextId = std::max(m_nextId, maxId);
-    if (hadEntries || !d->entries.empty())
-        notifyEntriesChanged();
+    return hadEntries || !d->entries.empty();
 }
 
 bool ClipboardBridge::saveHistory() const

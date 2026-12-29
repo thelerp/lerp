@@ -51,7 +51,7 @@ private:
     void setAvailable(bool value);
     void setActive(bool value);
     void notifyEntriesChanged();
-    void loadHistory();
+    bool loadHistory();
     bool saveHistory() const;
     void pruneEntriesLocked(bool *changed);
     void recordCapturedPayload(const QString &kind, const QString &mime, const QString &ext,

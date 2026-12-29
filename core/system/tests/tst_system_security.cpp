@@ -1174,6 +1174,14 @@ void TestSystem::clipboardBridgeHelpersAndPersistence()
     writeFile(historyFile, QJsonDocument(histRoot).toJson(QJsonDocument::Compact));
 
     QSignalSpy entriesSpy(&bridge, &ClipboardBridge::entriesChanged);
+    int reentrantCalls = 0;
+    const QMetaObject::Connection reentrantConn = QObject::connect(
+        &bridge, &ClipboardBridge::entriesChanged, &bridge, [&]() {
+            if (reentrantCalls < 4) {
+                ++reentrantCalls;
+                bridge.start(temp.path());
+            }
+        });
     bridge.start(QStringLiteral("relative/dir"));
     QCOMPARE(bridge.active(), false);
     QCOMPARE(bridge.count(), 0);
@@ -1182,8 +1190,11 @@ void TestSystem::clipboardBridgeHelpersAndPersistence()
     QCOMPARE(bridge.count(), 0);
 
     bridge.start(temp.path());
+    QObject::disconnect(reentrantConn);
     auto stopBridge = qScopeGuard([&]() { bridge.stop(); });
 
+    QCOMPARE(entriesSpy.count(), 1);
+    QCOMPARE(reentrantCalls, 1);
     QCOMPARE(bridge.count(), 3);
     bridge.start(QStringLiteral("relative/dir"));
     bridge.start(QStringLiteral("/"));
