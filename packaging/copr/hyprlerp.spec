@@ -1,5 +1,5 @@
 # Offline-buildable Fedora/COPR spec for hyprlerp (Lerp's Hyprland compositor fork).
-# Build order: 1 of 5 (parallel with quicklerp & greetlerp).
+# Build order: 1 of 2 (parallel with greetlerp).
 %global _lto_cflags %{nil}
 %global __provides_exclude_from ^%{_libdir}/hyprlerp/.*$
 %global __requires_exclude ^lib(aquamarine|hyprutils|hyprgraphics|hyprlang|hyprwire|hyprtoolkit|hyprtoolkit-lua|hyprcursor)\.so.*$

@@ -1,5 +1,13 @@
-usr/share/lerp/defaults/config/quickshell
-usr/share/lerp/greeter
+usr/bin/lerp-shell
+usr/bin/lerp-shell-ctl
+usr/bin/lerp-greeter
+usr/bin/lerp-lock
 usr/bin/lerp-greeter-run
 usr/bin/lerp-greeter-session
 usr/bin/lerp-greeter-sync
+usr/lib/lerpkit/liblerpkit-settings.so
+usr/lib/cmake/LerpPluginSDK
+usr/include/lerp/shell
+usr/share/lerp/presets
+usr/share/lerp/greeter
+usr/share/lerp-greeter

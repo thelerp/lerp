@@ -15,6 +15,7 @@ Build-Depends: debhelper-compat (= 13),
                libabsl-dev,
                libcairo2-dev,
                libcli11-dev,
+               libfreetype-dev,
                libmagic-dev,
                libgif-dev,
                libglaze-dev,
@@ -23,7 +24,6 @@ Build-Depends: debhelper-compat (= 13),
                glslang-dev,
                hwdata,
                libiniparser-dev,
-               libjemalloc-dev,
                liblcms2-dev,
                libcanberra-dev,
                libdisplay-info-dev,
@@ -38,6 +38,7 @@ Build-Depends: debhelper-compat (= 13),
                libjxl-dev,
                libliftoff-dev,
                libpng-dev,
+               libpulse-dev,
                librsvg2-dev,
                libseat-dev,
                libspng-dev,
@@ -64,6 +65,7 @@ Build-Depends: debhelper-compat (= 13),
                libsystemd-dev,
                libtomlplusplus-dev,
                libvulkan-dev,
+               libwayland-bin,
                libwayland-dev,
                wayland-protocols,
                libxcb-util0-dev,
@@ -76,12 +78,11 @@ Build-Depends: debhelper-compat (= 13),
                libxcb-res0-dev,
                libxcb-xfixes0-dev,
                qt6-base-dev,
+               qt6-base-dev-tools,
                qt6-base-private-dev,
                qt6-declarative-dev,
                qt6-declarative-private-dev,
-               qt6-multimedia-dev,
                qt6-shadertools-dev,
-               qt6-svg-dev,
                qt6-wayland-dev,
                qt6-wayland-private-dev
 Standards-Version: 4.7.0
@@ -94,17 +95,6 @@ Description: Private Hyprland compositor fork for the Lerp desktop
  Hyprland fork with Lerp compositor patches and private protocol libraries
  installed under /usr/lib/hyprlerp so it can coexist with stock Hyprland.
 
-Package: quicklerp
-Architecture: amd64
-Depends: ${shlibs:Depends}, ${misc:Depends},
-         qml6-module-qtquick-controls,
-         qml6-module-qtquick-layouts,
-         qml6-module-qtquick-shapes,
-         qml6-module-qtquick-effects,
-         qml6-module-qtmultimedia
-Description: Private Quickshell fork for the Lerp desktop
- Quickshell fork built against system Qt 6 and installed under /usr/lib/quicklerp.
-
 Package: greetlerp
 Architecture: amd64
 Depends: ${shlibs:Depends}, ${misc:Depends}
@@ -113,18 +103,26 @@ Description: Private greetd fork for the Lerp desktop
 
 Package: lerp-core
 Architecture: amd64
-Depends: ${shlibs:Depends}, ${misc:Depends}
+Depends: ${shlibs:Depends}, ${misc:Depends}, libqt6svg6, qt6-svg-plugins
 Description: Core C++23 native libraries, daemons, and syshelper for the Lerp desktop
  Pure C++23 backend libraries (liblerp-settings-core, liblerp-files-core,
  liblerp-system-core, liblerp-system-bridges), daemons (lerp-settingsd,
  lerp-syshelper), and native CLI helpers (lerp-config-ctl, lerp-sync-toolkits,
  lerp-icon-cache, lerp-dev).
 
+Package: lerpkit
+Architecture: amd64
+Depends: ${shlibs:Depends}, ${misc:Depends}
+Description: Pure C++23 LerpKit UI SDK, worker pool, and Wayland shim
+ GPU-accelerated C++23 desktop UI toolkit (liblerpkit, liblerpkit-qt-shim),
+ pre-warmed worker pool (lerpkit-pool, lerpkit-worker, lerpkit-launch),
+ and thumbnail worker.
+
 Package: lerp-shell
-Architecture: all
-Depends: ${misc:Depends},
+Architecture: amd64
+Depends: ${shlibs:Depends}, ${misc:Depends},
          lerp-core (= ${binary:Version}),
-         quicklerp (= ${binary:Version}),
+         lerpkit (= ${binary:Version}),
          bluez,
          ffmpeg,
          gnome-keyring,
@@ -145,17 +143,17 @@ Depends: ${misc:Depends},
          xdg-desktop-portal,
          xdg-desktop-portal-gtk,
          xdg-user-dirs
-Description: QML shell, settings, lockscreen, and greeter UI for Lerp
+Description: Pure C++23 desktop shell, greeter, lockscreen, and Settings plugin for Lerp
 
 Package: lerp
 Architecture: amd64
 Depends: ${misc:Depends},
          lerp-core (= ${binary:Version}),
+         lerpkit (= ${binary:Version}),
          lerp-shell (= ${binary:Version}),
          hyprlerp (= ${binary:Version}),
-         quicklerp (= ${binary:Version}),
          greetlerp (= ${binary:Version}),
          dbus,
          libnotify-bin,
          xwayland
-Description: macOS-inspired Wayland desktop environment built on hyprlerp and quicklerp
+Description: Native C++23 Wayland desktop environment built on hyprlerp and LerpKit

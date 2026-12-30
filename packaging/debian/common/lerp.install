@@ -21,7 +21,6 @@ usr/bin/lerp-session
 usr/bin/lerp-settings
 usr/bin/lerp-setup
 usr/bin/lerp-share-picker
-usr/bin/lerp-shell-select
 usr/bin/lerp-start
 usr/bin/lerp-theme
 usr/bin/lerp-titlebars
@@ -31,6 +30,7 @@ usr/bin/lerp-window-doctor
 usr/bin/nvim-help
 usr/share/lerp/lib
 usr/share/lerp/themes
+usr/share/lerp/wallpapers
 usr/share/lerp/defaults/config/hypr
 usr/share/lerp/defaults/config/hypr-lerp
 usr/share/lerp/defaults/share

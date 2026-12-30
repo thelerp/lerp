@@ -62,13 +62,13 @@ def q(s: str) -> str:
 
 toolchain = data.get("toolchain") or {}
 lines = [
-    "# Rolling nightly snapshot of Lerp (5 repositories: engine, look, 3 upstream forks).",
+    "# Rolling nightly snapshot of Lerp (6 active repositories: platform, toolkit, shell, settings, 2 upstream forks).",
     "# Updated automatically by .github/workflows/nightly.yml after all gates pass.",
     'channel = "nightly"',
     'lerp_release = "nightly"',
     "",
     "[toolchain]",
-    f"qt_min = {q(toolchain.get('qt_min', '6.6.0'))}",
+    f"qt_min = {q(toolchain.get('qt_min', '6.8.0'))}",
     f"bundled_qt = {q(toolchain.get('bundled_qt', '6.12.1'))}",
 ]
 

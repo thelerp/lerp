@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Promote a green channels/nightly.lock snapshot into channels/stable.lock
-# and optionally create annotated lerp-<vX.Y.Z> tags across all 7 repositories.
+# and optionally create annotated lerp-<vX.Y.Z> tags across all 6 repositories.
 set -euo pipefail
 
 SCRIPT_DIR=$(CDPATH='' cd -- "$(dirname -- "$0")" && pwd)
@@ -80,13 +80,13 @@ with open(src_path, "rb") as f:
     data = tomllib.load(f)
 
 sha_re = re.compile(r"^[0-9a-f]{40}$")
-required_repos = ("lerp", "mac")
-required_pkgs = ("hyprlerp", "quicklerp", "greetlerp")
+required_repos = ("lerp", "lerpkit", "shell", "settings")
+required_pkgs = ("hyprlerp", "greetlerp")
 
 repos = data.get("repos") or {}
 pkgs = data.get("packages") or {}
 toolchain = data.get("toolchain") or {}
-qt_min = toolchain.get("qt_min", "6.6.0")
+qt_min = toolchain.get("qt_min", "6.8.0")
 bundled_qt = toolchain.get("bundled_qt", "6.12.1")
 
 for name in required_repos:
@@ -106,7 +106,7 @@ def q(s: str) -> str:
     return '"' + str(s).replace("\\", "\\\\").replace('"', '\\"') + '"'
 
 lines = [
-    "# Promoted frozen stable snapshot of Lerp (5 repositories: engine, look, 3 upstream forks).",
+    "# Promoted frozen stable snapshot of Lerp (6 active repositories: platform, toolkit, shell, settings, 2 upstream forks).",
     "# Generated from channels/nightly.lock via channels/promote-stable.sh.",
     'channel = "stable"',
     f"lerp_release = {q(ver)}",

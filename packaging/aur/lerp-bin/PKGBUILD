@@ -2,7 +2,7 @@
 pkgname=lerp-bin
 pkgver=0.1.0
 pkgrel=1
-pkgdesc="macOS-inspired Wayland desktop environment built on hyprlerp and Quickshell"
+pkgdesc="Native C++23 Wayland desktop environment built on hyprlerp and LerpKit"
 arch=('x86_64')
 url="https://github.com/thelerp/lerp"
 license=('GPL-3.0-or-later' 'MIT' 'BSD-3-Clause' 'OFL-1.1')
@@ -105,8 +105,8 @@ sha256sums=(
     'SKIP'
     'SKIP'
     'SKIP'
-    '375ff4360a32341f0049a7635377e0b073bc1d41696bb5f010a0b524e4a05cf1'
-    'd2223cfb9a631ae7863d26bc4e3cf7ca172cf1ac53711bd3d68b91ab33e7a300'
+    'f625fc482a90e58d3e83b0d6beea109b5faf2adc7dcdc228c0fe6a35d4aec0b9'
+    'bf457f3161ec0d0e635082ad566cf342b90f432214fb31ad2ee0bddd221609cb'
     'c217e85991d267a1e857debad2bc1b1e0c6ac75c31896722cc7c4d8d52b8d45a'
     'dcb4eb809a39883247088a3fac3fd1a6c2073ef69dd05283e43e9d2ac15c51b4'
     '255c27af996dd6e3d75a9dc71c0a69ae63715c06fa3052146ba4bbc41591d50d'

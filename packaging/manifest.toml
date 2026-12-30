@@ -1,28 +1,14 @@
 # Canonical packaging inventory shared across native specs, AUR mirrors,
 # lerp-up (embedded at compile time), release workflows, and CI parity checks.
-schema_version = 2
+schema_version = 3
 
-qml_modules = [
-    "Lerp/Settings",
-    "Lerp/Files",
-    "Lerp/Plugins",
-    "Lerp/System",
-]
-
-shell_configs = [
-    "Mac",
-    "LerpSettings",
-    "LerpLock",
-    "LerpGreeter",
-    "LerpSurfaceKit",
-]
-
-# Core repositories synchronized into native Arch/Fedora specs and channels/*.lock
+# Core pure-C++23 repositories synchronized into native Arch/Fedora/Ubuntu specs and channels/*.lock
 repos = [
     "lerp",
-    "mac",
+    "lerpkit",
+    "shell",
+    "settings",
     "hyprlerp",
-    "quicklerp",
     "greetlerp",
 ]
 
@@ -51,10 +37,8 @@ optional_app_repos = [
 
 [nightly_branches]
 lerp = "main"
-mac = "main"
 shell = "main"
 hyprlerp = "main"
-quicklerp = "main"
 greetlerp = "main"
 lerpkit = "main"
 settings = "main"

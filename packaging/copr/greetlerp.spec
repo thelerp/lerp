@@ -1,5 +1,5 @@
 # Offline-buildable Fedora/COPR spec for greetlerp (Lerp's greetd fork).
-# Build order: 1 of 5 (parallel with hyprlerp & quicklerp).
+# Build order: 1 of 2 (parallel with hyprlerp).
 Name:           greetlerp
 Version:        0.1.0
 Release:        1%{?dist}

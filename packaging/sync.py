@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Render generated native packaging specs and sync mirrored AUR files.
+"""Render generated native packaging specs and sync mirrored AUR/Debian files.
 
 Single source of truth:
   - channels/stable.lock
@@ -35,26 +35,18 @@ def load_pins(lock_path: pathlib.Path) -> tuple[str, dict[str, str]]:
         lock = tomllib.load(f)
     rel = str(lock.get("lerp_release", "0.1.0")).lstrip("v")
     pins: dict[str, str] = {}
-    for name in ("lerp", "mac"):
-        pins[name] = lock["repos"][name]["commit"]
-    for name in ("hyprlerp", "quicklerp", "greetlerp"):
-        pins[name] = lock["packages"][name]["commit"]
+    for section in ("repos", "packages"):
+        for name, entry in (lock.get(section) or {}).items():
+            pins[name] = entry["commit"]
     return rel, pins
 
 
 def render_session_templates(root: pathlib.Path) -> dict[str, str]:
     tdir = root / "packaging" / "templates" / "session"
-    greetlerp_service = substitute(
-        read_text(tdir / "greetlerp.service.in"),
-        {"GREETD_EXEC": "/usr/lib/greetlerp/bin/greetd"},
-    ).rstrip("\n")
-    greetlerp_sysusers = read_text(tdir / "greetlerp.sysusers.conf").rstrip("\n")
     greetlerp_install = read_text(tdir / "greetlerp.install")
     desktop_tmpl = read_text(tdir / "lerp.desktop.in")
     pam_tmpl = read_text(tdir / "lerp-lock.pam.in")
     return {
-        "greetlerp_service": greetlerp_service,
-        "greetlerp_sysusers": greetlerp_sysusers,
         "greetlerp_install": greetlerp_install,
         "desktop_native": substitute(
             desktop_tmpl,
@@ -64,16 +56,33 @@ def render_session_templates(root: pathlib.Path) -> dict[str, str]:
                 "TRY_EXEC_LINE": "",
             },
         ).rstrip("\n"),
-        "pam_lerp_system_auth": substitute(
-            pam_tmpl, {"MANAGER": "lerp", "PAM_INCLUDE": "system-auth"}
-        ).rstrip("\n"),
-        "pam_lerp_common_auth": substitute(
-            pam_tmpl, {"MANAGER": "lerp", "PAM_INCLUDE": "common-auth"}
-        ).rstrip("\n"),
         "pam_aur_system_auth": substitute(
             pam_tmpl, {"MANAGER": "lerp-bin", "PAM_INCLUDE": "system-auth"}
         ),
     }
+
+
+def shipped_lerp_bins(root: pathlib.Path) -> list[str]:
+    return sorted(
+        {p.name for p in (root / "bin").iterdir() if p.is_file()} | {"hyprlerp-session"}
+    )
+
+
+def render_debian_lerp_install(root: pathlib.Path) -> str:
+    lines = [f"usr/bin/{name}" for name in shipped_lerp_bins(root)]
+    lines += [
+        "usr/share/lerp/lib",
+        "usr/share/lerp/themes",
+        "usr/share/lerp/wallpapers",
+        "usr/share/lerp/defaults/config/hypr",
+        "usr/share/lerp/defaults/config/hypr-lerp",
+        "usr/share/lerp/defaults/share",
+        "usr/share/lerp/.version",
+        "usr/share/applications/org.lerp.Settings.desktop",
+        "usr/share/wayland-sessions/lerp.desktop",
+        "etc/pam.d/lerp-lock",
+    ]
+    return "\n".join(lines) + "\n"
 
 
 def render_arch_pkgbuild(
@@ -81,12 +90,10 @@ def render_arch_pkgbuild(
     manifest: dict,
     rel: str,
     pins: dict[str, str],
-    tpl: dict[str, str],
     channel: str,
 ) -> str:
     repos: list[str] = manifest["repos"]
     branches: dict[str, str] = manifest["nightly_branches"]
-    shell_configs = " ".join(manifest["shell_configs"])
     repo_list = " ".join(repos)
 
     if channel == "stable":
@@ -105,20 +112,19 @@ def render_arch_pkgbuild(
             for r in repos
         )
         pkgver_func = ""
-        distributor = "Lerp Native (Arch)"
         descs = {
             "DESC_HYPRLERP": "Lerp compositor (Hyprland fork with native titlebars, Liquid Glass, and Lua config)",
-            "DESC_QUICKLERP": "Lerp Quickshell fork with SharedRhiRenderLoop, linked against system Qt 6",
             "DESC_GREETLERP": "Lerp greetd fork with 2-VT KD_GRAPHICS seamless handover",
             "DESC_LERP_CORE": "Lerp pure C++23 core libraries, settings daemon, and native CLI/portal helpers",
-            "DESC_LERP_SHELL": "Lerp Quickshell UI modules and LerpGreeter backend",
-            "DESC_LERP": "macOS-inspired Wayland desktop environment built on hyprlerp and quicklerp",
+            "DESC_LERPKIT": "Lerp pure C++23 UI SDK, pre-warmed worker pool, and Wayland shim",
+            "DESC_LERP_SHELL": "Lerp pure C++23 desktop shell, greeter, lockscreen, and Settings plugin",
+            "DESC_LERP": "Native C++23 Wayland desktop environment built on hyprlerp and LerpKit",
         }
         conflicts = {
             "CONFLICTS_HYPRLERP": "",
-            "CONFLICTS_QUICKLERP": "",
             "CONFLICTS_GREETLERP": "",
             "CONFLICTS_LERP_CORE": "",
+            "CONFLICTS_LERPKIT": "",
             "CONFLICTS_LERP_SHELL": "",
             "CONFLICTS_LERP": "'lerp-bin' 'lerp-git'",
         }
@@ -141,25 +147,24 @@ def render_arch_pkgbuild(
             "    fi\n"
             "}\n"
         )
-        distributor = "Lerp Nightly (Arch)"
         descs = {
             "DESC_HYPRLERP": "Lerp compositor (nightly git build, isolated under /usr/lib/hyprlerp)",
-            "DESC_QUICKLERP": "Lerp Quickshell fork (nightly git build, linked against system Qt 6)",
             "DESC_GREETLERP": "Lerp greetd fork with 2-VT KD_GRAPHICS seamless handover (nightly git build)",
             "DESC_LERP_CORE": "Lerp pure C++23 core libraries, settings daemon, and native CLI/portal helpers (nightly)",
-            "DESC_LERP_SHELL": "Lerp Quickshell UI modules and LerpGreeter backend (nightly)",
-            "DESC_LERP": "macOS-inspired Wayland desktop environment built on hyprlerp and quicklerp (nightly)",
+            "DESC_LERPKIT": "Lerp pure C++23 UI SDK, pre-warmed worker pool, and Wayland shim (nightly)",
+            "DESC_LERP_SHELL": "Lerp pure C++23 desktop shell, greeter, lockscreen, and Settings plugin (nightly)",
+            "DESC_LERP": "Native C++23 Wayland desktop environment built on hyprlerp and LerpKit (nightly)",
         }
         conflicts = {
             "CONFLICTS_HYPRLERP": "\n    conflicts=('hyprlerp')",
-            "CONFLICTS_QUICKLERP": "\n    conflicts=('quicklerp')",
             "CONFLICTS_GREETLERP": "\n    conflicts=('greetlerp')",
             "CONFLICTS_LERP_CORE": "\n    conflicts=('lerp-core')",
+            "CONFLICTS_LERPKIT": "\n    conflicts=('lerpkit')",
             "CONFLICTS_LERP_SHELL": "\n    conflicts=('lerp-shell')",
             "CONFLICTS_LERP": "'lerp' 'lerp-bin'",
         }
 
-    pkgnames = ["hyprlerp", "quicklerp", "greetlerp", "lerp-core", "lerp-shell", "lerp"]
+    pkgnames = ["hyprlerp", "greetlerp", "lerp-core", "lerpkit", "lerp-shell", "lerp"]
     pkgname_list = " ".join(f"'{p}{suffix}'" for p in pkgnames)
 
     mapping = {
@@ -171,13 +176,7 @@ def render_arch_pkgbuild(
         "SHA256SUMS": " ".join("'SKIP'" for _ in repos),
         "PKGVER_FUNC": pkgver_func,
         "REPO_LIST": repo_list,
-        "DISTRIBUTOR": distributor,
         "SUFFIX": suffix,
-        "SHELL_CONFIGS": shell_configs,
-        "GREETLERP_SERVICE": tpl["greetlerp_service"],
-        "GREETLERP_SYSUSERS": tpl["greetlerp_sysusers"],
-        "LERP_DESKTOP": tpl["desktop_native"],
-        "LERP_LOCK_PAM": tpl["pam_lerp_system_auth"],
         **descs,
         **conflicts,
     }
@@ -189,18 +188,12 @@ def render_fedora_spec(
     manifest: dict,
     rel: str,
     pins: dict[str, str],
-    tpl: dict[str, str],
     channel: str,
 ) -> str:
     repos: list[str] = manifest["repos"]
     branches: dict[str, str] = manifest["nightly_branches"]
-    shell_configs = " ".join(manifest["shell_configs"])
     repo_list = " ".join(repos)
-
-    bin_names = sorted(
-        {p.name for p in (root / "bin").iterdir() if p.is_file()} | {"hyprlerp-session"}
-    )
-    lerp_bin_files = "\n".join(f"/usr/bin/{name}" for name in bin_names)
+    lerp_bin_files = "\n".join(f"/usr/bin/{name}" for name in shipped_lerp_bins(root))
 
     if channel == "stable":
         pin_lines = ["", "# Pinned commits synchronized with channels/stable.lock via packaging/sync.py"]
@@ -213,21 +206,20 @@ def render_fedora_spec(
             f"Source{i}:        https://github.com/thelerp/{r}/archive/%{{{r}_commit}}/{r}-%{{{r}_commit}}.tar.gz"
             for i, r in enumerate(repos)
         )
-        distributor = "Lerp Native (Fedora)"
         text_fields = {
-            "SUMMARY_LERP": "macOS-inspired Wayland desktop environment built on hyprlerp and quicklerp",
-            "DESC_LERP": "macOS-inspired Wayland desktop environment built on hyprlerp and quicklerp,\nlinked against Fedora system Qt 6 and system libraries.",
+            "SUMMARY_LERP": "Native C++23 Wayland desktop environment built on hyprlerp and LerpKit",
+            "DESC_LERP": "Native C++23 Wayland desktop environment built on hyprlerp and LerpKit,\nlinked against system Qt 6 and system libraries.",
             "SUMMARY_HYPRLERP": "Lerp compositor (Hyprland fork with native titlebars, Liquid Glass, and Lua config)",
             "DESC_HYPRLERP": "Lerp Wayland compositor fork installed cleanly into /usr/lib/hyprlerp so stock\nHyprland remains co-installable.",
-            "SUMMARY_QUICKLERP": "Lerp Quickshell fork with SharedRhiRenderLoop, linked against system Qt 6",
-            "DESC_QUICKLERP": "Lerp Quickshell runtime installed into /usr/lib/quicklerp and linked dynamically\nagainst Fedora system Qt 6.",
             "SUMMARY_GREETLERP": "Lerp greetd fork with 2-VT KD_GRAPHICS seamless handover",
             "DESC_GREETLERP": "Lerp greetd login daemon installed into /usr/lib/greetlerp alongside\ngreetlerp.service.",
             "SUMMARY_LERP_CORE": "Lerp pure C++23 core libraries, settings daemon, and native CLI/portal helpers",
             "DESC_LERP_CORE": "Core C++23 native libraries (liblerp-settings-core, liblerp-files-core,\nliblerp-system-core, liblerp-system-bridges), lerp-settingsd, lerp-icon-cache,\nand lerp-dev / lerp-portal / lerp-syshelper.",
-            "SUMMARY_LERP_SHELL": "Lerp Quickshell UI modules and LerpGreeter backend",
-            "DESC_LERP_SHELL": "Quickshell configuration modules (Mac, LerpSettings, LerpLock, LerpGreeter,\nLerpSurfaceKit) and LerpGreeter backend.",
-            "CHANGELOG": f"* Fri Dec 11 2026 dpejoh <me@dpejoh.com> - {rel}-1\n- Native /usr dual-mode packaging for Fedora",
+            "SUMMARY_LERPKIT": "Lerp pure C++23 UI SDK, pre-warmed worker pool, and Wayland shim",
+            "DESC_LERPKIT": "GPU-accelerated C++23 desktop UI toolkit (liblerpkit, liblerpkit-qt-shim),\npre-warmed worker pool (lerpkit-pool, lerpkit-worker, lerpkit-launch),\nand thumbnail worker.",
+            "SUMMARY_LERP_SHELL": "Lerp pure C++23 desktop shell, greeter, lockscreen, and Settings plugin",
+            "DESC_LERP_SHELL": "Native C++23 desktop shell (lerp-shell, lerp-shell-ctl), Wayland greeter\nand lockscreen (lerp-greeter, lerp-lock), and Settings LerpKit plugin.",
+            "CHANGELOG": f"* Wed Dec 30 2026 dpejoh <me@dpejoh.com> - {rel}-1\n- Pure C++23 native /usr packaging (zero QML)",
         }
     else:
         pin_block = ""
@@ -236,21 +228,20 @@ def render_fedora_spec(
             f"Source{i}:        https://github.com/thelerp/{r}/archive/refs/heads/{branches[r]}.tar.gz#/{r}-{branches[r]}.tar.gz"
             for i, r in enumerate(repos)
         )
-        distributor = "Lerp Nightly (Fedora)"
         text_fields = {
-            "SUMMARY_LERP": "macOS-inspired Wayland desktop environment built on hyprlerp and quicklerp (nightly)",
-            "DESC_LERP": "macOS-inspired Wayland desktop environment built on hyprlerp and quicklerp\n(nightly channel), linked against Fedora system Qt 6 and system libraries.",
+            "SUMMARY_LERP": "Native C++23 Wayland desktop environment built on hyprlerp and LerpKit (nightly)",
+            "DESC_LERP": "Native C++23 Wayland desktop environment built on hyprlerp and LerpKit\n(nightly channel), linked against system Qt 6 and system libraries.",
             "SUMMARY_HYPRLERP": "Lerp compositor (nightly, Hyprland fork with native titlebars and Liquid Glass)",
             "DESC_HYPRLERP": "Lerp Wayland compositor fork (nightly channel) installed cleanly into\n/usr/lib/hyprlerp so stock Hyprland remains co-installable.",
-            "SUMMARY_QUICKLERP": "Lerp Quickshell fork (nightly, linked against system Qt 6)",
-            "DESC_QUICKLERP": "Lerp Quickshell runtime (nightly channel) installed into /usr/lib/quicklerp\nand linked dynamically against Fedora system Qt 6.",
             "SUMMARY_GREETLERP": "Lerp greetd fork with 2-VT KD_GRAPHICS seamless handover (nightly)",
             "DESC_GREETLERP": "Lerp greetd login daemon (nightly channel) installed into /usr/lib/greetlerp\nalongside greetlerp.service.",
             "SUMMARY_LERP_CORE": "Lerp pure C++23 core libraries, settings daemon, and native CLI/portal helpers (nightly)",
             "DESC_LERP_CORE": "Core C++23 native libraries (liblerp-settings-core, liblerp-files-core,\nliblerp-system-core, liblerp-system-bridges), lerp-settingsd, lerp-icon-cache,\nand lerp-dev / lerp-portal / lerp-syshelper (nightly channel).",
-            "SUMMARY_LERP_SHELL": "Lerp Quickshell UI modules and LerpGreeter backend (nightly)",
-            "DESC_LERP_SHELL": "Quickshell configuration modules (Mac, LerpSettings, LerpLock, LerpGreeter,\nLerpSurfaceKit) and LerpGreeter backend (nightly channel).",
-            "CHANGELOG": f"* Fri Dec 11 2026 dpejoh <me@dpejoh.com> - {rel}-1\n- Nightly /usr native packaging for Fedora",
+            "SUMMARY_LERPKIT": "Lerp pure C++23 UI SDK, pre-warmed worker pool, and Wayland shim (nightly)",
+            "DESC_LERPKIT": "GPU-accelerated C++23 desktop UI toolkit (liblerpkit, liblerpkit-qt-shim),\npre-warmed worker pool, and thumbnail worker (nightly channel).",
+            "SUMMARY_LERP_SHELL": "Lerp pure C++23 desktop shell, greeter, lockscreen, and Settings plugin (nightly)",
+            "DESC_LERP_SHELL": "Native C++23 desktop shell (lerp-shell, lerp-shell-ctl), Wayland greeter\nand lockscreen (lerp-greeter, lerp-lock), and Settings plugin (nightly channel).",
+            "CHANGELOG": f"* Wed Dec 30 2026 dpejoh <me@dpejoh.com> - {rel}-1\n- Nightly pure C++23 /usr native packaging (zero QML)",
         }
 
     prep_unpack_lines = "\n".join(
@@ -265,13 +256,6 @@ def render_fedora_spec(
         "SOURCE_LINES": source_lines,
         "PREP_UNPACK_LINES": prep_unpack_lines,
         "REPO_LIST": repo_list,
-        "DISTRIBUTOR": distributor,
-        "SHELL_CONFIGS": shell_configs,
-        "GREETLERP_SERVICE": tpl["greetlerp_service"],
-        "GREETLERP_SYSUSERS": tpl["greetlerp_sysusers"],
-        "LERP_DESKTOP": tpl["desktop_native"],
-        "LERP_LOCK_PAM_SUSE": tpl["pam_lerp_common_auth"],
-        "LERP_LOCK_PAM_FEDORA": tpl["pam_lerp_system_auth"],
         "LERP_BIN_FILES": lerp_bin_files,
         **text_fields,
     }
@@ -299,7 +283,7 @@ def main() -> int:
     tpl = render_session_templates(root)
 
     if args.arch_stable_out:
-        content = render_arch_pkgbuild(root, manifest, rel, pins, tpl, "stable")
+        content = render_arch_pkgbuild(root, manifest, rel, pins, "stable")
         if args.check:
             current = read_text(args.arch_stable_out) if args.arch_stable_out.exists() else ""
             if current != content:
@@ -319,12 +303,12 @@ def main() -> int:
     outputs: list[tuple[pathlib.Path, str, int]] = [
         (
             root / "packaging/arch/stable/PKGBUILD",
-            render_arch_pkgbuild(root, manifest, rel, pins, tpl, "stable"),
+            render_arch_pkgbuild(root, manifest, rel, pins, "stable"),
             0o644,
         ),
         (
             root / "packaging/arch/nightly/PKGBUILD",
-            render_arch_pkgbuild(root, manifest, rel, pins, tpl, "nightly"),
+            render_arch_pkgbuild(root, manifest, rel, pins, "nightly"),
             0o644,
         ),
         (
@@ -339,12 +323,17 @@ def main() -> int:
         ),
         (
             root / "packaging/fedora/stable/lerp.spec",
-            render_fedora_spec(root, manifest, rel, pins, tpl, "stable"),
+            render_fedora_spec(root, manifest, rel, pins, "stable"),
             0o644,
         ),
         (
             root / "packaging/fedora/nightly/lerp.spec",
-            render_fedora_spec(root, manifest, rel, pins, tpl, "nightly"),
+            render_fedora_spec(root, manifest, rel, pins, "nightly"),
+            0o644,
+        ),
+        (
+            root / "packaging/debian/common/lerp.install",
+            render_debian_lerp_install(root),
             0o644,
         ),
         (

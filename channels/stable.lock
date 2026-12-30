@@ -1,43 +1,45 @@
-# Promoted frozen stable snapshot of Lerp (5 repositories: engine, look, 3 upstream forks).
+# Promoted frozen stable snapshot of Lerp (6 active repositories: platform, toolkit, shell, settings, 2 upstream forks).
 # Generated from channels/nightly.lock via channels/promote-stable.sh.
 channel = "stable"
 lerp_release = "v0.1.0"
 promoted_from = "nightly"
 
 [toolchain]
-qt_min = "6.6.0"
+qt_min = "6.8.0"
 bundled_qt = "6.12.1"
 
 [repos.lerp]
 branch = "main"
 tag = "lerp-v0.1.0"
-commit = "3f1bb34585d949b93ebadd713af4aed84bb58749"
+commit = "fe8ac6b501156ffd096a567ab8668684d53a9c49"
 
-[repos.mac]
+[repos.lerpkit]
 branch = "main"
 tag = "lerp-v0.1.0"
-commit = "24e6a52d1e5deefe4190c3098bd1846cd6226fcc"
+commit = "5368bf1ff06a1ab1fb7365ad2ac89a368f5bce5d"
+
+[repos.shell]
+branch = "main"
+tag = "lerp-v0.1.0"
+commit = "4b4d26a6d20a613aa38fde79b69324fd00d9df3b"
+
+[repos.settings]
+branch = "main"
+tag = "lerp-v0.1.0"
+commit = "327de33a3cc3016c222b5f19ff6571ec00518e92"
 
 [packages.hyprlerp]
 branch = "main"
 tag = "lerp-v0.1.0"
-commit = "45d974f61d0b12dc8d4f098d365a60685e9af750"
+commit = "5f241a4fe78dd0fa85a4f11c75f599fe329b3d67"
 upstream_repo = "https://github.com/hyprwm/Hyprland"
 upstream_branch = "main"
 upstream_commit = "250940bc9dee84270f53a61281c26f0b3148ab39"
 
-[packages.quicklerp]
-branch = "main"
-tag = "lerp-v0.1.0"
-commit = "766c133f4bb607a5acb3aff3a708f5a65265bd7c"
-upstream_repo = "https://github.com/quickshell-mirror/quickshell"
-upstream_branch = "master"
-upstream_commit = "9b0f339b19057f4731bf3b48293307d7ef241671"
-
 [packages.greetlerp]
 branch = "main"
 tag = "lerp-v0.1.0"
-commit = "c75f8784ffc8a7bdd5b832c3d3663637be2f0d89"
+commit = "4475ce6b9ddd7e218017d12bb1a7b92fcaeb0350"
 upstream_repo = "https://git.sr.ht/~kennylevinsen/greetd"
 upstream_branch = "master"
 upstream_commit = "9cba565136c05c553374ca1466a17e0886107386"

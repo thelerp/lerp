@@ -1,0 +1,9 @@
+usr/lib/liblerpkit.so*
+usr/lib/liblerpkit-qt-shim.so*
+usr/lib/cmake/LerpKit
+usr/include/lerp/kit
+usr/bin/lerpkit-pool
+usr/bin/lerpkit-worker
+usr/bin/lerpkit-launch
+usr/bin/lerp-thumb-worker
+usr/share/systemd/user/lerpkit-pool.service
