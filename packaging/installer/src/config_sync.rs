@@ -248,20 +248,11 @@ pub fn sync_desktop_configs(
         }
     }
 
-    // Prune stale files/dirs inside Lerp-owned code trees that are present in this desktop payload
+    // Prune stale files/dirs inside Lerp-owned managed trees that are present in this desktop payload
     // (never touches user configs/plugins/99-local.lua; pruned files are backed up for rollback).
     let expected_files: HashSet<PathBuf> = synced_files.iter().cloned().collect();
     let mut managed_trees: Vec<(PathBuf, PathBuf)> = Vec::new();
-    for shell in crate::manifest::shell_configs() {
-        for sub in ["config", ".config"] {
-            let src_tree = desktop_dir.join(sub).join("quickshell").join(shell);
-            if src_tree.is_dir() {
-                managed_trees.push((src_tree, config_home.join("quickshell").join(shell)));
-                break;
-            }
-        }
-    }
-    for data_rel in ["lerp/qml/Lerp/Core", "lerp/greeter"] {
+    for data_rel in ["lerp/greeter", "lerp/presets"] {
         for sub in ["share", ".local/share"] {
             let src_tree = desktop_dir.join(sub).join(data_rel);
             if src_tree.is_dir() {
@@ -709,32 +700,32 @@ hl.monitor({ output = \"DP-1\", mode = \"preferred\", position = \"auto\", scale
         let data = tmp.join("data");
         let backup = tmp.join("backup");
 
-        // New release payload: LerpLock dropped Glass.qml + fonts/, Lerp.Core dropped Old.qml.
-        fs::create_dir_all(desktop.join("config/quickshell/LerpLock")).unwrap();
-        fs::create_dir_all(desktop.join("share/lerp/qml/Lerp/Core")).unwrap();
+        // New release payload: presets dropped old.json, greeter dropped obsolete helper.
+        fs::create_dir_all(desktop.join("share/lerp/presets")).unwrap();
+        fs::create_dir_all(desktop.join("share/lerp/greeter/config")).unwrap();
         fs::write(
-            desktop.join("config/quickshell/LerpLock/shell.qml"),
-            "import Look.Surface\n",
+            desktop.join("share/lerp/presets/lerp.json"),
+            "{\"id\":\"lerp\"}\n",
         )
         .unwrap();
         fs::write(
-            desktop.join("share/lerp/qml/Lerp/Core/qmldir"),
-            "module Lerp.Core\n",
+            desktop.join("share/lerp/greeter/config/hyprland.lua"),
+            "-- greeter\n",
         )
         .unwrap();
 
         // Pre-existing nightly install with stale files + user configs that must be preserved.
-        fs::create_dir_all(cfg.join("quickshell/LerpLock/fonts")).unwrap();
+        fs::create_dir_all(data.join("lerp/presets/legacy")).unwrap();
+        fs::create_dir_all(data.join("lerp/greeter/config")).unwrap();
         fs::create_dir_all(cfg.join("lerp/plugins/my-plugin")).unwrap();
-        fs::create_dir_all(data.join("lerp/qml/Lerp/Core")).unwrap();
-        fs::write(cfg.join("quickshell/LerpLock/shell.qml"), "// old\n").unwrap();
+        fs::write(data.join("lerp/presets/lerp.json"), "{}\n").unwrap();
+        fs::write(data.join("lerp/presets/old.json"), "{\"stale\":true}\n").unwrap();
+        fs::write(data.join("lerp/presets/legacy/extra.json"), "{}\n").unwrap();
         fs::write(
-            cfg.join("quickshell/LerpLock/Glass.qml"),
-            "// stale shadow\n",
+            data.join("lerp/greeter/config/old.conf"),
+            "# stale greeter\n",
         )
         .unwrap();
-        fs::write(cfg.join("quickshell/LerpLock/fonts/old.otf"), "font").unwrap();
-        fs::write(data.join("lerp/qml/Lerp/Core/Old.qml"), "// stale core\n").unwrap();
         fs::write(cfg.join("lerp/config.json"), "{\"_version\":1}\n").unwrap();
         fs::write(
             cfg.join("lerp/plugins/my-plugin/manifest.json"),
@@ -747,16 +738,16 @@ hl.monitor({ output = \"DP-1\", mode = \"preferred\", position = \"auto\", scale
         assert!(res.backed_up);
 
         // Stale managed files and empty subdirs are gone; new files are in place.
-        assert!(!cfg.join("quickshell/LerpLock/Glass.qml").exists());
-        assert!(!cfg.join("quickshell/LerpLock/fonts").exists());
-        assert!(!data.join("lerp/qml/Lerp/Core/Old.qml").exists());
+        assert!(!data.join("lerp/presets/old.json").exists());
+        assert!(!data.join("lerp/presets/legacy").exists());
+        assert!(!data.join("lerp/greeter/config/old.conf").exists());
         assert_eq!(
-            fs::read_to_string(cfg.join("quickshell/LerpLock/shell.qml")).unwrap(),
-            "import Look.Surface\n"
+            fs::read_to_string(data.join("lerp/presets/lerp.json")).unwrap(),
+            "{\"id\":\"lerp\"}\n"
         );
         assert_eq!(
-            fs::read_to_string(data.join("lerp/qml/Lerp/Core/qmldir")).unwrap(),
-            "module Lerp.Core\n"
+            fs::read_to_string(data.join("lerp/greeter/config/hyprland.lua")).unwrap(),
+            "-- greeter\n"
         );
 
         // User data outside managed trees is untouched.
@@ -772,12 +763,12 @@ hl.monitor({ output = \"DP-1\", mode = \"preferred\", position = \"auto\", scale
         // Rollback snapshot restores even the pruned stale files cleanly.
         restore_backup_snapshot(&backup, &cfg, &data).unwrap();
         assert_eq!(
-            fs::read_to_string(cfg.join("quickshell/LerpLock/Glass.qml")).unwrap(),
-            "// stale shadow\n"
+            fs::read_to_string(data.join("lerp/presets/old.json")).unwrap(),
+            "{\"stale\":true}\n"
         );
         assert_eq!(
-            fs::read_to_string(data.join("lerp/qml/Lerp/Core/Old.qml")).unwrap(),
-            "// stale core\n"
+            fs::read_to_string(data.join("lerp/greeter/config/old.conf")).unwrap(),
+            "# stale greeter\n"
         );
 
         let _ = fs::remove_dir_all(&tmp);

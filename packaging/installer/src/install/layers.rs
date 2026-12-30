@@ -23,8 +23,6 @@ pub(super) const RUNTIME_BIN_LINKS: &[&str] = &[
     "Hyprland",
     "start-hyprland",
     "hyprctl",
-    "qs",
-    "quickshell",
     // Shell, daemons, pool & worker binaries
     "lerp-shell",
     "lerp-shell-ctl",
@@ -260,46 +258,6 @@ pub(super) fn wire_runtime_links(
         record_installed_symlink(installed_files, share_link, share_target);
     }
 
-    let qml_dest_root = data_home.join("lerp/qml");
-    // Remove obsolete pre-refactor flat QML module links/directories so upgrades stay clean.
-    for legacy in [
-        "LerpCore",
-        "SettingsCore",
-        "LerpFiles",
-        "LerpPlugins",
-        "LerpSystem",
-        "LerpSettingsBackend",
-        "LerpSurfaceKit",
-    ] {
-        let legacy_path = qml_dest_root.join(legacy);
-        if let Ok(meta) = fs::symlink_metadata(&legacy_path) {
-            if meta.file_type().is_symlink() {
-                let _ = fs::remove_file(&legacy_path);
-            } else if meta.is_dir() && legacy_path.join("qmldir").is_file() {
-                let _ = fs::remove_dir_all(&legacy_path);
-            }
-        }
-    }
-    for mod_name in crate::manifest::qml_modules() {
-        let src = prefix.join("current/qml").join(mod_name);
-        if src.exists() {
-            let dest = qml_dest_root.join(mod_name);
-            if is_non_symlink_dir(&dest) {
-                eprintln!(
-                    "Warning: {} is an existing directory; skipping symlink",
-                    dest.display()
-                );
-                continue;
-            }
-            if let Some(parent) = dest.parent() {
-                fs::create_dir_all(parent)
-                    .map_err(|e| format!("create {}: {e}", parent.display()))?;
-            }
-            atomic_symlink(&src, &dest)?;
-            record_installed_symlink(installed_files, dest, &src);
-        }
-    }
-
     // Wire LerpKit runtime and compositor binaries into ~/.local/bin.
     let bin_src_dir = prefix.join("current/bin");
     if bin_src_dir.is_dir() {
@@ -416,44 +374,14 @@ pub(super) fn wire_desktop_links(
         Some(installed_files),
     );
 
-    let qs_dir = paths.config_home.join("quickshell");
-    let mac_dir = qs_dir.join("Mac");
-    let lerp_link = qs_dir.join("Lerp");
-    if mac_dir.exists() && fs::symlink_metadata(&lerp_link).is_err() {
-        atomic_symlink(Path::new("Mac"), &lerp_link)?;
-        record_installed_symlink(installed_files, lerp_link, Path::new("Mac"));
-    }
-
-    for (src, name) in [
-        (qs_dir.join("Lerp/ui"), "UI"),
-        (qs_dir.join("LerpSurfaceKit"), "Look/Surface"),
-    ] {
-        if src.join("qmldir").is_file() {
-            let link = paths.data_home.join("lerp/qml").join(name);
-            if !is_non_symlink_dir(&link) {
-                if let Some(parent) = link.parent() {
-                    fs::create_dir_all(parent)
-                        .map_err(|e| format!("create {}: {e}", parent.display()))?;
-                }
-                atomic_symlink(&src, &link)?;
-                record_installed_symlink(installed_files, link, &src);
-            }
-        }
-    }
-
     Ok(())
 }
 
 pub(super) fn seed_default_wallpapers(dt_dest: &Path, wallpapers_dir: &Path) -> Result<(), String> {
-    let primary = dt_dest.join("share/lerp/wallpapers");
-    let legacy = dt_dest.join("config/quickshell/Mac/assets/wallpapers");
-    let src_dir = if primary.is_dir() {
-        primary
-    } else if legacy.is_dir() {
-        legacy
-    } else {
+    let src_dir = dt_dest.join("share/lerp/wallpapers");
+    if !src_dir.is_dir() {
         return Ok(());
-    };
+    }
     fs::create_dir_all(wallpapers_dir)
         .map_err(|e| format!("failed to create {}: {e}", wallpapers_dir.display()))?;
     let entries =

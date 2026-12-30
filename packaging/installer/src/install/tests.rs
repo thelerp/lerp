@@ -359,9 +359,8 @@ fn local_assets_apple_emoji_user_wiring_and_portal_cleanup() {
         &rt_tar,
         &[
             ("bin/Hyprland", "#!/bin/sh\nexit 0\n", 0o755),
+            ("bin/lerp-shell", "#!/bin/sh\nexit 0\n", 0o755),
             ("share/libinput/99-lerp.quirks", "[Quirk]\n", 0o644),
-            ("qml/Lerp/Settings/qmldir", "module SettingsCore\n", 0o644),
-            ("qml/Lerp/Files/qmldir", "module LerpFiles\n", 0o644),
             (
                 "share/xdg-desktop-portal/portals/hyprland.portal",
                 "[portal]\nDBusName=org.freedesktop.impl.portal.desktop.hyprland\n",
@@ -375,7 +374,7 @@ fn local_assets_apple_emoji_user_wiring_and_portal_cleanup() {
         &dt_tar,
         &[
             ("config/hypr/hyprland.lua", "-- isolated\n", 0o644),
-            ("config/quickshell/Mac/ui/qmldir", "module UI\n", 0o644),
+            ("share/lerp/presets/lerp.json", "{\"id\":\"lerp\"}\n", 0o644),
             ("bin/lerp-start", "#!/bin/sh\necho start\n", 0o755),
             ("bin/lerp-titlebars", "#!/bin/sh\necho decor\n", 0o755),
         ],
@@ -431,16 +430,11 @@ fn local_assets_apple_emoji_user_wiring_and_portal_cleanup() {
     );
     assert!(prefix.join("share/libinput/99-lerp.quirks").is_file());
     assert_eq!(
-        fs::read_link(paths.data_home.join("lerp/qml/Lerp/Settings")).unwrap(),
-        prefix.join("current/qml/Lerp/Settings")
+        fs::read_link(paths.local_bin_dir.join("lerp-shell")).unwrap(),
+        prefix.join("current/bin/lerp-shell")
     );
-    assert_eq!(
-        fs::read_link(paths.data_home.join("lerp/qml/Lerp/Files")).unwrap(),
-        prefix.join("current/qml/Lerp/Files")
-    );
-    assert!(fs::symlink_metadata(paths.data_home.join("lerp/qml/Lerp/System")).is_err());
 
-    // Desktop bin + quickshell/Lerp + UI symlinks
+    // Desktop bin symlinks + presets
     assert_eq!(
         fs::read_link(paths.local_bin_dir.join("lerp-start")).unwrap(),
         prefix.join("releases/1.0.0/desktop/bin/lerp-start")
@@ -449,14 +443,7 @@ fn local_assets_apple_emoji_user_wiring_and_portal_cleanup() {
         fs::read_link(paths.local_bin_dir.join("lerp-titlebars")).unwrap(),
         prefix.join("releases/1.0.0/desktop/bin/lerp-titlebars")
     );
-    assert_eq!(
-        fs::read_link(paths.config_home.join("quickshell/Lerp")).unwrap(),
-        PathBuf::from("Mac")
-    );
-    assert_eq!(
-        fs::read_link(paths.data_home.join("lerp/qml/UI")).unwrap(),
-        paths.config_home.join("quickshell/Lerp/ui")
-    );
+    assert!(paths.data_home.join("lerp/presets/lerp.json").is_file());
 
     // Assets symlinks + preserved non-symlink Adwaita dir + AppleColorEmoji
     assert_eq!(
@@ -521,15 +508,14 @@ fn local_assets_apple_emoji_user_wiring_and_portal_cleanup() {
     run_uninstall_with_context(&paths, true, false, true, &PrivilegeElevator::Root).unwrap();
     assert!(!prefix.exists());
     assert!(fs::symlink_metadata(paths.local_bin_dir.join("lerp-start")).is_err());
+    assert!(fs::symlink_metadata(paths.local_bin_dir.join("lerp-shell")).is_err());
     assert!(fs::symlink_metadata(paths.data_home.join("fonts/lerp-inter")).is_err());
     assert!(fs::symlink_metadata(paths.data_home.join("icons/MacOS-Like-Dark")).is_err());
     assert!(!paths
         .data_home
         .join("fonts/apple-emoji/AppleColorEmoji.ttf")
         .exists());
-    assert!(fs::symlink_metadata(paths.config_home.join("quickshell/Lerp")).is_err());
-    assert!(fs::symlink_metadata(paths.data_home.join("lerp/qml/UI")).is_err());
-    assert!(fs::symlink_metadata(paths.data_home.join("lerp/qml/Lerp/Settings")).is_err());
+    assert!(!paths.data_home.join("lerp/presets/lerp.json").exists());
     assert!(!dbus_svc.exists());
     assert!(!systemd_unit.exists());
     assert!(!portal_file.exists());
@@ -596,7 +582,7 @@ fn session_script_nvidia_and_isolated_config_generation() {
     assert!(iso.contains("default_config_mode='isolated'"));
     assert!(iso.contains(r#"export PATH="$prefix/bin:/usr/libexec/lerp:$PATH""#));
     assert!(iso.contains(r#"bin_home=${XDG_BIN_HOME:-$HOME/.local/bin}"#));
-    assert!(iso.contains(r#"export QML_IMPORT_PATH="#));
+    assert!(!iso.contains("QML_IMPORT_PATH"));
     assert!(iso.contains(r#"export XDG_SESSION_TYPE="${XDG_SESSION_TYPE:-wayland}""#));
     assert!(iso.contains(r#"export XDG_CURRENT_DESKTOP="${XDG_CURRENT_DESKTOP:-Hyprland}""#));
     assert!(iso.contains(r#"export XDG_SESSION_DESKTOP="${XDG_SESSION_DESKTOP:-Hyprland}""#));
@@ -1724,7 +1710,6 @@ fn runtime_links_systemd_desktop_entries_stale_pruning_and_uninstall() {
     let v1_bins = [
         "Hyprland",
         "hyprctl",
-        "qs",
         "lerp-shell",
         "lerp-shell-ctl",
         "lerp-settingsd",

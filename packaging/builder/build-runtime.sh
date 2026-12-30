@@ -21,7 +21,7 @@ export LDFLAGS="-L${PREFIX}/lib"
 export CC=gcc-15
 export CXX=g++-15
 
-mkdir -p "$WORK/bin-cache" "$PREFIX"/{bin,lib,libexec,qml,share}
+mkdir -p "$WORK/bin-cache" "$PREFIX"/{bin,lib,libexec,share}
 
 clone_pinned() {
     local url=$1 dest=$2 rev=$3

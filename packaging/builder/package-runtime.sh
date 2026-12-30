@@ -15,7 +15,7 @@ OUT_FILE="${OUT_FILE:-/out/lerp-runtime-x86_64.tar.zst}"
 
 STAGE=$(mktemp -d "${TMPDIR:-/tmp}/lerp-runtime-stage.XXXXXX")
 trap 'rm -rf "$STAGE"' EXIT
-mkdir -p "$STAGE"/{bin,libexec,lib,lib/lerpkit,lib-fallback,abi-shims,qml,plugins,share}
+mkdir -p "$STAGE"/{bin,libexec,lib,lib/lerpkit,lib-fallback,abi-shims,plugins,share}
 
 is_host_abi_lib() {
     case "$1" in
@@ -79,15 +79,9 @@ if [ -d "$SRC_PREFIX/lib/lerpkit" ]; then
         [ -e "$plugin" ] && cp -a "$plugin" "$STAGE/lib/lerpkit/"
     done
 fi
-[ -d "$SRC_PREFIX/qml" ] && cp -a "$SRC_PREFIX/qml/." "$STAGE/qml/"
-
-for qm in QtQml QtQuick QtMultimedia Qt5Compat Qt; do
-    [ -d "$QT_ROOT/qml/$qm" ] && cp -a "$QT_ROOT/qml/$qm" "$STAGE/qml/"
-done
-
 for pl in platforms wayland-decoration-client wayland-graphics-integration-client \
           wayland-shell-integration imageformats iconengines tls networkinformation \
-          multimedia qmltooling xcbglintegrations; do
+          multimedia xcbglintegrations; do
     [ -d "$QT_ROOT/plugins/$pl" ] && cp -a "$QT_ROOT/plugins/$pl" "$STAGE/plugins/"
 done
 
@@ -113,18 +107,7 @@ cat > "$STAGE/bin/qt.conf" <<'EOF'
 Prefix = ..
 Libraries = lib
 Plugins = plugins
-QmlImports = qml
 EOF
-
-if [ -d "$STAGE/qml/Lerp/Files" ]; then
-    cat > "$STAGE/qml/Lerp/Files/qt.conf" <<'EOF'
-[Paths]
-Prefix = ../../..
-Libraries = lib
-Plugins = plugins
-QmlImports = qml
-EOF
-fi
 
 [ -f "$STAGE/plugins/platforms/libqoffscreen.so" ] || die "Qt offscreen platform plugin missing from $STAGE/plugins/platforms"
 [ -f "$STAGE/plugins/imageformats/libqsvg.so" ] || die "Qt SVG imageformat plugin missing from $STAGE/plugins/imageformats"
@@ -157,7 +140,7 @@ copy_deps_pass() {
                 copied=$((copied + 1))
             fi
         done < <(ldd "$elf" 2>/dev/null || true)
-    done < <(find "$STAGE/bin" "$STAGE/libexec" "$STAGE/lib" "$STAGE/qml" "$STAGE/plugins" -type f -print0)
+    done < <(find "$STAGE/bin" "$STAGE/libexec" "$STAGE/lib" "$STAGE/plugins" -type f -print0)
     printf '%d' "$copied"
 }
 
@@ -309,4 +292,4 @@ rm -f "$STAGE/abi-shims"/*
 
 step "7. Archiving -> $OUT_FILE"
 pack_tar_zst "$STAGE" "$OUT_FILE"
-du -sh "$STAGE" "$STAGE/lib" "$STAGE/lib/lerpkit" "$STAGE/qml" "$STAGE/plugins" "$STAGE/bin"
+du -sh "$STAGE" "$STAGE/lib" "$STAGE/lib/lerpkit" "$STAGE/plugins" "$STAGE/bin"

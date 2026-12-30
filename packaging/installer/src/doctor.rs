@@ -310,8 +310,6 @@ pub fn collect_runtime_ldd_targets(rt: &Path) -> Vec<(String, PathBuf)> {
         "bin/Hyprland",
         "bin/start-hyprland",
         "bin/hyprctl",
-        "bin/qs",
-        "bin/quickshell",
         "bin/lerp-dev",
         "bin/lerp-settingsd",
         "bin/lerp-sync-toolkits",
@@ -336,7 +334,6 @@ pub fn collect_runtime_ldd_targets(rt: &Path) -> Vec<(String, PathBuf)> {
         "lib/liblerp-files-core.so",
         "lib/liblerp-system-core.so",
         "lib/liblerp-system-bridges.so",
-        "qml/Lerp/Settings/libsettingscoreplugin.so",
     ];
 
     let mut targets: Vec<(String, PathBuf)> = candidates
