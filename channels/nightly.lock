@@ -9,7 +9,7 @@ bundled_qt = "6.12.1"
 
 [repos.lerp]
 branch = "main"
-commit = "fe8ac6b501156ffd096a567ab8668684d53a9c49"
+commit = "169540ca01eee13a2dc493910e5124d8c4b4eee8"
 
 [repos.lerpkit]
 branch = "main"
