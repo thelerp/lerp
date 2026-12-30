@@ -11,9 +11,8 @@ fail() { printf 'cli-test: %s\n' "$1" >&2; exit 1; }
 
 CLI="$ROOT/bin/lerp"
 
-# 1. Syntax checks for CLI, shell-select, and shell completions.
+# 1. Syntax checks for CLI and shell completions.
 sh -n "$ROOT/bin/lerp" || fail 'sh -n bin/lerp failed'
-sh -n "$ROOT/bin/lerp-shell-select" || fail 'sh -n bin/lerp-shell-select failed'
 bash -n "$ROOT/completions/lerp.bash" || fail 'bash -n completions/lerp.bash failed'
 if command -v zsh >/dev/null 2>&1; then
     zsh -n "$ROOT/completions/_lerp" || fail 'zsh -n completions/_lerp failed'

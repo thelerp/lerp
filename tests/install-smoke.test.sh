@@ -55,38 +55,14 @@ need "$XDG_DATA_HOME/applications/mimeapps.list"
 need "$XDG_DATA_HOME/xdg-terminals.list"
 need "$XDG_DATA_HOME/applications/user-mine.desktop"
 
-CORE_ROOT="${LERP_CORE_DIR:-$ROOT/core}"
-if [ -d "$CORE_ROOT/qml/Lerp/Core" ]; then
-    need "$XDG_DATA_HOME/lerp/qml/Lerp/Core/qmldir"
-    need "$XDG_BIN_HOME/lerp-plugin"
-    need "$XDG_BIN_HOME/lerp-monitor"
-else
-    printf 'SKIP: install-smoke: core not present, skipping LerpCore assertions (set LERP_CORE_DIR)\n'
-fi
-
-SHELL_ROOT="${LERP_MAC_DIR:-${LERP_SHELL_DIR:-$ROOT/../mac}}"
-if [ -d "$SHELL_ROOT/desktop" ] || [ -d "$SHELL_ROOT/config/quickshell/Mac" ]; then
-    need "$XDG_CONFIG_HOME/quickshell/Mac/shell.qml"
-    [ -L "$XDG_CONFIG_HOME/quickshell/Lerp" ] || fail 'Lerp is not a symlink to the active shell'
-    [ "$(readlink "$XDG_CONFIG_HOME/quickshell/Lerp")" = "Mac" ] \
-        || fail 'Lerp link does not point at Mac'
-    need "$XDG_CONFIG_HOME/quickshell/Lerp/shell.qml"
-    need "$XDG_CONFIG_HOME/quickshell/LerpSettings/shell.qml"
-    need "$XDG_CONFIG_HOME/quickshell/LerpLock/shell.qml"
-    need "$XDG_DATA_HOME/lerp/qml/UI/qmldir"
-    [ -L "$XDG_DATA_HOME/lerp/qml/UI" ] || fail 'UI is not a module link'
-    [ "$(readlink "$XDG_DATA_HOME/lerp/qml/UI")" = "$XDG_CONFIG_HOME/quickshell/Lerp/ui" ] \
-        || fail 'UI link does not point at the shell ui tree'
-else
-    printf 'SKIP: install-smoke: mac not present, skipping shell/lock/UI assertions (set LERP_MAC_DIR)\n'
-fi
 need "$XDG_BIN_HOME/lerp"
 need "$XDG_BIN_HOME/lerp-settings"
 need "$XDG_BIN_HOME/lerp-start"
-need "$XDG_BIN_HOME/lerp-shell-select"
 need "$XDG_BIN_HOME/lerp-portal-setup"
 need "$XDG_BIN_HOME/lerp-portal-globalshortcuts"
 need "$XDG_BIN_HOME/lerp-portal"
+need "$HOME/Pictures/Wallpapers/lerp-dark.jpg"
+need "$HOME/Pictures/Wallpapers/lerp-light.jpg"
 need "$XDG_DATA_HOME/zsh/site-functions/_lerp"
 need "$XDG_DATA_HOME/bash-completion/completions/lerp"
 need "$XDG_DATA_HOME/fish/vendor_completions.d/lerp.fish"
@@ -111,13 +87,6 @@ out="$TMP/uninstall.log"
 "$ROOT/uninstall.sh" >"$out" 2>&1 \
     || { cat "$out" >&2; fail 'uninstall failed'; }
 
-need_not "$XDG_CONFIG_HOME/quickshell/Lerp"
-need_not "$XDG_CONFIG_HOME/quickshell/Mac"
-need_not "$XDG_CONFIG_HOME/quickshell/LerpSettings"
-need_not "$XDG_CONFIG_HOME/quickshell/LerpLock"
-need_not "$XDG_DATA_HOME/lerp/qml/Lerp/Core"
-need_not "$XDG_DATA_HOME/lerp/qml/UI"
-need_not "$XDG_DATA_HOME/lerp/qml/Lerp/Settings"
 need_not "$XDG_DATA_HOME/lerp/licenses"
 need_not "$XDG_BIN_HOME/lerp"
 need_not "$XDG_BIN_HOME/lerp-portal"
@@ -249,44 +218,27 @@ if LERP_MANIFEST="$TMP/bad-separator.toml" \
 fi
 grep -q 'action contains a tab or newline' "$out" || fail 'installer did not explain the invalid separator'
 
-# Pure source trees (such as lerp-core-qml and lock) must prune stale files removed upstream,
-# and obsolete pre-refactor flat QML module entries under $XDG_DATA_HOME/lerp/qml must be cleaned up.
-mkdir -p "$TMP/core-src/qml/Lerp/Core" "$TMP/mac-src/lock"
-printf 'module Lerp.Core\n' >"$TMP/core-src/qml/Lerp/Core/qmldir"
-printf 'import Look.Surface\n' >"$TMP/mac-src/lock/shell.qml"
-cat >"$TMP/prune.toml" <<'EOF'
+# Managed trees (such as themes) must prune stale files removed upstream.
+mkdir -p "$TMP/themes-src/nord"
+printf 'name = "Nord"\n' >"$TMP/themes-src/nord/theme.toml"
+cat >"$TMP/prune.toml" <<EOF
 manifest_version = 1
 [project]
 version = "test"
 [[components]]
-id = "lerp-core-qml"
+id = "themes"
 type = "tree"
-repo = "core"
-source = "qml/Lerp/Core"
-destination = "@data@/lerp/qml/Lerp/Core"
-[[components]]
-id = "lock"
-type = "tree"
-repo = "mac"
-source = "lock"
-destination = "@config@/quickshell/LerpLock"
+source = "$TMP/themes-src"
+destination = "@data@/lerp/themes"
 EOF
-LERP_CORE_DIR="$TMP/core-src" LERP_MAC_DIR="$TMP/mac-src" LERP_MANIFEST="$TMP/prune.toml" \
+LERP_MANIFEST="$TMP/prune.toml" \
     "$ROOT/install.sh" --skip-deps --skip-build --no-start >"$out" 2>&1 \
     || { cat "$out" >&2; fail 'prune initial install failed'; }
-printf 'stale\n' >"$XDG_DATA_HOME/lerp/qml/Lerp/Core/Deleted.qml"
-printf 'stale shadow\n' >"$XDG_CONFIG_HOME/quickshell/LerpLock/Glass.qml"
-mkdir -p "$XDG_DATA_HOME/lerp/qml/LerpCore"
-printf 'module LerpCore\n' >"$XDG_DATA_HOME/lerp/qml/LerpCore/qmldir"
-ln -sfn /nonexistent/SettingsCore "$XDG_DATA_HOME/lerp/qml/SettingsCore"
-LERP_CORE_DIR="$TMP/core-src" LERP_MAC_DIR="$TMP/mac-src" LERP_MANIFEST="$TMP/prune.toml" \
+printf 'stale\n' >"$XDG_DATA_HOME/lerp/themes/nord/Deleted.toml"
+LERP_MANIFEST="$TMP/prune.toml" \
     "$ROOT/install.sh" --skip-deps --skip-build --no-start >"$out" 2>&1 \
     || { cat "$out" >&2; fail 'prune resync failed'; }
-need "$XDG_DATA_HOME/lerp/qml/Lerp/Core/qmldir"
-need_not "$XDG_DATA_HOME/lerp/qml/Lerp/Core/Deleted.qml"
-need "$XDG_CONFIG_HOME/quickshell/LerpLock/shell.qml"
-need_not "$XDG_CONFIG_HOME/quickshell/LerpLock/Glass.qml"
-need_not "$XDG_DATA_HOME/lerp/qml/LerpCore"
-[ ! -L "$XDG_DATA_HOME/lerp/qml/SettingsCore" ] || fail 'legacy SettingsCore symlink was not removed'
+need "$XDG_DATA_HOME/lerp/themes/nord/theme.toml"
+need_not "$XDG_DATA_HOME/lerp/themes/nord/Deleted.toml"
 
 printf 'install-smoke: ok\n'

@@ -62,17 +62,12 @@ require_same() {
 
 # Derived check: every sibling repo referenced in manifest.toml is documented.
 manifest_repos=$(sed -n 's/^[[:space:]]*repo[[:space:]]*=[[:space:]]*"\([^"]*\)".*/\1/p' manifest.toml | sort -u)
-if [ -z "$manifest_repos" ]; then
-    echo "docs-claims: failed to extract repo entries from manifest.toml" >&2
-    failed=1
-fi
 for r in $manifest_repos; do
     require_in "$r" docs/architecture.md "manifest repo"
     require_in "$r" README.md "manifest repo"
 done
 
 core_dir=${LERP_CORE_DIR:-$root/core}
-mac_dir=${LERP_MAC_DIR:-$root/../mac}
 
 # Derived check: every pure C++23 core library and daemon target is documented in core docs.
 if [ -f "$core_dir/CMakeLists.txt" ]; then
@@ -89,11 +84,6 @@ if [ -f "$core_dir/CMakeLists.txt" ]; then
         require_in "$artifact" "$core_dir/README.md" "core native artifact"
         require_in "$artifact" "$core_dir/settings-core/README.md" "core native artifact"
     done
-fi
-
-# Boilerplate sync check across present sibling Look repos.
-if [ -f "$mac_dir/CODE_OF_CONDUCT.md" ]; then
-    require_same "$root/CODE_OF_CONDUCT.md" "$mac_dir/CODE_OF_CONDUCT.md" "CODE_OF_CONDUCT.md"
 fi
 
 if [ "$failed" -ne 0 ]; then

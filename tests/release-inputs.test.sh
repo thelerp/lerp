@@ -18,7 +18,7 @@ trap 'rm -rf "$tmp"' EXIT
 # (intentionally omit optional lerp-media / lerp-sysmon first to test graceful optional handling)
 org="$tmp/org"
 mkdir -p "$org"
-for repo in mac shell hyprlerp quicklerp greetlerp lerpkit settings files capture photos calculator editor archive; do
+for repo in shell hyprlerp greetlerp lerpkit settings files capture photos calculator editor archive; do
     git init -q --initial-branch=main "$org/$repo.git"
     git -C "$org/$repo.git" config user.email "test@example.com"
     git -C "$org/$repo.git" config user.name "Test"
@@ -98,19 +98,19 @@ NIGHTLY_RELEASE_BASE="$prev" \
 grep -q '^reuse_runtime=false$' "$out_stable" || fail "stable channel reused runtime"
 grep -q '^run_verify_native=true$' "$out_stable" || fail "stable channel skipped verify-native"
 
-# 4. Advancing mac only keeps runtime + assets + installer reused, while triggering verify-native
-printf 'mac v2\n' >"$org/mac.git/README.md"
-git -C "$org/mac.git" add README.md
-git -C "$org/mac.git" commit -qm "update mac"
+# 4. Advancing files only invalidates runtime while keeping assets, installer, and native unchanged
+printf 'files v2\n' >"$org/files.git/README.md"
+git -C "$org/files.git" add README.md
+git -C "$org/files.git" commit -qm "update files"
 
-out_mac="$tmp/out_mac.txt"
+out_files="$tmp/out_files.txt"
 LERP_ORG_URL="file://$org" \
 NIGHTLY_RELEASE_BASE="$prev" \
-    python3 "$SCRIPT" --lerp-dir "$ROOT" --channel nightly --version nightly --github-output "$out_mac"
-grep -q '^reuse_runtime=true$' "$out_mac" || fail "mac-only edit should still reuse runtime"
-grep -q '^reuse_assets=true$' "$out_mac" || fail "mac-only edit should still reuse assets"
-grep -q '^reuse_installer=true$' "$out_mac" || fail "mac-only edit should still reuse installer"
-grep -q '^run_verify_native=true$' "$out_mac" || fail "mac-only edit must run verify-native"
+    python3 "$SCRIPT" --lerp-dir "$ROOT" --channel nightly --version nightly --github-output "$out_files"
+grep -q '^reuse_runtime=false$' "$out_files" || fail "files edit must invalidate runtime"
+grep -q '^reuse_assets=true$' "$out_files" || fail "files-only edit should still reuse assets"
+grep -q '^reuse_installer=true$' "$out_files" || fail "files-only edit should still reuse installer"
+grep -q '^run_verify_native=false$' "$out_files" || fail "files-only edit should skip verify-native"
 
 # 5. Advancing hyprlerp invalidates runtime + native while keeping assets + installer reused
 printf 'hyprlerp v2\n' >"$org/hyprlerp.git/README.md"

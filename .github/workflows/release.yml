@@ -74,10 +74,8 @@ jobs:
       tag: ${{ steps.meta.outputs.tag }}
       version: ${{ steps.meta.outputs.version }}
       lerp_ref: ${{ steps.meta.outputs.lerp_ref }}
-      mac_ref: ${{ steps.meta.outputs.mac_ref }}
       shell_ref: ${{ steps.meta.outputs.shell_ref }}
       hyprlerp_ref: ${{ steps.meta.outputs.hyprlerp_ref }}
-      quicklerp_ref: ${{ steps.meta.outputs.quicklerp_ref }}
       greetlerp_ref: ${{ steps.meta.outputs.greetlerp_ref }}
       lerpkit_ref: ${{ steps.meta.outputs.lerpkit_ref }}
       settings_ref: ${{ steps.meta.outputs.settings_ref }}
@@ -128,12 +126,6 @@ jobs:
           persist-credentials: false
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          repository: thelerp/mac
-          ref: ${{ needs.resolve-meta.outputs.mac_ref }}
-          path: src/mac
-          persist-credentials: false
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
           repository: thelerp/shell
           ref: ${{ needs.resolve-meta.outputs.shell_ref }}
           path: src/shell
@@ -179,31 +171,14 @@ jobs:
             cmake ninja-build g++ pkg-config python3 jq lua5.4 shellcheck \
             zlib1g-dev libwayland-dev libwayland-bin wayland-protocols \
             libglib2.0-dev libpulse-dev libpam0g-dev \
-            qt6-base-dev qt6-base-private-dev qt6-declarative-dev qt6-declarative-dev-tools \
-            qt6-shadertools-dev qt6-wayland-dev \
-            libqt6svg6 qt6-image-formats-plugins \
-            qml6-module-qtqml-workerscript qml6-module-qtqml-models qml6-module-qtquick \
-            libtomlplusplus-dev libnl-3-dev libnl-genl-3-dev
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        with:
-          node-version: "22"
-          package-manager-cache: false
-      - name: Run platform & Look offline integration suites
+            qt6-base-dev qt6-wayland-dev \
+            libqt6svg6 qt6-image-formats-plugins
+      - name: Run platform offline integration suites
         run: |
           python3 src/lerp/packaging/sync.py --check
           (cd src/lerp && sh tests/run.sh)
           (cd src/lerp/core && sh tests/run.sh)
           (cd src/lerp/greeter && sh tests/run.sh)
-          (
-            cd src/mac
-            export LERP_DIR="$PWD/../lerp"
-            export LERP_CORE_DIR="$PWD/../lerp/core"
-            export LERP_GREETER_DIR="$PWD/../lerp/greeter"
-            sh tests/sync-check.test.sh
-            sh tests/greeter-ui.test.sh
-            sh tests/shaders.test.sh
-            sh tests/arch-contract.test.sh
-          )
 
   build-installer:
     if: inputs.reuse_run_id == ''
@@ -285,12 +260,6 @@ jobs:
           persist-credentials: false
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          repository: thelerp/mac
-          ref: ${{ needs.resolve-meta.outputs.mac_ref }}
-          path: src/mac
-          persist-credentials: false
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
           repository: thelerp/shell
           ref: ${{ needs.resolve-meta.outputs.shell_ref }}
           path: src/shell
@@ -336,13 +305,6 @@ jobs:
           ref: ${{ needs.resolve-meta.outputs.hyprlerp_ref }}
           submodules: recursive
           path: src/hyprlerp
-          persist-credentials: false
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        if: steps.reuse_rt.outputs.ok != 'true'
-        with:
-          repository: thelerp/quicklerp
-          ref: ${{ needs.resolve-meta.outputs.quicklerp_ref }}
-          path: src/quicklerp
           persist-credentials: false
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         if: steps.reuse_rt.outputs.ok != 'true'
@@ -571,10 +533,8 @@ jobs:
       - name: Record component commit SHAs
         env:
           LERP_SHA: ${{ needs.resolve-meta.outputs.lerp_ref }}
-          MAC_SHA: ${{ needs.resolve-meta.outputs.mac_ref }}
           SHELL_SHA: ${{ needs.resolve-meta.outputs.shell_ref }}
           HYPRLERP_SHA: ${{ needs.resolve-meta.outputs.hyprlerp_ref }}
-          QUICKLERP_SHA: ${{ needs.resolve-meta.outputs.quicklerp_ref }}
           GREETLERP_SHA: ${{ needs.resolve-meta.outputs.greetlerp_ref }}
           LERPKIT_SHA: ${{ needs.resolve-meta.outputs.lerpkit_ref }}
           SETTINGS_SHA: ${{ needs.resolve-meta.outputs.settings_ref }}
@@ -591,10 +551,8 @@ jobs:
           : > out/VERSIONS_FULL.txt
           for pair in \
             "lerp:$LERP_SHA" \
-            "mac:$MAC_SHA" \
             "shell:$SHELL_SHA" \
             "hyprlerp:$HYPRLERP_SHA" \
-            "quicklerp:$QUICKLERP_SHA" \
             "greetlerp:$GREETLERP_SHA" \
             "lerpkit:$LERPKIT_SHA" \
             "settings:$SETTINGS_SHA" \
@@ -718,9 +676,9 @@ jobs:
           persist-credentials: false
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          repository: thelerp/mac
-          ref: ${{ needs.resolve-meta.outputs.mac_ref }}
-          path: src/mac
+          repository: thelerp/lerpkit
+          ref: ${{ needs.resolve-meta.outputs.lerpkit_ref }}
+          path: src/lerpkit
           persist-credentials: false
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -730,16 +688,16 @@ jobs:
           persist-credentials: false
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          repository: thelerp/settings
+          ref: ${{ needs.resolve-meta.outputs.settings_ref }}
+          path: src/settings
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
           repository: thelerp/hyprlerp
           ref: ${{ needs.resolve-meta.outputs.hyprlerp_ref }}
           submodules: recursive
           path: src/hyprlerp
-          persist-credentials: false
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          repository: thelerp/quicklerp
-          ref: ${{ needs.resolve-meta.outputs.quicklerp_ref }}
-          path: src/quicklerp
           persist-credentials: false
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -1005,13 +963,13 @@ jobs:
               return '"' + str(s).strip().replace("\\", "\\\\").replace('"', '\\"') + '"'
           tc = data.get("toolchain", {})
           lines = [
-              "# Rolling nightly snapshot of Lerp (5 active repositories: lerp + mac + 3 upstream forks).",
+              "# Rolling nightly snapshot of Lerp (6 active repositories: platform, toolkit, shell, settings, 2 upstream forks).",
               "# Updated automatically by .github/workflows/nightly.yml after all gates pass.",
               'channel = "nightly"',
               'lerp_release = "nightly"',
               "",
               "[toolchain]",
-              f"qt_min = {q(tc.get('qt_min', '6.6.0'))}",
+              f"qt_min = {q(tc.get('qt_min', '6.8.0'))}",
               f"bundled_qt = {q(tc.get('bundled_qt', '6.12.1'))}",
           ]
           for name, e in data.get("repos", {}).items():

@@ -63,10 +63,12 @@ jobs:
           bash -n packaging/builder/build-runtime.sh
           bash -n packaging/builder/package-runtime.sh
           bash -n packaging/builder/package-desktop.sh
+          bash -n packaging/native/build-native-stack.sh
           shellcheck -S error \
             packaging/install.sh \
             packaging/verify-distro.sh \
             packaging/verify-native.sh \
+            packaging/native/build-native-stack.sh \
             packaging/builder/build-runtime.sh \
             packaging/builder/package-runtime.sh \
             packaging/builder/package-desktop.sh \

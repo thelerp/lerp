@@ -53,7 +53,6 @@ ASSETS_LERP_PATHS = (
 
 INSTALLER_LERP_PATHS = (
     "packaging/installer",
-    "packaging/manifest.toml",
     "packaging/distros/packages.toml",
     "packaging/templates",
     "compositor/hyprlerp-session",
@@ -147,7 +146,6 @@ def compute_input_hashes(
 
     runtime_items: list[tuple[str, str]] = [
         ("hyprlerp", commits["hyprlerp"]),
-        ("quicklerp", commits["quicklerp"]),
         ("greetlerp", commits["greetlerp"]),
         ("lerpkit", commits["lerpkit"]),
         ("shell", commits["shell"]),
@@ -169,10 +167,10 @@ def compute_input_hashes(
     ]
 
     native_items: list[tuple[str, str]] = [
-        ("mac", commits["mac"]),
+        ("lerpkit", commits["lerpkit"]),
         ("shell", commits["shell"]),
+        ("settings", commits["settings"]),
         ("hyprlerp", commits["hyprlerp"]),
-        ("quicklerp", commits["quicklerp"]),
         ("greetlerp", commits["greetlerp"]),
         *[(p, path_oid(p)) for p in NATIVE_LERP_PATHS],
     ]
@@ -315,10 +313,8 @@ def resolve_release(args: argparse.Namespace) -> dict[str, str]:
 
     refs: dict[str, str] = {
         "lerp": gh_sha if SHA_RE.match(gh_sha) else lerp_sha,
-        "mac": branches.get("mac", "main"),
         shell_repo: branches.get(shell_repo, "main"),
         "hyprlerp": branches.get("hyprlerp", "main"),
-        "quicklerp": branches.get("quicklerp", "main"),
         "greetlerp": branches.get("greetlerp", "main"),
         lerpkit_repo: branches.get(lerpkit_repo, "main"),
     }
@@ -330,18 +326,18 @@ def resolve_release(args: argparse.Namespace) -> dict[str, str]:
         with open(lock_path, "rb") as fh:
             lock = tomllib.load(fh)
         if lock.get("lerp_release") == tag or not ref_full.startswith("refs/tags/"):
-            for name in ("mac", shell_repo, lerpkit_repo, *app_repos):
+            for name in (shell_repo, lerpkit_repo, *app_repos):
                 c = lock.get("repos", {}).get(name, {}).get("commit", "")
                 if SHA_RE.match(c):
                     refs[name] = c
-            for name in ("hyprlerp", "quicklerp", "greetlerp"):
+            for name in ("hyprlerp", "greetlerp"):
                 c = lock.get("packages", {}).get(name, {}).get("commit", "")
                 if SHA_RE.match(c):
                     refs[name] = c
 
     org_url = os.environ.get("LERP_ORG_URL", "https://github.com/thelerp")
     commits: dict[str, str] = {"lerp": refs["lerp"]}
-    for name in ("mac", shell_repo, "hyprlerp", "quicklerp", "greetlerp", lerpkit_repo):
+    for name in (shell_repo, "hyprlerp", "greetlerp", lerpkit_repo):
         commits[name] = ls_remote_commit(org_url, name, refs[name])
     for app in app_repos:
         commits[app] = ls_remote_commit(
@@ -378,10 +374,8 @@ def resolve_release(args: argparse.Namespace) -> dict[str, str]:
         "tag": tag,
         "version": version,
         "lerp_ref": commits["lerp"],
-        "mac_ref": commits["mac"],
         "shell_ref": commits[shell_repo],
         "hyprlerp_ref": commits["hyprlerp"],
-        "quicklerp_ref": commits["quicklerp"],
         "greetlerp_ref": commits["greetlerp"],
         "lerpkit_ref": commits[lerpkit_repo],
         **{f"{app.replace('-', '_')}_ref": commits[app] for app in app_repos},

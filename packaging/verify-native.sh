@@ -16,7 +16,7 @@ EOF
 while [ "$#" -gt 0 ]; do
     case "$1" in
         --distro)
-            DISTRO="${2:?--distro requires arch or fedora}"
+            DISTRO="${2:?--distro requires arch, fedora, opensuse, or ubuntu}"
             shift 2
             ;;
         --channel)
@@ -63,15 +63,15 @@ build_rpms_into() {
 }
 
 if [ "$DISTRO" = "arch" ]; then
-    echo "=== [verify-native:arch] Installing build deps + stock hyprland/aquamarine/quickshell ==="
+    echo "=== [verify-native:arch] Installing build deps + stock hyprland/aquamarine ==="
     pacman -Syu --noconfirm --needed \
         base-devel sudo git cmake ninja meson pkgconf python cargo rust \
-        hyprland aquamarine quickshell \
-        cairo cli11 giflib glaze glib2 glslang hyprland-protocols iniparser jemalloc \
+        hyprland aquamarine \
+        cairo cli11 freetype2 giflib glaze glib2 glslang hyprland-protocols iniparser \
         libdisplay-info libdrm libei libglvnd libheif libinput libjxl libliftoff \
-        libpipewire librsvg libspng libwebp libxcursor libxkbcommon libzip lua \
+        libpipewire libpulse librsvg libspng libwebp libxcursor libxkbcommon libzip lua \
         mesa muparser pam pango pixman polkit pugixml \
-        qt6-base qt6-declarative qt6-multimedia qt6-shadertools qt6-svg qt6-wayland \
+        qt6-base qt6-declarative qt6-shadertools qt6-svg qt6-wayland \
         re2 sdbus-cpp seatd systemd-libs tomlplusplus vulkan-headers \
         wayland wayland-protocols xcb-util xcb-util-errors xcb-util-image \
         xcb-util-renderutil xcb-util-wm xorg-xwayland \
@@ -89,21 +89,21 @@ if [ "$DISTRO" = "arch" ]; then
     echo "=== [verify-native:arch] Building split packages ($CHANNEL) ==="
     su - builder -c "cd /tmp/arch-build && LERP_LOCAL_SRC_ROOT='$SRC_ROOT' makepkg --noconfirm --skipinteg"
 
-    echo "=== [verify-native:arch] Installing built packages alongside stock hyprland/quickshell ==="
+    echo "=== [verify-native:arch] Installing built packages alongside stock hyprland ==="
     pacman -U --noconfirm /tmp/arch-build/*.pkg.tar.*
 elif [ "$DISTRO" = "fedora" ]; then
     echo "=== [verify-native:fedora] Installing build deps ==="
     dnf install -y \
         rpm-build rpmdevtools git cmake ninja-build meson gcc-c++ pkgconf-pkg-config python3 cargo rust \
         qt6-qtbase-devel qt6-qtbase-private-devel qt6-qtdeclarative-devel \
-        qt6-qtmultimedia-devel qt6-qtshadertools-devel qt6-qtsvg-devel qt6-qtwayland-devel \
-        abseil-cpp-devel cairo-devel cli11-devel file-devel giflib-devel glib2-devel glslang hwdata-devel iniparser-devel jemalloc-devel \
+        qt6-qtshadertools-devel qt6-qtsvg-devel qt6-qtwayland-devel \
+        abseil-cpp-devel cairo-devel cli11-devel file-devel freetype-devel giflib-devel glib2-devel glslang hwdata-devel iniparser-devel \
         lcms2-devel libcanberra-devel libdisplay-info-devel libdrm-devel libei-devel libeis-devel libglvnd-devel \
         libglvnd-gles libheif-devel libinput-devel libjpeg-turbo-devel libjxl-devel libliftoff-devel libpng-devel librsvg2-devel libseat-devel \
         libspng-devel libuuid-devel libwebp-devel libXcursor-devel libxcb-devel libxkbcommon-devel \
         libzip-devel lua-devel mesa-libEGL-devel mesa-libgbm-devel \
         muParser-devel pam-devel pango-devel pipewire-devel pixman-devel polkit-devel \
-        pugixml-devel re2-devel readline-devel sdbus-cpp-devel systemd-devel tomlplusplus-devel \
+        pugixml-devel pulseaudio-libs-devel re2-devel readline-devel sdbus-cpp-devel systemd-devel tomlplusplus-devel \
         vulkan-headers wayland-devel wayland-protocols-devel xcb-util-devel \
         xcb-util-errors-devel xcb-util-image-devel xcb-util-renderutil-devel xcb-util-wm-devel \
         zlib-ng-compat-devel xorg-x11-server-Xwayland jq curl
@@ -121,12 +121,12 @@ elif [ "$DISTRO" = "opensuse" ]; then
     zypper --non-interactive install --no-recommends --force-resolution \
         rpm-build git cmake ninja meson gcc-c++ pkg-config python3 cargo rust \
         qt6-base-devel qt6-base-private-devel qt6-declarative-devel qt6-declarative-private-devel \
-        qt6-multimedia-devel qt6-shadertools-devel qt6-svg-devel qt6-wayland-devel \
+        qt6-shadertools-devel qt6-svg-devel qt6-wayland-devel \
         qt6-wayland-private-devel qt6-waylandclient-private-devel \
-        abseil-cpp-devel cairo-devel cli11-devel file-devel giflib-devel glaze-devel glib2-devel glslang-devel \
-        hwdata jemalloc-devel liblcms2-devel libcanberra-devel libdisplay-info-devel libdrm-devel \
+        abseil-cpp-devel cairo-devel cli11-devel file-devel freetype2-devel giflib-devel glaze-devel glib2-devel glslang-devel \
+        hwdata liblcms2-devel libcanberra-devel libdisplay-info-devel libdrm-devel \
         libei-devel libgbm-devel libglvnd-devel libheif-devel libinput-devel libjpeg62-devel \
-        libjxl-devel libliftoff-devel libpng-devel librsvg-devel libspng-devel libuuid-devel \
+        libjxl-devel libliftoff-devel libpng-devel libpulse-devel librsvg-devel libspng-devel libuuid-devel \
         libwebp-devel libXcursor-devel libxcb-devel libxkbcommon-devel libzip-devel lua55-devel \
         Mesa-libEGL-devel Mesa-libGLESv2-devel Mesa-libGLESv3-devel muparser-devel pam-devel pango-devel pipewire-devel \
         libpixman-1-0-devel polkit-devel pugixml-devel re2-devel readline-devel sdbus-cpp-devel \
@@ -143,22 +143,22 @@ elif [ "$DISTRO" = "ubuntu" ]; then
     apt-get update -qq -o Acquire::Retries=3
     DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
         build-essential g++ debhelper dpkg-dev devscripts git cmake ninja-build meson pkgconf python3 cargo rustc \
-        qt6-base-dev qt6-base-private-dev qt6-declarative-dev qt6-declarative-private-dev \
-        qt6-multimedia-dev qt6-shadertools-dev qt6-svg-dev qt6-wayland-dev qt6-wayland-private-dev \
-        libabsl-dev libcairo2-dev libcli11-dev libmagic-dev libgif-dev libglaze-dev libglib2.0-dev glslang-tools glslang-dev \
-        hwdata libiniparser-dev libjemalloc-dev liblcms2-dev libcanberra-dev libdisplay-info-dev libdrm-dev \
+        qt6-base-dev qt6-base-dev-tools qt6-base-private-dev qt6-declarative-dev qt6-declarative-private-dev \
+        qt6-shadertools-dev qt6-wayland-dev qt6-wayland-private-dev \
+        libabsl-dev libcairo2-dev libcli11-dev libfreetype-dev libmagic-dev libgif-dev libglaze-dev libglib2.0-dev glslang-tools glslang-dev \
+        hwdata libiniparser-dev liblcms2-dev libcanberra-dev libdisplay-info-dev libdrm-dev \
         libei-dev libeis-dev libgbm-dev libglvnd-dev libheif-dev libinput-dev libjpeg-turbo8-dev libjxl-dev libliftoff-dev \
-        libpng-dev librsvg2-dev libseat-dev libspng-dev uuid-dev libwebp-dev libxcursor-dev libxcb1-dev \
+        libpng-dev libpulse-dev librsvg2-dev libseat-dev libspng-dev uuid-dev libwebp-dev libxcursor-dev libxcb1-dev \
         libxkbcommon-dev libzip-dev liblua5.5-dev libegl-dev libgles-dev libmuparser-dev libpam0g-dev \
         libpango1.0-dev libpipewire-0.3-dev libpixman-1-dev libpolkit-agent-1-dev libpolkit-gobject-1-dev libpugixml-dev \
         libre2-dev libreadline-dev libsdbus-c++-dev libsystemd-dev libtomlplusplus-dev libvulkan-dev \
-        libwayland-dev wayland-protocols libxcb-util0-dev libxcb-errors-dev libxcb-image0-dev \
+        libwayland-bin libwayland-dev wayland-protocols libxcb-util0-dev libxcb-errors-dev libxcb-image0-dev \
         libxcb-render-util0-dev libxcb-icccm4-dev libxcb-composite0-dev libxcb-ewmh-dev libxcb-res0-dev \
         libxcb-xfixes0-dev xwayland jq curl ca-certificates
 
     rm -rf /tmp/deb-build
     mkdir -p /tmp/deb-build/lerp/src-tree /tmp/deb-build/lerp/debian
-    for comp in lerp mac hyprlerp quicklerp greetlerp; do
+    for comp in lerp lerpkit shell settings hyprlerp greetlerp; do
         tar -C "$SRC_ROOT" --exclude='.git' --exclude="$comp/build" --exclude="$comp/target" -cf - "$comp" | tar -C /tmp/deb-build/lerp/src-tree -xf -
     done
     cp -a "$LERP_DIR/packaging/debian/common/." /tmp/deb-build/lerp/debian/
@@ -173,27 +173,38 @@ elif [ "$DISTRO" = "ubuntu" ]; then
     DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends "${debs[@]}"
 fi
 
-echo "=== [verify-native] 1. Verify ldd resolution (LD_LIBRARY_PATH unset) ==="
+echo "=== [verify-native] 1. Verify ldd -r resolution (LD_LIBRARY_PATH unset) ==="
 unset LD_LIBRARY_PATH || true
 for bin in \
     /usr/lib/hyprlerp/bin/Hyprland \
     /usr/lib/hyprlerp/bin/start-hyprland \
     /usr/lib/hyprlerp/bin/hyprctl \
-    /usr/lib/quicklerp/bin/qs \
     /usr/lib/greetlerp/bin/greetd \
     /usr/lib/greetlerp/bin/agreety \
     /usr/lib/liblerp-settings-core.so \
     /usr/lib/liblerp-files-core.so \
     /usr/lib/liblerp-system-core.so \
     /usr/lib/liblerp-system-bridges.so \
+    /usr/lib/liblerpkit.so.1 \
+    /usr/lib/liblerpkit-qt-shim.so.1 \
+    /usr/lib/lerpkit/liblerpkit-settings.so \
     /usr/bin/lerp-settingsd \
     /usr/bin/lerp-sync-toolkits \
     /usr/bin/lerp-config-ctl \
-    /usr/bin/lerp-icon-cache; do
-    [ -e "$bin" ] || { printf 'ERROR: missing binary/plugin %s\n' "$bin" >&2; exit 1; }
-    if ldd "$bin" 2>&1 | grep -q 'not found'; then
-        printf 'ERROR: unresolved shared library in %s:\n' "$bin" >&2
-        ldd "$bin" | grep 'not found' >&2
+    /usr/bin/lerp-icon-cache \
+    /usr/bin/lerpkit-pool \
+    /usr/bin/lerpkit-worker \
+    /usr/bin/lerpkit-launch \
+    /usr/bin/lerp-thumb-worker \
+    /usr/bin/lerp-shell \
+    /usr/bin/lerp-shell-ctl \
+    /usr/bin/lerp-greeter \
+    /usr/bin/lerp-lock; do
+    [ -e "$bin" ] || { printf 'ERROR: missing binary/library %s\n' "$bin" >&2; exit 1; }
+    ldd_out=$(ldd -r "$bin" 2>&1 || true)
+    if printf '%s\n' "$ldd_out" | grep -qE 'not found|undefined symbol'; then
+        printf 'ERROR: unresolved shared library or symbol in %s:\n' "$bin" >&2
+        printf '%s\n' "$ldd_out" | grep -E 'not found|undefined symbol' >&2
         exit 1
     fi
 done
@@ -208,9 +219,10 @@ done
 [ -n "$lerp_dev_bin" ] || { printf 'ERROR: lerp-dev missing from /usr/{libexec,lib}/lerp\n' >&2; exit 1; }
 
 echo "=== [verify-native] 2. Verify system Qt6 linkage & private /usr/lib/hyprlerp/lib ==="
-for qt_target in /usr/lib/quicklerp/bin/qs /usr/lib/liblerp-settings-core.so; do
+for qt_target in /usr/bin/lerp-shell /usr/lib/liblerpkit.so.1 /usr/lib/liblerp-settings-core.so; do
     qt_ldd=$(ldd "$qt_target")
     qt_line=$(printf '%s\n' "$qt_ldd" | awk '/libQt6Core\.so\.6/ {if (!seen) {print $3; seen=1}}')
+    [ -n "$qt_line" ] && qt_line=$(realpath -m "$qt_line")
     case "$qt_line" in
         /usr/lib/*|/usr/lib64/*|/lib64/*) ;;
         *)
@@ -231,43 +243,23 @@ if grep -qE '^/usr/lib/hyprlerp/lib/lib(wayland|drm|EGL|GL|Qt6)' <<<"$hypr_libs"
     exit 1
 fi
 
-echo "=== [verify-native] 3. Headless binary & QML import smoke ==="
+echo "=== [verify-native] 3. Headless binary smoke checks ==="
 /usr/lib/hyprlerp/bin/Hyprland --version
-/usr/lib/quicklerp/bin/qs --version
 /usr/lib/greetlerp/bin/greetd --help >/dev/null
+/usr/bin/lerp-shell-ctl --help >/dev/null
+QT_QPA_PLATFORM=offscreen /usr/bin/lerp-greeter --version
+QT_QPA_PLATFORM=offscreen /usr/bin/lerp-lock --version
 /usr/bin/lerp-icon-cache --help >/dev/null
 /usr/bin/lerp-config-ctl --help >/dev/null
 "$lerp_dev_bin" sounds --help >/dev/null
-
-qml_smoke_dir=$(mktemp -d /tmp/lerp-qml-smoke.XXXXXX)
-cat > "$qml_smoke_dir/shell.qml" <<'EOF'
-import QtQuick
-import Quickshell
-
-Scope {
-    Component.onCompleted: {
-        console.log("NATIVE_QS_OK");
-        Qt.quit();
-    }
-}
-EOF
-timeout 15 env QT_ASSUME_STDERR_HAS_CONSOLE=1 QT_LOGGING_RULES="qml.debug=true;qml.info=true" QT_QPA_PLATFORM=offscreen \
-    QML_IMPORT_PATH="/usr/lib/lerp/qml:/usr/share/lerp/qml" \
-    /usr/lib/quicklerp/bin/qs -p "$qml_smoke_dir/shell.qml" >"$qml_smoke_dir/qs.log" 2>&1 || true
-if ! grep -q 'NATIVE_QS_OK' "$qml_smoke_dir/qs.log"; then
-    cat "$qml_smoke_dir/qs.log" >&2 || true
-    rm -rf "$qml_smoke_dir"
-    printf 'ERROR: offscreen qs QML module smoke check failed\n' >&2
-    exit 1
-fi
-rm -rf "$qml_smoke_dir"
+[ -f /usr/share/lerp/presets/lerp.json ] || { printf 'ERROR: missing /usr/share/lerp/presets/lerp.json\n' >&2; exit 1; }
 
 echo "=== [verify-native] 4. Multi-user provisioning check (testuser2) ==="
 id -u testuser2 >/dev/null 2>&1 || useradd -m -s /bin/sh testuser2
 su - testuser2 -c '/usr/bin/lerp-user-setup --auto'
 for ureq in \
     /home/testuser2/.config/lerp/hypr/hyprland.lua \
-    /home/testuser2/.config/quickshell/Lerp/shell.qml \
+    /home/testuser2/.local/share/lerp/presets/lerp.json \
     /home/testuser2/.local/state/lerp/synced-version; do
     [ -e "$ureq" ] || { printf 'ERROR: testuser2 missing provisioned file: %s\n' "$ureq" >&2; exit 1; }
 done

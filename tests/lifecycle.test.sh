@@ -307,7 +307,7 @@ check_contains "bootstrap reports a missing XDG-only descriptor" \
 
 run_ok "install --dry-run is noninteractive and writes nothing" \
     "$ROOT/install.sh" --dry-run --skip-deps --skip-build --no-start
-check_contains "install dry-run plans the UI module link" "would link"
+check_contains "install dry-run plans portal wiring" "lerp-portal-setup"
 check_contains "install dry-run reports no files changed" "no files were changed"
 
 # ── first-run setup ─────────────────────────────────────────────────────────
