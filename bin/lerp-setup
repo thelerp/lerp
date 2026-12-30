@@ -252,7 +252,7 @@ fi
 [ -z "$timezone" ] || run_root_cmd timedatectl set-timezone "$timezone"
 
 if [ "$no_start" -eq 0 ] && [ "$interactive" -eq 1 ] && \
-   command -v qs >/dev/null 2>&1 && [ -n "${HYPRLAND_INSTANCE_SIGNATURE:-}" ]; then
+   command -v lerp-shell >/dev/null 2>&1 && [ -n "${HYPRLAND_INSTANCE_SIGNATURE:-}" ]; then
     printf 'Start Lerp shell now? [y/N] '
     IFS= read -r ans || ans=""
     case "$ans" in
@@ -278,7 +278,6 @@ Setup complete.
 
 Next steps:
   - Session entry:  start via `lerp-session` or your display manager (docs/session.md)
-  - QML links:      verify Quickshell symlinks under ~/.config/quickshell/
   - Reload config:  edit ~/.config/hypr/conf.d/99-local.lua and run `lerp-reload`
   - Health check:   bin/lerp-repo doctor
   - Check updates:  bin/lerp-update --check

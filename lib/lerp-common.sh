@@ -119,20 +119,6 @@ lerp_find_hypr_sig() {
     printf '%s' "$_found"
 }
 
-# Symlink <qml_root>/UI -> <ui_src> when <ui_src>/qmldir exists.
-# If force=0, leaves an existing working <qml_root>/UI/qmldir untouched.
-lerp_link_ui() {
-    _src=$1
-    _qml_root=$2
-    _force=${3:-1}
-    [ -f "$_src/qmldir" ] || return 1
-    if [ "$_force" = 0 ] && [ -e "$_qml_root/UI/qmldir" ]; then
-        return 0
-    fi
-    mkdir -p -- "$_qml_root" 2>/dev/null || return 1
-    ln -sfn -- "$_src" "$_qml_root/UI"
-}
-
 # Start a command detached from the current session.
 lerp_start_detached() {
     if command -v setsid >/dev/null 2>&1; then
@@ -188,11 +174,9 @@ lerp_restart_shell() {
     _lrs_bin=${2:-${XDG_BIN_HOME:-${HOME:-}/.local/bin}}
     _lrs_uid=$(id -u)
     _lrs_sup_re='(^|/)lerp-start( |$)'
-    _lrs_shell_re="(^|/)(qs|quickshell)( .*)? (-c|--config) $_lrs_name( |\$)"
 
     lerp_stop_matching "$_lrs_uid" "$_lrs_sup_re" 30 10 || :
-    lerp_stop_matching "$_lrs_uid" '(^|/)lerp-shell( |$)' 30 10 || :
-    lerp_stop_matching "$_lrs_uid" "$_lrs_shell_re" 30 10 || return 1
+    lerp_stop_matching "$_lrs_uid" '(^|/)lerp-shell( |$)' 30 10 || return 1
 
     _lrs_launcher=$_lrs_bin/lerp-start
     if [ ! -f "$_lrs_launcher" ]; then
@@ -287,15 +271,6 @@ lerp_find_hyprlerp() {
     else
         printf '%s' "$HOME/git/lerp/hyprlerp"
     fi
-}
-
-# Append <dir> to PATH/QML_IMPORT_PATH when <dir> exists and is not already listed.
-lerp_append_existing_qml() {
-    [ -n "${1:-}" ] && [ -d "$1" ] || return 0
-    case ":${QML_IMPORT_PATH:-}:" in
-        *":$1:"*) ;;
-        *) QML_IMPORT_PATH="${QML_IMPORT_PATH:+$QML_IMPORT_PATH:}$1" ;;
-    esac
 }
 
 # Return 0 when a real systemd --user instance is reachable (immune to stub

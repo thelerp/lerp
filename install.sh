@@ -144,7 +144,7 @@ check_hyprland_version() {
 
 check_dependencies() {
     local missing=() optional=() cmd tool
-    for cmd in qs hyprctl jq pkg-config; do
+    for cmd in hyprctl jq pkg-config; do
         command -v "$cmd" >/dev/null 2>&1 || missing+=("$cmd")
     done
     if command -v pkg-config >/dev/null 2>&1 && ! pkg_exists hyprland; then
@@ -159,7 +159,7 @@ check_dependencies() {
             command -v "$cmd" >/dev/null 2>&1 || missing+=("$cmd")
         done
         pkg_exists lua5.5 || pkg_exists lua || missing+=("lua5.5 pkg-config")
-        pkg_exists Qt6Core Qt6Qml || missing+=("Qt 6 Core/Qml development files")
+        pkg_exists Qt6Core || missing+=("Qt 6 Core development files")
     fi
 
     for tool in "${OPTIONAL_TOOLS[@]}"; do
@@ -261,7 +261,7 @@ ignored_name() {
 # must not remain behind on sync.
 tree_prunes_stale() {
     case $1 in
-        lerp-core-qml | shell | lerp-settings-app | lock | surface-kit) return 0 ;;
+        themes) return 0 ;;
         *) return 1 ;;
     esac
 }
@@ -496,57 +496,6 @@ write_file() {
     fi
 }
 
-link_active_shell() {
-    local link=$CONFIG_ROOT/quickshell/Lerp mac_dir=$CONFIG_ROOT/quickshell/Mac
-    if path_exists "$link"; then
-        return 0
-    fi
-    if [ "$DRY_RUN" = 1 ]; then
-        say "would link $link -> Mac (if $mac_dir is installed)"
-        return 0
-    fi
-    if [ ! -d "$mac_dir" ]; then
-        info "Mac shell not installed (mac repo absent): skipping $link"
-        return 0
-    fi
-    run ln -sfn -- Mac "$link"
-    say "linked: $link -> Mac"
-}
-
-link_qml_modules() {
-    if [ "$DRY_RUN" = 0 ]; then
-        local legacy legacy_path
-        for legacy in LerpCore SettingsCore LerpFiles LerpPlugins LerpSystem LerpSettingsBackend LerpSurfaceKit; do
-            legacy_path="$DATA_ROOT/lerp/qml/$legacy"
-            if [ -L "$legacy_path" ]; then
-                run rm -f -- "$legacy_path"
-            elif [ -d "$legacy_path" ] && [ -f "$legacy_path/qmldir" ]; then
-                run rm -rf -- "$legacy_path"
-            fi
-        done
-    fi
-
-    local link=$DATA_ROOT/lerp/qml/UI target=$CONFIG_ROOT/quickshell/Lerp/ui
-    if [ "$DRY_RUN" = 1 ]; then
-        say "would link $link -> $target"
-    elif lerp_link_ui "$target" "$DATA_ROOT/lerp/qml" 1; then
-        say "linked: $link -> $target"
-    else
-        info "UI source not installed (mac absent): skipping $link"
-    fi
-
-    local kit_link=$DATA_ROOT/lerp/qml/Look/Surface kit_target=$CONFIG_ROOT/quickshell/LerpSurfaceKit
-    if [ "$DRY_RUN" = 1 ]; then
-        say "would link $kit_link -> $kit_target"
-    elif [ -f "$kit_target/qmldir" ]; then
-        run mkdir -p -- "$DATA_ROOT/lerp/qml/Look"
-        run ln -sfn -- "$kit_target" "$kit_link"
-        say "linked: $kit_link -> $kit_target"
-    else
-        info "Look.Surface not installed (mac absent): skipping $kit_link"
-    fi
-}
-
 install_session_and_portals() {
     if [ "$DRY_RUN" = 1 ]; then
         say "would wire systemd user target and XDG desktop portals via lerp-portal-setup (--no-systemd)"
@@ -579,7 +528,7 @@ start_lerp() {
 
 offer_start() {
     local answer=""
-    [ "$NO_START" = 0 ] && [ -t 0 ] && command -v qs >/dev/null 2>&1 || return 0
+    [ "$NO_START" = 0 ] && [ -t 0 ] && command -v lerp-shell >/dev/null 2>&1 || return 0
     printf 'Start Lerp now? [Y/n] '
     read -r answer || true
     case ${answer,,} in
@@ -606,8 +555,6 @@ main() {
 
     print_banner
     apply_rows
-    link_active_shell
-    link_qml_modules
     install_session_and_portals
 
     if [ "$DRY_RUN" = 1 ]; then

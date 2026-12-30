@@ -77,21 +77,7 @@ remove_manifest_files() {
 
 remove_trees() {
     local paths=(
-        "$CONFIG_HOME/quickshell/Lerp"
-        "$CONFIG_HOME/quickshell/Mac"
-        "$CONFIG_HOME/quickshell/LerpSettings"
-        "$CONFIG_HOME/quickshell/LerpLock"
-        "$CONFIG_HOME/quickshell/LerpSurfaceKit"
         "$CONFIG_HOME/hypr-lerp"
-        "$DATA_HOME/lerp/qml/Lerp/Core"
-        "$DATA_HOME/lerp/qml/Look/Surface"
-        "$DATA_HOME/lerp/qml/LerpSurfaceKit"
-        "$DATA_HOME/lerp/qml/Lerp/Settings"
-        "$DATA_HOME/lerp/qml/Lerp/Files"
-        "$DATA_HOME/lerp/qml/Lerp/Plugins"
-        "$DATA_HOME/lerp/qml/Lerp/System"
-        "$DATA_HOME/lerp/qml/Lerp/SettingsBackend"
-        "$DATA_HOME/lerp/qml/UI"
         "$DATA_HOME/lerp/themes"
         "$DATA_HOME/lerp/licenses"
         "$DATA_HOME/xdg-terminals.list"

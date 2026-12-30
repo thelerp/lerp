@@ -36,18 +36,6 @@ for cand in \
 done
 [ -n "$DESKTOP" ] || { printf 'lerp-user-setup: missing desktop root (/usr/share/lerp/defaults or /opt/lerp/desktop)\n' >&2; exit 1; }
 
-RUNTIME_QML=""
-for cand in \
-    "${LERP_RUNTIME_PREFIX:+$LERP_RUNTIME_PREFIX/qml}" \
-    "/usr/lib64/lerp/qml" \
-    "/usr/lib/lerp/qml" \
-    "/opt/lerp/current/qml"; do
-    if [ -n "$cand" ] && [ -d "$cand" ]; then
-        RUNTIME_QML="$cand"
-        break
-    fi
-done
-
 SHARE_LERP=""
 for cand in \
     "$DESKTOP/share/lerp" \
@@ -114,21 +102,10 @@ if [ "$AUTO" = "1" ] && [ "$FORCE" = "0" ]; then
     fi
 fi
 
-mkdir -p "$CFG" "$CFG/lerp/hypr" "$CFG/quickshell" "$CFG/fontconfig/conf.d" \
+mkdir -p "$CFG" "$CFG/lerp/hypr" "$CFG/fontconfig/conf.d" \
          "$CFG/systemd/user" "$CFG/xdg-desktop-portal" \
-         "$DATA/lerp/qml" "$DATA/lerp/themes" "$DATA/lerp/lib" \
+         "$DATA/lerp/themes" "$DATA/lerp/lib" \
          "$DATA/dbus-1/services" "$STATE" "$BIN_DIR"
-
-# Copy shell QML configs and Hyprland Lua configs (isolated under ~/.config/lerp/hypr)
-for shell in Mac LerpSettings LerpLock LerpGreeter LerpSurfaceKit; do
-    if [ -d "$DESKTOP/config/quickshell/$shell" ]; then
-        rm -rf "$CFG/quickshell/$shell"
-        cp -a "$DESKTOP/config/quickshell/$shell" "$CFG/quickshell/$shell"
-    fi
-done
-if [ -d "$CFG/quickshell/Mac" ] && { [ ! -e "$CFG/quickshell/Lerp" ] || [ -L "$CFG/quickshell/Lerp" ]; }; then
-    ln -sfn Mac "$CFG/quickshell/Lerp"
-fi
 
 is_missing() {
     [ ! -e "$1" ] && [ ! -L "$1" ]
@@ -245,18 +222,17 @@ for gtk in gtk-3.0 gtk-4.0; do
     fi
 done
 
-# Data files: Lerp.Core, themes, lib, greeter assets, and QML module links
+# Data files: themes, lib, presets, and greeter assets
 if [ -n "$SHARE_LERP" ]; then
-    if [ -d "$SHARE_LERP/qml/Lerp/Core" ]; then
-        mkdir -p "$DATA/lerp/qml/Lerp"
-        rm -rf "$DATA/lerp/qml/Lerp/Core"
-        cp -a "$SHARE_LERP/qml/Lerp/Core" "$DATA/lerp/qml/Lerp/Core"
-    fi
     if [ -d "$SHARE_LERP/themes" ]; then
         cp -a "$SHARE_LERP/themes/." "$DATA/lerp/themes/"
     fi
     if [ -d "$SHARE_LERP/lib" ]; then
         cp -a "$SHARE_LERP/lib/." "$DATA/lerp/lib/"
+    fi
+    if [ -d "$SHARE_LERP/presets" ]; then
+        mkdir -p "$DATA/lerp/presets"
+        cp -a "$SHARE_LERP/presets/." "$DATA/lerp/presets/"
     fi
     if [ -d "$SHARE_LERP/greeter" ]; then
         rm -rf "$DATA/lerp/greeter"
@@ -273,32 +249,6 @@ if [ -f "$DESKTOP/share/xdg-terminals.list" ]; then
     backup_once "$DATA/xdg-terminals.list"
     [ -L "$DATA/xdg-terminals.list" ] && rm -f -- "$DATA/xdg-terminals.list"
     cp -a "$DESKTOP/share/xdg-terminals.list" "$DATA/xdg-terminals.list"
-fi
-
-# Remove obsolete pre-refactor flat & retired QML module links/dirs left by earlier installs
-for legacy in LerpCore SettingsCore LerpFiles LerpPlugins LerpSystem LerpSettingsBackend Lerp/SettingsBackend LerpSurfaceKit; do
-    legacy_path="$DATA/lerp/qml/$legacy"
-    if [ -L "$legacy_path" ]; then
-        rm -f -- "$legacy_path"
-    elif [ -d "$legacy_path" ] && [ -f "$legacy_path/qmldir" ]; then
-        rm -rf -- "$legacy_path"
-    fi
-done
-
-if [ -n "$RUNTIME_QML" ]; then
-    for mod in Lerp/Settings Lerp/Files Lerp/Plugins Lerp/System; do
-        if [ -d "$RUNTIME_QML/$mod" ] && { [ ! -e "$DATA/lerp/qml/$mod" ] || [ -L "$DATA/lerp/qml/$mod" ]; }; then
-            mkdir -p "$(dirname -- "$DATA/lerp/qml/$mod")"
-            ln -sfn "$RUNTIME_QML/$mod" "$DATA/lerp/qml/$mod"
-        fi
-    done
-fi
-if [ -f "$CFG/quickshell/Lerp/ui/qmldir" ] && { [ ! -e "$DATA/lerp/qml/UI" ] || [ -L "$DATA/lerp/qml/UI" ]; }; then
-    ln -sfn "$CFG/quickshell/Lerp/ui" "$DATA/lerp/qml/UI"
-fi
-if [ -f "$CFG/quickshell/LerpSurfaceKit/qmldir" ] && { [ ! -e "$DATA/lerp/qml/Look/Surface" ] || [ -L "$DATA/lerp/qml/Look/Surface" ]; }; then
-    mkdir -p "$DATA/lerp/qml/Look"
-    ln -sfn "$CFG/quickshell/LerpSurfaceKit" "$DATA/lerp/qml/Look/Surface"
 fi
 
 # Helper symlinks in ~/.local/bin (bundled /opt/lerp installs ship scripts under $DESKTOP/bin)
@@ -334,8 +284,8 @@ if [ -n "$portal_setup" ]; then
 fi
 
 # Seed default light/dark wallpapers into ~/Pictures/Wallpapers when absent
-for WP_SRC in "$DESKTOP/share/lerp/wallpapers" "$DESKTOP/config/quickshell/Mac/assets/wallpapers"; do
-    if [ -d "$WP_SRC" ]; then
+for WP_SRC in "$DESKTOP/share/lerp/wallpapers" "${SHARE_LERP:+$SHARE_LERP/wallpapers}"; do
+    if [ -n "$WP_SRC" ] && [ -d "$WP_SRC" ]; then
         mkdir -p "$WP_DIR"
         for f in "$WP_SRC"/*; do
             [ -f "$f" ] || continue

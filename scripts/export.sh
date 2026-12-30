@@ -18,9 +18,6 @@ ROOT="$(cd -- "$SCRIPT_DIR/.." && pwd)"
 HOME_DIR="${HOME:?HOME is not set}"
 LIVE_CONFIG="${LERP_LIVE_CONFIG_HOME:-${XDG_CONFIG_HOME:-$HOME_DIR/.config}}"
 LIVE_BIN="${LERP_LIVE_BIN:-${XDG_BIN_HOME:-$HOME_DIR/.local/bin}}"
-LIVE_SHELL="$LIVE_CONFIG/quickshell/Lerp"
-LIVE_LOCK="$LIVE_CONFIG/quickshell/LerpLock"
-LIVE_SURFACE_KIT="$LIVE_CONFIG/quickshell/LerpSurfaceKit"
 LIVE_HYPR="$LIVE_CONFIG/hypr"
 LIVE_HYPR_LERP="$LIVE_CONFIG/hypr-lerp"
 LIVE_SETTINGS="$LIVE_CONFIG/lerp/config.json"
@@ -74,38 +71,19 @@ done
 
 [ -f "$ROOT/manifest.toml" ] || die "manifest.toml missing from $ROOT"
 
-SHELL_REPO="${LERP_MAC_DIR:-$ROOT/../mac}"
-
 DEV=$(lerp_find_dev "$ROOT" 1 1) ||
     die "could not locate or build tools/lerp-dev (needs cmake, ninja and Qt 6 Core)"
 
 # repository scan
 # This is a gate, not a warning. It covers every shipped text root across lerp
-# (including in-tree core/ and greeter/) and any present sibling look repo (mac).
+# (including in-tree core/ and greeter/).
 scan_repo() {
-    local failed=0
-    local label repo
-    for pair in \
-        "lerp:$ROOT" \
-        "mac:$SHELL_REPO"; do
-        label=${pair%%:*}
-        repo=${pair#*:}
-        if [ "$label" != "lerp" ] && [ ! -d "$repo" ]; then
-            info "scan ($label): sibling not present at $repo (skipped)"
-            continue
-        fi
-        if "$DEV" export-scan --root "$repo"; then
-            info "scan ($label): no secret material or absolute home paths"
-        else
-            warn "repository scan failed for $label ($repo)"
-            failed=1
-        fi
-    done
-    if [ "$failed" -ne 0 ]; then
-        warn "repository scan failed (fix the paths/secrets above; this blocks the export)"
-        return 1
+    if "$DEV" export-scan --root "$ROOT"; then
+        info "scan (lerp): no secret material or absolute home paths"
+        return 0
     fi
-    return 0
+    warn "repository scan failed (fix the paths/secrets above; this blocks the export)"
+    return 1
 }
 
 if ((CHECK)); then
@@ -148,32 +126,6 @@ sync_tree() {
     rsync -a --delete "${excludes[@]}" "$src/" "$dst/"
     info "synced $label"
 }
-
-if [ -d "$SHELL_REPO" ]; then
-    if [ -d "$LIVE_SHELL" ]; then
-        sync_tree "shell" "$LIVE_SHELL" "$SHELL_REPO/desktop" \
-            --exclude=.git --exclude='*.qsb' --exclude=__pycache__ \
-            --exclude='*.pyc' --exclude='*.log' --exclude='*.bak'
-    else
-        warn "shell: live tree missing: $LIVE_SHELL"
-    fi
-
-    if [ -d "$LIVE_LOCK" ]; then
-        sync_tree "LerpLock" "$LIVE_LOCK" "$SHELL_REPO/lock" \
-            --exclude=.git --exclude=__pycache__ --exclude='*.pyc' \
-            --exclude='*.log' --exclude='*.bak' --exclude='*.tmp'
-    else
-        warn "LerpLock: live tree missing: $LIVE_LOCK"
-    fi
-
-    if [ -d "$LIVE_SURFACE_KIT" ]; then
-        sync_tree "LerpSurfaceKit" "$LIVE_SURFACE_KIT" "$SHELL_REPO/surface" \
-            --exclude=.git --exclude=__pycache__ --exclude='*.pyc' \
-            --exclude='*.log' --exclude='*.bak' --exclude='*.tmp'
-    fi
-else
-    warn "shell/lock: mac checkout not found at $SHELL_REPO (set LERP_MAC_DIR); skipping"
-fi
 
 # Hyprland
 
@@ -250,7 +202,6 @@ HELPERS=(
     lerp-battery
     lerp-portal-globalshortcuts
     lerp-portal-setup
-    lerp-shell-select
     lerp-share-picker
     lerp-dialog
     lerp-hook
