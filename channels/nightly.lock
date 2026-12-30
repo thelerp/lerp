@@ -9,7 +9,7 @@ bundled_qt = "6.12.1"
 
 [repos.lerp]
 branch = "main"
-commit = "0ae5134acaed47aacb9ee50cdc165dd4825cc2ab"
+commit = "fe8ac6b501156ffd096a567ab8668684d53a9c49"
 
 [repos.mac]
 branch = "main"
