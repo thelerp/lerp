@@ -1,5 +1,5 @@
 {
-  description = "Lerp — macOS-inspired Wayland desktop built on hyprlerp and quicklerp";
+  description = "Lerp - native C++23 Wayland desktop built on hyprlerp and LerpKit";
 
   inputs = {
     nixpkgs.url = "github:NixOS/nixpkgs/nixos-unstable";
@@ -11,18 +11,23 @@
       inputs.systems.follows = "systems";
     };
 
-    quicklerp = {
-      url = "github:thelerp/quicklerp";
-      inputs.nixpkgs.follows = "nixpkgs";
-    };
-
     greetlerp = {
       url = "github:thelerp/greetlerp";
       flake = false;
     };
 
-    mac = {
-      url = "github:thelerp/mac";
+    lerpkit = {
+      url = "github:thelerp/lerpkit";
+      flake = false;
+    };
+
+    shell = {
+      url = "github:thelerp/shell";
+      flake = false;
+    };
+
+    settings = {
+      url = "github:thelerp/settings";
       flake = false;
     };
   };
@@ -53,9 +58,9 @@
         inherit (pkgsFor.${system})
           lerp
           lerp-core
+          lerpkit
           lerp-shell
           hyprlerp
-          quicklerp
           greetlerp
           ;
       });
@@ -68,7 +73,7 @@
       devShells = eachSystem (system: {
         default = pkgsFor.${system}.mkShell {
           name = "lerp-dev-shell";
-          inputsFrom = [ pkgsFor.${system}.lerp-core ];
+          inputsFrom = [ pkgsFor.${system}.lerp-core pkgsFor.${system}.lerpkit ];
           packages = with pkgsFor.${system}; [
             cmake
             ninja

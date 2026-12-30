@@ -11,7 +11,6 @@ let
 in
 {
   hyprlerp = inputs.hyprlerp.packages.${system}.hyprland;
-  quicklerp = inputs.quicklerp.packages.${system}.quickshell;
 
   greetlerp = final.callPackage ./greetlerp.nix {
     greetlerpSrc = inputs.greetlerp;
@@ -22,13 +21,18 @@ in
     inherit lerpSrc;
   };
 
+  lerpkit = final.callPackage ./lerpkit.nix {
+    lerpkitSrc = inputs.lerpkit;
+  };
+
   lerp-shell = final.callPackage ./lerp-shell.nix {
-    macSrc = inputs.mac;
+    shellSrc = inputs.shell;
+    settingsSrc = inputs.settings;
     greeterSrc = "${lerpSrc}/greeter";
     inherit (final)
       hyprlerp
-      quicklerp
       lerp-core
+      lerpkit
       ;
   };
 
@@ -36,9 +40,9 @@ in
     inherit lerpSrc lerpRev;
     inherit (final)
       hyprlerp
-      quicklerp
       greetlerp
       lerp-core
+      lerpkit
       lerp-shell
       ;
   };

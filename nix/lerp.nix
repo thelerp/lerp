@@ -11,9 +11,9 @@
   hypridle,
   xdg-user-dirs,
   hyprlerp,
-  quicklerp,
   greetlerp,
   lerp-core,
+  lerpkit,
   lerp-shell,
   lerpSrc,
   lerpRev ? "dev",
@@ -21,9 +21,9 @@
 let
   runtimePath = lib.makeBinPath [
     hyprlerp
-    quicklerp
     greetlerp
     lerp-core
+    lerpkit
     lerp-shell
     jq
     curl
@@ -51,6 +51,7 @@ stdenvNoCC.mkDerivation {
     mkdir -p "$out/bin" \
              "$out/share/lerp/lib" \
              "$out/share/lerp/themes" \
+             "$out/share/lerp/wallpapers" \
              "$out/share/lerp/defaults/config/hypr/conf.d" \
              "$out/share/lerp/defaults/share/applications" \
              "$out/share/applications" \
@@ -76,18 +77,16 @@ stdenvNoCC.mkDerivation {
     if [ -d config/themes ]; then
       cp -a config/themes/. "$out/share/lerp/themes/"
     fi
+    if [ -d assets/wallpapers ]; then
+      cp -a assets/wallpapers/. "$out/share/lerp/wallpapers/"
+    fi
 
-    # Symlink lerp-shell defaults and lerp-core QML modules into the unified $out/share/lerp/defaults tree
-    cp -a "${lerp-shell}/share/lerp/defaults/config/quickshell" \
-          "$out/share/lerp/defaults/config/quickshell"
-    # Expose themes, lib, greeter, and LerpCore QML under $LERP_DESKTOP_DIR/share/lerp for lerp-user-setup
-    mkdir -p "$out/share/lerp/defaults/share/lerp/qml"
+    mkdir -p "$out/share/lerp/defaults/share/lerp"
     ln -sfn "$out/share/lerp/themes" "$out/share/lerp/defaults/share/lerp/themes"
     ln -sfn "$out/share/lerp/lib" "$out/share/lerp/defaults/share/lerp/lib"
+    ln -sfn "$out/share/lerp/wallpapers" "$out/share/lerp/defaults/share/lerp/wallpapers"
     ln -sfn "${lerp-shell}/share/lerp/greeter" "$out/share/lerp/defaults/share/lerp/greeter"
-    ln -sfn "${lerp-core}/share/lerp/qml/Lerp/Core" "$out/share/lerp/defaults/share/lerp/qml/Lerp/Core"
     ln -sfn "${lerp-shell}/share/lerp/greeter" "$out/share/lerp/greeter"
-    ln -sfn "${lerp-core}/share/lerp/qml" "$out/share/lerp/qml"
 
     install -Dm644 applications/org.lerp.Settings.desktop \
       "$out/share/applications/org.lerp.Settings.desktop"
@@ -112,8 +111,7 @@ stdenvNoCC.mkDerivation {
         --prefix PATH : "${runtimePath}:$out/bin:${lerp-core}/bin:${lerp-core}/libexec/lerp" \
         --set HYPRLERP_PREFIX "${hyprlerp}" \
         --set-default LERP_DESKTOP_DIR "$out/share/lerp/defaults" \
-        --set-default LERP_RUNTIME_PREFIX "${lerp-core}" \
-        --prefix QML_IMPORT_PATH : "${lerp-core}/lib/lerp/qml:${lerp-core}/share/lerp/qml"
+        --set-default LERP_RUNTIME_PREFIX "${lerp-core}"
     fi
 
     for wrapbin in \
@@ -125,8 +123,7 @@ stdenvNoCC.mkDerivation {
         wrapProgram "$wrapbin" \
           --prefix PATH : "${runtimePath}:$out/bin:${lerp-core}/bin:${lerp-core}/libexec/lerp" \
           --set-default LERP_DESKTOP_DIR "$out/share/lerp/defaults" \
-          --set-default LERP_RUNTIME_PREFIX "${lerp-core}" \
-          --prefix QML_IMPORT_PATH : "${lerp-core}/lib/lerp/qml:${lerp-core}/share/lerp/qml"
+          --set-default LERP_RUNTIME_PREFIX "${lerp-core}"
       fi
     done
 
@@ -136,7 +133,7 @@ stdenvNoCC.mkDerivation {
   passthru.providedSessions = [ "lerp" ];
 
   meta = with lib; {
-    description = "macOS-inspired Wayland desktop environment built on hyprlerp and quicklerp";
+    description = "Native C++23 Wayland desktop environment built on hyprlerp and LerpKit";
     homepage = "https://github.com/thelerp/lerp";
     license = licenses.gpl3Plus;
     platforms = platforms.linux;

@@ -12,7 +12,7 @@ let
 in
 {
   options.services.lerp = {
-    enable = lib.mkEnableOption "Lerp Wayland desktop environment (hyprlerp + quicklerp)";
+    enable = lib.mkEnableOption "Lerp Wayland desktop environment (hyprlerp + LerpKit)";
 
     package = lib.mkOption {
       type = lib.types.package;
@@ -29,7 +29,7 @@ in
     greeter.enable = lib.mkOption {
       type = lib.types.bool;
       default = false;
-      description = "Enable greetlerp (greetd fork) with LerpGreeter.";
+      description = "Enable greetlerp (greetd fork) with native LerpGreeter.";
     };
   };
 
@@ -52,8 +52,8 @@ in
     environment.systemPackages = [
       cfg.package
       pkgs.lerp-core
+      pkgs.lerpkit
       pkgs.lerp-shell
-      pkgs.quicklerp
     ];
 
     systemd.tmpfiles.rules = lib.mkIf cfg.greeter.enable [

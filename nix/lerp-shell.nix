@@ -1,71 +1,107 @@
 {
   lib,
-  stdenvNoCC,
+  stdenv,
+  cmake,
+  ninja,
+  pkg-config,
   makeWrapper,
+  qt6,
+  pam,
+  wayland,
+  wayland-protocols,
+  wayland-scanner,
   jq,
   hyprlerp,
-  quicklerp,
   lerp-core,
-  macSrc,
+  lerpkit,
+  shellSrc,
+  settingsSrc,
   greeterSrc,
 }:
 let
   greeterPath = lib.makeBinPath [
     hyprlerp
-    quicklerp
     lerp-core
+    lerpkit
     jq
   ];
 in
-stdenvNoCC.mkDerivation {
+stdenv.mkDerivation {
   pname = "lerp-shell";
   version = "0.1.0";
 
   dontUnpack = true;
+  dontWrapQtApps = true;
 
-  nativeBuildInputs = [ makeWrapper ];
+  nativeBuildInputs = [
+    cmake
+    ninja
+    pkg-config
+    makeWrapper
+    qt6.qtshadertools
+    wayland-scanner
+  ];
+
+  buildInputs = [
+    qt6.qtbase
+    qt6.qtdeclarative
+    qt6.qtwayland
+    pam
+    wayland
+    wayland-protocols
+    lerp-core
+    lerpkit
+  ];
+
+  buildPhase = ''
+    runHook preBuild
+
+    cmake -S "${shellSrc}" -B build-shell -G Ninja \
+      -DCMAKE_BUILD_TYPE=Release \
+      -DCMAKE_INSTALL_PREFIX="$out" \
+      -DCMAKE_INSTALL_LIBDIR=lib \
+      -DLerpKit_DIR="${lerpkit}/lib/cmake/LerpKit" \
+      -DLerpCore_DIR="${lerp-core}/lib/cmake/LerpCore" \
+      -DLERP_CORE_PREFIX="${lerp-core}" \
+      -DBUILD_TESTING=OFF
+    cmake --build build-shell -j"$NIX_BUILD_CORES"
+
+    cmake -S "${greeterSrc}" -B build-greeter -G Ninja \
+      -DCMAKE_BUILD_TYPE=Release \
+      -DCMAKE_INSTALL_PREFIX="$out" \
+      -DCMAKE_INSTALL_LIBDIR=lib \
+      -DLerpKit_DIR="${lerpkit}/lib/cmake/LerpKit" \
+      -DBUILD_TESTING=OFF
+    cmake --build build-greeter -j"$NIX_BUILD_CORES"
+
+    cmake -S "${settingsSrc}" -B build-settings -G Ninja \
+      -DCMAKE_BUILD_TYPE=Release \
+      -DCMAKE_INSTALL_PREFIX="$out" \
+      -DCMAKE_INSTALL_LIBDIR=lib \
+      -DLerpKit_DIR="${lerpkit}/lib/cmake/LerpKit" \
+      -DLerpCore_DIR="${lerp-core}/lib/cmake/LerpCore" \
+      -DLERP_CORE_PREFIX="${lerp-core}" \
+      -DBUILD_TESTING=OFF
+    cmake --build build-settings -j"$NIX_BUILD_CORES"
+
+    runHook postBuild
+  '';
 
   installPhase = ''
     runHook preInstall
 
-    mkdir -p "$out/share/lerp/defaults/config/quickshell" \
-             "$out/share/lerp/greeter" \
-             "$out/bin"
+    cmake --install build-shell
+    cmake --install build-greeter
 
-    if [ -d "${macSrc}/desktop" ]; then
-      cp -a "${macSrc}/desktop" "$out/share/lerp/defaults/config/quickshell/Mac"
-      [ -d "${macSrc}/settings" ] && cp -a "${macSrc}/settings" "$out/share/lerp/defaults/config/quickshell/LerpSettings"
-      [ -d "${macSrc}/lock" ] && cp -a "${macSrc}/lock" "$out/share/lerp/defaults/config/quickshell/LerpLock"
-      [ -d "${macSrc}/greeter" ] && cp -a "${macSrc}/greeter" "$out/share/lerp/defaults/config/quickshell/LerpGreeter"
-      [ -d "${macSrc}/surface" ] && cp -a "${macSrc}/surface" "$out/share/lerp/defaults/config/quickshell/LerpSurfaceKit"
-    else
-      for shell in Mac LerpSettings LerpLock LerpGreeter LerpSurfaceKit; do
-        if [ -d "${macSrc}/config/quickshell/$shell" ]; then
-          cp -a "${macSrc}/config/quickshell/$shell" "$out/share/lerp/defaults/config/quickshell/"
-        fi
-      done
-    fi
+    mkdir -p _settings-stage
+    DESTDIR="$PWD/_settings-stage" cmake --install build-settings
+    mkdir -p "$out/lib/lerpkit"
+    cp -a "_settings-stage/$out/lib/lerpkit"/liblerpkit-*.so "$out/lib/lerpkit/"
 
-    for sub in qml config bin scripts; do
+    mkdir -p "$out/share/lerp/greeter"
+    for sub in config bin scripts; do
       if [ -d "${greeterSrc}/$sub" ]; then
         cp -a "${greeterSrc}/$sub" "$out/share/lerp/greeter/"
-      fi
-    done
-
-    if [ -d "$out/share/lerp/defaults/config/quickshell/LerpGreeter" ]; then
-      ln -sfn "$out/share/lerp/defaults/config/quickshell/LerpGreeter" "$out/share/lerp/greeter/ui"
-    fi
-    if [ -d "$out/share/lerp/defaults/config/quickshell/LerpSurfaceKit" ]; then
-      mkdir -p "$out/share/lerp/greeter/qml/Look"
-      ln -sfn "$out/share/lerp/defaults/config/quickshell/LerpSurfaceKit" "$out/share/lerp/greeter/qml/Look/Surface"
-    fi
-    if [ -f "$out/share/lerp/greeter/config/hyprland.lua" ] && [ ! -e "$out/share/lerp/greeter/hyprland.lua" ]; then
-      ln -sfn "$out/share/lerp/greeter/config/hyprland.lua" "$out/share/lerp/greeter/hyprland.lua"
-    fi
-
-    for f in "${greeterSrc}/bin/"*; do
-      if [ -f "$f" ]; then
-        install -Dm755 "$f" "$out/bin/$(basename -- "$f")"
       fi
     done
 
@@ -74,13 +110,10 @@ stdenvNoCC.mkDerivation {
         wrapProgram "$greeterBin" \
           --prefix PATH : "${greeterPath}:$out/bin" \
           --set-default LERP_GREETER_DIR "$out/share/lerp/greeter" \
-          --set-default LERP_GREETER_UI "$out/share/lerp/defaults/config/quickshell/LerpGreeter" \
-          --set-default LERP_GREETER_HYPR_CONFIG "$out/share/lerp/greeter/config/hyprland.lua" \
+          --set-default LERP_GREETER_HYPR_CONFIG "$out/share/lerp-greeter/hyprland.lua" \
           --set-default LERP_GREETER_RUN "$out/bin/lerp-greeter-run" \
-          --set-default LERP_GREETER_QS "${quicklerp}/bin/qs" \
           --set-default LERP_RUNTIME_PREFIX "${lerp-core}" \
-          --set-default HYPRLERP_PREFIX "${hyprlerp}" \
-          --prefix QML_IMPORT_PATH : "$out/share/lerp/greeter/qml:${lerp-core}/lib/lerp/qml:${lerp-core}/share/lerp/qml"
+          --set-default HYPRLERP_PREFIX "${hyprlerp}"
       fi
     done
 
@@ -93,8 +126,8 @@ stdenvNoCC.mkDerivation {
   '';
 
   meta = with lib; {
-    description = "Lerp Quickshell UI modules and LerpGreeter backend";
-    homepage = "https://github.com/thelerp/mac";
+    description = "Lerp pure C++23 desktop shell, greeter, lockscreen, and Settings plugin";
+    homepage = "https://github.com/thelerp/shell";
     license = licenses.gpl3Plus;
     platforms = platforms.linux;
   };
