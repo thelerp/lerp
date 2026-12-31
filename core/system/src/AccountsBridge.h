@@ -32,10 +32,13 @@ public:
     void setRealName(qint64 uid, const QString &fullName);
     void setAccountType(qint64 uid, bool isAdmin);
     void setIconFile(qint64 uid, const QString &iconPath);
+    void setLanguage(qint64 uid, const QString &language);
+    void setPassword(qint64 uid, const QString &password, const QString &hint = QString());
 
     // Pure parsing and validation helpers exposed for unit tests.
     static bool isValidUsername(const QString &username);
     static bool isValidFullName(const QString &fullName);
+    static bool isValidLanguage(const QString &language);
     static bool validateIconPath(const QString &iconPath,
                                  QString *canonicalOut = nullptr,
                                  QString *errorOut = nullptr);

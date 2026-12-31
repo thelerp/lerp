@@ -1,5 +1,6 @@
 #include "AccountsBridge.h"
 #include "DBusHelpers.h"
+#include "DlopenHelpers.h"
 
 #include <QDBusArgument>
 #include <QDBusConnection>
@@ -11,6 +12,8 @@
 #include <QFile>
 #include <QFileInfo>
 #include <QLoggingCategory>
+#include <QRandomGenerator>
+#include <QRegularExpression>
 
 #include <algorithm>
 #include <cerrno>
@@ -310,6 +313,7 @@ QVariantMap queryUsersInfoOnBus(const QDBusConnection &bus, const QString &svc,
                 const QString home = props.value(QStringLiteral("HomeDirectory")).toString();
                 const QString shell = props.value(QStringLiteral("Shell")).toString();
                 const QString rawIcon = props.value(QStringLiteral("IconFile")).toString();
+                const QString language = props.value(QStringLiteral("Language")).toString();
                 const bool locked = props.value(QStringLiteral("Locked")).toBool();
                 const bool autoLoginFlag = props.value(QStringLiteral("AutomaticLogin")).toBool();
 
@@ -328,6 +332,7 @@ QVariantMap queryUsersInfoOnBus(const QDBusConnection &bus, const QString &svc,
                 entry.insert(QStringLiteral("shell"), shell);
                 entry.insert(QStringLiteral("icon"),
                              resolveUserIcon(rawIcon, home, login, iconsDir));
+                entry.insert(QStringLiteral("language"), language);
                 entry.insert(QStringLiteral("locked"), locked);
                 entry.insert(QStringLiteral("automaticLogin"), autoLoginFlag);
                 entry.insert(QStringLiteral("accountType"), isAdmin ? 1 : 0);
@@ -903,5 +908,92 @@ void AccountsBridge::setIconFile(qint64 uid, const QString &iconPath)
     withUserPath(uid, op, [this, canonical, op](const QString &userPath) {
         sendInteractiveCall(userPath, QString::fromLatin1(kAccountsUserInterface),
                             QStringLiteral("SetIconFile"), {canonical}, op);
+    });
+}
+
+bool AccountsBridge::isValidLanguage(const QString &language)
+{
+    if (language.isEmpty())
+        return true;
+    if (language.size() > 64 || lerp::core::dbus::hasControlChars(language))
+        return false;
+    static const QRegularExpression re(QStringLiteral("^[A-Za-z0-9_@.-]+$"));
+    return re.match(language).hasMatch();
+}
+
+void AccountsBridge::setLanguage(qint64 uid, const QString &language)
+{
+    const QString op = QStringLiteral("setLanguage");
+    if (!isRegularUserUid(uid)) {
+        emit operationFinished(op, false, QStringLiteral("Cannot modify root or system accounts."));
+        return;
+    }
+    const QString trimmed = language.trimmed();
+    if (!isValidLanguage(trimmed)) {
+        emit operationFinished(op, false, QStringLiteral("Invalid language identifier."));
+        return;
+    }
+    withUserPath(uid, op, [this, trimmed, op](const QString &userPath) {
+        sendInteractiveCall(userPath, QString::fromLatin1(kAccountsUserInterface),
+                            QStringLiteral("SetLanguage"), {trimmed}, op);
+    });
+}
+
+void AccountsBridge::setPassword(qint64 uid, const QString &password, const QString &hint)
+{
+    const QString op = QStringLiteral("setPassword");
+    if (!isRegularUserUid(uid)) {
+        emit operationFinished(op, false, QStringLiteral("Cannot modify root or system accounts."));
+        return;
+    }
+    if (password.isEmpty() || password.contains(QLatin1Char('\0'))
+        || password.contains(QLatin1Char('\n')) || password.contains(QLatin1Char('\r'))) {
+        emit operationFinished(op, false, QStringLiteral("Invalid password."));
+        return;
+    }
+    if (hint.size() > 128 || lerp::core::dbus::hasControlChars(hint)) {
+        emit operationFinished(op, false, QStringLiteral("Invalid password hint."));
+        return;
+    }
+
+    using CryptRFn = char *(*)(const char *, const char *, void *);
+    static void *cryptHandle = lerp::core::dlopen::openFirst({"libcrypt.so.2", "libcrypt.so.1"});
+    static CryptRFn cryptRFn = []() -> CryptRFn {
+        CryptRFn fn = nullptr;
+        lerp::core::dlopen::resolveSym(cryptHandle, "crypt_r", fn);
+        return fn;
+    }();
+    if (!cryptRFn) {
+        emit operationFinished(op, false, QStringLiteral("Password hashing library (libcrypt) is unavailable."));
+        return;
+    }
+
+    static constexpr char kSaltAlphabet[] =
+        "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789./";
+    QByteArray salt = QByteArrayLiteral("$6$");
+    salt.reserve(3 + 16 + 1);
+    auto *rng = QRandomGenerator::system();
+    for (int i = 0; i < 16; ++i)
+        salt.append(kSaltAlphabet[rng->bounded(64)]);
+    salt.append('$');
+
+    QByteArray pwUtf8 = password.toUtf8();
+    // 256 KiB zeroed buffer covers both glibc (131 KiB) and libxcrypt (32 KiB) struct crypt_data.
+    std::vector<char> cryptData(256 * 1024, 0);
+    const char *rawHash = cryptRFn(pwUtf8.constData(), salt.constData(), cryptData.data());
+    const QString hashed = (rawHash && rawHash[0] == '$') ? QString::fromLatin1(rawHash) : QString();
+    ::explicit_bzero(pwUtf8.data(), static_cast<std::size_t>(pwUtf8.size()));
+    ::explicit_bzero(cryptData.data(), cryptData.size());
+    ::explicit_bzero(salt.data(), static_cast<std::size_t>(salt.size()));
+
+    if (hashed.isEmpty()) {
+        emit operationFinished(op, false, QStringLiteral("Failed to hash password."));
+        return;
+    }
+
+    const QString cleanHint = hint.trimmed();
+    withUserPath(uid, op, [this, hashed, cleanHint, op](const QString &userPath) {
+        sendInteractiveCall(userPath, QString::fromLatin1(kAccountsUserInterface),
+                            QStringLiteral("SetPassword"), {hashed, cleanHint}, op);
     });
 }

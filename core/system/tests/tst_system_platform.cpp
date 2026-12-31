@@ -1041,14 +1041,13 @@ void TestSystem::mockDBusWritePathsAndPolkitAuth()
             polkitFlags = server.systemd->polkitFlags;
         });
         QCOMPARE(callOrder,
-                 (QStringList{QStringLiteral("EnableUnitFiles"), QStringLiteral("Reload"),
-                              QStringLiteral("StartUnit")}));
+                 (QStringList{QStringLiteral("EnableUnitFiles"), QStringLiteral("StartUnit")}));
         QCOMPARE(enabledFiles, QStringList{QStringLiteral("sshd.service")});
         QCOMPARE(enableRuntime, false);
         QCOMPARE(enableForce, true);
         QCOMPARE(startedUnit, QStringLiteral("sshd.service"));
         QCOMPARE(startMode, QStringLiteral("replace"));
-        QCOMPARE(polkitFlags, (QList<bool>{true, true, true}));
+        QCOMPARE(polkitFlags, (QList<bool>{true, true}));
     }
 
     // 2. AccountsBridge: Accounts + Accounts.User

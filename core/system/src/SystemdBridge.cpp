@@ -1351,21 +1351,11 @@ void SystemdBridge::setUnitEnabled(const QString &unit, bool enabled, bool now)
         QString::fromLatin1(kSystemdManagerInterface), method, args, op,
         [this, trimmed, enabled, now, op](const QDBusMessage &) {
             emit unitChanged(trimmed);
-            sendInteractiveCall(
-                systemdService(), QString::fromLatin1(kSystemdPath),
-                QString::fromLatin1(kSystemdManagerInterface), QStringLiteral("Reload"), {}, op,
-                [this, trimmed, enabled, now, op](const QDBusMessage &) {
-                    if (now) {
-                        startOrStopUnit(trimmed, enabled, op);
-                    } else {
-                        emit unitChanged(trimmed);
-                        emit operationFinished(op, true, QString());
-                    }
-                },
-                [this, trimmed, op](const QString &error) {
-                    emit unitChanged(trimmed);
-                    emit operationFinished(op, false, error);
-                });
+            if (now) {
+                startOrStopUnit(trimmed, enabled, op);
+            } else {
+                emit operationFinished(op, true, QString());
+            }
         });
 }
 
