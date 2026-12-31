@@ -38,6 +38,9 @@ public:
     // Password, PAM, and fingerprint reader state
     QVariantMap fingerprintInfo() const;
     void refreshFingerprint();
+    void enrollFingerprint(const QString &user = QString(),
+                           const QString &finger = QStringLiteral("right-index-finger"));
+    void cancelFingerprintEnroll();
     void deleteFingerprints(const QString &user = QString());
 
     void cancelPending();
@@ -52,14 +55,23 @@ signals:
     void privacyReady(const QVariantMap &info);
     void fingerprintChanged();
     void fingerprintReady(const QVariantMap &info);
+    void fingerprintEnrollProgress(const QString &stage, bool done);
     void operationFinished(const QString &op, bool ok, const QString &error);
 
 private slots:
     void onPermissionStoreChanged(const QDBusMessage &msg);
+    void onFprintEnrollStatus(const QString &result, bool done);
 
 private:
     void ensureEventsSubscribed();
+    void withFirstFprintDevice(const QString &op,
+                               std::function<void(const QString &devicePath)> onDevice);
+    void finishFingerprintEnroll(bool ok, const QString &error, bool emitResult);
 
     lerp::core::async::Runner m_async{this};
     bool m_eventsSubscribed = false;
+    QString m_enrollDevicePath;
+    bool m_enrollClaimed = false;
+    bool m_enrollStarted = false;
+    quint64 m_enrollGen = 0;
 };

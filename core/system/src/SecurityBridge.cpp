@@ -701,15 +701,9 @@ void SecurityBridge::refreshFingerprint()
         [this](QVariantMap info) { emit fingerprintReady(info); });
 }
 
-void SecurityBridge::deleteFingerprints(const QString &user)
+void SecurityBridge::withFirstFprintDevice(const QString &op,
+                                           std::function<void(const QString &devicePath)> onDevice)
 {
-    const QString op = QStringLiteral("deleteFingerprints");
-    const QString targetUser = user.trimmed().isEmpty() ? currentUserName() : user.trimmed();
-    if (lerp::core::dbus::hasControlChars(user) || lerp::core::dbus::hasControlChars(targetUser)) {
-        emit operationFinished(op, false, QStringLiteral("Invalid user name."));
-        return;
-    }
-
     QDBusConnection bus = securitySystemBus();
     if (!bus.isConnected()) {
         emit operationFinished(op, false, QStringLiteral("System D-Bus is not available."));
@@ -723,7 +717,7 @@ void SecurityBridge::deleteFingerprints(const QString &user)
 
     auto *watcher = new QDBusPendingCallWatcher(bus.asyncCall(devMsg, kQueryTimeoutMs * 2), this);
     connect(watcher, &QDBusPendingCallWatcher::finished, this,
-            [this, op, fprintSvc, targetUser](QDBusPendingCallWatcher *w) {
+            [this, op, onDevice = std::move(onDevice)](QDBusPendingCallWatcher *w) {
                 w->deleteLater();
                 const QDBusMessage reply = w->reply();
                 if (reply.type() != QDBusMessage::ReplyMessage || reply.arguments().isEmpty()) {
@@ -740,52 +734,178 @@ void SecurityBridge::deleteFingerprints(const QString &user)
                                            QStringLiteral("No fingerprint reader detected."));
                     return;
                 }
+                if (onDevice)
+                    onDevice(devices.first());
+            });
+}
 
-                const QString devicePath = devices.first();
-                const QString deviceIface = QString::fromLatin1(kFprintDeviceInterface);
+void SecurityBridge::deleteFingerprints(const QString &user)
+{
+    const QString op = QStringLiteral("deleteFingerprints");
+    const QString targetUser = user.trimmed().isEmpty() ? currentUserName() : user.trimmed();
+    if (lerp::core::dbus::hasControlChars(user) || lerp::core::dbus::hasControlChars(targetUser)) {
+        emit operationFinished(op, false, QStringLiteral("Invalid user name."));
+        return;
+    }
 
-                // Always release the claimed device regardless of whether deletion succeeded.
-                auto releaseAndFinish = [this, op, fprintSvc, devicePath, deviceIface](
-                                            bool ok, const QString &err) {
-                    auto finish = [this, op, ok, err]() {
-                        if (ok)
-                            emit fingerprintChanged();
-                        emit operationFinished(op, ok, err);
-                    };
+    const QString fprintSvc = QString::fromLatin1(kFprintService);
+    const QString deviceIface = QString::fromLatin1(kFprintDeviceInterface);
 
-                    QDBusConnection releaseBus = securitySystemBus();
-                    if (!releaseBus.isConnected()) {
+    withFirstFprintDevice(op, [this, op, fprintSvc, deviceIface, targetUser](const QString &devicePath) {
+        auto releaseAndFinish = [this, op, fprintSvc, devicePath, deviceIface](
+                                    bool ok, const QString &err) {
+            auto finish = [this, op, ok, err]() {
+                if (ok)
+                    emit fingerprintChanged();
+                emit operationFinished(op, ok, err);
+            };
+
+            QDBusConnection releaseBus = securitySystemBus();
+            if (!releaseBus.isConnected()) {
+                finish();
+                return;
+            }
+            QDBusMessage releaseMsg = QDBusMessage::createMethodCall(
+                fprintSvc, devicePath, deviceIface, QStringLiteral("Release"));
+            auto *releaseWatcher = new QDBusPendingCallWatcher(
+                releaseBus.asyncCall(releaseMsg, kQueryTimeoutMs * 2), this);
+            connect(releaseWatcher, &QDBusPendingCallWatcher::finished, this,
+                    [finish](QDBusPendingCallWatcher *rw) {
+                        rw->deleteLater();
                         finish();
-                        return;
-                    }
-                    QDBusMessage releaseMsg = QDBusMessage::createMethodCall(
-                        fprintSvc, devicePath, deviceIface, QStringLiteral("Release"));
-                    auto *releaseWatcher = new QDBusPendingCallWatcher(
-                        releaseBus.asyncCall(releaseMsg, kQueryTimeoutMs * 2), this);
-                    connect(releaseWatcher, &QDBusPendingCallWatcher::finished, this,
-                            [finish](QDBusPendingCallWatcher *rw) {
-                                rw->deleteLater();
-                                finish();
-                            });
-                };
+                    });
+        };
 
+        SecurityInternal::sendInteractiveSystemCall(
+            this, fprintSvc, devicePath, deviceIface, QStringLiteral("Claim"), {targetUser}, op,
+            QStringLiteral("Could not claim fingerprint reader."),
+            [this, op, fprintSvc, devicePath, deviceIface, releaseAndFinish](const QDBusMessage &) {
                 SecurityInternal::sendInteractiveSystemCall(
-                    this, fprintSvc, devicePath, deviceIface, QStringLiteral("Claim"), {targetUser}, op,
-                    QStringLiteral("Could not claim fingerprint reader."),
-                    [this, op, fprintSvc, devicePath, deviceIface,
-                     releaseAndFinish](const QDBusMessage &) {
-                        SecurityInternal::sendInteractiveSystemCall(
-                            this, fprintSvc, devicePath, deviceIface,
-                            QStringLiteral("DeleteEnrolledFingers2"), {}, op,
-                            QStringLiteral("Could not remove enrolled fingerprints."),
-                            [releaseAndFinish](const QDBusMessage &) {
-                                releaseAndFinish(true, QString());
-                            },
-                            [releaseAndFinish](const QDBusError &, const QString &formatted) {
-                                releaseAndFinish(false, formatted);
-                            });
+                    this, fprintSvc, devicePath, deviceIface,
+                    QStringLiteral("DeleteEnrolledFingers2"), {}, op,
+                    QStringLiteral("Could not remove enrolled fingerprints."),
+                    [releaseAndFinish](const QDBusMessage &) { releaseAndFinish(true, QString()); },
+                    [releaseAndFinish](const QDBusError &, const QString &formatted) {
+                        releaseAndFinish(false, formatted);
                     });
             });
+    });
+}
+
+void SecurityBridge::enrollFingerprint(const QString &user, const QString &finger)
+{
+    const QString op = QStringLiteral("enrollFingerprint");
+    const QString targetUser = user.trimmed().isEmpty() ? currentUserName() : user.trimmed();
+    const QString targetFinger = finger.trimmed().isEmpty()
+        ? QStringLiteral("right-index-finger")
+        : finger.trimmed();
+    if (lerp::core::dbus::hasControlChars(user) || lerp::core::dbus::hasControlChars(targetUser)
+        || lerp::core::dbus::hasControlChars(targetFinger)) {
+        emit operationFinished(op, false, QStringLiteral("Invalid fingerprint enrollment arguments."));
+        return;
+    }
+
+    cancelFingerprintEnroll();
+    const quint64 gen = ++m_enrollGen;
+    const QString fprintSvc = QString::fromLatin1(kFprintService);
+    const QString deviceIface = QString::fromLatin1(kFprintDeviceInterface);
+
+    withFirstFprintDevice(op, [this, op, fprintSvc, deviceIface, targetUser, targetFinger, gen](
+                                  const QString &devicePath) {
+        if (gen != m_enrollGen)
+            return;
+        m_enrollDevicePath = devicePath;
+
+        SecurityInternal::sendInteractiveSystemCall(
+            this, fprintSvc, devicePath, deviceIface, QStringLiteral("Claim"),
+            {targetUser}, op, QStringLiteral("Could not claim fingerprint reader."),
+            [this, op, fprintSvc, devicePath, deviceIface, targetFinger, gen](const QDBusMessage &) {
+                if (gen != m_enrollGen)
+                    return;
+                m_enrollClaimed = true;
+                QDBusConnection sbus = securitySystemBus();
+                sbus.connect(fprintSvc, devicePath, deviceIface,
+                             QStringLiteral("EnrollStatus"), this,
+                             SLOT(onFprintEnrollStatus(QString, bool)));
+
+                SecurityInternal::sendInteractiveSystemCall(
+                    this, fprintSvc, devicePath, deviceIface, QStringLiteral("EnrollStart"),
+                    {targetFinger}, op, QStringLiteral("Could not start fingerprint enrollment."),
+                    [this, gen](const QDBusMessage &) {
+                        if (gen != m_enrollGen)
+                            return;
+                        m_enrollStarted = true;
+                        emit fingerprintEnrollProgress(
+                            QStringLiteral("Place your finger on the sensor"), false);
+                    },
+                    [this, gen](const QDBusError &, const QString &formatted) {
+                        if (gen != m_enrollGen)
+                            return;
+                        finishFingerprintEnroll(false, formatted, true);
+                    });
+            },
+            [this, gen](const QDBusError &, const QString &formatted) {
+                if (gen != m_enrollGen)
+                    return;
+                m_enrollDevicePath.clear();
+                emit operationFinished(QStringLiteral("enrollFingerprint"), false, formatted);
+            });
+    });
+}
+
+void SecurityBridge::cancelFingerprintEnroll()
+{
+    ++m_enrollGen;
+    finishFingerprintEnroll(false, QString(), false);
+}
+
+void SecurityBridge::onFprintEnrollStatus(const QString &result, bool done)
+{
+    if (m_enrollDevicePath.isEmpty())
+        return;
+
+    emit fingerprintEnrollProgress(result, done);
+    if (!done)
+        return;
+
+    const bool ok = (result == QLatin1String("enroll-completed"));
+    const QString err = ok ? QString()
+                           : (result.isEmpty() ? QStringLiteral("Fingerprint enrollment failed.") : result);
+    finishFingerprintEnroll(ok, err, true);
+}
+
+void SecurityBridge::finishFingerprintEnroll(bool ok, const QString &error, bool emitResult)
+{
+    const QString devicePath = std::exchange(m_enrollDevicePath, {});
+    const bool wasClaimed = std::exchange(m_enrollClaimed, false);
+    const bool wasStarted = std::exchange(m_enrollStarted, false);
+
+    if (!devicePath.isEmpty()) {
+        const QString fprintSvc = QString::fromLatin1(kFprintService);
+        const QString deviceIface = QString::fromLatin1(kFprintDeviceInterface);
+        QDBusConnection bus = securitySystemBus();
+        if (bus.isConnected()) {
+            bus.disconnect(fprintSvc, devicePath, deviceIface,
+                           QStringLiteral("EnrollStatus"), this,
+                           SLOT(onFprintEnrollStatus(QString, bool)));
+            if (wasStarted) {
+                QDBusMessage stopMsg = QDBusMessage::createMethodCall(
+                    fprintSvc, devicePath, deviceIface, QStringLiteral("EnrollStop"));
+                bus.asyncCall(stopMsg, kQueryTimeoutMs * 2);
+            }
+            if (wasClaimed) {
+                QDBusMessage releaseMsg = QDBusMessage::createMethodCall(
+                    fprintSvc, devicePath, deviceIface, QStringLiteral("Release"));
+                bus.asyncCall(releaseMsg, kQueryTimeoutMs * 2);
+            }
+        }
+    }
+
+    if (emitResult) {
+        if (ok)
+            emit fingerprintChanged();
+        emit operationFinished(QStringLiteral("enrollFingerprint"), ok, error);
+    }
 }
 
 SecurityBridge::SecurityBridge(QObject *parent)
@@ -795,6 +915,7 @@ SecurityBridge::SecurityBridge(QObject *parent)
 
 SecurityBridge::~SecurityBridge()
 {
+    cancelFingerprintEnroll();
     m_async.cancelAll();
 }
 
