@@ -63,6 +63,16 @@ bool NetworkBridge::available() const
     return m_available;
 }
 
+bool NetworkBridge::canModifySystemConnections() const
+{
+    return Nm::canModifySystemConnections(networkBus(), nmServiceName());
+}
+
+QString NetworkBridge::currentUserPermission()
+{
+    return Nm::currentUserPermission();
+}
+
 void NetworkBridge::ensureNmSubscribed()
 {
     ensureMetaTypesRegistered();
@@ -691,12 +701,14 @@ void NetworkBridge::connectWifi(const QString &ssid, const QString &password)
     }
 
     NMSettingsMap settings;
-    settings.insert(QStringLiteral("connection"), QVariantMap{
+    QVariantMap con{
         {QStringLiteral("id"), ssid},
         {QStringLiteral("type"), QStringLiteral("802-11-wireless")},
         {QStringLiteral("uuid"), QUuid::createUuid().toString(QUuid::WithoutBraces)},
         {QStringLiteral("autoconnect"), true},
-    });
+    };
+    applyDefaultUserScope(&con, conn, service);
+    settings.insert(QStringLiteral("connection"), con);
     settings.insert(QStringLiteral("802-11-wireless"), QVariantMap{
         {QStringLiteral("ssid"), wantedSsidBytes},
         {QStringLiteral("mode"), QStringLiteral("infrastructure")},
@@ -1178,6 +1190,7 @@ void NetworkBridge::addService(const QString &type, const QString &name, const Q
         return;
     }
 
+    applyDefaultUserScope(&con, conn, nmServiceName());
     settings.insert(QStringLiteral("connection"), con);
     settings.insert(QStringLiteral("ipv4"), QVariantMap{{QStringLiteral("method"), QStringLiteral("auto")}});
     settings.insert(QStringLiteral("ipv6"), QVariantMap{{QStringLiteral("method"), QStringLiteral("auto")}});

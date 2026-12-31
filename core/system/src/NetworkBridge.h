@@ -30,6 +30,8 @@ public:
     ~NetworkBridge() override = default;
 
     bool available() const;
+    bool canModifySystemConnections() const;
+    static QString currentUserPermission();
 
     // NetworkManager queries
     lerp::core::WifiStateInfo wifiStateTyped();

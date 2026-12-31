@@ -448,6 +448,24 @@ void TestSystem::networkBridgeWifiMockDBus()
                  .value(QStringLiteral("key-mgmt"))
                  .toString(),
              QStringLiteral("owe"));
+    QVERIFY(!addSettings.value(QStringLiteral("connection")).contains(QStringLiteral("permissions")));
+
+    // When NetworkManager requires auth for modify.system (openSUSE/Debian), scope to user:<name>.
+    readOnServer([&]() {
+        server.mgr->permissions.insert(
+            QStringLiteral("org.freedesktop.NetworkManager.settings.modify.system"),
+            QStringLiteral("auth"));
+    });
+    QCOMPARE(bridge.canModifySystemConnections(), false);
+    opSpy.clear();
+    bridge.connectWifi(QStringLiteral("OweGuest"));
+    QTRY_COMPARE_WITH_TIMEOUT(opSpy.count(), 1, 2000);
+    QCOMPARE(opSpy.at(0).at(1).toBool(), true);
+    readOnServer([&]() { addSettings = server.mgr->lastAddedSettings; });
+    const QStringList perms = addSettings.value(QStringLiteral("connection"))
+                                  .value(QStringLiteral("permissions"))
+                                  .toStringList();
+    QCOMPARE(perms, QStringList{NetworkBridge::currentUserPermission()});
 }
 
 void TestSystem::imeBridgeAndProcessTerminate()

@@ -23,6 +23,8 @@
 #include <cstring>
 #include <functional>
 #include <mutex>
+#include <pwd.h>
+#include <unistd.h>
 
 namespace Nm {
 
@@ -839,6 +841,55 @@ QStringList splitListInput(const QVariant &v)
             out.append(t);
     }
     return out;
+}
+
+QString currentUserPermission()
+{
+    QString user;
+    if (const struct passwd *pw = ::getpwuid(::geteuid())) {
+        if (pw->pw_name && pw->pw_name[0] != '\0')
+            user = QString::fromLocal8Bit(pw->pw_name);
+    }
+    if (user.isEmpty())
+        user = qEnvironmentVariable("USER").trimmed();
+    if (user.isEmpty() || lerp::core::dbus::hasControlChars(user) || user.contains(QLatin1Char(':')))
+        return {};
+    return QStringLiteral("user:") + user;
+}
+
+bool canModifySystemConnections(const QDBusConnection &conn, const QString &service)
+{
+    ensureMetaTypesRegistered();
+    if (!conn.isConnected())
+        return false;
+
+    QDBusMessage msg = QDBusMessage::createMethodCall(
+        service, QString::fromLatin1(kNmPath),
+        QString::fromLatin1(kNmInterface), QStringLiteral("GetPermissions"));
+    const QDBusMessage reply = conn.call(msg, QDBus::Block, kQueryTimeoutMs);
+    if (reply.type() != QDBusMessage::ReplyMessage || reply.arguments().isEmpty()) {
+        // Older or mock NetworkManager instances without GetPermissions fall back to legacy behavior.
+        return reply.errorName() == QLatin1String("org.freedesktop.DBus.Error.UnknownMethod")
+            || reply.errorName() == QLatin1String("org.freedesktop.DBus.Error.UnknownInterface");
+    }
+
+    const NMStringMap perms = extractStringMap(reply.arguments().at(0));
+    const auto it = perms.constFind(QStringLiteral("org.freedesktop.NetworkManager.settings.modify.system"));
+    if (it == perms.cend())
+        return false;
+    return it.value().compare(QLatin1String("yes"), Qt::CaseInsensitive) == 0;
+}
+
+void applyDefaultUserScope(QVariantMap *con, const QDBusConnection &conn, const QString &service,
+                           bool forceUserScope)
+{
+    if (!con)
+        return;
+    if (!forceUserScope && canModifySystemConnections(conn, service))
+        return;
+    const QString perm = currentUserPermission();
+    if (!perm.isEmpty())
+        con->insert(QStringLiteral("permissions"), QStringList{perm});
 }
 
 void updateConnectionAsync(NetworkBridge *self,

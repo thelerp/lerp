@@ -688,6 +688,10 @@ class MockNmManager : public QObject, protected QDBusContext
 
 public:
     QList<QDBusObjectPath> devices;
+    QMap<QString, QString> permissions{
+        {QStringLiteral("org.freedesktop.NetworkManager.settings.modify.system"), QStringLiteral("yes")},
+        {QStringLiteral("org.freedesktop.NetworkManager.settings.modify.own"), QStringLiteral("yes")},
+    };
     int addAndActivateCalls = 0;
     QMap<QString, QVariantMap> lastAddedSettings;
     QString lastDevicePath;
@@ -698,6 +702,11 @@ public slots:
     QList<QDBusObjectPath> GetDevices() const
     {
         return devices;
+    }
+
+    QMap<QString, QString> GetPermissions() const
+    {
+        return permissions;
     }
 
     QDBusObjectPath AddAndActivateConnection(const QMap<QString, QMap<QString, QVariant>> &settings,

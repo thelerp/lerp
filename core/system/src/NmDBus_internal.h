@@ -226,6 +226,10 @@ Ip6Details readIp6Config(const QDBusConnection &conn, const QString &service, co
 QString readTrimmedFile(const QString &path);
 bool settingAutoconnect(const NMSettingsMap &settings);
 QStringList splitListInput(const QVariant &v);
+bool canModifySystemConnections(const QDBusConnection &conn, const QString &service);
+QString currentUserPermission();
+void applyDefaultUserScope(QVariantMap *con, const QDBusConnection &conn, const QString &service,
+                           bool forceUserScope = false);
 void updateConnectionAsync(NetworkBridge *self,
                            const QDBusConnection &conn,
                            const QString &service,
