@@ -9,7 +9,7 @@ bundled_qt = "6.12.1"
 
 [repos.lerp]
 branch = "main"
-commit = "169540ca01eee13a2dc493910e5124d8c4b4eee8"
+commit = "726b71b1f8995b55f62d62a74f079a8aad4c9203"
 
 [repos.lerpkit]
 branch = "main"
@@ -17,11 +17,11 @@ commit = "5368bf1ff06a1ab1fb7365ad2ac89a368f5bce5d"
 
 [repos.shell]
 branch = "main"
-commit = "4b4d26a6d20a613aa38fde79b69324fd00d9df3b"
+commit = "6a6d4a31b1220a0865ccd1b75ee51454a0ce61f2"
 
 [repos.settings]
 branch = "main"
-commit = "327de33a3cc3016c222b5f19ff6571ec00518e92"
+commit = "1de46bc30e8a7c1a460ae5a8fd3a4eb61c084395"
 
 [packages.hyprlerp]
 branch = "main"
